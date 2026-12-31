@@ -505,9 +505,10 @@ no routing API, no DNS push, IPv6 leak warning); `FULL` runs the dual-stack
 tunnel (`wg0` `10.13.13.1/24` + per-install ULA `<ula>::1/64`, per-peer
 `<ula>::n/128` with the same host number as `10.13.13.n`, MTU 1280) with
 per-peer routing, NAT66/ip6tables policy, pushed DNS and per-device/filtered
-peer DNS mapping. The Vue 2b editor is a separate follow-up; the API contract
-below is final for it. Everything is gated by active Developer Mode (403
-`adminconsole.developer.error.inactive`).
+peer DNS mapping. The Vue Developer tab consumes this contract (Phase 2b UI:
+dual-stack status/DNS/MTU facts, IPv6-only/mixed CUSTOM routing, peer
+`allowedIp6`, IPv6 endpoint literals and the new preflight labels). Everything
+is gated by active Developer Mode (403 `adminconsole.developer.error.inactive`).
 
 * **Mode and persistence:** experiment mode (`AUS` default, `LITE`, `FULL`)
   is stored atomically in `/opt/eblocker-icap/developer/wireguard-experiment.json`
@@ -641,9 +642,35 @@ below is final for it. Everything is gated by active Developer Mode (403
   Live VM verification of IPv6 egress/NAT66/CoreDNS/MTU is QA scope; hosts
   without a global IPv6 (`2000::/3`) address on eth0 block FULL in preflight
   (Lite remains usable with the leak warning).
-* **Exclusions:** Vue 2b UI, outgoing provider (Phase 3), #94 backup
-  provider (restore hook wipes IPv6 state/ULA), Device/User authorization
-  (Phase 4), VM106 live matrix.
+* **Developer UI (Phase 2b, `DeveloperWireGuardTab.vue`):** the Vue tab reads
+  `capabilities.ipv6Tunnel`/`dnsPush`/`routingApi` and shows the truthful
+  per-mode facts: FULL reports MTU 1280, `dnsPushed=true`, `dnsServers`
+  (`<ula>::1, 10.13.13.1`), the ULA `/64` prefix, server `<ula>::1`, IPv6
+  tunnel/DNS push capabilities and an IPv6/DNS panel note that DNS is pushed
+  via the client config only (no RDNSS/DHCPv6/RA); LITE stays IPv4-only
+  (MTU 1420, no DNS push/servers, IPv6 tunnel off, IPv6 leak warning) and AUS
+  gating is unchanged. Preflight localizes `ipv6_ula`, `ipv6_mtu` and
+  `dns_resolver`, blocks FULL on any FAIL without a confirmation dialog,
+  keeps the warning-confirmation flow (`confirmWarnings`) and falls back
+  gracefully for legacy/unknown check ids (the obsolete
+  `ipv6_tunnel_deferred` locale key is removed). The FULL routing editor
+  mirrors the Phase 2b validator: IPv4-only, IPv6-only and mixed CUSTOM CIDRs
+  (including `::/0`, canonicalization, stable-order dedup, ≤64 entries,
+  ≤4096 input chars) are accepted and the resolved AllowedIPs preview shows
+  IPv4+IPv6 (`0.0.0.0/0, ::/0`; LAN_ONLY adds `fc00::/7`, `fe80::/10`);
+  the LAN_ONLY-without-LAN-access warning is unchanged. Peer views show
+  `allowedIp6` (column and routing card in FULL; creation notice includes the
+  IPv6 `/128`); the endpoint editor accepts IPv4, bare/bracketed IPv6 and DNS
+  names and normalizes via the backend response. `ipv6_prerequisites_missing`
+  (boot fail-closed) and `wireguardIpv6PrerequisitesMissing` map to localized
+  EN/DE messages; all Phase 2a copy claiming IPv6/DNS deferral is removed.
+  Client-config/QR download behavior is unchanged (`no-store`, Blob,
+  revoke) and no longer described as IPv4-only in Full. No Phase 3 provider
+  controls. DE/EN parity, labels, focus and 44 px touch targets are covered
+  by Vitest and a mocked-API Playwright check (EN 1280 px, DE 390 px).
+* **Exclusions:** outgoing provider (Phase 3), #94 backup provider (restore
+  hook wipes IPv6 state/ULA), Device/User authorization (Phase 4), VM106 live
+  IPv6/NAT66/CoreDNS/MTU matrix (QA scope).
 
 ## Security model and limits
 

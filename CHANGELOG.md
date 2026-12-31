@@ -11,6 +11,27 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 2b Developer UI (Vue, issues #93/#107):** the Developer
+  WireGuard tab now matches the Phase 2b backend. FULL shows the dual-stack
+  facts (MTU 1280, `dnsPushed=true`, DNS servers `<ula>::1, 10.13.13.1`, ULA
+  prefix, server `<ula>::1`, IPv6 tunnel/DNS push/routing capabilities) with
+  a truthful no-RDNSS/DHCPv6/RA note; LITE stays IPv4-only (MTU 1420, no DNS
+  push, IPv6 leak warning) and AUS gating is unchanged. All Phase 2a copy
+  claiming IPv6/DNS deferral is removed. Preflight localizes `ipv6_ula`,
+  `ipv6_mtu` and `dns_resolver`, blocks FULL on any hard-gate FAIL, keeps the
+  warning confirmation flow and falls back gracefully for legacy check ids.
+  The per-peer routing editor accepts IPv4-only, mixed and IPv6-only CUSTOM
+  lists (including `::/0`) with backend-mirroring validation and displays
+  dual-stack resolved AllowedIPs (`0.0.0.0/0, ::/0`; LAN_ONLY adds
+  `fc00::/7`, `fe80::/10`); the LAN_ONLY warning rule is unchanged. Peer
+  views show `allowedIp6` and creation announces the `/128`; the endpoint
+  editor accepts IPv4, bare/bracketed IPv6 and DNS names with backend
+  normalization; `ipv6_prerequisites_missing` and
+  `wireguardIpv6PrerequisitesMissing` map to EN/DE messages. Client-config/QR
+  download behavior is unchanged and no longer described as IPv4-only in
+  Full. DE/EN parity, a11y/mobile and Vitest/Playwright checks extended; no
+  backend changes, provider UI, #94 backup or live VM106 IPv6 matrix.
+
 - **Diagnostics P2 follow-up (review #135 fixes):** known discovered
   device/host/SSID/user/identifier values are now replaced and verified even
   when adjacent to `.` `:` `_` `-` punctuation or when they are short/generic
@@ -56,6 +77,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   verbatim until a UI touch-up). SecretGuard additionally covers
   device/license credentials and Basic auth. P3 detail polish/cleanup and P4
   (#103 scanner/CI harness) remain follow-ups.
+
 - **WireGuard Phase 2b Full IPv6 tunnel + DNS push backend (issues #93/#107):**
   Full now runs the dual-stack server: per-install ULA `/64` in
   `/etc/wireguard/wg0.ip6` (`fd00::/8`, helper-generated once, canonical
@@ -88,9 +110,9 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `mtu`/`dnsPushed`/`dnsServers`/`ipv6.prefix` and
   `capabilities.ipv6Tunnel/dnsPush` (FULL), persists ULA/IPv6 state in
   DataSource and wipes it on reset/deactivation/factory reset/restore; DE/EN
-  check labels and docs updated. No Vue 2b UI, provider, #94 backup provider
-  or Device/User authorization; live IPv6/NAT66/CoreDNS/MTU matrix is QA
-  scope.
+  check labels and docs updated. Backend-only change (the Vue 2b UI is the
+  separate entry above); no provider, #94 backup provider or Device/User
+  authorization; live IPv6/NAT66/CoreDNS/MTU matrix is QA scope.
 
 - **Backup restore: system users with custom profiles (issue #129):** importing a
   v7 backup no longer fails with HTTP 500 `adminconsole.config_backup.error.import_failure`

@@ -51,14 +51,15 @@ const REQUIRED_ERROR_KEYS = [
     'WIREGUARD_INVALID_TUNNEL_MODE',
     'WIREGUARD_INVALID_CUSTOM_ROUTES',
     'WIREGUARD_MODE_SWITCH_FAILED',
+    'WIREGUARD_IPV6_PREREQUISITES_MISSING',
     'UNKNOWN'
 ];
 
 const WIREGUARD_CHECK_KEYS = [
     'DEVELOPER_MODE', 'MODE_SUPPORTED', 'OPENVPN_SERVER', 'WIREGUARD_HELPER', 'WIREGUARD_MODULE',
     'WIREGUARD_TOOLS', 'IPV4_DEFAULT_ROUTE', 'WIREGUARD_CONFIG_DIR', 'STALE_WIREGUARD_INTERFACE', 'ENDPOINT',
-    'DNS', 'VPN_CONNECT', 'IPV6_FEATURE', 'IPV6_GLOBAL_ADDRESS', 'IPV6_FORWARDING', 'IPV6_NAT', 'IPV6_LITE_LEAK',
-    'IPV6_TUNNEL_DEFERRED'
+    'DNS', 'DNS_RESOLVER', 'VPN_CONNECT', 'IPV6_FEATURE', 'IPV6_GLOBAL_ADDRESS', 'IPV6_FORWARDING', 'IPV6_NAT',
+    'IPV6_ULA', 'IPV6_MTU', 'IPV6_LITE_LEAK'
 ];
 
 describe('Developer Mode i18n', () => {
@@ -119,7 +120,7 @@ describe('Developer Mode i18n', () => {
         }
     });
 
-    it('keeps placeholders and Phase 2a routing keys consistent between English and German', () => {
+    it('keeps placeholders and Phase 2b routing keys consistent between English and German', () => {
         const enDev = flattenKeys(developerTree(enSettings));
         const deDev = flattenKeys(developerTree(deSettings));
         const placeholderPattern = /\{[A-Za-z0-9_]+\}/g;
@@ -133,8 +134,8 @@ describe('Developer Mode i18n', () => {
         });
         const enWg = developerTree(enSettings).WIREGUARD;
         const deWg = developerTree(deSettings).WIREGUARD;
-        ['TITLE', 'HINT', 'NO_RESTART_HINT', 'IPV6_INERT_HINT', 'LAN_ONLY_WARNING', 'UNAVAILABLE_HINT',
-            'ERROR_EMPTY', 'ERROR_TOO_MANY', 'ERROR_TOO_LONG', 'ERROR_INVALID_ENTRY', 'ERROR_IPV4_REQUIRED',
+        ['TITLE', 'HINT', 'NO_RESTART_HINT', 'IPV6_ACTIVE_HINT', 'LAN_ONLY_WARNING', 'UNAVAILABLE_HINT',
+            'ERROR_EMPTY', 'ERROR_TOO_MANY', 'ERROR_TOO_LONG', 'ERROR_INVALID_ENTRY',
             'ERROR_CONTROL', 'SAVE', 'SAVING', 'SAVED'].forEach((key) => {
             expect(typeof enWg.ROUTING[key], 'EN ROUTING.' + key).toBe('string');
             expect(enWg.ROUTING[key].trim().length, 'EN ROUTING.' + key).toBeGreaterThan(0);
@@ -142,13 +143,16 @@ describe('Developer Mode i18n', () => {
             expect(deWg.ROUTING[key].trim().length, 'DE ROUTING.' + key).toBeGreaterThan(0);
         });
         ['FULL_ACTIVE', 'FULL_NOT_RUNNING', 'CAPABILITIES_TITLE', 'PHASE', 'MTU', 'DNS_PUSHED', 'DNS_SERVERS', 'NONE',
-            'DEFERRED_PHASE_2B', 'ROUTING_API', 'IPV6_TUNNEL', 'DNS_PUSH_CAPABILITY', 'PHASE2A_NOTE'].forEach((key) => {
+            'ROUTING_API', 'IPV6_TUNNEL', 'DNS_PUSH_CAPABILITY', 'PHASE2B_NOTE', 'IPV6_AVAILABLE', 'IPV6_SERVER',
+            'IPV6_DNS_NOTE', 'LAST_ERROR_IPV6_PREREQUISITES'].forEach((key) => {
             expect(typeof enWg.STATUS[key], 'EN STATUS.' + key).toBe('string');
-            expect(typeof deWg.STATUS[key], 'DE STATUS.' + key).toBe('string');
+            expect(deWg.STATUS[key], 'DE STATUS.' + key).toBeTruthy();
+            expect(String(enWg.STATUS[key]).trim().length, 'EN STATUS.' + key).toBeGreaterThan(0);
+            expect(String(deWg.STATUS[key]).trim().length, 'DE STATUS.' + key).toBeGreaterThan(0);
         });
-        expect(enWg.MODE.FULL_TITLE).toBe('Full (IPv4 routing)');
-        expect(deWg.MODE.FULL_TITLE).toBe('Full (IPv4-Routing)');
-        ['FULL_SUMMARY', 'PHASE2A_HINT', 'FULL_WARNING'].forEach((key) => {
+        expect(enWg.MODE.FULL_TITLE).toBe('Full (dual-stack IPv6, DNS push)');
+        expect(deWg.MODE.FULL_TITLE).toBe('Full (Dual-Stack IPv6, DNS-Push)');
+        ['FULL_SUMMARY', 'PHASE2B_HINT', 'FULL_WARNING'].forEach((key) => {
             expect(enWg.MODE[key].trim().length, 'EN MODE.' + key).toBeGreaterThan(20);
             expect(deWg.MODE[key].trim().length, 'DE MODE.' + key).toBeGreaterThan(20);
         });
@@ -160,5 +164,52 @@ describe('Developer Mode i18n', () => {
         expect(deWg.MODE.FULL_WARNING).toContain('den Tunnel');
         expect(deWg.MODE.IPV6_WARNING).toContain('den Tunnel');
         expect(deWg.MODE.FULL_WARNING).not.toContain('das Tunnel');
+    });
+
+    it('contains no obsolete Phase 2a deferral copy and states the Phase 2b IPv6/DNS facts', () => {
+        const enWg = developerTree(enSettings).WIREGUARD;
+        const deWg = developerTree(deSettings).WIREGUARD;
+        const enFlat = flattenKeys(enWg);
+        const deFlat = flattenKeys(deWg);
+        const obsolete = /Phase 2a|deferred to Phase 2b|until Phase 2b|follows? in Phase 2b|Not yet \(Phase 2b\)/i;
+        Object.keys(enFlat).forEach((key) => {
+            expect(String(enFlat[key]), 'EN ' + key).not.toMatch(obsolete);
+        });
+        Object.keys(deFlat).forEach((key) => {
+            expect(String(deFlat[key]), 'DE ' + key).not.toMatch(obsolete);
+        });
+        expect(enWg.CHECK.IPV6_TUNNEL_DEFERRED).toBeUndefined();
+        expect(deWg.CHECK.IPV6_TUNNEL_DEFERRED).toBeUndefined();
+        expect(enWg.STATUS.DEFERRED_PHASE_2B).toBeUndefined();
+        expect(deWg.STATUS.DEFERRED_PHASE_2B).toBeUndefined();
+        expect(enWg.ROUTING.ERROR_IPV4_REQUIRED).toBeUndefined();
+        expect(deWg.ROUTING.ERROR_IPV4_REQUIRED).toBeUndefined();
+        const enErrors = developerTree(enSettings).ERROR;
+        const deErrors = developerTree(deSettings).ERROR;
+        expect(enWg.ROUTING.ERROR_INVALID_ENTRY).toContain('fd00::/8');
+        expect(enErrors.WIREGUARD_INVALID_CUSTOM_ROUTES).not.toContain('until Phase 2b');
+        expect(enErrors.WIREGUARD_INVALID_CUSTOM_ROUTES).toContain('IPv6-only');
+        expect(deErrors.WIREGUARD_INVALID_CUSTOM_ROUTES).toContain('IPv6');
+        expect(enErrors.WIREGUARD_IPV6_PREREQUISITES_MISSING).toContain('IPv6');
+        expect(deErrors.WIREGUARD_IPV6_PREREQUISITES_MISSING).toContain('IPv6');
+        expect(enWg.STATUS.LAST_ERROR_IPV6_PREREQUISITES).toContain('IPv6');
+        expect(deWg.STATUS.LAST_ERROR_IPV6_PREREQUISITES).toContain('IPv6');
+        expect(enWg.MODE.FULL_WARNING).toContain('dual-stack IPv6 tunnel');
+        expect(enWg.MODE.FULL_WARNING).toContain('kill switch');
+        expect(enWg.MODE.IPV6_WARNING).toContain('Lite is IPv4-only');
+        expect(enWg.MODE.IPV6_WARNING).not.toContain('Lite and Full');
+        expect(enWg.PEERS.HINT).toContain('dual-stack');
+        expect(deWg.PEERS.HINT).toContain('Dual-Stack');
+        expect(enWg.PEERS.HINT).not.toContain('IPv4-only client configuration');
+        expect(enWg.ROUTING.CUSTOM_HINT).toContain('IPv6-only');
+        expect(enWg.ROUTING.IPV6_ACTIVE_HINT).toContain('::/0');
+        expect(enWg.STATUS.PHASE2B_NOTE).toContain('MTU 1280');
+        expect(enWg.STATUS.PHASE2B_NOTE).toContain('DNS push');
+        expect(enWg.STATUS.IPV6_DNS_NOTE).toContain('RDNSS');
+        expect(enWg.ENDPOINT.HOST).toContain('IPv6');
+        expect(enWg.ENDPOINT.INVALID_HOST).toContain('IPv6');
+        expect(enWg.PEERS.CREATED_DUAL).toContain('{ip6}');
+        expect(enWg.PEERS.LAN_ACCESS_HINT).toContain('fc00::/7');
+        expect(deWg.PEERS.LAN_ACCESS_HINT).toContain('fc00::/7');
     });
 });

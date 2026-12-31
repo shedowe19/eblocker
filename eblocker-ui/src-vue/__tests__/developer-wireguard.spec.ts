@@ -13,6 +13,7 @@ import {
     developerErrorKey,
     isValidWireGuardEndpointHost,
     isValidWireGuardPeerName,
+    normalizeWireGuardEndpointHost,
     normalizeWireGuardMode,
     normalizeWireGuardTunnelMode,
     parseWireGuardTunnelMode,
@@ -63,6 +64,18 @@ const PEER_LAN = {
     customAllowedIps: [],
     resolvedAllowedIps: ['192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16']
 };
+const ULA_PREFIX = 'fd12:3456:789a:1::/64';
+const ULA_SERVER = 'fd12:3456:789a:1::1';
+const PEER_FULL_1 = {
+    ...PEER_1,
+    allowedIp6: 'fd12:3456:789a:1::2/128',
+    resolvedAllowedIps: ['0.0.0.0/0', '::/0']
+};
+const PEER_FULL_LAN = {
+    ...PEER_LAN,
+    allowedIp6: 'fd12:3456:789a:1::4/128',
+    resolvedAllowedIps: ['192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16', 'fc00::/7', 'fe80::/10']
+};
 const SECRET_CONFIG = '[Interface]\nPrivateKey = SYNTHETIC-PRIVATE-KEY\n\n[Peer]\nPublicKey = SERVER-PUBLIC\n';
 const HANDSHAKE_EPOCH = 1798622400;
 
@@ -70,6 +83,8 @@ function makeStatus(overrides: Record<string, any> = {}): Record<string, any> {
     const runtime = overrides.runtime || {};
     const ipv6 = overrides.ipv6 || {};
     const capabilities = overrides.capabilities || {};
+    const full = overrides.mode === 'FULL';
+    const dnsPushed = full && ipv6.dnsPushed !== false && overrides.dnsPushed !== false;
     const body: Record<string, any> = {
         mode: 'AUS',
         enabled: false,
@@ -88,27 +103,27 @@ function makeStatus(overrides: Record<string, any> = {}): Record<string, any> {
             ...runtime
         },
         ipv6: {
-            available: false,
-            featureEnabled: false,
-            globalAddressPresent: false,
-            forwardingEnabled: false,
-            natAvailable: false,
-            prefix: null,
-            dnsPushed: false,
-            routingApi: false,
+            available: full,
+            featureEnabled: full,
+            globalAddressPresent: full,
+            forwardingEnabled: full,
+            natAvailable: full,
+            prefix: full ? ULA_PREFIX : null,
+            dnsPushed,
+            routingApi: full,
             leakWarning: false,
             ...ipv6
         },
         capabilities: {
-            routingApi: overrides.mode === 'FULL',
-            ipv6Tunnel: false,
-            dnsPush: false,
+            routingApi: full,
+            ipv6Tunnel: full,
+            dnsPush: full,
             phase: 2,
             ...capabilities
         },
-        mtu: 1420,
-        dnsPushed: false,
-        dnsServers: [],
+        mtu: full ? 1280 : 1420,
+        dnsPushed,
+        dnsServers: dnsPushed ? [ULA_SERVER, '10.13.13.1'] : [],
         ...overrides
     };
     return body;
@@ -174,10 +189,10 @@ function makeDeveloperStub(state: { active: boolean }, overrides: Record<string,
                 tunnelMode,
                 customAllowedIps,
                 resolvedAllowedIps: tunnelMode === 'LAN_ONLY'
-                    ? ['192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16']
+                    ? ['192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16', 'fc00::/7', 'fe80::/10']
                     : tunnelMode === 'CUSTOM'
-                        ? customAllowedIps.filter((entry) => entry.indexOf(':') < 0)
-                        : ['0.0.0.0/0']
+                        ? customAllowedIps
+                        : ['0.0.0.0/0', '::/0']
             }
         })),
         getWireGuardClientConfig: vi.fn(async (peerId: number) => ({
@@ -437,10 +452,36 @@ describe('DeveloperService WireGuard API', () => {
         expect(isValidWireGuardEndpointHost(' vpn.example.com')).toBe(false);
         expect(isValidWireGuardEndpointHost('http://vpn.example.com')).toBe(false);
         expect(isValidWireGuardEndpointHost('vpn.example.com:51820')).toBe(false);
-        expect(isValidWireGuardEndpointHost('2001:db8::1')).toBe(false);
+        expect(isValidWireGuardEndpointHost('2001:db8::1')).toBe(true);
+        expect(isValidWireGuardEndpointHost('[2001:0db8:0:0:0:0:0:42]')).toBe(true);
+        expect(isValidWireGuardEndpointHost('2001:DB8::1')).toBe(true);
+        expect(isValidWireGuardEndpointHost('::1')).toBe(true);
+        expect(isValidWireGuardEndpointHost('[fd00::42]')).toBe(true);
+        expect(isValidWireGuardEndpointHost('[2001:db8::1')).toBe(false);
+        expect(isValidWireGuardEndpointHost('2001:db8::1]')).toBe(false);
+        expect(isValidWireGuardEndpointHost('[[2001:db8::1]]')).toBe(false);
+        expect(isValidWireGuardEndpointHost('fe80::1%eth0')).toBe(false);
+        expect(isValidWireGuardEndpointHost('2001:db8::zz')).toBe(false);
+        expect(isValidWireGuardEndpointHost('[1.2.3.4]')).toBe(false);
+        expect(isValidWireGuardEndpointHost('[vpn.example.com]')).toBe(false);
+        expect(isValidWireGuardEndpointHost('https://2001:db8::1')).toBe(false);
+        expect(isValidWireGuardEndpointHost('2001:db8::1/path')).toBe(false);
         expect(isValidWireGuardEndpointHost('bad host')).toBe(false);
         expect(isValidWireGuardEndpointHost('999.1.1.1')).toBe(false);
         expect(isValidWireGuardEndpointHost('a'.repeat(254))).toBe(false);
+
+        // Endpoint host normalization mirrors WireGuardEndpointValidator.
+        expect(normalizeWireGuardEndpointHost('2001:DB8::1')).toBe('2001:db8::1');
+        expect(normalizeWireGuardEndpointHost('[2001:0db8:0:0:0:0:0:42]')).toBe('2001:db8::42');
+        expect(normalizeWireGuardEndpointHost('[fd00::42]')).toBe('fd00::42');
+        expect(normalizeWireGuardEndpointHost('VPN.Example.org')).toBe('vpn.example.org');
+        expect(normalizeWireGuardEndpointHost('203.0.113.42')).toBe('203.0.113.42');
+        expect(normalizeWireGuardEndpointHost('[2001:db8::1')).toBeNull();
+        expect(normalizeWireGuardEndpointHost('fe80::1%eth0')).toBeNull();
+        expect(normalizeWireGuardEndpointHost('vpn.example.org:51820')).toBeNull();
+        expect(normalizeWireGuardEndpointHost('https://vpn.example.org')).toBeNull();
+        expect(normalizeWireGuardEndpointHost('vpn.example.org/path')).toBeNull();
+        expect(normalizeWireGuardEndpointHost('bad host!')).toBeNull();
 
         expect(isValidWireGuardPeerName('laptop')).toBe(true);
         expect(isValidWireGuardPeerName('  laptop  ')).toBe(true);
@@ -469,6 +510,10 @@ describe('DeveloperService WireGuard API', () => {
             .toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_INVALID_MODE');
         expect(developerErrorKey(new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardPeerUpdateFailed')))
             .toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_PEER_UPDATE_FAILED');
+        expect(developerErrorKey(new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardIpv6PrerequisitesMissing')))
+            .toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_IPV6_PREREQUISITES_MISSING');
+        expect(developerErrorKey(new ApiError(400, 'Bad Request', 'adminconsole.developer.error.wireguardIpv6PrerequisitesMissing')))
+            .toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_IPV6_PREREQUISITES_MISSING');
         expect(wireGuardErrorKey(new ApiError(0, 'timeout', undefined)))
             .toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.ERROR.OFFLINE');
         expect(wireGuardErrorKey(new ApiError(503, 'Service Unavailable', null)))
@@ -564,13 +609,20 @@ describe('DeveloperService WireGuard API', () => {
             .rejects.toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_INVALID_CUSTOM_ROUTES');
         await expect(service.setWireGuardPeerRouting(1, 'BOGUS', []))
             .rejects.toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_INVALID_TUNNEL_MODE');
-        await expect(service.setWireGuardPeerRouting(1, 'CUSTOM', ['fd00::/64']))
-            .rejects.toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_INVALID_CUSTOM_ROUTES');
         await expect(service.setWireGuardPeerRouting(1, 'CUSTOM', ['not-a-cidr']))
             .rejects.toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_INVALID_CUSTOM_ROUTES');
         await expect(service.setWireGuardPeerRouting(0, 'CUSTOM', ['10.0.0.0/8']))
             .rejects.toBe('ADMINCONSOLE.DEVELOPER.ERROR.INVALID_REQUEST');
         expect(routingBodies).toHaveLength(2);
+
+        // Phase 2b: IPv6-only CUSTOM lists are valid (including ::/0) and are canonicalized.
+        const ipv6Only = await service.setWireGuardPeerRouting(1, 'CUSTOM', ['FD00:0:0:0::1/64', '2001:0db8::/32', '::/0']);
+        expect(routingBodies[2]).toEqual({
+            tunnelMode: 'CUSTOM',
+            customAllowedIps: ['fd00::/64', '2001:db8::/32', '::/0']
+        });
+        expect(ipv6Only.data.tunnelMode).toBe('CUSTOM');
+        expect(routingBodies).toHaveLength(3);
     });
 
     it('maps routing backend errors (400/404/409/500/offline) to localized keys', async () => {
@@ -680,11 +732,13 @@ describe('DeveloperService WireGuard API', () => {
         const control = validateWireGuardCustomRoutes(['10.0.0.0/8\u0007']);
         expect(control.ok).toBe(false);
         expect(control.reason).toBe('controlCharacter');
-        const ipv6Only = validateWireGuardCustomRoutes(['fd00::/8', '2001:db8::/32']);
-        expect(ipv6Only.ok).toBe(false);
-        expect(ipv6Only.reason).toBe('ipv4Required');
-        const mixed = validateWireGuardCustomRoutes(['10.0.0.1/8', 'FD00:0:0:0::1/64', '10.0.0.0/8']);
-        expect(mixed).toEqual({ ok: true, entries: ['10.0.0.0/8', 'fd00::/64'] });
+        // Phase 2b: IPv6-only, mixed and ::/0 CUSTOM lists are valid.
+        const ipv6Only = validateWireGuardCustomRoutes(['fd00:0:0:0::1/8', '2001:0db8::/32', 'fd00::/8']);
+        expect(ipv6Only).toEqual({ ok: true, entries: ['fd00::/8', '2001:db8::/32'] });
+        const defaultV6 = validateWireGuardCustomRoutes(['::/0']);
+        expect(defaultV6).toEqual({ ok: true, entries: ['::/0'] });
+        const mixed = validateWireGuardCustomRoutes(['10.0.0.1/8', 'FD00:0:0:0::1/64', '10.0.0.0/8', '::/0']);
+        expect(mixed).toEqual({ ok: true, entries: ['10.0.0.0/8', 'fd00::/64', '::/0'] });
         const maxEntries = validateWireGuardCustomRoutes(
             Array.from({ length: 64 }, (_, index) => '10.0.' + (index + 1) + '.0/24'));
         expect(maxEntries.ok).toBe(true);
@@ -710,6 +764,23 @@ describe('DeveloperService WireGuard API', () => {
             .toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.ERROR.OFFLINE');
         expect(wireGuardRoutingErrorKey('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_PEER_UPDATE_FAILED'))
             .toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_PEER_UPDATE_FAILED');
+        expect(wireGuardCheckLabelKey({
+            id: 'ipv6_ula',
+            status: 'PASS',
+            messageKey: 'adminconsole.developer.wireguard.check.ipv6_ula'
+        })).toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.CHECK.IPV6_ULA');
+        expect(wireGuardCheckLabelKey({
+            id: 'ipv6_mtu',
+            status: 'PASS',
+            messageKey: 'adminconsole.developer.wireguard.check.ipv6_mtu'
+        })).toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.CHECK.IPV6_MTU');
+        expect(wireGuardCheckLabelKey({
+            id: 'dns_resolver',
+            status: 'FAIL',
+            messageKey: 'adminconsole.developer.wireguard.check.dns_resolver'
+        })).toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.CHECK.DNS_RESOLVER');
+        // Legacy Phase 2a check ids still map to a deterministic label key; the UI
+        // falls back gracefully when the obsolete locale key is absent.
         expect(wireGuardCheckLabelKey({
             id: 'ipv6_tunnel_deferred',
             status: 'WARN',
@@ -848,15 +919,29 @@ describe('DeveloperWireGuardTab gating and initial status', () => {
         expect(statusText).toContain('wg0');
         expect(statusText).toContain('up');
         expect(statusText).toContain(PUBLIC_KEY);
-        expect(statusText).toContain('Starting WireGuard Lite failed; the previous state was restored.');
+        expect(statusText).toContain('Starting WireGuard failed; the previous state was restored.');
         expect(statusText).toContain('WireGuard runtime status is currently unavailable.');
-        expect(statusText).toContain('IPv6 (read-only)');
+        expect(statusText).toContain('IPv6 and tunnel DNS');
+        expect(statusText).toContain('IPv6/DNS prerequisites');
         expect(statusText).toContain('IPv6 forwarding');
         expect(statusText).toContain('DNS pushed');
         const leak = h.wrapper.get('.settings-wireguard-status .settings-wireguard-leak-warning');
         expect(leak.attributes('role')).toBe('alert');
         expect(leak.text()).toContain('IPv6 leak warning');
+        expect(leak.text()).toContain('Lite is IPv4-only');
         expect(leak.text()).toContain('not tunneled');
+        expect(leak.text()).toContain('Full provides the IPv6 tunnel');
+        // LITE stays IPv4-only: MTU 1420, no DNS push/servers, no IPv6 tunnel/DNS push capability.
+        const status = h.wrapper.get('.settings-wireguard-status');
+        expect(status.get('[data-testid="wireguard-mtu"]').text()).toBe('1420');
+        expect(status.get('[data-testid="wireguard-dns-pushed"]').text()).toBe('No');
+        expect(status.get('[data-testid="wireguard-dns-servers"]').text()).toBe('None');
+        expect(status.get('[data-testid="wireguard-cap-routing-api"]').text()).toBe('No');
+        expect(status.get('[data-testid="wireguard-cap-ipv6-tunnel"]').text()).toBe('No');
+        expect(status.get('[data-testid="wireguard-cap-dns-push"]').text()).toBe('No');
+        expect(status.find('[data-testid="wireguard-ipv6-dns-note"]').exists()).toBe(false);
+        expect(status.get('[data-testid="wireguard-phase2b-note"]').text())
+            .toContain('Lite stays IPv4-only without DNS push or IPv6 tunnel');
 
         const preflight = h.wrapper.get('.settings-wireguard-preflight');
         expect(preflight.get('table caption').text()).toBe('Preflight checks for target mode Lite (IPv4)');
@@ -1156,7 +1241,8 @@ describe('DeveloperWireGuardTab endpoint', () => {
         await endpoint.get('form').trigger('submit');
         await flush();
         expect(h.developer.setWireGuardEndpoint).not.toHaveBeenCalled();
-        expect(endpoint.get('[role="alert"]').text()).toContain('Enter a valid IPv4 address or bare DNS name');
+        expect(endpoint.get('[role="alert"]').text())
+            .toContain('Enter a valid IPv4 address, IPv6 literal (bare or [bracketed]) or bare DNS name');
         expect(endpoint.get('input[name="wireguardEndpointHost"]').attributes('aria-invalid')).toBe('true');
         expect(document.activeElement).toBe(endpoint.get('#wireguard-endpoint-host-error').element);
 
@@ -1196,6 +1282,47 @@ describe('DeveloperWireGuardTab endpoint', () => {
         expect(alert.text()).toContain('Invalid WireGuard endpoint.');
         expect(document.activeElement).toBe(alert.element);
         expect(h.notifications.error).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_INVALID_ENDPOINT');
+    });
+
+    it('accepts IPv6 endpoints (bare and bracketed), shows the normalized host and rejects invalid IPv6 literals locally', async () => {
+        const setEndpoint = vi.fn(async (config: any) => ({
+            data: { type: config.type, host: config.host === '[2001:0db8:0:0:0:0:0:42]' ? '2001:db8::42' : config.host }
+        }));
+        const h = setup({
+            mode: 'FULL',
+            developerOverrides: { setWireGuardEndpoint: setEndpoint }
+        });
+        await flush();
+        const endpoint = h.wrapper.get('.settings-wireguard-endpoint');
+        expect(endpoint.get('[data-testid="wireguard-endpoint-ipv6-hint"]').text())
+            .toContain('IPv6 endpoints are accepted as bare or [bracketed] literals');
+        expect(endpoint.text()).toContain('Host (IPv4 address, IPv6 address or DNS name)');
+        const input = endpoint.get('input[name="wireguardEndpointHost"]');
+        const submit = () => endpoint.get('form').trigger('submit');
+
+        for (const invalid of ['fe80::1%eth0', '[2001:db8::1', '2001:db8::1]', '2001:db8::zz', '[1.2.3.4]', 'vpn.example.com:51820']) {
+            await input.setValue(invalid);
+            await submit();
+            await flush();
+            expect(setEndpoint, invalid).not.toHaveBeenCalled();
+            expect(endpoint.get('[role="alert"]').text()).toContain('IPv6 literal');
+            expect(input.attributes('aria-invalid')).toBe('true');
+        }
+
+        await input.setValue('[2001:0db8:0:0:0:0:0:42]');
+        await submit();
+        await flush();
+        expect(setEndpoint).toHaveBeenCalledTimes(1);
+        expect(setEndpoint).toHaveBeenCalledWith({ type: 'FIXED_IP', host: '[2001:0db8:0:0:0:0:0:42]' });
+        expect((input.element as HTMLInputElement).value).toBe('2001:db8::42');
+        expect(endpoint.get('.settings-success-text').text()).toBe('Endpoint saved.');
+        expect(input.attributes('aria-invalid')).toBe('false');
+
+        await input.setValue('2001:db8::99');
+        await submit();
+        await flush();
+        expect(setEndpoint).toHaveBeenLastCalledWith({ type: 'FIXED_IP', host: '2001:db8::99' });
+        expect((input.element as HTMLInputElement).value).toBe('2001:db8::99');
     });
 });
 
@@ -1239,6 +1366,49 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
         expect(peers.get('.settings-wireguard-alert[role="alert"]').text())
             .toContain('The WireGuard peer could not be created.');
         expect(h.notifications.error).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_PEER_CREATE_FAILED');
+    });
+
+    it('shows peer allowedIp6 in Full and announces the dual-stack IPv6 address on creation', async () => {
+        const createdPeer = {
+            ...PEER_FULL_1,
+            id: 4,
+            name: 'laptop-dave',
+            publicKey: 'peer-key-4',
+            allowedIp: '10.13.13.5/32',
+            allowedIp6: 'fd12:3456:789a:1::5/128',
+            resolvedAllowedIps: ['0.0.0.0/0', '::/0']
+        };
+        const h = setup({
+            mode: 'FULL',
+            developerOverrides: {
+                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_FULL_1, PEER_FULL_LAN] })),
+                createWireGuardPeer: vi.fn(async () => ({ data: createdPeer }))
+            }
+        });
+        await flush();
+        const peers = h.wrapper.get('.settings-wireguard-peers');
+        expect(peers.text()).toContain('dual-stack with IPv6 address');
+        expect(peers.findAll('thead th').map((header) => header.text())).toEqual([
+            'Name', 'IPv4 address', 'IPv6 address', 'Public key', 'Latest handshake', 'RX / TX', 'LAN access', 'Actions'
+        ]);
+        const rows = peers.findAll('tbody tr');
+        expect(rows[0].get('[data-testid="wireguard-peer-ipv6-1"]').text()).toBe('fd12:3456:789a:1::2/128');
+        expect(rows[0].text()).toContain('10.13.13.2/32');
+        expect(rows[1].get('[data-testid="wireguard-peer-ipv6-3"]').text()).toBe('fd12:3456:789a:1::4/128');
+        expect(peers.text()).toContain('IPv4 RFC1918 + IPv6 fc00::/7 and fe80::/10');
+
+        await peers.get('input[name="wireguardPeerName"]').setValue('  laptop-dave  ');
+        await peers.get('form').trigger('submit');
+        await flush();
+        expect(h.developer.createWireGuardPeer).toHaveBeenCalledWith('laptop-dave');
+        expect(peers.get('[role="status"]').text())
+            .toContain('Peer "laptop-dave" created with addresses 10.13.13.5/32 and fd12:3456:789a:1::5/128.');
+        expect(h.notifications.info).toHaveBeenCalledWith(
+            'ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.CREATED_DUAL',
+            { name: 'laptop-dave', ip: '10.13.13.5/32', ip6: 'fd12:3456:789a:1::5/128' }
+        );
+        expect(peers.findAll('tbody tr')).toHaveLength(3);
+        expect(peers.get('[data-testid="wireguard-peer-ipv6-4"]').text()).toBe('fd12:3456:789a:1::5/128');
     });
 
     it('deletes a peer only after confirmation and keeps the row on failure', async () => {
@@ -1508,15 +1678,18 @@ describe('DeveloperWireGuardTab reset and German localization', () => {
         expect(root.get('.settings-wireguard-status h5').text()).toBe('Laufzeitstatus');
         expect(root.get('.settings-wireguard-status').text()).toContain('Lite (IPv4)');
         expect(root.get('.settings-wireguard-status').text()).toContain('Ja');
-        expect(root.get('.settings-wireguard-status').text()).toContain('IPv6 (nur lesend)');
+        expect(root.get('.settings-wireguard-status').text()).toContain('IPv6 und Tunnel-DNS');
+        expect(root.get('.settings-wireguard-status').text()).toContain('Funktionen in Phase 2b');
         expect(root.get('#wireguard-mode-title').text()).toBe('Modus und Vorprüfung');
         const legend = root.get('.settings-wireguard-mode-fieldset legend').text();
         expect(legend).toBe('Experimentmodus');
         const modeOptions = root.findAll('.settings-wireguard-mode-option');
         expect(modeOptions[0].text()).toContain('Aus (AUS)');
         expect(modeOptions[1].text()).toContain('Lite (nur IPv4)');
-        expect(root.get('.settings-wireguard-mode').text()).toContain('Full (IPv4-Routing)');
-        expect(root.get('.settings-wireguard-mode').text()).toContain('Gleiche IPv4-wg0-Laufzeit wie Lite');
+        expect(root.get('.settings-wireguard-mode').text()).toContain('Full (Dual-Stack IPv6, DNS-Push)');
+        expect(root.get('.settings-wireguard-mode').text()).toContain('Dual-Stack-wg0-Laufzeit');
+        expect(root.get('.settings-wireguard-status').text()).toContain('MTU');
+        expect(root.get('.settings-wireguard-status [data-testid="wireguard-mtu"]').text()).toBe('1420');
 
         const leak = root.get('.settings-wireguard-mode .settings-wireguard-leak-warning');
         expect(leak.attributes('role')).toBe('alert');
@@ -1828,30 +2001,32 @@ describe('DeveloperWireGuardTab review fixes and AUS gating alignment', () => {
 });
 
 describe('DeveloperWireGuardTab Full mode and routing editor', () => {
-    it('shows Full mode distinctly with phase 2a facts and capability flags', async () => {
-        const deferredCheck = {
-            id: 'ipv6_tunnel_deferred',
-            status: 'WARN',
-            messageKey: 'adminconsole.developer.wireguard.check.ipv6_tunnel_deferred',
-            value: 'ipv4RoutingOnly'
-        };
+    it('shows Full mode distinctly with Phase 2b dual-stack, DNS, MTU 1280 and capability facts', async () => {
+        const check = (id: string, status: string, value: string) => ({
+            id,
+            status,
+            messageKey: 'adminconsole.developer.wireguard.check.' + id,
+            value
+        });
         const h = setup({
             mode: 'FULL',
             developerOverrides: {
-                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1, PEER_LAN] })),
+                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_FULL_1, PEER_FULL_LAN] })),
                 getWireGuardPreflight: vi.fn(async (target: string) => ({
                     data: makeReport({
                         targetMode: target,
-                        warnings: 1,
-                        requiresConfirmation: true,
+                        warnings: 0,
+                        requiresConfirmation: false,
                         checks: [
-                            {
-                                id: 'developer_mode',
-                                status: 'PASS',
-                                messageKey: 'adminconsole.developer.wireguard.check.developer_mode',
-                                value: 'active'
-                            },
-                            deferredCheck
+                            check('developer_mode', 'PASS', 'active'),
+                            check('dns', 'PASS', 'enabled'),
+                            check('dns_resolver', 'PASS', 'reachable'),
+                            check('ipv6_feature', 'PASS', 'enabled'),
+                            check('ipv6_global_address', 'PASS', 'present'),
+                            check('ipv6_forwarding', 'PASS', 'enabled'),
+                            check('ipv6_nat', 'PASS', 'available'),
+                            check('ipv6_ula', 'PASS', 'present'),
+                            check('ipv6_mtu', 'PASS', '1280')
                         ]
                     })
                 }))
@@ -1866,44 +2041,146 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
         const status = h.wrapper.get('.settings-wireguard-status');
         expect(status.attributes('data-mode')).toBe('FULL');
         expect(status.classes()).toContain('is-full-mode');
-        expect(status.get('[data-testid="wireguard-status-mode"]').text()).toBe('Full (IPv4 routing)');
-        expect(status.get('[data-testid="wireguard-full-active-note"]').text()).toContain('Full mode active (Phase 2a)');
-        expect(status.get('[data-testid="wireguard-full-active-note"]').text()).toContain('deferred to Phase 2b');
-        expect(status.get('[data-testid="wireguard-phase2a-note"]').text()).toContain('Phase 2a is IPv4-only');
-        expect(status.get('[data-testid="wireguard-phase2a-note"]').text()).toContain('deferred to Phase 2b');
+        expect(status.get('[data-testid="wireguard-status-mode"]').text()).toBe('Full (dual-stack IPv6 + DNS)');
+        const activeNote = status.get('[data-testid="wireguard-full-active-note"]').text();
+        expect(activeNote).toContain('Full mode active (Phase 2b)');
+        expect(activeNote).toContain('dual-stack');
+        expect(activeNote).toContain('MTU 1280');
+        expect(activeNote).toContain('DNS push');
+        expect(activeNote).toContain('no client-side kill switch');
+        expect(activeNote).not.toContain('Phase 2a');
+        expect(status.find('[data-testid="wireguard-phase2a-note"]').exists()).toBe(false);
+        const phaseNote = status.get('[data-testid="wireguard-phase2b-note"]').text();
+        expect(phaseNote).toContain('Full runs the dual-stack tunnel');
+        expect(phaseNote).toContain('MTU 1280');
+        expect(phaseNote).toContain('DNS push');
+        expect(phaseNote).toContain('Lite stays IPv4-only');
+        expect(status.text()).not.toContain('Phase 2a');
+        expect(status.text()).not.toContain('deferred to Phase 2b');
+        expect(status.text()).not.toContain('Not yet (Phase 2b)');
+
+        const ipv6Panel = status.get('[data-testid="wireguard-ipv6-status"]');
+        expect(ipv6Panel.text()).toContain('IPv6/DNS prerequisites');
+        expect(status.get('[data-testid="wireguard-ipv6-prefix"]').text()).toBe('fd12:3456:789a:1::/64');
+        expect(status.get('[data-testid="wireguard-ipv6-server"]').text()).toBe('fd12:3456:789a:1::1');
+        expect(ipv6Panel.text()).toContain('DNS pushed');
+        const dnsNote = status.get('[data-testid="wireguard-ipv6-dns-note"]').text();
+        expect(dnsNote).toContain('FULL_TUNNEL client configs receive DNS push');
+        expect(dnsNote).toContain('No RDNSS, DHCPv6 or RA');
+
         const capabilities = status.get('[data-testid="wireguard-capabilities"]');
         expect(capabilities.findAll('dt').map((entry) => entry.text())).toEqual([
             'API phase', 'MTU', 'DNS pushed', 'DNS servers', 'Per-peer routing API', 'IPv6 tunnel', 'DNS push'
         ]);
         expect(capabilities.findAll('dd').map((entry) => entry.text())).toEqual([
-            '2', '1420', 'No', 'None', 'Yes', 'Not yet (Phase 2b)', 'Not yet (Phase 2b)'
+            '2', '1280', 'Yes', 'fd12:3456:789a:1::1, 10.13.13.1', 'Yes', 'Yes', 'Yes'
         ]);
+        expect(status.text()).toContain('Phase 2b capabilities');
+
+        const fullOption = h.wrapper.get('.settings-wireguard-mode-option[data-mode="FULL"]');
+        expect(fullOption.text()).toContain('Full (dual-stack IPv6, DNS push)');
+        expect(fullOption.text()).toContain('Dual-stack wg0 runtime');
+        expect(fullOption.text()).toContain('MTU 1280');
+        expect(h.wrapper.get('.settings-wireguard-mode').text()).toContain('preflight blocks activation when any hard gate fails');
         const fullWarning = h.wrapper.get('[data-testid="wireguard-full-warning"]');
         expect(fullWarning.attributes('role')).toBe('alert');
-        expect(fullWarning.text()).toContain('Phase 2a Full is IPv4-only');
+        expect(fullWarning.text()).toContain('dual-stack IPv6 tunnel');
+        expect(fullWarning.text()).toContain('no client-side kill switch');
         expect(fullWarning.text()).toContain('do not restart wg0');
+        expect(fullWarning.text()).not.toContain('IPv4-only');
 
         const preflight = h.wrapper.get('.settings-wireguard-preflight');
-        expect(preflight.get('table caption').text()).toBe('Preflight checks for target mode Full (IPv4 routing)');
-        expect(preflight.text()).toContain('Full mode in Phase 2a enables IPv4 routing only');
-        expect(preflight.text()).toContain('Warning');
+        expect(preflight.get('table caption').text()).toBe('Preflight checks for target mode Full (dual-stack IPv6 + DNS)');
+        expect(preflight.text()).toContain('including IPv6/DNS gates in Full');
+        expect(preflight.text()).toContain('IPv6 feature must be enabled for Full (IPv6 tunnel)');
+        expect(preflight.text()).toContain('Persisted WireGuard ULA /64 prefix');
+        expect(preflight.text()).toContain('Dual-stack WireGuard MTU (1280, IPv6 minimum)');
+        expect(preflight.text()).toContain('Local eBlocker DNS listener on port 5300 is reachable for tunnel DNS');
+        expect(preflight.text()).toContain('1280');
+        expect(preflight.text()).toContain('reachable');
+        expect(preflight.text()).not.toContain('ipv6_tunnel_deferred');
+        expect(preflight.text()).not.toContain('Phase 2a');
+        const preflightRows = preflight.findAll('tbody tr');
+        expect(preflightRows).toHaveLength(9);
+        expect(preflightRows.every((row) => row.text().includes('Passed'))).toBe(true);
+        expect(preflight.get('.settings-wireguard-preflight-summary').text()).toBe('Preflight passed.');
+
         expect(h.wrapper.find('.settings-wireguard-endpoint form').exists()).toBe(true);
+        expect(h.wrapper.get('[data-testid="wireguard-endpoint-ipv6-hint"]').text()).toContain('[addr]:51820');
         expect(h.wrapper.find('.settings-wireguard-peers table').exists()).toBe(true);
         expect(h.wrapper.find('[data-testid="wireguard-routing-lite-hint"]').exists()).toBe(false);
+        const peersSection = h.wrapper.get('.settings-wireguard-peers');
+        expect(peersSection.get('thead').text()).toContain('IPv6 address');
+        expect(peersSection.text()).toContain('dual-stack with IPv6 address, AllowedIPs, MTU 1280');
+        expect(peersSection.text()).not.toContain('IPv4-only client configuration');
+        expect(peersSection.text()).not.toContain('Phase 2a');
+        expect(h.wrapper.get('[data-testid="wireguard-peer-ipv6-1"]').text()).toBe('fd12:3456:789a:1::2/128');
+        expect(h.wrapper.get('[data-testid="wireguard-peer-ipv6-3"]').text()).toBe('fd12:3456:789a:1::4/128');
 
         const routing = h.wrapper.get('[data-testid="wireguard-routing"]');
         expect(routing.text()).toContain('Per-peer routing (Full)');
         expect(routing.text()).toContain('Routing changes do not restart wg0');
-        expect(routing.text()).toContain('IPv6 CIDRs in CUSTOM lists are accepted and canonicalized');
-        expect(routing.text()).toContain('IPv6-only lists are rejected');
+        expect(routing.text()).toContain('IPv6 entries (including ::/0) are active in Full');
+        expect(routing.text()).not.toContain('IPv6-only lists are rejected');
+        expect(routing.text()).not.toContain('Phase 2b until');
+        expect(routing.text()).not.toContain('stay inert');
         expect(routing.findAll('.settings-wireguard-routing-card')).toHaveLength(2);
-        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text()).toBe('0.0.0.0/0');
+        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text()).toBe('0.0.0.0/0, ::/0');
         expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-3"]').text())
-            .toBe('192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8, 169.254.0.0/16');
+            .toBe('192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8, 169.254.0.0/16, fc00::/7, fe80::/10');
+        expect(routing.get('[data-routing-peer-id="1"] h5').text()).toContain('fd12:3456:789a:1::2/128');
+        expect(routing.get('[data-routing-peer-id="3"] h5').text()).toContain('fd12:3456:789a:1::4/128');
         expect(routing.get('[data-testid="wireguard-routing-lan-warning-3"]').text())
             .toContain('LAN_ONLY without LAN access');
         expect(routing.find('[data-testid="wireguard-routing-lan-warning-1"]').exists()).toBe(false);
         expect(h.developer.setWireGuardPeerRouting).not.toHaveBeenCalled();
+    });
+
+    it('localizes the new Phase 2b preflight check IDs and falls back gracefully for a legacy ipv6_tunnel_deferred check', async () => {
+        const check = (id: string, status: string, value: string) => ({
+            id,
+            status,
+            messageKey: 'adminconsole.developer.wireguard.check.' + id,
+            value
+        });
+        const legacyReport = makeReport({
+            targetMode: 'FULL',
+            warnings: 1,
+            requiresConfirmation: true,
+            checks: [
+                check('ipv6_ula', 'FAIL', 'overlap'),
+                check('ipv6_mtu', 'PASS', '1280'),
+                check('dns_resolver', 'FAIL', 'unreachable'),
+                check('ipv6_tunnel_deferred', 'WARN', 'ipv4RoutingOnly')
+            ]
+        });
+        const h = setup({
+            mode: 'AUS',
+            language: 'de',
+            developerOverrides: {
+                getWireGuardPreflight: vi.fn(async () => ({ data: legacyReport }))
+            }
+        });
+        await flush();
+        const preflight = h.wrapper.get('.settings-wireguard-preflight');
+        const rows = preflight.findAll('tbody tr');
+        expect(rows).toHaveLength(4);
+        expect(rows[0].text()).toContain('Fehlgeschlagen');
+        expect(rows[0].text()).toContain('Gespeichertes WireGuard-ULA-/64-Präfix');
+        expect(rows[0].text()).toContain('overlap');
+        expect(rows[1].text()).toContain('Bestanden');
+        expect(rows[1].text()).toContain('Dual-Stack-WireGuard-MTU (1280, IPv6-Minimum)');
+        expect(rows[1].text()).toContain('1280');
+        expect(rows[2].text()).toContain('Fehlgeschlagen');
+        expect(rows[2].text()).toContain('Lokaler eBlocker-DNS-Listener auf Port 5300 ist für Tunnel-DNS erreichbar');
+        expect(rows[2].text()).toContain('unreachable');
+        // Obsolete Phase 2a check renders gracefully through the generic messageKey fallback
+        // instead of showing a stale "deferred to Phase 2b" claim.
+        expect(rows[3].text()).toContain('Warnung');
+        expect(rows[3].text()).toContain('adminconsole.developer.wireguard.check.ipv6_tunnel_deferred');
+        expect(rows[3].text()).not.toContain('Phase 2a');
+        expect(rows[3].text()).not.toContain('Phase 2b');
+        expect(h.wrapper.find('[data-testid="wireguard-full-warning"]').exists()).toBe(false);
     });
 
     it('requires FULL preflight, warning confirmation and sends confirmWarnings for AUS → FULL', async () => {
@@ -1920,16 +2197,16 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
                     value: 'active'
                 },
                 {
-                    id: 'ipv6_tunnel_deferred',
+                    id: 'endpoint',
                     status: 'WARN',
-                    messageKey: 'adminconsole.developer.wireguard.check.ipv6_tunnel_deferred',
-                    value: 'ipv4RoutingOnly'
+                    messageKey: 'adminconsole.developer.wireguard.check.endpoint',
+                    value: 'not configured'
                 },
                 {
-                    id: 'ipv6_lite_leak',
+                    id: 'vpn_connect',
                     status: 'WARN',
-                    messageKey: 'adminconsole.developer.wireguard.check.ipv6_lite_leak',
-                    value: 'feature=true,global=true'
+                    messageKey: 'adminconsole.developer.wireguard.check.vpn_connect',
+                    value: '1'
                 }
             ]
         });
@@ -1968,8 +2245,9 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
 
         const fullWarning = h.wrapper.get('[data-testid="wireguard-full-warning"]');
         expect(fullWarning.attributes('role')).toBe('alert');
-        expect(fullWarning.text()).toContain('client IPv6 traffic is not tunneled');
+        expect(fullWarning.text()).toContain('dual-stack IPv6 tunnel');
         expect(fullWarning.text()).toContain('no client-side kill switch');
+        expect(fullWarning.text()).not.toContain('IPv4-only');
 
         await h.wrapper.get('[data-testid="wireguard-apply-mode"]').trigger('click');
         await flush();
@@ -1986,17 +2264,19 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
         expect(h.developer.setWireGuardMode).toHaveBeenCalledWith('FULL', true);
         expect(h.wrapper.get('.settings-wireguard-status').attributes('data-mode')).toBe('FULL');
         expect(h.wrapper.get('.settings-wireguard-status [data-testid="wireguard-status-mode"]').text())
-            .toBe('Full (IPv4 routing)');
+            .toBe('Full (dual-stack IPv6 + DNS)');
         expect(h.wrapper.find('[data-testid="wireguard-routing"]').exists()).toBe(true);
         expect(h.developer.getWireGuardEndpoint).toHaveBeenCalledTimes(1);
         expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(1);
         expect(h.wrapper.get('.settings-wireguard-preflight tbody').text())
-            .toContain('Full mode in Phase 2a enables IPv4 routing only');
+            .toContain('WireGuard server endpoint configuration.');
+        expect(h.wrapper.get('.settings-wireguard-preflight tbody').text())
+            .toContain('Active VPN Connect profiles are not affected by WireGuard.');
         expect(h.wrapper.get('.settings-wireguard-preflight-summary').text())
             .toContain('Preflight passed with 2 warning(s) that require confirmation.');
         expect(h.notifications.info).toHaveBeenCalledWith(
             'ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.APPLIED',
-            { mode: 'Full (IPv4 routing)' }
+            { mode: 'Full (dual-stack IPv6 + DNS)' }
         );
         expect(document.activeElement).toBe(h.wrapper.get('#wireguard-status-title').element);
     });
@@ -2039,10 +2319,83 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
         expect(h.notifications.error).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.WIREGUARD.CONFLICT.PREFLIGHT_FAILED');
     });
 
+    it('blocks FULL apply when the hard IPv6/DNS gates fail and localizes ipv6_ula, ipv6_mtu and dns_resolver', async () => {
+        const blockedReport = makeReport({
+            targetMode: 'FULL',
+            blocked: true,
+            passed: false,
+            warnings: 0,
+            checks: [
+                {
+                    id: 'ipv6_feature',
+                    status: 'FAIL',
+                    messageKey: 'adminconsole.developer.wireguard.check.ipv6_feature',
+                    value: 'disabled'
+                },
+                {
+                    id: 'ipv6_global_address',
+                    status: 'FAIL',
+                    messageKey: 'adminconsole.developer.wireguard.check.ipv6_global_address',
+                    value: 'absent'
+                },
+                {
+                    id: 'dns_resolver',
+                    status: 'FAIL',
+                    messageKey: 'adminconsole.developer.wireguard.check.dns_resolver',
+                    value: 'unreachable'
+                },
+                {
+                    id: 'ipv6_ula',
+                    status: 'FAIL',
+                    messageKey: 'adminconsole.developer.wireguard.check.ipv6_ula',
+                    value: 'overlap'
+                },
+                {
+                    id: 'ipv6_mtu',
+                    status: 'PASS',
+                    messageKey: 'adminconsole.developer.wireguard.check.ipv6_mtu',
+                    value: '1280'
+                }
+            ]
+        });
+        const h = setup({
+            developerOverrides: {
+                getWireGuardPreflight: vi.fn(async (target: string) => ({
+                    data: target === 'FULL' ? blockedReport : makeReport({ targetMode: target, warnings: 0 })
+                }))
+            }
+        });
+        await flush();
+        await h.wrapper.get('input[name="wireguardMode"][value="FULL"]').setValue();
+        await settle();
+        await h.wrapper.get('[data-testid="wireguard-apply-mode"]').trigger('click');
+        await flush();
+
+        expect(h.developer.getWireGuardPreflight).toHaveBeenLastCalledWith('FULL');
+        expect(h.confirm).not.toHaveBeenCalled();
+        expect(h.developer.setWireGuardMode).not.toHaveBeenCalled();
+        expect(h.wrapper.get('.settings-wireguard-status').attributes('data-mode')).toBe('AUS');
+        const alert = h.wrapper.get('.settings-wireguard-mode [role="alert"]');
+        expect(alert.text()).toContain('Preflight blocked the change');
+        expect(document.activeElement).toBe(alert.element);
+        const preflight = h.wrapper.get('.settings-wireguard-preflight');
+        expect(preflight.text()).toContain('Failed checks block the mode change');
+        const rows = preflight.findAll('tbody tr');
+        expect(rows.map((row) => row.attributes('data-status'))).toEqual(['FAIL', 'FAIL', 'FAIL', 'FAIL', 'PASS']);
+        expect(rows[2].text()).toContain('Local eBlocker DNS listener on port 5300 is reachable for tunnel DNS');
+        expect(rows[2].text()).toContain('unreachable');
+        expect(rows[3].text()).toContain('Persisted WireGuard ULA /64 prefix');
+        expect(rows[3].text()).toContain('overlap');
+        expect(rows[4].text()).toContain('Dual-stack WireGuard MTU (1280, IPv6 minimum)');
+        expect(rows[4].text()).toContain('1280');
+        expect(h.notifications.error).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.WIREGUARD.CONFLICT.PREFLIGHT_FAILED');
+    });
+
     it('switches LITE → FULL, reloads peers so resolved AllowedIPs reflect FULL and shows the routing editor', async () => {
         let mode = 'LITE';
         let peers = [{
             ...PEER_1,
+            allowedIp6: 'fd12:3456:789a:1::2/128',
             allowLanAccess: true,
             tunnelMode: 'LAN_ONLY',
             resolvedAllowedIps: ['0.0.0.0/0']
@@ -2064,7 +2417,10 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
                     if (target === 'FULL') {
                         peers = [{
                             ...peers[0],
-                            resolvedAllowedIps: ['192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16']
+                            resolvedAllowedIps: [
+                                '192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16',
+                                'fc00::/7', 'fe80::/10'
+                            ]
                         }];
                     }
                     return {
@@ -2083,6 +2439,9 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
             .toContain('available only in Full mode');
         expect(h.wrapper.find('[data-testid="wireguard-resolved-allowed-ips-1"]').exists()).toBe(false);
         expect(h.wrapper.find('[data-testid="wireguard-full-active-note"]').exists()).toBe(false);
+        expect(h.wrapper.find('[data-testid="wireguard-peer-ipv6-1"]').exists()).toBe(false);
+        expect(h.wrapper.get('[data-testid="wireguard-routing-lite-hint"]').text())
+            .toContain('without IPv6, DNS push or MTU 1280');
 
         await h.wrapper.get('input[name="wireguardMode"][value="FULL"]').setValue();
         await settle();
@@ -2093,12 +2452,13 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
         expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(2);
         expect(h.wrapper.find('[data-testid="wireguard-routing"]').exists()).toBe(true);
         expect(h.wrapper.find('[data-testid="wireguard-routing-lite-hint"]').exists()).toBe(false);
+        expect(h.wrapper.get('[data-testid="wireguard-peer-ipv6-1"]').text()).toBe('fd12:3456:789a:1::2/128');
         expect(h.wrapper.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text())
-            .toBe('192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8, 169.254.0.0/16');
+            .toBe('192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8, 169.254.0.0/16, fc00::/7, fe80::/10');
         const select = h.wrapper.get('select[name="wireguardRoutingMode-1"]');
         expect((select.element as HTMLSelectElement).value).toBe('LAN_ONLY');
         expect(h.wrapper.get('.settings-wireguard-status [data-testid="wireguard-status-mode"]').text())
-            .toBe('Full (IPv4 routing)');
+            .toBe('Full (dual-stack IPv6 + DNS)');
     });
 
     it('downgrades FULL → LITE with a danger confirmation, skips preflight and hides routing', async () => {
@@ -2290,13 +2650,14 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
         expect(document.activeElement).toBe(routing.get('#wireguard-routing-error-1').element);
         expect(textarea.attributes('aria-invalid')).toBe('true');
 
-        // IPv6-only list is rejected in Phase 2a.
-        await textarea.setValue('fd00::/8\n2001:db8::/32');
+        // Phase 2b: IPv6-only lists are no longer rejected client-side; an invalid mixed entry
+        // reports the invalid CIDR rather than an IPv4-required error.
+        await textarea.setValue('fd00::/8\n2001:db8::/32\nnot-a-cidr');
         await save();
         await flush();
         expect(h.developer.setWireGuardPeerRouting).not.toHaveBeenCalled();
-        expect(routing.get('#wireguard-routing-error-1').text())
-            .toContain('CUSTOM routing needs at least one IPv4 CIDR in Phase 2a');
+        expect(routing.get('#wireguard-routing-error-1').text()).toContain('Invalid CIDR "not-a-cidr"');
+        expect(routing.get('#wireguard-routing-error-1').text()).not.toContain('IPv4 CIDR');
         expect(routing.find('[data-testid="wireguard-routing-retry-1"]').exists()).toBe(false);
 
         // Malformed CIDR.
@@ -2324,10 +2685,10 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
 
     it('saves CUSTOM routing with canonical deduplicated CIDRs and updates effective AllowedIPs', async () => {
         let peer: any = {
-            ...PEER_1,
+            ...PEER_FULL_1,
             tunnelMode: 'FULL_TUNNEL',
             customAllowedIps: [],
-            resolvedAllowedIps: ['0.0.0.0/0']
+            resolvedAllowedIps: ['0.0.0.0/0', '::/0']
         };
         const h = setup({
             mode: 'FULL',
@@ -2338,7 +2699,7 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
                         ...peer,
                         tunnelMode: mode,
                         customAllowedIps: entries,
-                        resolvedAllowedIps: entries.filter((entry) => entry.indexOf(':') < 0)
+                        resolvedAllowedIps: entries
                     };
                     return { data: peer };
                 })
@@ -2346,6 +2707,7 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
         });
         await flush();
         const routing = h.wrapper.get('[data-testid="wireguard-routing"]');
+        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text()).toBe('0.0.0.0/0, ::/0');
         await routing.get('select[name="wireguardRoutingMode-1"]').setValue('CUSTOM');
         const textarea = routing.get('textarea[name="wireguardRoutingCustom-1"]');
         await textarea.setValue('10.0.0.1/8\n  FD00:0:0:0::1/64  \n10.0.0.0/8');
@@ -2354,7 +2716,7 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
 
         expect(h.developer.setWireGuardPeerRouting).toHaveBeenCalledTimes(1);
         expect(h.developer.setWireGuardPeerRouting).toHaveBeenCalledWith(1, 'CUSTOM', ['10.0.0.0/8', 'fd00::/64']);
-        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text()).toBe('10.0.0.0/8');
+        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text()).toBe('10.0.0.0/8, fd00::/64');
         const notice = routing.get('#wireguard-routing-notice-1');
         expect(notice.text()).toContain('Routing updated for "laptop-alice"');
         expect(notice.text()).toContain('wg0 was not restarted');
@@ -2366,13 +2728,97 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
         );
     });
 
+    it('saves IPv6-only and mixed CUSTOM routing including ::/0 with dual-stack resolved AllowedIPs', async () => {
+        let peer: any = {
+            ...PEER_FULL_1,
+            tunnelMode: 'FULL_TUNNEL',
+            customAllowedIps: [],
+            resolvedAllowedIps: ['0.0.0.0/0', '::/0']
+        };
+        const h = setup({
+            mode: 'FULL',
+            developerOverrides: {
+                getWireGuardPeers: vi.fn(async () => ({ data: [peer] })),
+                setWireGuardPeerRouting: vi.fn(async (id: number, mode: string, entries: string[]) => {
+                    peer = {
+                        ...peer,
+                        tunnelMode: mode,
+                        customAllowedIps: entries,
+                        resolvedAllowedIps: entries
+                    };
+                    return { data: peer };
+                })
+            }
+        });
+        await flush();
+        const routing = h.wrapper.get('[data-testid="wireguard-routing"]');
+        const modeSelect = routing.get('select[name="wireguardRoutingMode-1"]');
+        const textarea = () => routing.get('textarea[name="wireguardRoutingCustom-1"]');
+        const save = () => routing.get('[data-testid="wireguard-save-routing-1"]').trigger('click');
+
+        await modeSelect.setValue('CUSTOM');
+        await textarea().setValue('FD00:0:0:0::1/8\n2001:0db8::/32\n::/0\nfd00::/8');
+        await save();
+        await flush();
+        expect(h.developer.setWireGuardPeerRouting).toHaveBeenNthCalledWith(
+            1, 1, 'CUSTOM', ['fd00::/8', '2001:db8::/32', '::/0']
+        );
+        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text())
+            .toBe('fd00::/8, 2001:db8::/32, ::/0');
+        expect((textarea().element as HTMLTextAreaElement).value).toBe('fd00::/8\n2001:db8::/32\n::/0');
+        expect(routing.find('[data-testid="wireguard-routing-lan-warning-1"]').exists()).toBe(false);
+
+        await textarea().setValue('10.0.0.1/8\n2001:db8::/32');
+        await save();
+        await flush();
+        expect(h.developer.setWireGuardPeerRouting).toHaveBeenNthCalledWith(
+            2, 1, 'CUSTOM', ['10.0.0.0/8', '2001:db8::/32']
+        );
+        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text())
+            .toBe('10.0.0.0/8, 2001:db8::/32');
+    });
+
+    it('falls back to dual-stack static AllowedIPs when resolvedAllowedIps is empty', async () => {
+        const peers = [
+            { ...PEER_FULL_1, resolvedAllowedIps: [] },
+            {
+                ...PEER_FULL_LAN,
+                tunnelMode: 'LAN_ONLY',
+                resolvedAllowedIps: []
+            },
+            {
+                ...PEER_FULL_1,
+                id: 5,
+                name: 'custom-v6',
+                tunnelMode: 'CUSTOM',
+                customAllowedIps: ['fd00::/8', '2001:db8::/32'],
+                resolvedAllowedIps: []
+            }
+        ];
+        const h = setup({
+            mode: 'FULL',
+            developerOverrides: {
+                getWireGuardPeers: vi.fn(async () => ({ data: peers }))
+            }
+        });
+        await flush();
+        const routing = h.wrapper.get('[data-testid="wireguard-routing"]');
+        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text()).toBe('0.0.0.0/0, ::/0');
+        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-3"]').text())
+            .toBe('192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8, 169.254.0.0/16, fc00::/7, fe80::/10');
+        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-5"]').text())
+            .toBe('fd00::/8, 2001:db8::/32');
+    });
+
     it('warns for LAN_ONLY without LAN access, saves LAN_ONLY with an empty list and clears the warning after enabling LAN access', async () => {
         let peer: any = {
             ...PEER_1,
             allowLanAccess: false,
             tunnelMode: 'LAN_ONLY',
             customAllowedIps: [],
-            resolvedAllowedIps: ['192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16']
+            resolvedAllowedIps: [
+                '192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16', 'fc00::/7', 'fe80::/10'
+            ]
         };
         const h = setup({
             mode: 'FULL',
@@ -2387,7 +2833,9 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
                         ...peer,
                         tunnelMode: mode,
                         customAllowedIps: entries,
-                        resolvedAllowedIps: ['192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16']
+                        resolvedAllowedIps: [
+                            '192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16', 'fc00::/7', 'fe80::/10'
+                        ]
                     };
                     return { data: peer };
                 })
@@ -2411,7 +2859,7 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
         await flush();
         expect(h.developer.setWireGuardPeerRouting).toHaveBeenCalledWith(1, 'LAN_ONLY', []);
         expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text())
-            .toBe('192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8, 169.254.0.0/16');
+            .toBe('192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8, 169.254.0.0/16, fc00::/7, fe80::/10');
 
         const peersSection = h.wrapper.get('.settings-wireguard-peers');
         const toggle = peersSection.get('input[type="checkbox"]');
@@ -2423,10 +2871,10 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
 
     it('surfaces backend routing errors without optimistic state and allows retry', async () => {
         let peer: any = {
-            ...PEER_1,
+            ...PEER_FULL_1,
             tunnelMode: 'FULL_TUNNEL',
             customAllowedIps: [],
-            resolvedAllowedIps: ['0.0.0.0/0']
+            resolvedAllowedIps: ['0.0.0.0/0', '::/0']
         };
         let calls = 0;
         const h = setup({
@@ -2442,7 +2890,7 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
                         ...peer,
                         tunnelMode: mode,
                         customAllowedIps: entries,
-                        resolvedAllowedIps: entries.filter((entry) => entry.indexOf(':') < 0)
+                        resolvedAllowedIps: entries
                     };
                     return { data: peer };
                 })
@@ -2457,11 +2905,12 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
 
         const error = routing.get('#wireguard-routing-error-1');
         expect(error.text()).toContain('Invalid custom routing CIDRs. Use canonical IPv4/IPv6 CIDRs');
-        expect(error.text()).toContain('at least one IPv4 CIDR until Phase 2b');
+        expect(error.text()).toContain('IPv4-only, IPv6-only and mixed lists are allowed');
+        expect(error.text()).not.toContain('until Phase 2b');
         expect(document.activeElement).toBe(error.element);
         expect(h.notifications.error).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_INVALID_CUSTOM_ROUTES');
         // No optimistic state: server-resolved AllowedIPs stay unchanged, the draft keeps the input.
-        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text()).toBe('0.0.0.0/0');
+        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-1"]').text()).toBe('0.0.0.0/0, ::/0');
         expect((routing.get('select[name="wireguardRoutingMode-1"]').element as HTMLSelectElement).value).toBe('CUSTOM');
         expect((routing.get('textarea[name="wireguardRoutingCustom-1"]').element as HTMLTextAreaElement).value)
             .toBe('10.0.0.0/8');
@@ -2573,37 +3022,85 @@ describe('DeveloperWireGuardTab Full mode and routing editor', () => {
             language: 'de',
             mode: 'FULL',
             developerOverrides: {
-                getWireGuardPeers: vi.fn(async () => ({
-                    data: [{
-                        ...PEER_1,
-                        tunnelMode: 'LAN_ONLY',
-                        resolvedAllowedIps: ['192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16']
-                    }]
-                }))
+                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_FULL_LAN] }))
             }
         });
         await flush();
         const status = h.wrapper.get('.settings-wireguard-status');
-        expect(status.text()).toContain('Full (IPv4-Routing)');
-        expect(status.text()).toContain('Full-Modus aktiv (Phase 2a)');
-        expect(status.text()).toContain('Noch nicht (Phase 2b)');
-        expect(status.text()).toContain('Funktionen in Phase 2a');
+        expect(status.text()).toContain('Full (Dual-Stack IPv6 + DNS)');
+        expect(status.text()).toContain('Full-Modus aktiv (Phase 2b)');
+        expect(status.text()).toContain('Funktionen in Phase 2b');
+        expect(status.text()).toContain('IPv6 und Tunnel-DNS');
+        expect(status.text()).toContain('Server-IPv6-Adresse');
+        expect(status.text()).toContain('Dual-Stack-wg0-Laufzeit');
+        expect(status.text()).not.toContain('Phase 2a');
+        expect(status.text()).not.toContain('Noch nicht (Phase 2b)');
+        expect(status.get('[data-testid="wireguard-mtu"]').text()).toBe('1280');
+        expect(status.get('[data-testid="wireguard-dns-pushed"]').text()).toBe('Ja');
+        expect(status.get('[data-testid="wireguard-dns-servers"]').text()).toBe('fd12:3456:789a:1::1, 10.13.13.1');
+        expect(status.get('[data-testid="wireguard-ipv6-server"]').text()).toBe('fd12:3456:789a:1::1');
+        expect(status.get('[data-testid="wireguard-cap-ipv6-tunnel"]').text()).toBe('Ja');
+        expect(status.get('[data-testid="wireguard-cap-dns-push"]').text()).toBe('Ja');
+        expect(status.get('[data-testid="wireguard-ipv6-dns-note"]').text()).toContain('DNS-Push (<ula>::1, 10.13.13.1)');
         const fullOption = h.wrapper.get('.settings-wireguard-mode-option[data-mode="FULL"]');
-        expect(fullOption.text()).toContain('Full (IPv4-Routing)');
-        expect(fullOption.text()).toContain('Gleiche IPv4-wg0-Laufzeit wie Lite');
+        expect(fullOption.text()).toContain('Full (Dual-Stack IPv6, DNS-Push)');
+        expect(fullOption.text()).toContain('Dual-Stack-wg0-Laufzeit');
         const fullWarning = h.wrapper.get('[data-testid="wireguard-full-warning"]');
-        expect(fullWarning.text()).toContain('Phase 2a');
+        expect(fullWarning.text()).toContain('Dual-Stack-IPv6-Tunnel');
+        expect(fullWarning.text()).toContain('keinen clientseitigen Kill-Switch');
         expect(fullWarning.text()).toContain('den Tunnel');
         expect(fullWarning.text()).not.toContain('das Tunnel');
+        expect(fullWarning.text()).not.toContain('Phase 2a');
         const routing = h.wrapper.get('[data-testid="wireguard-routing"]');
         expect(routing.text()).toContain('Routing pro Peer (Full)');
         expect(routing.text()).toContain('Routing-Änderungen starten wg0 nicht neu');
-        expect(routing.text()).toContain('reine IPv6-Listen werden abgelehnt');
+        expect(routing.text()).toContain('IPv6-Einträge (einschließlich ::/0) sind in Full aktiv');
+        expect(routing.text()).not.toContain('reine IPv6-Listen werden abgelehnt');
+        expect(routing.text()).not.toContain('Phase 2b');
         expect(routing.text()).toContain('LAN_ONLY ohne LAN-Zugriff');
-        expect(routing.text()).toContain('Effektive Client-AllowedIPs (IPv4)');
-        expect(routing.get('[data-testid="wireguard-save-routing-1"]').text()).toBe('Routing speichern');
+        expect(routing.text()).toContain('Effektive Client-AllowedIPs (IPv4 + IPv6)');
+        expect(routing.get('[data-testid="wireguard-resolved-allowed-ips-3"]').text())
+            .toBe('192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8, 169.254.0.0/16, fc00::/7, fe80::/10');
+        expect(routing.get('[data-testid="wireguard-save-routing-3"]').text()).toBe('Routing speichern');
         expect(h.wrapper.get('.settings-wireguard-preflight table caption').text())
-            .toBe('Vorprüfungs-Checks für Zielmodus Full (IPv4-Routing)');
+            .toBe('Vorprüfungs-Checks für Zielmodus Full (Dual-Stack IPv6 + DNS)');
+        expect(h.wrapper.get('.settings-wireguard-peers thead').text()).toContain('IPv6-Adresse');
+        expect(h.wrapper.get('[data-testid="wireguard-peer-ipv6-3"]').text()).toBe('fd12:3456:789a:1::4/128');
+    });
+
+    it('localizes the Phase 2b boot failure ipv6_prerequisites_missing in English and German', async () => {
+        const status = (lastError: string) => makeStatus({
+            mode: 'FULL',
+            enabled: false,
+            lastError,
+            runtime: { service: 'inactive', wg: 'down' }
+        });
+        const en = setup({
+            mode: 'AUS',
+            developerOverrides: {
+                getWireGuardStatus: vi.fn(async () => ({ data: status('ipv6_prerequisites_missing') }))
+            }
+        });
+        await flush();
+        const enText = en.wrapper.get('.settings-wireguard-status').text();
+        expect(enText).toContain('WireGuard Full was not started at boot because IPv6 or DNS prerequisites are missing');
+        expect(enText).toContain('Fix the prerequisites and apply Full again.');
+        expect(enText).not.toContain('ipv6_prerequisites_missing');
+        expect(en.wrapper.get('[data-testid="wireguard-full-not-running-note"]').text())
+            .toContain('Full mode is selected (Phase 2b), but the WireGuard server is not running');
+
+        const de = setup({
+            language: 'de',
+            mode: 'AUS',
+            developerOverrides: {
+                getWireGuardStatus: vi.fn(async () => ({ data: status('ipv6_prerequisites_missing') }))
+            }
+        });
+        await flush();
+        const deText = de.wrapper.get('.settings-wireguard-status').text();
+        expect(deText).toContain('WireGuard Full wurde beim Systemstart nicht gestartet, weil IPv6- oder DNS-Voraussetzungen fehlen');
+        expect(deText).toContain('Beheben Sie die Voraussetzungen und wenden Sie Full erneut an.');
+        expect(deText).not.toContain('ipv6_prerequisites_missing');
     });
 });
 
@@ -2643,16 +3140,16 @@ describe('DeveloperWireGuardTab review-130 edge states', () => {
                                     value: 'active'
                                 },
                                 {
-                                    id: 'ipv6_tunnel_deferred',
+                                    id: 'endpoint',
                                     status: 'WARN',
-                                    messageKey: 'adminconsole.developer.wireguard.check.ipv6_tunnel_deferred',
-                                    value: 'ipv4RoutingOnly'
+                                    messageKey: 'adminconsole.developer.wireguard.check.endpoint',
+                                    value: 'not configured'
                                 },
                                 {
-                                    id: 'ipv6_lite_leak',
+                                    id: 'vpn_connect',
                                     status: 'WARN',
-                                    messageKey: 'adminconsole.developer.wireguard.check.ipv6_lite_leak',
-                                    value: 'feature=true,global=true'
+                                    messageKey: 'adminconsole.developer.wireguard.check.vpn_connect',
+                                    value: '1'
                                 }
                             ]
                         })
@@ -2685,21 +3182,26 @@ describe('DeveloperWireGuardTab review-130 edge states', () => {
 
         const status = h.wrapper.get('.settings-wireguard-status');
         expect(status.attributes('data-mode')).toBe('FULL');
-        expect(status.get('[data-testid="wireguard-status-mode"]').text()).toBe('Full (IPv4 routing)');
+        expect(status.get('[data-testid="wireguard-status-mode"]').text()).toBe('Full (dual-stack IPv6 + DNS)');
         expect(status.find('[data-testid="wireguard-full-active-note"]').exists()).toBe(false);
         const notRunning = status.get('[data-testid="wireguard-full-not-running-note"]');
-        expect(notRunning.text()).toContain('Full mode is selected (Phase 2a), but the WireGuard server is not running');
+        expect(notRunning.text()).toContain('Full mode is selected (Phase 2b), but the WireGuard server is not running');
         expect(notRunning.text()).toContain('switching to Lite uses the normal preflight flow and starts wg0');
+        expect(notRunning.text()).not.toContain('Phase 2a');
+        const initialPreflight = h.wrapper.get('.settings-wireguard-preflight');
+        expect(initialPreflight.text()).toContain('WireGuard server endpoint configuration.');
+        expect(initialPreflight.text()).toContain('Active VPN Connect profiles are not affected by WireGuard.');
+        expect(initialPreflight.text()).not.toContain('ipv6_tunnel_deferred');
         expect(status.text()).toContain('WireGuard could not be started at boot.');
         const preflight = () => h.wrapper.get('.settings-wireguard-preflight');
-        expect(preflight().text()).toContain('Read-only checks for target mode Full (IPv4 routing)');
-        expect(preflight().get('table caption').text()).toBe('Preflight checks for target mode Full (IPv4 routing)');
+        expect(preflight().text()).toContain('Read-only checks for target mode Full (dual-stack IPv6 + DNS)');
+        expect(preflight().get('table caption').text()).toBe('Preflight checks for target mode Full (dual-stack IPv6 + DNS)');
 
         // Selecting LITE keeps the loaded FULL report labelled consistently until the apply preflight runs.
         await h.wrapper.get('input[name="wireguardMode"][value="LITE"]').setValue();
         await settle();
-        expect(preflight().text()).toContain('Read-only checks for target mode Full (IPv4 routing)');
-        expect(preflight().get('table caption').text()).toBe('Preflight checks for target mode Full (IPv4 routing)');
+        expect(preflight().text()).toContain('Read-only checks for target mode Full (dual-stack IPv6 + DNS)');
+        expect(preflight().get('table caption').text()).toBe('Preflight checks for target mode Full (dual-stack IPv6 + DNS)');
 
         await h.wrapper.get('[data-testid="wireguard-apply-mode"]').trigger('click');
         await flush();
@@ -2870,7 +3372,7 @@ describe('DeveloperWireGuardTab review-130 edge states', () => {
                 getWireGuardPreflight: vi.fn(async (target: string) => ({
                     data: makeReport({
                         targetMode: target,
-                        warnings: target === 'FULL' ? 2 : 1,
+                        warnings: 1,
                         requiresConfirmation: true,
                         checks: target === 'FULL'
                             ? [
@@ -2881,10 +3383,22 @@ describe('DeveloperWireGuardTab review-130 edge states', () => {
                                     value: 'active'
                                 },
                                 {
-                                    id: 'ipv6_tunnel_deferred',
-                                    status: 'WARN',
-                                    messageKey: 'adminconsole.developer.wireguard.check.ipv6_tunnel_deferred',
-                                    value: 'ipv4RoutingOnly'
+                                    id: 'ipv6_ula',
+                                    status: 'PASS',
+                                    messageKey: 'adminconsole.developer.wireguard.check.ipv6_ula',
+                                    value: 'present'
+                                },
+                                {
+                                    id: 'ipv6_mtu',
+                                    status: 'PASS',
+                                    messageKey: 'adminconsole.developer.wireguard.check.ipv6_mtu',
+                                    value: '1280'
+                                },
+                                {
+                                    id: 'dns_resolver',
+                                    status: 'PASS',
+                                    messageKey: 'adminconsole.developer.wireguard.check.dns_resolver',
+                                    value: 'reachable'
                                 }
                             ]
                             : [
@@ -2916,24 +3430,30 @@ describe('DeveloperWireGuardTab review-130 edge states', () => {
         await settle();
         expect(preflight().text()).toContain('Read-only checks for target mode Lite (IPv4)');
         expect(caption()).toBe('Preflight checks for target mode Lite (IPv4)');
-        expect(preflight().text()).not.toContain('Full mode in Phase 2a enables IPv4 routing only');
+        expect(preflight().text()).not.toContain('Persisted WireGuard ULA /64 prefix');
 
         await h.wrapper.get('[data-testid="wireguard-run-preflight"]').trigger('click');
         await flush();
         expect(h.developer.getWireGuardPreflight).toHaveBeenLastCalledWith('FULL');
-        expect(preflight().text()).toContain('Read-only checks for target mode Full (IPv4 routing)');
-        expect(caption()).toBe('Preflight checks for target mode Full (IPv4 routing)');
-        expect(preflight().text()).toContain('Full mode in Phase 2a enables IPv4 routing only');
+        expect(preflight().text()).toContain('Read-only checks for target mode Full (dual-stack IPv6 + DNS)');
+        expect(caption()).toBe('Preflight checks for target mode Full (dual-stack IPv6 + DNS)');
+        expect(preflight().text()).toContain('Dual-stack WireGuard MTU (1280, IPv6 minimum)');
+        expect(preflight().text()).toContain('Persisted WireGuard ULA /64 prefix');
+        expect(preflight().text()).toContain('Local eBlocker DNS listener on port 5300 is reachable for tunnel DNS');
+        expect(preflight().text()).not.toContain('ipv6_tunnel_deferred');
 
         await h.wrapper.get('input[name="wireguardMode"][value="LITE"]').setValue();
         await settle();
-        expect(preflight().text()).toContain('Read-only checks for target mode Full (IPv4 routing)');
-        expect(caption()).toBe('Preflight checks for target mode Full (IPv4 routing)');
+        expect(preflight().text()).toContain('Read-only checks for target mode Full (dual-stack IPv6 + DNS)');
+        expect(caption()).toBe('Preflight checks for target mode Full (dual-stack IPv6 + DNS)');
+        expect(preflight().text()).toContain('Persisted WireGuard ULA /64 prefix');
 
         await h.wrapper.get('[data-testid="wireguard-run-preflight"]').trigger('click');
         await flush();
         expect(h.developer.getWireGuardPreflight).toHaveBeenLastCalledWith('LITE');
         expect(preflight().text()).toContain('Read-only checks for target mode Lite (IPv4)');
         expect(caption()).toBe('Preflight checks for target mode Lite (IPv4)');
+        expect(preflight().text()).not.toContain('Persisted WireGuard ULA /64 prefix');
+        expect(preflight().text()).toContain('Lite is IPv4-only');
     });
 });
