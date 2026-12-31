@@ -19,22 +19,6 @@ import java.util.regex.Pattern;
  * Findings are category labels only; raw values are never returned or logged.
  */
 final class IndependentResidualScanner {
-    private static final Set<String> ALLOWED_PUBLIC_HOSTS = new HashSet<>(Arrays.asList(
-            "my.eblocker.org", "eblocker.org", "www.eblocker.org"));
-
-    // Non-TLD file/systemd/section-id suffixes only. Real TLDs and hostname
-    // suffixes such as .network, .localdomain, .zip, .md, .sh, .py, .so, .sa
-    // are intentionally not excluded here.
-    private static final Set<String> NON_HOST_SUFFIXES = new HashSet<>(Arrays.asList(
-            "log", "txt", "json", "tsv", "csv", "xml", "html", "htm", "conf", "cfg", "ini",
-            "properties", "service", "socket", "timer", "target", "mount", "slice", "scope", "path",
-            "automount", "swap", "device", "pem", "key", "crt", "cert", "der", "p12", "gz", "xz",
-            "jar", "list", "rules", "pid", "lock", "state", "cache", "db", "sqlite", "bin", "class",
-            "java", "yaml", "yml", "js", "css", "vue", "map", "dat", "history", "term", "old", "bak",
-            "tmp", "swp", "ovpn", "lease", "leases", "instance", "settings", "stats", "ipv4", "ipv6",
-            "system", "journal", "last", "certvalidator", "apt", "updates", "install", "recover",
-            "dns", "firewall", "tasks", "logs", "openvpn", "d", "h", "c", "o", "a"));
-
     private static final Set<String> PSEUDO_LOGINS = new HashSet<>(Arrays.asList(
             "reboot", "shutdown", "wtmp", "runlevel"));
 
@@ -61,12 +45,6 @@ final class IndependentResidualScanner {
                     + "(?:[Zz]|[+-]\\d{2}:?\\d{2})?(?!\\d)"
                     + "|(?<![\\d:])\\d{1,2}:\\d{2}:\\d{2}(?:[.,]\\d+)?"
                     + "(?:[Zz]|[+-]\\d{2}:?\\d{2})?(?!\\d)");
-    // Last label allows letters/digits/hyphens (e.g. "example2"), but pure
-    // numeric labels and numeric+Z fragments ("123", "123Z") are rejected in
-    // hasFqdn; timestamps are additionally masked before scanning.
-    private static final Pattern FQDN_DETECTOR = Pattern.compile(
-            "(?<![A-Za-z0-9_-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+"
-                    + "[A-Za-z0-9][A-Za-z0-9-]{1,23}(?![A-Za-z0-9_-])");
     private static final Pattern SSID_DETECTOR = Pattern.compile(
             "(?i)\\b(?:ssid|wpa_ssid|wireless_ssid)\\b(?:\\s*[:=]\\s*|\\s+)"
                     + "(?:'([^']*)'|\"([^\"]*)\"|([^\\s,;'\"()\\[\\]{}]+))");
@@ -212,31 +190,11 @@ final class IndependentResidualScanner {
 
     private static boolean hasFqdn(String text) {
         String withoutTimestamps = TIMESTAMP_SPAN.matcher(text).replaceAll(" ");
-        Matcher matcher = FQDN_DETECTOR.matcher(withoutTimestamps);
+        Matcher matcher = FreeTextRedactor.FQDN.matcher(withoutTimestamps);
         while (matcher.find()) {
-            String raw = matcher.group();
-            String lower = raw.toLowerCase(Locale.ROOT);
-            while (lower.endsWith(".")) {
-                lower = lower.substring(0, lower.length() - 1);
+            if (FreeTextRedactor.isFqdnMatch(withoutTimestamps, matcher.start(), matcher.group())) {
+                return true;
             }
-            if (lower.isEmpty() || ALLOWED_PUBLIC_HOSTS.contains(lower)) {
-                continue;
-            }
-            if (lower.matches("\\d+(?:\\.\\d+)+")) {
-                continue;
-            }
-            int dot = lower.lastIndexOf('.');
-            if (dot < 0) {
-                continue;
-            }
-            String lastLabel = lower.substring(dot + 1);
-            if (NON_HOST_SUFFIXES.contains(lastLabel)
-                    || !lastLabel.matches(".*[a-z].*")
-                    || lastLabel.matches("\\d+")
-                    || lastLabel.matches("\\d+[z]")) {
-                continue;
-            }
-            return true;
         }
         return false;
     }

@@ -11,6 +11,30 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics report: fix SUPPORT status-log withholding from JVM property FQDN false positives (DEFECT-05):**
+  FQDN/host residual detection now shares one candidate rule between the free-text
+  redactor and the independent residual scanner: JVM `-D` dotted system-property
+  names (e.g. `-Djdk.lang.Process.launchMechanism=FORK`,
+  `-Dio.netty.allocator.numDirectArenas=8`, `-Dio.netty.allocator.numHeapArenas=8`,
+  `-Djava.net.preferIPv4Stack=true`, `-Dlog4j2.configurationFile=...`, quoted, or
+  space-separated `-D name=value` only when followed by `=`) and dotted tokens
+  whose final label is an internal camelCase/PascalCase compound (uppercase after
+  index 0, e.g. `launchMechanism`, `numDirectArenas`,
+  `AsyncLoggerContextSelector`, `ProcessImpl`) are not treated as FQDN/host
+  residuals, so SUPPORT includes `eblocker-status.log` as REDACTED instead of
+  withholding it as `verification_failed`. ALL-CAPS and simple Capitalized
+  TLD-style labels (`COM`, `Com`, `Example`, `Local`, `Network`, `Lan`) and
+  special-use suffixes (`LocalDomain`/`localdomain`, matched case-insensitively)
+  remain host-like: mixed-case real FQDNs (`Evil.Example.Com`,
+  `printer.LocalDomain`, `host=Server.Example.Com`, `-Dhost=Server.Local`,
+  `EBMARK-target.Example.Com`), lowercase/ALL-CAPS hosts,
+  `.localdomain`/`.network`/`.com`/`.lan`, digit/hyphen labels, values after `=`
+  (`host=server.example.com`, `-Dhost=evil.example.com`), hostnames preceded by
+  `-`/`_` (`-pc.lan`) and standalone `-D <host>` are still detected, redacted and
+  verified. Simple Capitalized class-like tokens without internal uppercase (e.g.
+  `Preconditions`) may be over-redacted fail-safe. The FQDN pattern accepts full
+  63-character DNS labels and no longer matches a dotted prefix before a longer
+  label; timestamp/numeric masking and SHORT/DETAIL profiles are unchanged.
 - **Diagnostics report: fix SUPPORT over-withholding from generic labels (DEFECT-04):**
   non-identifying generic directory/resolver labels (`client`/`server` from
   OpenVPN listings, `dhcp`/`tor` and other generic resolver/config names)
