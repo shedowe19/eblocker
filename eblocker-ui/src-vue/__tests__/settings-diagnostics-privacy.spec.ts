@@ -1151,7 +1151,7 @@ describe('Diagnostics report privacy flow', () => {
         expect(wrapper.get('[data-testid="diag-create"]').attributes('disabled')).toBeUndefined();
     });
 
-    it('renders manifest schema v2 sections, curation fields and verification_failed withholding without rendering withheld content', async () => {
+    it('renders manifest schema v2 sections and verification_failed withholding (accepting optional curation fields) without rendering withheld content', async () => {
         const preview = makePreview('SUPPORT', {
             manifest: {
                 ...makePreview('SUPPORT').manifest,
@@ -1229,11 +1229,92 @@ describe('Diagnostics report privacy flow', () => {
         expect(rows[2].text()).toContain('orphan');
         expect(rows[2].text()).toContain('future_unknown_reason');
         expect(wrapper.text()).not.toContain('WITHHELD-RAW-CONTENT-MUST-NOT-RENDER');
+        expect(wrapper.text()).not.toContain('tail+severity');
+        expect(wrapper.text()).not.toContain('10000');
 
         const scroll = wrapper.get('.diag-table-scroll');
         expect(scroll.attributes('tabindex')).toBe('0');
         expect(scroll.attributes('role')).toBe('region');
         expect(scroll.attributes('aria-label')).toBe('Scrollable report sections table (3 entries)');
+    });
+
+    it('localizes SUPPORT hostname warnings and count-aware table labels in EN and DE with escaped unknown fallback', async () => {
+        const hostnameMissing = 'SUPPORT could not determine the local OS hostname (/etc/hostname or /proc/sys/kernel/hostname); bare hostname redaction may be incomplete.';
+        const shortHostnameMissing = 'SUPPORT could not determine the short hostname label; bare short-hostname redaction may be incomplete.';
+        const unknown = '<img src=x onerror="window.__xss=2"> Future warning';
+        const sectionA = {
+            id: 'journal',
+            title: 'Journal',
+            entryPath: 'eblocker-diagnostics-report/journal_catalog.log',
+            bytes: 4096,
+            status: 'REDACTED',
+            redactions: { ipv4: 2, host: 1 }
+        };
+        const sectionB = {
+            id: 'status',
+            title: 'Status',
+            entryPath: 'eblocker-diagnostics-report/eblocker-status.log',
+            bytes: 2048,
+            status: 'INCLUDED'
+        };
+        const previewWithSections = (sections: any[]) => makePreview('SUPPORT', {
+            manifest: {
+                ...makePreview('SUPPORT').manifest,
+                schemaVersion: 2,
+                sections,
+                withheld: []
+            },
+            warnings: [hostnameMissing, shortHostnameMissing, unknown]
+        });
+        const mountPreview = async (language: 'en' | 'de', sections: any[]) => {
+            const harness = mountTracked({
+                language,
+                routes: {
+                    'POST /api/adminconsole/diagnostics/report': {
+                        status: 202,
+                        body: { jobId: 'job-1', profile: 'SUPPORT', state: 'RUNNING' }
+                    },
+                    'GET /api/adminconsole/diagnostics/report': {
+                        body: { jobId: 'job-1', profile: 'SUPPORT', state: 'FINISHED' }
+                    },
+                    'GET /api/adminconsole/diagnostics/preview': { body: previewWithSections(sections) }
+                }
+            });
+            await submitProfile(harness, 'SUPPORT');
+            await vi.advanceTimersByTimeAsync(1000);
+            await settle();
+            return harness;
+        };
+
+        const enOne = await mountPreview('en', [sectionA]);
+        expect(enOne.wrapper.get('.diag-table-scroll').attributes('aria-label'))
+            .toBe('Scrollable report sections table (1 entry)');
+        expect(enOne.wrapper.findAll('.diag-warnings li').map((li) => li.text())).toEqual([
+            hostnameMissing,
+            shortHostnameMissing,
+            unknown
+        ]);
+        expect(enOne.wrapper.findAll('.diag-warnings img')).toHaveLength(0);
+        expect((window as any).__xss).toBeUndefined();
+
+        const enMany = await mountPreview('en', [sectionA, sectionB]);
+        expect(enMany.wrapper.get('.diag-table-scroll').attributes('aria-label'))
+            .toBe('Scrollable report sections table (2 entries)');
+
+        const deOne = await mountPreview('de', [sectionA]);
+        expect(deOne.wrapper.get('.diag-table-scroll').attributes('aria-label'))
+            .toBe('Scrollbare Tabelle der Berichtsabschnitte (1 Eintrag)');
+        expect(deOne.wrapper.findAll('.diag-warnings li').map((li) => li.text())).toEqual([
+            'SUPPORT konnte den lokalen Betriebssystem-Hostnamen (/etc/hostname oder /proc/sys/kernel/hostname) nicht ermitteln; die Redaktion des bloßen Hostnamens ist möglicherweise unvollständig.',
+            'SUPPORT konnte das kurze Hostnamen-Label nicht ermitteln; die Redaktion des bloßen Kurz-Hostnamens ist möglicherweise unvollständig.',
+            unknown
+        ]);
+        expect(deOne.wrapper.findAll('.diag-warnings img')).toHaveLength(0);
+        expect((window as any).__xss).toBeUndefined();
+
+        const deMany = await mountPreview('de', [sectionA, sectionB]);
+        expect(deMany.wrapper.get('.diag-table-scroll').attributes('aria-label'))
+            .toBe('Scrollbare Tabelle der Berichtsabschnitte (2 Einträge)');
     });
 
     it('renders new warning sentences as localized escaped plain text and keeps unknown warnings verbatim', async () => {
@@ -1340,9 +1421,11 @@ describe('Diagnostics report P2/P3 formatting helpers', () => {
         ]);
     });
 
-    it('localizes all P2 backend warnings in EN and DE with singular/plural forms and verbatim fallback', () => {
+    it('localizes all backend warning sentences in EN and DE with singular/plural forms and verbatim fallback', () => {
         const detailRaw = 'DETAIL profile contains raw local diagnostic data. Keep this archive local and do not upload it. Secrets are removed by SecretGuard in every profile.';
         const supportInfo = 'SUPPORT replaces identifiers with consistent tokens and includes curated log excerpts of at most 500 lines per file. Free-text redaction is heuristic; review manifest.json before sharing.';
+        const hostnameMissing = 'SUPPORT could not determine the local OS hostname (/etc/hostname or /proc/sys/kernel/hostname); bare hostname redaction may be incomplete.';
+        const shortHostnameMissing = 'SUPPORT could not determine the short hostname label; bare short-hostname redaction may be incomplete.';
         const pendingOne = 'This build withholds 1 section(s) whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.';
         const pendingMany = 'This build withholds 3 section(s) whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.';
         const verificationOne = 'Post-redaction verification failed for 1 section(s); they were withheld fail-closed.';
@@ -1356,6 +1439,10 @@ describe('Diagnostics report P2/P3 formatting helpers', () => {
 
         expect(localizeServerWarning(detailRaw, en)).toBe(en.t('ADMINCONSOLE.REPORT.SERVER_WARNING.DETAIL_RAW'));
         expect(localizeServerWarning(supportInfo, en)).toBe(en.t('ADMINCONSOLE.REPORT.SERVER_WARNING.SUPPORT_INFO'));
+        expect(localizeServerWarning(hostnameMissing, en)).toBe(en.t('ADMINCONSOLE.REPORT.SERVER_WARNING.SUPPORT_HOSTNAME_MISSING'));
+        expect(localizeServerWarning(hostnameMissing, en)).toBe(hostnameMissing);
+        expect(localizeServerWarning(shortHostnameMissing, en)).toBe(en.t('ADMINCONSOLE.REPORT.SERVER_WARNING.SUPPORT_SHORT_HOSTNAME_MISSING'));
+        expect(localizeServerWarning(shortHostnameMissing, en)).toBe(shortHostnameMissing);
         expect(localizeServerWarning(pendingOne, en)).toBe('This build withholds 1 section whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.');
         expect(localizeServerWarning(pendingMany, en)).toBe('This build withholds 3 sections whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.');
         expect(localizeServerWarning(verificationOne, en)).toBe('Post-redaction verification failed for 1 section; it was withheld fail-closed.');
@@ -1369,6 +1456,8 @@ describe('Diagnostics report P2/P3 formatting helpers', () => {
 
         expect(localizeServerWarning(detailRaw, de)).toContain('Die Detailanalyse enthält rohe lokale Diagnosedaten');
         expect(localizeServerWarning(supportInfo, de)).toContain('SUPPORT ersetzt identifizierende Werte durch konsistente Tokens');
+        expect(localizeServerWarning(hostnameMissing, de)).toBe('SUPPORT konnte den lokalen Betriebssystem-Hostnamen (/etc/hostname oder /proc/sys/kernel/hostname) nicht ermitteln; die Redaktion des bloßen Hostnamens ist möglicherweise unvollständig.');
+        expect(localizeServerWarning(shortHostnameMissing, de)).toBe('SUPPORT konnte das kurze Hostnamen-Label nicht ermitteln; die Redaktion des bloßen Kurz-Hostnamens ist möglicherweise unvollständig.');
         expect(localizeServerWarning(pendingOne, de)).toBe('In diesem Stand wird 1 Abschnitt zurückgehalten, dessen automatische Redaktion oder Zusammenfassung aussteht (fail-closed). Siehe zurückgehaltene Einträge im Manifest.');
         expect(localizeServerWarning(pendingMany, de)).toBe('In diesem Stand werden 3 Abschnitte zurückgehalten, deren automatische Redaktion oder Zusammenfassung aussteht (fail-closed). Siehe zurückgehaltene Einträge im Manifest.');
         expect(localizeServerWarning(verificationOne, de)).toBe('Die Prüfung nach der Redaktion ist für 1 Abschnitt fehlgeschlagen; er wurde fail-closed zurückgehalten.');
@@ -1382,11 +1471,21 @@ describe('Diagnostics report P2/P3 formatting helpers', () => {
 
         expect(localizeServerWarning('  SecretGuard:   2   secret span(s) excluded.  ', en)).toBe('SecretGuard: 2 secret spans excluded.');
         expect(localizeServerWarning('SecretGuard: 2 secret spans excluded.', en)).toBe('SecretGuard: 2 secret spans excluded.');
+        expect(localizeServerWarning('  SUPPORT could not determine the local OS hostname (/etc/hostname or   /proc/sys/kernel/hostname); bare hostname redaction may be incomplete.  ', en)).toBe(hostnameMissing);
         expect(localizeServerWarning('Post-redaction verification failed for 2 sections; they were withheld fail-closed.', en)).toBe('Post-redaction verification failed for 2 sections; they were withheld fail-closed.');
         const unknown = 'Brand new backend warning <img src=x onerror="alert(1)">: 7 things';
         expect(localizeServerWarning(unknown, en)).toBe(unknown);
         expect(localizeServerWarning(unknown, de)).toBe(unknown);
+        expect(localizeServerWarning('SUPPORT could not determine the local OS hostname', en)).toBe('SUPPORT could not determine the local OS hostname');
+        expect(localizeServerWarning('constructor', en)).toBe('constructor');
         expect(localizeServerWarning(undefined, en)).toBe('');
+    });
+
+    it('formats the table scroll label count-aware for one vs multiple entries in EN and DE', () => {
+        expect(en.t('ADMINCONSOLE.REPORT.PREVIEW.TABLE_SCROLL_ARIA', { count: 1 })).toBe('Scrollable report sections table (1 entry)');
+        expect(en.t('ADMINCONSOLE.REPORT.PREVIEW.TABLE_SCROLL_ARIA', { count: 3 })).toBe('Scrollable report sections table (3 entries)');
+        expect(de.t('ADMINCONSOLE.REPORT.PREVIEW.TABLE_SCROLL_ARIA', { count: 1 })).toBe('Scrollbare Tabelle der Berichtsabschnitte (1 Eintrag)');
+        expect(de.t('ADMINCONSOLE.REPORT.PREVIEW.TABLE_SCROLL_ARIA', { count: 3 })).toBe('Scrollbare Tabelle der Berichtsabschnitte (3 Einträge)');
     });
 
     it('localizes withheld reasons including verification_failed and preserves unknown reasons', () => {
