@@ -54,6 +54,11 @@ public interface NetworkServices {
      */
     void enableFirewall(boolean masquerade, boolean enableSSL, boolean enableOpenVpnServer, boolean enableMalwareSet);
 
+    default void enableFirewall(boolean masquerade, boolean enableSSL, boolean enableOpenVpnServer,
+                                boolean enableWireGuardServer, boolean enableMalwareSet) {
+        enableFirewall(masquerade, enableSSL, enableOpenVpnServer, enableMalwareSet);
+    }
+
     void applyNetworkConfiguration(NetworkConfiguration networkConfiguration);
 
     /**

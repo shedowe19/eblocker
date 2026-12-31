@@ -1,0 +1,41 @@
+package org.eblocker.server.http.controller;
+
+import io.netty.buffer.ByteBuf;
+import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
+import org.eblocker.server.http.model.WireGuardClientConfigurationView;
+import org.eblocker.server.http.model.WireGuardPeerView;
+import org.eblocker.server.http.model.WireGuardPreflightReport;
+import org.eblocker.server.http.model.WireGuardServerStatusView;
+import org.eblocker.server.http.web.Request;
+import org.eblocker.server.http.web.Response;
+
+import java.util.List;
+
+public interface WireGuardServerController {
+
+    WireGuardServerStatusView getStatus(Request request, Response response);
+
+    Object setMode(Request request, Response response);
+
+    WireGuardPreflightReport getPreflight(Request request, Response response);
+
+    WireGuardEndpointConfig getEndpointConfig(Request request, Response response);
+
+    WireGuardEndpointConfig setEndpointConfig(Request request, Response response);
+
+    List<WireGuardPeerView> getPeers(Request request, Response response);
+
+    WireGuardPeerView createPeer(Request request, Response response);
+
+    boolean deletePeer(Request request, Response response);
+
+    WireGuardPeerView setLanAccess(Request request, Response response);
+
+    WireGuardPeerView setRouting(Request request, Response response);
+
+    WireGuardClientConfigurationView getClientConfig(Request request, Response response);
+
+    ByteBuf getPeerQrCode(Request request, Response response);
+
+    WireGuardServerStatusView reset(Request request, Response response);
+}

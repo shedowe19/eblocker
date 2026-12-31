@@ -82,6 +82,7 @@ import org.eblocker.server.http.controller.TosController;
 import org.eblocker.server.http.controller.TransactionRecorderController;
 import org.eblocker.server.http.controller.UpdateController;
 import org.eblocker.server.http.controller.UserAgentController;
+import org.eblocker.server.http.controller.WireGuardServerController;
 import org.eblocker.server.http.controller.UserController;
 import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
 import org.eblocker.server.http.controller.boot.SystemStatusController;
@@ -199,7 +200,22 @@ public class EblockerHttpsServer implements Preprocessor {
     private final DomainRecorderController domainRecorderController;
     private final DoctorController doctorController;
     private final DiagnosticToolsController diagnosticToolsController;
+    private final WireGuardServerController wireGuardServerController;
     private final FatalErrorHandler fatalErrorHandler;
+
+    public static final String WIREGUARD_STATUS_ROUTE = "adminconsole.developer.wireguard.status";
+    public static final String WIREGUARD_MODE_ROUTE = "adminconsole.developer.wireguard.mode";
+    public static final String WIREGUARD_PREFLIGHT_ROUTE = "adminconsole.developer.wireguard.preflight";
+    public static final String WIREGUARD_ENDPOINT_GET_ROUTE = "adminconsole.developer.wireguard.endpoint.get";
+    public static final String WIREGUARD_ENDPOINT_PUT_ROUTE = "adminconsole.developer.wireguard.endpoint.put";
+    public static final String WIREGUARD_PEERS_GET_ROUTE = "adminconsole.developer.wireguard.peers.get";
+    public static final String WIREGUARD_PEERS_CREATE_ROUTE = "adminconsole.developer.wireguard.peers.create";
+    public static final String WIREGUARD_PEER_DELETE_ROUTE = "adminconsole.developer.wireguard.peer.delete";
+    public static final String WIREGUARD_PEER_LAN_ACCESS_ROUTE = "adminconsole.developer.wireguard.peer.lanAccess.put";
+    public static final String WIREGUARD_PEER_ROUTING_ROUTE = "adminconsole.developer.wireguard.peer.routing.put";
+    public static final String WIREGUARD_PEER_CLIENT_CONFIG_ROUTE = "adminconsole.developer.wireguard.peer.clientConfig.get";
+    public static final String WIREGUARD_PEER_QRCODE_ROUTE = "adminconsole.developer.wireguard.peer.qrcode.get";
+    public static final String WIREGUARD_RESET_ROUTE = "adminconsole.developer.wireguard.reset";
     private final Set<LifeCycle> watchedLifeCycles = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /*
@@ -289,7 +305,8 @@ public class EblockerHttpsServer implements Preprocessor {
                                BlockerController blockerController,
                                DomainRecorderController domainRecorderController,
                                DoctorController doctorController,
-                               DiagnosticToolsController diagnosticToolsController
+                               DiagnosticToolsController diagnosticToolsController,
+                               WireGuardServerController wireGuardServerController
     ) {
         this(httpPort,
                 httpsPort,
@@ -356,6 +373,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 domainRecorderController,
                 doctorController,
                 diagnosticToolsController,
+                wireGuardServerController,
                 FatalErrorHandler.noOp());
     }
 
@@ -430,6 +448,7 @@ public class EblockerHttpsServer implements Preprocessor {
                                DomainRecorderController domainRecorderController,
                                DoctorController doctorController,
                                DiagnosticToolsController diagnosticToolsController,
+                               WireGuardServerController wireGuardServerController,
                                FatalErrorHandler fatalErrorHandler
     ) {
         this.fatalErrorHandler = fatalErrorHandler != null ? fatalErrorHandler : FatalErrorHandler.noOp();
@@ -473,6 +492,7 @@ public class EblockerHttpsServer implements Preprocessor {
         this.deviceRegistrationController = deviceRegistrationController;
         this.developerController = developerController;
         this.developerConsoleController = developerConsoleController;
+        this.wireGuardServerController = wireGuardServerController;
         this.factoryResetController = factoryResetController;
         this.updateController = updateController;
         this.sslController = sslController;
@@ -1247,6 +1267,61 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/developer/console/ticket", developerConsoleController)
                 .action("issueTicket", HttpMethod.POST)
                 .name("adminconsole.developer.console.ticket.route");
+
+        // ** Developer Mode: WireGuard server experiment (Phase 1 Lite)
+        server
+                .uri("/api/adminconsole/developer/wireguard/status", wireGuardServerController)
+                .action("getStatus", HttpMethod.GET)
+                .name(WIREGUARD_STATUS_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/mode", wireGuardServerController)
+                .action("setMode", HttpMethod.PUT)
+                .name(WIREGUARD_MODE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/preflight", wireGuardServerController)
+                .action("getPreflight", HttpMethod.GET)
+                .name(WIREGUARD_PREFLIGHT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/endpoint", wireGuardServerController)
+                .action("getEndpointConfig", HttpMethod.GET)
+                .name(WIREGUARD_ENDPOINT_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/endpoint", wireGuardServerController)
+                .action("setEndpointConfig", HttpMethod.PUT)
+                .name(WIREGUARD_ENDPOINT_PUT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers", wireGuardServerController)
+                .action("getPeers", HttpMethod.GET)
+                .name(WIREGUARD_PEERS_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers", wireGuardServerController)
+                .action("createPeer", HttpMethod.POST)
+                .name(WIREGUARD_PEERS_CREATE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}", wireGuardServerController)
+                .action("deletePeer", HttpMethod.DELETE)
+                .name(WIREGUARD_PEER_DELETE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}/lan-access", wireGuardServerController)
+                .action("setLanAccess", HttpMethod.PUT)
+                .name(WIREGUARD_PEER_LAN_ACCESS_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}/routing", wireGuardServerController)
+                .action("setRouting", HttpMethod.PUT)
+                .name(WIREGUARD_PEER_ROUTING_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}/client-config", wireGuardServerController)
+                .action("getClientConfig", HttpMethod.GET)
+                .name(WIREGUARD_PEER_CLIENT_CONFIG_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}/qrcode", wireGuardServerController)
+                .action("getPeerQrCode", HttpMethod.GET)
+                .name(WIREGUARD_PEER_QRCODE_ROUTE)
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/developer/wireguard/reset", wireGuardServerController)
+                .action("reset", HttpMethod.POST)
+                .name(WIREGUARD_RESET_ROUTE);
 
         // ** New Adminconsole: upsell info
         server

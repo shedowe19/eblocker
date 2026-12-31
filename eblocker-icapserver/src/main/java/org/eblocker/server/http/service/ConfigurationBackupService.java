@@ -177,10 +177,24 @@ public class ConfigurationBackupService {
     private ExportProof lastExport;
 
     private DataSource dataSource;
+    private Runnable restoreTeardownHook = () -> { };
 
     @Inject
     public ConfigurationBackupService(DataSource dataSource, BackupProviderFactory providerFactory) {
         this(dataSource, providerFactory, Clock.systemUTC());
+    }
+
+    /**
+     * Until the WireGuard backup provider (#94) exists, restoring a backup
+     * forces WireGuard teardown and wipe so stale peers/keys never meet
+     * restored devices/users. Method injection keeps direct unit-test
+     * construction unchanged.
+     */
+    @Inject
+    public void setWireGuardRestoreTeardown(WireGuardServerService wireGuardServerService) {
+        if (wireGuardServerService != null) {
+            this.restoreTeardownHook = wireGuardServerService::wipeForRestore;
+        }
     }
 
     ConfigurationBackupService(DataSource dataSource, BackupProviderFactory providerFactory, Clock clock) {
@@ -378,6 +392,11 @@ public class ConfigurationBackupService {
         Archive archive = readArchive(archiveBytes);
         BackupAttributes attribs = getVerifiedAttributes(archive.manifest);
         CryptoService providerCryptoService = prepareArchiveForReading(archive, attribs, password, includeKeys, allowUnsigned);
+        try {
+            restoreTeardownHook.run();
+        } catch (RuntimeException e) {
+            throw new IOException("Could not reset WireGuard state before restore", e);
+        }
         processProviders(archiveBytes, attribs, providerCryptoService, false, result);
         return result;
     }

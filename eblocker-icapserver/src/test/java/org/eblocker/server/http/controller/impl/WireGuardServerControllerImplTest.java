@@ -1,0 +1,297 @@
+package org.eblocker.server.http.controller.impl;
+
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
+import io.netty.handler.codec.http.HttpMethod;
+import io.netty.handler.codec.http.HttpResponseStatus;
+import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
+import org.eblocker.server.common.data.wireguard.WireGuardEndpointType;
+import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.http.model.WireGuardClientConfigurationView;
+import org.eblocker.server.http.model.WireGuardPreflightCheck;
+import org.eblocker.server.http.model.WireGuardPreflightReport;
+import org.eblocker.server.http.model.WireGuardServerStatusView;
+import org.eblocker.server.http.service.DeveloperModeService;
+import org.eblocker.server.http.service.WireGuardClientConfigurationService;
+import org.eblocker.server.http.service.WireGuardModeConflictException;
+import org.eblocker.server.http.service.WireGuardPeerService;
+import org.eblocker.server.http.service.WireGuardServerService;
+import org.eblocker.server.http.web.Request;
+import org.eblocker.server.http.web.Response;
+import org.eblocker.server.http.web.exception.BadRequestException;
+import org.eblocker.server.http.web.exception.ForbiddenException;
+import org.eblocker.server.http.web.exception.NotFoundException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class WireGuardServerControllerImplTest {
+
+    private static final String BASE = "/api/adminconsole/developer/wireguard";
+
+    private DeveloperModeService modeService;
+    private WireGuardServerService serverService;
+    private WireGuardPeerService peerService;
+    private WireGuardClientConfigurationService clientConfigService;
+    private WireGuardServerControllerImpl controller;
+
+    @BeforeEach
+    void setUp() {
+        modeService = Mockito.mock(DeveloperModeService.class);
+        serverService = Mockito.mock(WireGuardServerService.class);
+        peerService = Mockito.mock(WireGuardPeerService.class);
+        clientConfigService = Mockito.mock(WireGuardClientConfigurationService.class);
+        controller = new WireGuardServerControllerImpl(modeService, serverService, peerService, clientConfigService);
+        when(modeService.isActive()).thenReturn(true);
+    }
+
+    @Test
+    void allEndpointsRequireActiveDeveloperMode() {
+        when(modeService.isActive()).thenReturn(false);
+        Request empty = ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/status");
+        Response response = new Response();
+
+        assertThrows(ForbiddenException.class, () -> controller.getStatus(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.setMode(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.getPreflight(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.getEndpointConfig(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.setEndpointConfig(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.getPeers(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.createPeer(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.deletePeer(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.setLanAccess(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.setRouting(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.getClientConfig(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.getPeerQrCode(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.reset(empty, response));
+        verifyNoInteractions(serverService, peerService, clientConfigService);
+    }
+
+    @Test
+    void statusReturnsServiceStatus() {
+        WireGuardServerStatusView expected = new WireGuardServerStatusView();
+        expected.setMode("LITE");
+        when(serverService.getStatus()).thenReturn(expected);
+        assertEquals(expected, controller.getStatus(
+                ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/status"), new Response()));
+    }
+
+    @Test
+    void setModeAppliesModeAndMapsConflictReport() {
+        WireGuardServerStatusView status = new WireGuardServerStatusView();
+        status.setMode("LITE");
+        when(serverService.applyMode(WireGuardExperimentMode.LITE, true)).thenReturn(status);
+        Response okResponse = new Response();
+        Object result = controller.setMode(ControllerTestUtils.createRequest(
+                "{\"mode\":\"LITE\",\"confirmWarnings\":true}", HttpMethod.PUT, BASE + "/mode"), okResponse);
+        assertEquals(status, result);
+        assertEquals(HttpResponseStatus.OK, okResponse.getResponseStatus());
+
+        WireGuardPreflightReport report = new WireGuardPreflightReport();
+        report.setError("openvpn_server_active");
+        report.setBlocked(true);
+        when(serverService.applyMode(WireGuardExperimentMode.LITE, false))
+                .thenThrow(new WireGuardModeConflictException("openvpn_server_active", report));
+        Response conflictResponse = new Response();
+        Object conflict = controller.setMode(ControllerTestUtils.createRequest(
+                "{\"mode\":\"LITE\"}", HttpMethod.PUT, BASE + "/mode"), conflictResponse);
+        assertEquals(report, conflict);
+        assertEquals(HttpResponseStatus.CONFLICT, conflictResponse.getResponseStatus());
+    }
+
+    @Test
+    void setModeRejectsMissingAndInvalidMode() {
+        assertThrows(BadRequestException.class, () -> controller.setMode(
+                ControllerTestUtils.createRequest("{}", HttpMethod.PUT, BASE + "/mode"), new Response()));
+        assertThrows(BadRequestException.class, () -> controller.setMode(
+                ControllerTestUtils.createRequest("{\"mode\":\"NOPE\"}", HttpMethod.PUT, BASE + "/mode"),
+                new Response()));
+        verifyNoInteractions(serverService);
+    }
+
+    @Test
+    void preflightUsesQueryTargetModeAndValidatesInput() {
+        WireGuardPreflightReport report = new WireGuardPreflightReport();
+        when(serverService.getPreflight(WireGuardExperimentMode.LITE)).thenReturn(report);
+        Response response = new Response();
+        assertEquals(report, controller.getPreflight(
+                ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/preflight?targetMode=LITE"),
+                response));
+        assertThrows(BadRequestException.class, () -> controller.getPreflight(
+                ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/preflight"), new Response()));
+        assertThrows(BadRequestException.class, () -> controller.getPreflight(
+                ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/preflight?targetMode=NOPE"),
+                new Response()));
+    }
+
+    @Test
+    void endpointGetAndPutValidate() {
+        WireGuardEndpointConfig config = new WireGuardEndpointConfig(WireGuardEndpointType.FIXED_IP, "203.0.113.42");
+        when(clientConfigService.getEndpointConfig()).thenReturn(config);
+        assertEquals(config, controller.getEndpointConfig(
+                ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/endpoint"), new Response()));
+
+        when(clientConfigService.setEndpointConfig(Mockito.any())).thenReturn(config);
+        assertEquals(config, controller.setEndpointConfig(ControllerTestUtils.createRequest(
+                "{\"type\":\"FIXED_IP\",\"host\":\"203.0.113.42\"}", HttpMethod.PUT, BASE + "/endpoint"),
+                new Response()));
+
+        when(clientConfigService.setEndpointConfig(Mockito.argThat(c -> c != null && "bad".equals(c.getHost()))))
+                .thenThrow(new IllegalArgumentException("invalid"));
+        assertThrows(BadRequestException.class, () -> controller.setEndpointConfig(ControllerTestUtils.createRequest(
+                "{\"type\":\"FIXED_IP\",\"host\":\"bad\"}", HttpMethod.PUT, BASE + "/endpoint"), new Response()));
+    }
+
+    @Test
+    void peersListCreateDeleteAndLanAccess() {
+        WireGuardPeer peer = peer(7, true);
+        when(peerService.getPeers()).thenReturn(List.of(peer));
+        List<?> peers = controller.getPeers(
+                ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/peers"), new Response());
+        assertEquals(1, peers.size());
+
+        when(peerService.createPeer("Phone")).thenReturn(peer);
+        Response createResponse = new Response();
+        Object created = controller.createPeer(ControllerTestUtils.createRequest(
+                "{\"name\":\"Phone\"}", HttpMethod.POST, BASE + "/peers"), createResponse);
+        assertEquals(HttpResponseStatus.CREATED, createResponse.getResponseStatus());
+        assertEquals(7, ((org.eblocker.server.http.model.WireGuardPeerView) created).getId());
+
+        assertThrows(BadRequestException.class, () -> controller.createPeer(ControllerTestUtils.createRequest(
+                "{\"name\":\" \"}", HttpMethod.POST, BASE + "/peers"), new Response()));
+
+        Request deleteRequest = ControllerTestUtils.createRequest("", HttpMethod.DELETE, BASE + "/peers/7");
+        deleteRequest.addHeader("id", "7");
+        when(peerService.deletePeer(7)).thenReturn(true);
+        assertTrue(controller.deletePeer(deleteRequest, new Response()));
+        when(peerService.deletePeer(404)).thenReturn(false);
+        Request missingDelete = ControllerTestUtils.createRequest("", HttpMethod.DELETE, BASE + "/peers/404");
+        missingDelete.addHeader("id", "404");
+        assertThrows(NotFoundException.class, () -> controller.deletePeer(missingDelete, new Response()));
+
+        Request lanRequest = ControllerTestUtils.createRequest("true", HttpMethod.PUT, BASE + "/peers/7/lan-access");
+        lanRequest.addHeader("id", "7");
+        when(peerService.setLanAccess(7, true)).thenReturn(true);
+        when(peerService.getPeer(7)).thenReturn(peer);
+        Object lanUpdated = controller.setLanAccess(lanRequest, new Response());
+        assertTrue(((org.eblocker.server.http.model.WireGuardPeerView) lanUpdated).isAllowLanAccess());
+    }
+
+    @Test
+    void invalidPeerIdIsRejected() {
+        Request request = ControllerTestUtils.createRequest("", HttpMethod.DELETE, BASE + "/peers/bad");
+        request.addHeader("id", "bad");
+        assertThrows(BadRequestException.class, () -> controller.deletePeer(request, new Response()));
+        Request missing = ControllerTestUtils.createRequest("", HttpMethod.DELETE, BASE + "/peers/");
+        assertThrows(BadRequestException.class, () -> controller.deletePeer(missing, new Response()));
+        Request negative = ControllerTestUtils.createRequest("", HttpMethod.DELETE, BASE + "/peers/0");
+        negative.addHeader("id", "0");
+        assertThrows(BadRequestException.class, () -> controller.deletePeer(negative, new Response()));
+    }
+
+    @Test
+    void routingReturns404InPhaseOneLite() {
+        when(serverService.isRoutingApiAvailable()).thenReturn(false);
+        Request request = ControllerTestUtils.createRequest(
+                "{\"tunnelMode\":\"FULL_TUNNEL\"}", HttpMethod.PUT, BASE + "/peers/7/routing");
+        request.addHeader("id", "7");
+        NotFoundException exception = assertThrows(NotFoundException.class,
+                () -> controller.setRouting(request, new Response()));
+        assertEquals("adminconsole.developer.error.wireguardRoutingUnavailable", exception.getMessage());
+        verify(peerService, never()).setLanAccess(anyInt(), anyBoolean());
+    }
+
+    @Test
+    void clientConfigHasNoStoreAndRejectsUnknownPeer() {
+        WireGuardPeer peer = peer(7, false);
+        when(peerService.getPeer(7)).thenReturn(peer);
+        String configuration = "[Interface]\nPrivateKey = SECRET\n";
+        when(clientConfigService.renderClientConfig(7)).thenReturn(configuration);
+        Request request = ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/peers/7/client-config");
+        request.addHeader("id", "7");
+        Response response = new Response();
+
+        WireGuardClientConfigurationView view = controller.getClientConfig(request, response);
+        assertEquals(7, view.getPeerId());
+        assertEquals(configuration, view.getConfiguration());
+        assertEquals("no-store", response.getHeader("Cache-Control"));
+        assertEquals("no-cache", response.getHeader("Pragma"));
+
+        when(peerService.getPeer(404)).thenReturn(null);
+        Request missing = ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/peers/404/client-config");
+        missing.addHeader("id", "404");
+        assertThrows(NotFoundException.class, () -> controller.getClientConfig(missing, new Response()));
+    }
+
+    @Test
+    void clientConfigFailureDoesNotLeakSecrets() {
+        WireGuardPeer peer = peer(7, false);
+        when(peerService.getPeer(7)).thenReturn(peer);
+        when(clientConfigService.renderClientConfig(7))
+                .thenThrow(new IllegalStateException("WireGuard peer private key is invalid."));
+        Request request = ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/peers/7/client-config");
+        request.addHeader("id", "7");
+        BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> controller.getClientConfig(request, new Response()));
+        assertEquals("adminconsole.developer.error.wireguardClientConfigUnavailable", exception.getMessage());
+    }
+
+    @Test
+    void qrcodeReturnsPngWithNoStoreHeaders() {
+        WireGuardPeer peer = peer(7, false);
+        when(peerService.getPeer(7)).thenReturn(peer);
+        byte[] png = new byte[]{(byte) 0x89, 0x50, 0x4e, 0x47, 1, 2, 3};
+        when(clientConfigService.renderClientConfigQrPng(7)).thenReturn(png);
+        Request request = ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/peers/7/qrcode");
+        request.addHeader("id", "7");
+        Response response = new Response();
+
+        ByteBuf buf = controller.getPeerQrCode(request, response);
+        try {
+            assertEquals("image/png", response.getContentType());
+            assertEquals("no-store", response.getHeader("Cache-Control"));
+            assertTrue(response.getHeader("Content-Disposition").contains("wireguard-7.png"));
+            assertTrue(java.util.Arrays.equals(png, ByteBufUtil.getBytes(buf)));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
+    void resetReturnsWipedStatus() {
+        WireGuardServerStatusView status = new WireGuardServerStatusView();
+        status.setMode("AUS");
+        when(serverService.reset()).thenReturn(status);
+        assertEquals(status, controller.reset(
+                ControllerTestUtils.createRequest("", HttpMethod.POST, BASE + "/reset"), new Response()));
+    }
+
+    private WireGuardPeer peer(int id, boolean lanAccess) {
+        WireGuardPeer peer = new WireGuardPeer();
+        peer.setId(id);
+        peer.setName("Phone");
+        peer.setAllowedIp("10.13.13.2/32");
+        peer.setPrivateKey("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+        peer.setPublicKey("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=");
+        peer.setPresharedKey("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=");
+        peer.setAllowLanAccess(lanAccess);
+        return peer;
+    }
+}

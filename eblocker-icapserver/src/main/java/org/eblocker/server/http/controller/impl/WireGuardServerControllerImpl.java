@@ -1,0 +1,260 @@
+package org.eblocker.server.http.controller.impl;
+
+import com.google.inject.Inject;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.http.HttpResponseStatus;
+import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
+import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.http.controller.WireGuardServerController;
+import org.eblocker.server.http.model.WireGuardClientConfigurationView;
+import org.eblocker.server.http.model.WireGuardModeRequest;
+import org.eblocker.server.http.model.WireGuardPeerCreateRequest;
+import org.eblocker.server.http.model.WireGuardPeerView;
+import org.eblocker.server.http.model.WireGuardPreflightReport;
+import org.eblocker.server.http.model.WireGuardServerStatusView;
+import org.eblocker.server.http.service.DeveloperModeService;
+import org.eblocker.server.http.service.WireGuardClientConfigurationService;
+import org.eblocker.server.http.service.WireGuardModeConflictException;
+import org.eblocker.server.http.service.WireGuardPeerService;
+import org.eblocker.server.http.service.WireGuardServerService;
+import org.eblocker.server.http.web.Request;
+import org.eblocker.server.http.web.Response;
+import org.eblocker.server.http.web.exception.BadRequestException;
+import org.eblocker.server.http.web.exception.ConflictException;
+import org.eblocker.server.http.web.exception.ForbiddenException;
+import org.eblocker.server.http.web.exception.NotFoundException;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * Developer-gated WireGuard server API (Phase 1 Lite).
+ *
+ * All routes live under /api/adminconsole/developer/wireguard and require an
+ * active Developer Mode. Secret-free views are returned by GET operations;
+ * client-config and qrcode are explicit sensitive endpoints with
+ * Cache-Control: no-store. Per-peer routing returns 404 in Lite.
+ */
+public class WireGuardServerControllerImpl implements WireGuardServerController {
+
+    private final DeveloperModeService developerModeService;
+    private final WireGuardServerService serverService;
+    private final WireGuardPeerService peerService;
+    private final WireGuardClientConfigurationService clientConfigurationService;
+
+    @Inject
+    public WireGuardServerControllerImpl(DeveloperModeService developerModeService,
+                                         WireGuardServerService serverService,
+                                         WireGuardPeerService peerService,
+                                         WireGuardClientConfigurationService clientConfigurationService) {
+        this.developerModeService = developerModeService;
+        this.serverService = serverService;
+        this.peerService = peerService;
+        this.clientConfigurationService = clientConfigurationService;
+    }
+
+    @Override
+    public WireGuardServerStatusView getStatus(Request request, Response response) {
+        requireActive();
+        return serverService.getStatus();
+    }
+
+    @Override
+    public Object setMode(Request request, Response response) {
+        requireActive();
+        WireGuardModeRequest body = request.getBodyAs(WireGuardModeRequest.class);
+        if (body == null || body.getMode() == null || body.getMode().trim().isEmpty()) {
+            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        }
+        final WireGuardExperimentMode target;
+        try {
+            target = WireGuardExperimentMode.parse(body.getMode());
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidMode", e);
+        }
+        try {
+            return serverService.applyMode(target, Boolean.TRUE.equals(body.getConfirmWarnings()));
+        } catch (WireGuardModeConflictException e) {
+            response.setResponseStatus(HttpResponseStatus.CONFLICT);
+            return e.getReport();
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("adminconsole.developer.error.invalidRequest", e);
+        }
+    }
+
+    @Override
+    public WireGuardPreflightReport getPreflight(Request request, Response response) {
+        requireActive();
+        String targetValue = null;
+        Map<String, String> query = request.getQueryStringMap();
+        if (query != null) {
+            targetValue = query.get("targetMode");
+        }
+        if (targetValue == null || targetValue.trim().isEmpty()) {
+            targetValue = request.getHeader("targetMode");
+        }
+        if (targetValue == null || targetValue.trim().isEmpty()) {
+            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        }
+        try {
+            return serverService.getPreflight(WireGuardExperimentMode.parse(targetValue));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidMode", e);
+        }
+    }
+
+    @Override
+    public WireGuardEndpointConfig getEndpointConfig(Request request, Response response) {
+        requireActive();
+        return clientConfigurationService.getEndpointConfig();
+    }
+
+    @Override
+    public WireGuardEndpointConfig setEndpointConfig(Request request, Response response) {
+        requireActive();
+        WireGuardEndpointConfig config = request.getBodyAs(WireGuardEndpointConfig.class);
+        try {
+            return clientConfigurationService.setEndpointConfig(config);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidEndpoint", e);
+        }
+    }
+
+    @Override
+    public List<WireGuardPeerView> getPeers(Request request, Response response) {
+        requireActive();
+        return peerService.getPeers().stream().map(WireGuardPeerView::fromPeer).collect(Collectors.toList());
+    }
+
+    @Override
+    public WireGuardPeerView createPeer(Request request, Response response) {
+        requireActive();
+        WireGuardPeerCreateRequest body = request.getBodyAs(WireGuardPeerCreateRequest.class);
+        if (body == null || body.getName() == null || body.getName().trim().isEmpty()) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidPeerName");
+        }
+        try {
+            WireGuardPeer peer = peerService.createPeer(body.getName());
+            response.setResponseCode(HttpResponseStatus.CREATED.code());
+            return WireGuardPeerView.fromPeer(peer);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidPeerName", e);
+        } catch (IllegalStateException e) {
+            throw new ConflictException("adminconsole.developer.error.wireguardPeerCreateFailed", e);
+        }
+    }
+
+    @Override
+    public boolean deletePeer(Request request, Response response) {
+        requireActive();
+        int id = parsePeerId(request);
+        try {
+            if (!peerService.deletePeer(id)) {
+                throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
+            }
+            return true;
+        } catch (IllegalStateException e) {
+            throw new ConflictException("adminconsole.developer.error.wireguardPeerDeleteFailed", e);
+        }
+    }
+
+    @Override
+    public WireGuardPeerView setLanAccess(Request request, Response response) {
+        requireActive();
+        int id = parsePeerId(request);
+        Boolean allowLanAccess = request.getBodyAs(Boolean.class);
+        if (allowLanAccess == null) {
+            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        }
+        try {
+            if (!peerService.setLanAccess(id, allowLanAccess)) {
+                throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
+            }
+        } catch (IllegalStateException e) {
+            throw new ConflictException("adminconsole.developer.error.wireguardPeerUpdateFailed", e);
+        }
+        WireGuardPeer peer = peerService.getPeer(id);
+        if (peer == null) {
+            throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
+        }
+        return WireGuardPeerView.fromPeer(peer);
+    }
+
+    @Override
+    public WireGuardPeerView setRouting(Request request, Response response) {
+        requireActive();
+        if (!serverService.isRoutingApiAvailable()) {
+            throw new NotFoundException("adminconsole.developer.error.wireguardRoutingUnavailable");
+        }
+        throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+    }
+
+    @Override
+    public WireGuardClientConfigurationView getClientConfig(Request request, Response response) {
+        requireActive();
+        int id = parsePeerId(request);
+        if (peerService.getPeer(id) == null) {
+            throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
+        }
+        String configuration;
+        try {
+            configuration = clientConfigurationService.renderClientConfig(id);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardClientConfigUnavailable", e);
+        }
+        response.setHeader("Cache-Control", "no-store");
+        response.addHeader("Pragma", "no-cache");
+        return new WireGuardClientConfigurationView(id, configuration);
+    }
+
+    @Override
+    public ByteBuf getPeerQrCode(Request request, Response response) {
+        requireActive();
+        int id = parsePeerId(request);
+        if (peerService.getPeer(id) == null) {
+            throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
+        }
+        byte[] png;
+        try {
+            png = clientConfigurationService.renderClientConfigQrPng(id);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardClientConfigUnavailable", e);
+        }
+        response.setContentType("image/png");
+        response.setHeader("Cache-Control", "no-store");
+        response.addHeader("Pragma", "no-cache");
+        response.addHeader("Content-Disposition", "inline; filename=\"wireguard-" + id + ".png\"");
+        return Unpooled.wrappedBuffer(png);
+    }
+
+    @Override
+    public WireGuardServerStatusView reset(Request request, Response response) {
+        requireActive();
+        return serverService.reset();
+    }
+
+    private void requireActive() {
+        if (developerModeService == null || !developerModeService.isActive()) {
+            throw new ForbiddenException("adminconsole.developer.error.inactive");
+        }
+    }
+
+    private int parsePeerId(Request request) {
+        String value = request.getHeader("id");
+        if (value == null || value.trim().isEmpty()) {
+            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        }
+        try {
+            int id = Integer.parseInt(value.trim());
+            if (id <= 0) {
+                throw new NumberFormatException("non-positive id");
+            }
+            return id;
+        } catch (NumberFormatException e) {
+            throw new BadRequestException("adminconsole.developer.error.invalidRequest", e);
+        }
+    }
+}

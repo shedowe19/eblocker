@@ -1,0 +1,453 @@
+package org.eblocker.server.http.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
+import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.network.NetworkStateMachine;
+import org.eblocker.server.http.model.WireGuardIpv6Status;
+import org.eblocker.server.http.model.WireGuardPeerTelemetry;
+import org.eblocker.server.http.model.WireGuardPreflightCheck;
+import org.eblocker.server.http.model.WireGuardPreflightReport;
+import org.eblocker.server.http.model.WireGuardServerStatusView;
+import org.eblocker.server.http.model.WireGuardStatus;
+import org.eblocker.server.http.web.exception.ForbiddenException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class WireGuardServerServiceTest {
+
+    private static final String PUBLIC_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+    @TempDir
+    Path tempDir;
+
+    private DataSource dataSource;
+    private WireGuardPeerService peerService;
+    private WireGuardServerControlService controlService;
+    private NetworkStateMachine networkStateMachine;
+    private DeveloperModeService developerModeService;
+    private WireGuardPreflightService preflightService;
+    private WireGuardServerService service;
+
+    @BeforeEach
+    void setUp() {
+        dataSource = Mockito.mock(DataSource.class);
+        peerService = Mockito.mock(WireGuardPeerService.class);
+        controlService = Mockito.mock(WireGuardServerControlService.class);
+        networkStateMachine = Mockito.mock(NetworkStateMachine.class);
+        developerModeService = Mockito.mock(DeveloperModeService.class);
+        preflightService = Mockito.mock(WireGuardPreflightService.class);
+        Mockito.when(developerModeService.isActive()).thenReturn(true);
+        AtomicBoolean serverState = new AtomicBoolean(false);
+        Mockito.when(dataSource.getWireGuardServerState()).thenAnswer(invocation -> serverState.get());
+        Mockito.doAnswer(invocation -> {
+            serverState.set(invocation.getArgument(0));
+            return null;
+        }).when(dataSource).setWireGuardServerState(Mockito.anyBoolean());
+        Mockito.when(preflightService.evaluate(Mockito.any(), Mockito.any()))
+                .thenAnswer(invocation -> report(invocation.getArgument(0),
+                        invocation.getArgument(1), List.of()));
+        Mockito.when(controlService.getStatus()).thenReturn(runtimeStatus());
+        Mockito.when(controlService.getPublicKey()).thenReturn(PUBLIC_KEY);
+        Mockito.when(peerService.getPeers()).thenReturn(List.of());
+        Mockito.when(preflightService.getIpv6Status(Mockito.any())).thenReturn(new WireGuardIpv6Status());
+        service = new WireGuardServerService(dataSource, peerService, controlService,
+                networkStateMachine, developerModeService, preflightService,
+                new ObjectMapper(), tempDir.toString());
+    }
+
+    @Test
+    void initWithInactiveDeveloperWipesStateAndStopsStaleRuntime() throws Exception {
+        Mockito.when(developerModeService.isActive()).thenReturn(false);
+        writeModeFile("LITE");
+
+        service.init();
+
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        Mockito.verify(controlService).stop();
+        Mockito.verify(controlService).clearPrivateKey();
+        Mockito.verify(peerService).deleteAllPeers();
+        Mockito.verify(dataSource).delete(WireGuardEndpointConfig.class);
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        Mockito.verifyNoInteractions(networkStateMachine);
+        assertFalse(Files.exists(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME)));
+    }
+
+    @Test
+    void initWithActiveAusStopsStaleRuntimeWithoutWipingData() throws Exception {
+        writeModeFile("AUS");
+        service.init();
+
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        Mockito.verify(controlService).stop();
+        Mockito.verify(controlService, Mockito.never()).clearPrivateKey();
+        Mockito.verify(peerService, Mockito.never()).deleteAllPeers();
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        Mockito.verifyNoInteractions(networkStateMachine);
+    }
+
+    @Test
+    void initWithActiveLiteRestoresRuntimeAndRefreshesFirewall() throws Exception {
+        writeModeFile("LITE");
+        service.init();
+
+        InOrder order = Mockito.inOrder(peerService, controlService, dataSource, networkStateMachine);
+        order.verify(peerService).reconcilePeers();
+        order.verify(controlService).start();
+        order.verify(dataSource).setWireGuardServerState(true);
+        order.verify(networkStateMachine).updateFirewall();
+        assertEquals(WireGuardExperimentMode.LITE, service.getMode());
+        WireGuardServerStatusView status = service.getStatus();
+        assertTrue(status.isEnabled());
+        assertEquals("LITE", status.getMode());
+        assertEquals(null, status.getLastError());
+    }
+
+    @Test
+    void initLiteFailureFailsClosedAndRecordsSafeError() throws Exception {
+        writeModeFile("LITE");
+        Mockito.doThrow(new IllegalStateException("start failed")).when(controlService).start();
+
+        service.init();
+
+        Mockito.verify(controlService).stop();
+        Mockito.verify(controlService).clearPrivateKey();
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+        WireGuardServerStatusView status = service.getStatus();
+        assertFalse(status.isEnabled());
+        assertEquals("LITE", status.getMode());
+        assertEquals("boot_start_failed", status.getLastError());
+    }
+
+    @Test
+    void initWithPersistedFullFailsClosedToAus() throws Exception {
+        writeModeFile("FULL");
+        service.init();
+
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        Mockito.verify(controlService).stop();
+        Mockito.verify(controlService).clearPrivateKey();
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        assertFalse(Files.exists(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME)));
+    }
+
+    @Test
+    void corruptModeFileIsTreatedAsAus() throws Exception {
+        Files.writeString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME), "{not-json",
+                StandardCharsets.UTF_8);
+        service.init();
+
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        Mockito.verify(controlService).stop();
+        Mockito.verify(peerService, Mockito.never()).deleteAllPeers();
+    }
+
+    @Test
+    void applyLiteRunsPreflightStartsAndPersistsMode() throws Exception {
+        WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.LITE, false);
+
+        InOrder order = Mockito.inOrder(controlService, peerService, dataSource, networkStateMachine);
+        order.verify(controlService).init();
+        order.verify(peerService).reconcilePeers();
+        order.verify(controlService).start();
+        order.verify(dataSource).setWireGuardServerState(true);
+        order.verify(networkStateMachine).updateFirewall();
+        assertEquals(WireGuardExperimentMode.LITE, service.getMode());
+        assertTrue(status.isEnabled());
+        assertEquals("LITE", status.getMode());
+        String modeJson = Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME),
+                StandardCharsets.UTF_8);
+        assertTrue(modeJson.contains("\"LITE\""));
+        assertEquals(java.util.Set.of(java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                        java.nio.file.attribute.PosixFilePermission.OWNER_WRITE),
+                Files.getPosixFilePermissions(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME)));
+    }
+
+    @Test
+    void warningsRequireConfirmationAndConfirmApplies() {
+        WireGuardPreflightCheck warn = new WireGuardPreflightCheck("ipv6_lite_leak",
+                WireGuardPreflightCheck.WARN, "key", "feature=true,global=true");
+        Mockito.when(preflightService.evaluate(Mockito.eq(WireGuardExperimentMode.LITE), Mockito.any()))
+                .thenAnswer(invocation -> report(invocation.getArgument(0),
+                        invocation.getArgument(1), List.of(warn)));
+
+        WireGuardModeConflictException conflict = assertThrows(WireGuardModeConflictException.class,
+                () -> service.applyMode(WireGuardExperimentMode.LITE, false));
+        assertEquals("warnings_require_confirmation", conflict.getCode());
+        assertNotNull(conflict.getReport());
+        assertTrue(conflict.getReport().isRequiresConfirmation());
+        Mockito.verify(controlService, Mockito.never()).start();
+
+        WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.LITE, true);
+        assertEquals("LITE", status.getMode());
+        Mockito.verify(controlService).start();
+    }
+
+    @Test
+    void openVpnServerActiveBlocksLiteWithConflictAndCheckResults() {
+        WireGuardPreflightCheck fail = new WireGuardPreflightCheck("openvpn_server",
+                WireGuardPreflightCheck.FAIL, "key", "active");
+        Mockito.when(preflightService.evaluate(Mockito.eq(WireGuardExperimentMode.LITE), Mockito.any()))
+                .thenAnswer(invocation -> report(invocation.getArgument(0),
+                        invocation.getArgument(1), List.of(fail)));
+
+        WireGuardModeConflictException conflict = assertThrows(WireGuardModeConflictException.class,
+                () -> service.applyMode(WireGuardExperimentMode.LITE, true));
+        assertEquals("openvpn_server_active", conflict.getCode());
+        assertTrue(conflict.getReport().isBlocked());
+        assertTrue(conflict.getReport().getChecks().contains(fail));
+        Mockito.verify(controlService, Mockito.never()).start();
+        Mockito.verify(dataSource, Mockito.never()).setWireGuardServerState(true);
+    }
+
+    @Test
+    void fullModeIsRejectedWithConflict() {
+        WireGuardPreflightCheck fail = new WireGuardPreflightCheck("mode_supported",
+                WireGuardPreflightCheck.FAIL, "key", "FULL");
+        Mockito.when(preflightService.evaluate(Mockito.eq(WireGuardExperimentMode.FULL), Mockito.any()))
+                .thenAnswer(invocation -> report(invocation.getArgument(0),
+                        invocation.getArgument(1), List.of(fail)));
+
+        WireGuardModeConflictException conflict = assertThrows(WireGuardModeConflictException.class,
+                () -> service.applyMode(WireGuardExperimentMode.FULL, true));
+        assertEquals("mode_full_not_supported", conflict.getCode());
+        Mockito.verify(controlService, Mockito.never()).start();
+    }
+
+    @Test
+    void applyLiteStartFailureRollsBackRuntimeStateAndMode() {
+        Mockito.doThrow(new IllegalStateException("start failed")).when(controlService).start();
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service.applyMode(WireGuardExperimentMode.LITE, true));
+        assertEquals("adminconsole.developer.error.wireguardEnableFailed", exception.getMessage());
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        Mockito.verify(controlService).stop();
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+    }
+
+    @Test
+    void applyLitePersistenceFailureRollsBackAndStops() {
+        Mockito.doThrow(new IllegalStateException("redis failed"))
+                .when(dataSource).setWireGuardServerState(true);
+        assertThrows(IllegalStateException.class, () -> service.applyMode(WireGuardExperimentMode.LITE, true));
+        Mockito.verify(controlService).stop();
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+    }
+
+    @Test
+    void applyLiteFirewallFailureRollsBack() {
+        Mockito.doThrow(new IllegalStateException("firewall failed"))
+                .when(networkStateMachine).updateFirewall();
+        assertThrows(IllegalStateException.class, () -> service.applyMode(WireGuardExperimentMode.LITE, true));
+        Mockito.verify(controlService).stop();
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+    }
+
+    @Test
+    void switchToAusStopsRuntimeAndKeepsPersistedPeersAndKeys() throws Exception {
+        service.applyMode(WireGuardExperimentMode.LITE, true);
+        Mockito.clearInvocations(controlService, peerService, dataSource, networkStateMachine);
+
+        WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.AUS, false);
+
+        Mockito.verify(controlService).stop();
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        Mockito.verify(networkStateMachine).updateFirewall();
+        Mockito.verify(controlService, Mockito.never()).clearPrivateKey();
+        Mockito.verify(peerService, Mockito.never()).deleteAllPeers();
+        Mockito.verify(dataSource, Mockito.never()).delete(WireGuardEndpointConfig.class);
+        assertEquals("AUS", status.getMode());
+        assertFalse(status.isEnabled());
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"AUS\""));
+    }
+
+    @Test
+    void failedDisableRestoresPreviousRuntime() {
+        service.applyMode(WireGuardExperimentMode.LITE, true);
+        Mockito.clearInvocations(controlService, dataSource, networkStateMachine);
+        Mockito.doThrow(new IllegalStateException("stop failed")).when(controlService).stop();
+
+        assertThrows(IllegalStateException.class, () -> service.applyMode(WireGuardExperimentMode.AUS, false));
+        Mockito.verify(controlService).start();
+        Mockito.verify(dataSource).setWireGuardServerState(true);
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+        assertEquals(WireGuardExperimentMode.LITE, service.getMode());
+    }
+
+    @Test
+    void idempotentApplyLiteDoesNotRestartRunningServer() {
+        service.applyMode(WireGuardExperimentMode.LITE, true);
+        Mockito.clearInvocations(controlService, peerService, dataSource, networkStateMachine);
+
+        WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.LITE, false);
+        assertTrue(status.isEnabled());
+        Mockito.verify(controlService, Mockito.never()).init();
+        Mockito.verify(controlService, Mockito.never()).start();
+        Mockito.verify(peerService, Mockito.never()).reconcilePeers();
+        Mockito.verifyNoInteractions(networkStateMachine);
+    }
+
+    @Test
+    void resetWipesPeersEndpointKeysModeAndRefreshesFirewall() throws Exception {
+        service.applyMode(WireGuardExperimentMode.LITE, true);
+
+        WireGuardServerStatusView status = service.reset();
+
+        Mockito.verify(controlService).stop();
+        Mockito.verify(controlService).clearPrivateKey();
+        Mockito.verify(peerService).deleteAllPeers();
+        Mockito.verify(dataSource).delete(WireGuardEndpointConfig.class);
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+        assertEquals("AUS", status.getMode());
+        assertFalse(status.isEnabled());
+        assertFalse(Files.exists(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME)));
+    }
+
+    @Test
+    void resetRequiresActiveDeveloperMode() {
+        Mockito.when(developerModeService.isActive()).thenReturn(false);
+        assertThrows(ForbiddenException.class, () -> service.reset());
+        Mockito.verifyNoInteractions(controlService, peerService, dataSource, networkStateMachine);
+    }
+
+    @Test
+    void applyModeRequiresActiveDeveloperMode() {
+        Mockito.when(developerModeService.isActive()).thenReturn(false);
+        assertThrows(ForbiddenException.class,
+                () -> service.applyMode(WireGuardExperimentMode.LITE, true));
+        Mockito.verifyNoInteractions(controlService, peerService, dataSource, networkStateMachine);
+    }
+
+    @Test
+    void developerModeTeardownListenerWipesState() throws Exception {
+        ArgumentCaptor<Runnable> listenerCaptor = ArgumentCaptor.forClass(Runnable.class);
+        Mockito.verify(developerModeService).addTeardownListener(listenerCaptor.capture());
+        service.applyMode(WireGuardExperimentMode.LITE, true);
+
+        listenerCaptor.getValue().run();
+
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        Mockito.verify(controlService, Mockito.atLeastOnce()).clearPrivateKey();
+        Mockito.verify(peerService).deleteAllPeers();
+        Mockito.verify(dataSource).delete(WireGuardEndpointConfig.class);
+        Mockito.verify(dataSource, Mockito.atLeastOnce()).setWireGuardServerState(false);
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+        assertFalse(Files.exists(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME)));
+    }
+
+    @Test
+    void wipeForRestoreWipesAndPropagatesFailure() {
+        Mockito.doThrow(new IllegalStateException("delete failed")).when(peerService).deleteAllPeers();
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service.wipeForRestore());
+        assertTrue(exception.getMessage().contains("Could not completely wipe WireGuard state"));
+        Mockito.verify(controlService).clearPrivateKey();
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+    }
+
+    @Test
+    void statusIncludesRuntimeIpv6CapabilitiesAndNoSecrets() throws Exception {
+        WireGuardStatus runtime = new WireGuardStatus("wg0", "active", "up", 1, "");
+        runtime.setModuleAvailable(true);
+        runtime.setToolsAvailable(true);
+        runtime.setPeerTelemetry(List.of(new WireGuardPeerTelemetry(PUBLIC_KEY, 100L, 200L, 300L)));
+        Mockito.when(controlService.getStatus()).thenReturn(runtime);
+        Mockito.when(peerService.getPeers()).thenReturn(List.of(new WireGuardPeer()));
+        WireGuardIpv6Status ipv6 = new WireGuardIpv6Status();
+        ipv6.setFeatureEnabled(true);
+        ipv6.setGlobalAddressPresent(true);
+        ipv6.setForwardingEnabled(true);
+        ipv6.setNatAvailable(true);
+        ipv6.setAvailable(true);
+        ipv6.setLeakWarning(true);
+        Mockito.when(preflightService.getIpv6Status(WireGuardExperimentMode.LITE)).thenReturn(ipv6);
+        service.applyMode(WireGuardExperimentMode.LITE, true);
+
+        WireGuardServerStatusView status = service.getStatus();
+        assertEquals("LITE", status.getMode());
+        assertTrue(status.isEnabled());
+        assertEquals(PUBLIC_KEY, status.getServerPublicKey());
+        assertEquals(1, status.getPeerCount());
+        assertEquals(1, status.getRuntime().getPeerTelemetry().size());
+        assertTrue(status.getIpv6().isAvailable());
+        assertTrue(status.getIpv6().isLeakWarning());
+        assertFalse(status.getIpv6().isDnsPushed());
+        assertFalse(status.getCapabilities().isRoutingApi());
+        assertFalse(status.getCapabilities().isIpv6Tunnel());
+        assertFalse(status.getCapabilities().isDnsPush());
+        assertEquals(1, status.getCapabilities().getPhase());
+
+        String json = new ObjectMapper().writeValueAsString(status);
+        assertFalse(json.contains("privateKey"));
+        assertFalse(json.contains("presharedKey"));
+    }
+
+    @Test
+    void statusToleratesMissingHelperAndPublicKey() {
+        Mockito.when(controlService.getStatus()).thenThrow(new IllegalStateException("missing"));
+        Mockito.when(controlService.getPublicKey()).thenThrow(new IllegalStateException("missing"));
+        WireGuardServerStatusView status = service.getStatus();
+        assertNotNull(status.getRuntime());
+        assertEquals("status-unavailable", status.getRuntime().getError());
+        assertEquals(null, status.getServerPublicKey());
+        assertFalse(status.isEnabled());
+    }
+
+    @Test
+    void isRoutingApiAvailableIsFalseInPhaseOne() {
+        assertFalse(service.isRoutingApiAvailable());
+    }
+
+    private void writeModeFile(String mode) throws Exception {
+        Files.writeString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME),
+                "{\"mode\":\"" + mode + "\"}", StandardCharsets.UTF_8);
+    }
+
+    private WireGuardPreflightReport report(WireGuardExperimentMode target, WireGuardExperimentMode current,
+                                             List<WireGuardPreflightCheck> failingOrWarningChecks) {
+        WireGuardPreflightReport report = new WireGuardPreflightReport();
+        report.setTargetMode(target != null ? target.name() : "AUS");
+        report.setCurrentMode(current != null ? current.name() : "AUS");
+        List<WireGuardPreflightCheck> checks = new ArrayList<>(failingOrWarningChecks);
+        report.setChecks(checks);
+        report.setBlocked(checks.stream().anyMatch(c -> WireGuardPreflightCheck.FAIL.equals(c.getStatus())));
+        report.setWarnings((int) checks.stream().filter(c -> WireGuardPreflightCheck.WARN.equals(c.getStatus())).count());
+        report.setPassed(!report.isBlocked());
+        report.setRequiresConfirmation(!report.isBlocked() && report.getWarnings() > 0);
+        return report;
+    }
+
+    private WireGuardStatus runtimeStatus() {
+        WireGuardStatus status = new WireGuardStatus("wg0", "inactive", "down", 0, "");
+        status.setModuleAvailable(true);
+        status.setToolsAvailable(true);
+        return status;
+    }
+}

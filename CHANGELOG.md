@@ -11,6 +11,27 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 1 Server Lite backend/helper/firewall/API (issues #93/#107):**
+  developer-only WireGuard server experiment (`AUS` / `LITE`, IPv4-only) with
+  a persisted experiment mode file, peers/endpoint in the DataSource
+  (`@JsonEncrypt` for peer private/preshared keys), root helper
+  `wireguard-server-control` (key/peer transfer-file validation under
+  `/opt/eblocker-icap/tmp`, `/etc/wireguard` 0700/0600, status JSON with
+  module/tool flags, no key logging), `wireguard-tools` dependency, systemd
+  `/etc/wireguard` writable path and factory-reset/backup-restore/Developer
+  Mode teardown gates. IPv4 firewall integration adds UDP/51820 INPUT allow,
+  NAT44 for `10.13.13.0/24` independent of masquerade, per-peer
+  `allowLanAccess` rules with canonical address validation and safe default
+  deny; IPv6 generators get no WireGuard rules in Lite. Developer API under
+  `/api/adminconsole/developer/wireguard` (`status`, `mode`, `preflight`,
+  `endpoint`, `peers`, `lan-access`, `client-config`/`qrcode` with
+  `Cache-Control: no-store`, `reset`; routing returns 404 in Lite) is
+  admin-authenticated and requires active Developer Mode; preflight/status
+  surface IPv6 facts and the Lite IPv6 leak warning; OpenVPN Mobile active
+  blocks enabling with 409 `openvpn_server_active`; start/disable/teardown
+  roll back on failure. Phase 1 excludes Vue UI (follow-up PR), per-peer
+  routing (`FULL`), IPv6 tunnel/DNS, provider mode, #94 backup and
+  Device/User authorization.
 - **Diagnostics report privacy profiles, preview flow and SecretGuard backend
   (issue #102/#103, P1):** diagnostics reports now support three
   scope/anonymization presets (`SHORT` default = `MINIMAL`/`AGGREGATE`,

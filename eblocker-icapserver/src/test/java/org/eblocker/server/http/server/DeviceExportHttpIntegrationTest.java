@@ -31,6 +31,7 @@ import org.eblocker.server.http.controller.DeveloperConsoleController;
 import org.eblocker.server.http.controller.DeveloperController;
 import org.eblocker.server.http.controller.DeviceRegistrationController;
 import org.eblocker.server.http.controller.DiagnosticToolsController;
+import org.eblocker.server.http.controller.WireGuardServerController;
 import org.eblocker.server.http.controller.DnsController;
 import org.eblocker.server.http.controller.DoctorController;
 import org.eblocker.server.http.controller.DomainRecorderController;
@@ -466,7 +467,8 @@ class DeviceExportHttpIntegrationTest {
                 Mockito.mock(BlockerController.class),
                 Mockito.mock(DomainRecorderController.class),
                 Mockito.mock(DoctorController.class),
-                Mockito.mock(DiagnosticToolsController.class)
+                Mockito.mock(DiagnosticToolsController.class),
+                Mockito.mock(WireGuardServerController.class)
         );
     }
 

@@ -202,6 +202,7 @@ class EblockerHttpsServerWatchdogTest {
                 Mockito.mock(DomainRecorderController.class),
                 Mockito.mock(DoctorController.class),
                 Mockito.mock(DiagnosticToolsController.class),
+                Mockito.mock(WireGuardServerController.class),
                 fatalErrorHandler);
     }
 

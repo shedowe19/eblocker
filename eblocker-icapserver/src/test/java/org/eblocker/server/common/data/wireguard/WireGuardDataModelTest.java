@@ -1,0 +1,81 @@
+package org.eblocker.server.common.data.wireguard;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.eblocker.crypto.CryptoService;
+import org.eblocker.crypto.CryptoServiceFactory;
+import org.eblocker.crypto.json.JsonEncryptionModule;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class WireGuardDataModelTest {
+
+    private static final String PRIVATE_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    private static final String PUBLIC_KEY = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=";
+    private static final String PRESHARED_KEY = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=";
+    private static final byte[] SALT = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+
+    @Test
+    void peerDefaultsAndTunnelModeMigration() {
+        WireGuardPeer peer = new WireGuardPeer();
+        peer.setTunnelMode(null);
+        assertEquals(WireGuardTunnelMode.FULL_TUNNEL, peer.getTunnelMode());
+        assertFalse(peer.isAllowLanAccess());
+        assertTrue(peer.getCustomAllowedIps().isEmpty());
+        assertEquals(WireGuardTunnelMode.FULL_TUNNEL, WireGuardTunnelMode.valueOf("FULL_TUNNEL"));
+    }
+
+    @Test
+    void experimentModeParsingIsCaseInsensitiveAndRejectsInvalid() {
+        assertEquals(WireGuardExperimentMode.LITE, WireGuardExperimentMode.parse(" lite "));
+        assertEquals(WireGuardExperimentMode.AUS, WireGuardExperimentMode.parse("AUS"));
+        assertThrows(IllegalArgumentException.class, () -> WireGuardExperimentMode.parse(null));
+        assertThrows(IllegalArgumentException.class, () -> WireGuardExperimentMode.parse(" "));
+        assertThrows(IllegalArgumentException.class, () -> WireGuardExperimentMode.parse("WIREGUARD"));
+    }
+
+    @Test
+    void privateAndPresharedKeysAreEncryptedAtRestAndRoundTrip() throws Exception {
+        CryptoService cryptoService = CryptoServiceFactory.getInstance()
+                .setSaltedPassword("test-password".toCharArray(), SALT).build();
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new JsonEncryptionModule(mapper, cryptoService));
+
+        WireGuardPeer peer = new WireGuardPeer();
+        peer.setId(7);
+        peer.setName("Phone");
+        peer.setAllowedIp("10.13.13.2/32");
+        peer.setPrivateKey(PRIVATE_KEY);
+        peer.setPublicKey(PUBLIC_KEY);
+        peer.setPresharedKey(PRESHARED_KEY);
+
+        String json = mapper.writeValueAsString(peer);
+        assertFalse(json.contains(PRIVATE_KEY));
+        assertFalse(json.contains(PRESHARED_KEY));
+        assertTrue(json.contains(PUBLIC_KEY));
+        assertTrue(json.contains("10.13.13.2/32"));
+
+        WireGuardPeer restored = mapper.readValue(json, WireGuardPeer.class);
+        assertEquals(7, restored.getId());
+        assertEquals("Phone", restored.getName());
+        assertEquals("10.13.13.2/32", restored.getAllowedIp());
+        assertEquals(PUBLIC_KEY, restored.getPublicKey());
+        assertEquals(PRIVATE_KEY, restored.getPrivateKey());
+        assertEquals(PRESHARED_KEY, restored.getPresharedKey());
+        assertNotNull(restored.getTunnelMode());
+    }
+
+    @Test
+    void endpointModelRoundTripsWithoutSecrets() throws Exception {
+        WireGuardEndpointConfig config = new WireGuardEndpointConfig(WireGuardEndpointType.FIXED_IP, "203.0.113.42");
+        ObjectMapper mapper = new ObjectMapper();
+        WireGuardEndpointConfig restored = mapper.readValue(mapper.writeValueAsString(config),
+                WireGuardEndpointConfig.class);
+        assertEquals(WireGuardEndpointType.FIXED_IP, restored.getType());
+        assertEquals("203.0.113.42", restored.getHost());
+    }
+}

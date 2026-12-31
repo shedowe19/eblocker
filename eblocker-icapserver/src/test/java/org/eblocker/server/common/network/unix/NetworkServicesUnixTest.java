@@ -81,7 +81,9 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
         Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv6")).thenReturn(0);
         networkServices.enableFirewall(new HashSet<>(), new HashSet<>(), false, false, false, false, false);
         ArgumentCaptor<Supplier<Boolean>> captor = ArgumentCaptor.forClass(Supplier.class);
-        Mockito.verify(firewallConfiguration).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), captor.capture());
+        Mockito.verify(firewallConfiguration).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyCollection(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), captor.capture());
         Assertions.assertTrue(captor.getValue().get());
         Mockito.verify(firewallConfigurationIp6).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), captor.capture());
         Assertions.assertTrue(captor.getValue().get());
@@ -93,10 +95,38 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
         Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv6")).thenReturn(1);
         networkServices.enableFirewall(new HashSet<>(), new HashSet<>(), false, false, false, false, false);
         ArgumentCaptor<Supplier<Boolean>> captor = ArgumentCaptor.forClass(Supplier.class);
-        Mockito.verify(firewallConfiguration).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), captor.capture());
+        Mockito.verify(firewallConfiguration).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyCollection(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), captor.capture());
         Assertions.assertFalse(captor.getValue().get());
         Mockito.verify(firewallConfigurationIp6).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), captor.capture());
         Assertions.assertFalse(captor.getValue().get());
+    }
+
+    @Test
+    public void testEnableFirewallPassesWireGuardPeersAndFlagToIpv4Only() throws IOException, InterruptedException {
+        Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv4")).thenReturn(0);
+        Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv6")).thenReturn(0);
+        org.eblocker.server.common.data.wireguard.WireGuardPeer peer =
+                new org.eblocker.server.common.data.wireguard.WireGuardPeer();
+        peer.setAllowedIp("10.13.13.2/32");
+        peer.setAllowLanAccess(true);
+        java.util.List<org.eblocker.server.common.data.wireguard.WireGuardPeer> peers = java.util.List.of(peer);
+        networkServices.enableFirewall(new HashSet<>(), new HashSet<>(), peers,
+                false, false, false, false, true, false);
+
+        ArgumentCaptor<java.util.Collection<org.eblocker.server.common.data.wireguard.WireGuardPeer>> peerCaptor =
+                ArgumentCaptor.forClass(java.util.Collection.class);
+        ArgumentCaptor<Supplier<Boolean>> captor = ArgumentCaptor.forClass(Supplier.class);
+        Mockito.verify(firewallConfiguration).enable(Mockito.anySet(), Mockito.anySet(), peerCaptor.capture(),
+                Mockito.eq(false), Mockito.eq(false), Mockito.eq(false), Mockito.eq(false),
+                Mockito.eq(true), Mockito.eq(false), captor.capture());
+        Assertions.assertEquals(peers, new java.util.ArrayList<>(peerCaptor.getValue()));
+        Assertions.assertTrue(captor.getValue().get());
+        Mockito.verify(firewallConfigurationIp6).enable(Mockito.anySet(), Mockito.anySet(),
+                Mockito.eq(false), Mockito.eq(false), Mockito.eq(false), Mockito.eq(false),
+                Mockito.eq(false), captor.capture());
+        Assertions.assertTrue(captor.getValue().get());
     }
 
     @Test
