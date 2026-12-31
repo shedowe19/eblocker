@@ -72,7 +72,8 @@
         },
         "BUTTON" : {
             "ADD" : "Add",
-            "CANCEL" : "Cancel"
+            "CANCEL" : "Cancel",
+            "CLOSE" : "Close"
         },
         "DROP_DOWN" : {
             "TOOLTIP" : "Open menu"

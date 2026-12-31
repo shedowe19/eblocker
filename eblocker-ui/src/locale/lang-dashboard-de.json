@@ -65,7 +65,10 @@
             "TITLE": "Dashboard für",
             "TITLE_FULL": "Dashboard für dieses Gerät",
             "USER_LOCKED": "Gesperrt"
-        }
+        },
+        "CARD": {"COLLAPSE": "Karte einklappen", "EXPAND": "Karte ausklappen"},
+        "LOADING": "Wird geladen",
+        "CHART": {"PIE": "Statistik-Kreisdiagramm", "LINE": "Statistik-Liniendiagramm"}
     },
     "CONSOLE": {
         "CARD": {
@@ -811,7 +814,8 @@
             "LABEL_OPERATING_USER": "Gerät wird genutzt von:",
             "LABEL_SELECT_USER": "Benutzer wählen",
             "TITLE": "Benutzer",
-            "TOOLTIP_CARD": "Hier kannst du den Benutzer des aktuellen Geräts ändern, deine PIN ändern, das Gerät sperren oder an den eigentlichen Benutzer zurückgeben."
+            "TOOLTIP_CARD": "Hier kannst du den Benutzer des aktuellen Geräts ändern, deine PIN ändern, das Gerät sperren oder an den eigentlichen Benutzer zurückgeben.",
+            "ARIA": {"RETURN_DEVICE": "Gerät an Besitzer zurückgeben"}
         }
     },
     "WHITELIST": {
@@ -832,7 +836,8 @@
                 "MARK_DELETE": "Der eBlocker ist für diese Website nicht länger deaktiviert. Beim nächsten Laden des Dashboards wird der Eintrag aus der Liste entfernt."
             },
             "TITLE": "Tracker & Werbung",
-            "TOOLTIP": "Websites, auf denen Tracker-/Werbe-Blocker deaktiviert sind."
+            "TOOLTIP": "Websites, auf denen Tracker-/Werbe-Blocker deaktiviert sind.",
+            "ARIA": {"SELECT_ALL_TRACKERS": "Alle Tracker auswählen", "SELECT_ALL_ADS": "Alle Werbeanzeigen auswählen", "BLOCK_TRACKERS": "Tracker blockieren", "BLOCK_ADS": "Werbeanzeigen blockieren"}
         }
     },
     "WIZARD": {

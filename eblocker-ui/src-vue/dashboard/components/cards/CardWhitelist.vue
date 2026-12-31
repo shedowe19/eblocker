@@ -226,13 +226,13 @@ onBeforeUnmount(() => {
                         <input
                             v-model="allowAllTrackers"
                             type="checkbox"
-                            aria-label="Select all trackers"
+                            :aria-label="t('WHITELIST.CARD.ARIA.SELECT_ALL_TRACKERS')"
                             @change="updateWhitelistConfig"
                         >
                         <input
                             v-model="allowAllAds"
                             type="checkbox"
-                            aria-label="Select all ads"
+                            :aria-label="t('WHITELIST.CARD.ARIA.SELECT_ALL_ADS')"
                             @change="updateWhitelistConfig"
                         >
                     </div>
@@ -251,13 +251,13 @@ onBeforeUnmount(() => {
                             <input
                                 v-model="entry.trackers"
                                 type="checkbox"
-                                aria-label="Block trackers"
+                                :aria-label="t('WHITELIST.CARD.ARIA.BLOCK_TRACKERS')"
                                 @change="updateWhitelistEntry(entry)"
                             >
                             <input
                                 v-model="entry.ads"
                                 type="checkbox"
-                                aria-label="Block ads"
+                                :aria-label="t('WHITELIST.CARD.ARIA.BLOCK_ADS')"
                                 @change="updateWhitelistEntry(entry)"
                             >
                         </div>

@@ -87,6 +87,9 @@ const virusTotalKeyNotice = ref<string | null>(null);
 let lastSavedMode: HttpsShieldMode = 'OFF';
 let lastSavedMediaAdblockEnabled = false;
 let lastSavedDownloadProtectionMode: HttpsShieldMode = 'OFF';
+let modeRequestId = 0;
+let mediaAdblockRequestId = 0;
+let downloadProtectionRequestId = 0;
 
 const virusTotalKeyBusy = computed(() =>
     virusTotalKeyLoading.value || virusTotalKeySaving.value || virusTotalKeyDeleting.value);
@@ -114,50 +117,77 @@ const virusTotalKeyDescribedBy = computed(() => virusTotalKeyError.value
     : 'https-shield-virustotal-api-key-help');
 
 function saveDownloadProtectionMode(): void {
+    const requestId = ++downloadProtectionRequestId;
     const requestedMode = downloadProtectionMode.value;
     savingDownloadProtection.value = true;
     ctx.httpsShield.setDownloadProtectionMode(requestedMode).then((savedMode) => {
+        if (requestId !== downloadProtectionRequestId) {
+            return;
+        }
         downloadProtectionMode.value = savedMode;
         lastSavedDownloadProtectionMode = savedMode;
-        ctx.notifications.info('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.SAVED');
+        ctx.notifications.info('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.DOWNLOAD_PROTECTION_SAVED');
     }).catch((error) => {
+        if (requestId !== downloadProtectionRequestId) {
+            return;
+        }
         ctx.logger.error('Error saving HTTPS shield download protection mode', error);
-        ctx.notifications.error('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.ERROR_SAVE', error);
+        ctx.notifications.error('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.DOWNLOAD_PROTECTION_ERROR_SAVE', error);
         downloadProtectionMode.value = lastSavedDownloadProtectionMode;
     }).finally(() => {
-        savingDownloadProtection.value = false;
+        if (requestId === downloadProtectionRequestId) {
+            savingDownloadProtection.value = false;
+        }
     });
 }
 
 function saveMediaAdblock(): void {
+    const requestId = ++mediaAdblockRequestId;
     const requestedEnabled = mediaAdblockEnabled.value;
     savingMediaAdblock.value = true;
     ctx.httpsShield.setMediaAdblockEnabled(requestedEnabled).then((savedEnabled) => {
+        if (requestId !== mediaAdblockRequestId) {
+            return;
+        }
         mediaAdblockEnabled.value = savedEnabled;
         lastSavedMediaAdblockEnabled = savedEnabled;
-        ctx.notifications.info('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.SAVED');
+        ctx.notifications.info('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.MEDIA_ADBLOCK_SAVED');
     }).catch((error) => {
+        if (requestId !== mediaAdblockRequestId) {
+            return;
+        }
         ctx.logger.error('Error saving HTTPS shield media adblock setting', error);
-        ctx.notifications.error('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.ERROR_SAVE', error);
+        ctx.notifications.error('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.MEDIA_ADBLOCK_ERROR_SAVE', error);
         mediaAdblockEnabled.value = lastSavedMediaAdblockEnabled;
     }).finally(() => {
-        savingMediaAdblock.value = false;
+        if (requestId === mediaAdblockRequestId) {
+            savingMediaAdblock.value = false;
+        }
     });
 }
 
 function saveMode(): void {
+    const requestId = ++modeRequestId;
     const requestedMode = mode.value;
     saving.value = true;
     ctx.httpsShield.setContentBlockerMode(requestedMode).then((savedMode) => {
+        if (requestId !== modeRequestId) {
+            return;
+        }
         mode.value = savedMode;
         lastSavedMode = savedMode;
-        ctx.notifications.info('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.SAVED');
+        ctx.notifications.info('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.CONTENT_BLOCKER_SAVED');
     }).catch((error) => {
+        if (requestId !== modeRequestId) {
+            return;
+        }
         ctx.logger.error('Error saving HTTPS shield content blocker mode', error);
-        ctx.notifications.error('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.ERROR_SAVE', error);
+        ctx.notifications.error('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.CONTENT_BLOCKER_ERROR_SAVE', error);
         mode.value = lastSavedMode;
     }).finally(() => {
-        saving.value = false;
+        if (requestId === modeRequestId) {
+            saving.value = false;
+        }
     });
 }
 

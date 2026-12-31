@@ -36,7 +36,7 @@ const i18n = ctx.i18n;
             <button
                 type="button"
                 class="notification-close"
-                aria-label="Close"
+                :aria-label="i18n.t('SHARED.BUTTON.CLOSE')"
                 @click="ctx.notifications.remove(item.id)"
             >
                 <img src="/img/icons/ic_close_black_24px.svg" alt="" aria-hidden="true">

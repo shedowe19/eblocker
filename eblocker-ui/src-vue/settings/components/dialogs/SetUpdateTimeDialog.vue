@@ -66,12 +66,12 @@ async function apply(): Promise<void> {
             <div class="settings-dialog-content">
                 <div class="settings-time-range">
                     <span>{{ i18n.t('ADMINCONSOLE.DIALOG.SET_AUTO_TIME.TIME_RANGE_LABEL') }}</span>
-                    <label class="sr-only" for="update-begin-hour">Hour</label>
+                    <label class="sr-only" for="update-begin-hour">{{ i18n.t('ADMINCONSOLE.DIALOG.SET_AUTO_TIME.HOUR') }}</label>
                     <select id="update-begin-hour" v-model.number="beginHour" class="settings-select settings-select-small">
                         <option v-for="h in hours" :key="h" :value="h">{{ (h < 10 ? '0' : '') + h }}</option>
                     </select>
                     <span>:</span>
-                    <label class="sr-only" for="update-begin-minute">Minute</label>
+                    <label class="sr-only" for="update-begin-minute">{{ i18n.t('ADMINCONSOLE.DIALOG.SET_AUTO_TIME.MINUTE') }}</label>
                     <select id="update-begin-minute" v-model.number="beginMinute" class="settings-select settings-select-small">
                         <option v-for="m in minutes" :key="m" :value="m">{{ (m < 10 ? '0' : '') + m }}</option>
                     </select>

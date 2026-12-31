@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
                         type="button"
                         class="eb-button eb-button-flat user-return-button"
                         :title="t('USER.CARD.LABEL_ASSIGNED_USER')"
-                        aria-label="Return device to owner"
+                        :aria-label="t('USER.CARD.ARIA.RETURN_DEVICE')"
                         @click="returnDevice"
                     >
                         <img src="/img/icons/baseline-keyboard_return.svg" alt="" aria-hidden="true">

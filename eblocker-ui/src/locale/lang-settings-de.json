@@ -853,7 +853,8 @@
                     "NAME": "Name",
                     "STATUS": "Status",
                     "USER_ASSIGN": "Besitzer",
-                    "ONLINE": "Zuletzt online"
+                    "ONLINE": "Zuletzt online",
+                    "ENABLED": "Aktiviert"
                 }
             },
             "TOOLTIP": {
@@ -879,7 +880,8 @@
             "TOR_ACTIVE": "Tor ist aktiv",
             "UNASSIGNED": "-",
             "VPN_ACTIVE": "VPN ist aktiv",
-            "VPN_INACTIVE": "VPN konnte nicht verbunden werden"
+            "VPN_INACTIVE": "VPN konnte nicht verbunden werden",
+            "NOTIFICATION": {"ERROR_ENABLE": "Aktivierung fehlgeschlagen.", "ERROR_DISABLE": "Deaktivierung fehlgeschlagen.", "LOAD_ERROR": "Geräte konnten nicht geladen werden. Die angezeigten Daten sind möglicherweise veraltet."}
         },
         "DIAGNOSTICS": {
             "LABEL": "Diagnose"
@@ -987,7 +989,8 @@
                 "ERROR": {
                     "NAME_NOT_UNIQUE": "Der Name ist nicht eindeutig.",
                     "NAME_REQUIRED": "Der Name ist erforderlich.",
-                    "NAME_TOO_LONG": "Der Name ist zu lang."
+                    "NAME_TOO_LONG": "Der Name ist zu lang.",
+                    "NAME_CHECK_FAILED": "Der Name konnte nicht geprüft werden. Bitte erneut versuchen."
                 },
                 "LABEL_NAME": "Name",
                 "LABEL_PARENT": "Eltern",
@@ -1036,7 +1039,7 @@
                     "CANCEL": "Abbrechen",
                     "OK": "Entfernen"
                 },
-                "TEXT": "Bist du sicher, dass du alle markierten Aufnahmen entfernen willst?",
+                "TEXT": "Dies leert nur die angezeigte Tabelle lokal. Aufgezeichnete Anfragen bleiben auf dem eBlocker erhalten. Fortfahren?",
                 "TITLE": "Aufnahmen löschen"
             },
             "DELETE_ALL_TOR_COUNTRIES_CONFIRM": {
@@ -1245,7 +1248,8 @@
                 "TITLE_ARIA": "Zugriffszeitraum definieren",
                 "TITLE_EDIT": "Zugriffszeitraum bearbeiten",
                 "TITLE_NEW": "Neuen Zugriffszeitraum einstellen",
-                "TO": "bis"
+                "TO": "bis",
+                "DAY": "Tag"
             },
             "EDIT_ACCESS_RESTRICTION": {
                 "ACTION": {
@@ -1597,7 +1601,9 @@
                 "TIME_RANGE_CONJ": "und",
                 "TIME_RANGE_LABEL": "Tägliche Aktualisierungen zwischen",
                 "TIME_RANGE_OCLOCK": "Uhr",
-                "TITLE": "Uhrzeit festlegen"
+                "TITLE": "Uhrzeit festlegen",
+                "HOUR": "Stunde",
+                "MINUTE": "Minute"
             },
             "SET_PIN": {
                 "ACTION": {
@@ -2329,7 +2335,7 @@
         },
         "FILTER_ANALYSIS": {
             "ACTION": {
-                "CLEAR_TABLE": "Tabelle löschen",
+                "CLEAR_TABLE": "Tabelle löschen (nur lokal)",
                 "CSV_DOWNLOAD": "Als CSV herunterladen",
                 "REFRESH_TABLE": "Aktualisieren",
                 "REMOVE": "{num, select, 0{Eintrag Löschen} 1{{num} Eintrag löschen} other{{num} Einträge löschen}}",
@@ -2372,7 +2378,8 @@
             "TITLE_RECORD": "Aufzeichnung konfigurieren",
             "TOOLTIP": {
                 "WHAT_IF_MODE": "Aktiviere diese Funktion, um das Blockieren zu simulieren."
-            }
+            },
+            "LOCAL_CLEAR_HINT": "Dies leert nur die angezeigte Tabelle lokal. Aufgezeichnete Anfragen bleiben auf dem eBlocker erhalten."
         },
         "FILTER_OVERVIEW": {
             "ACTION": {
@@ -2576,7 +2583,13 @@
                 "VIRUSTOTAL_KEY_SAVED": "VirusTotal-API-Key gespeichert.",
                 "VIRUSTOTAL_KEY_REMOVED": "VirusTotal-API-Key entfernt.",
                 "VIRUSTOTAL_KEY_ERROR_SAVE": "Der VirusTotal-API-Key konnte nicht gespeichert werden.",
-                "VIRUSTOTAL_KEY_ERROR_REMOVE": "Der VirusTotal-API-Key konnte nicht entfernt werden."
+                "VIRUSTOTAL_KEY_ERROR_REMOVE": "Der VirusTotal-API-Key konnte nicht entfernt werden.",
+                "CONTENT_BLOCKER_SAVED": "Inhaltsblocker-Modus gespeichert.",
+                "CONTENT_BLOCKER_ERROR_SAVE": "Inhaltsblocker-Modus konnte nicht gespeichert werden.",
+                "MEDIA_ADBLOCK_SAVED": "Einstellung für den Medien-Werbeblocker gespeichert.",
+                "MEDIA_ADBLOCK_ERROR_SAVE": "Einstellung für den Medien-Werbeblocker konnte nicht gespeichert werden.",
+                "DOWNLOAD_PROTECTION_SAVED": "Download-Schutz-Modus gespeichert.",
+                "DOWNLOAD_PROTECTION_ERROR_SAVE": "Download-Schutz-Modus konnte nicht gespeichert werden."
             }
         },
         "IP_ANON": {
@@ -3215,7 +3228,9 @@
                 "TITLE_SHUTDOWN": "Bitte warten..."
             },
             "TOOLBAR": {
-                "TITLE": "eBlocker-Neustart"
+                "TITLE": "eBlocker-Neustart",
+                "TITLE_SHUTDOWN": "eBlocker ausschalten",
+                "TITLE_REBOOT": "eBlocker-Neustart"
             }
         },
         "SPLASH_SCREEN": {
@@ -3329,7 +3344,8 @@
                 "DOMAIN_APP": "Zu App hinzugefügt.",
                 "DOMAIN_NO_ACTION": "Keine Aktion ausgeführt.",
                 "DOMAIN_WHITELIST": "Ausnahme hinzugefügt"
-            }
+            },
+            "NOTIFICATION": {"ERROR_SAVE_RECORDING": "Einstellung für die HTTPS-Fehleraufzeichnung konnte nicht gespeichert werden."}
         },
         "SSL_STATUS": {
             "ACTION": {
@@ -3449,7 +3465,8 @@
                 "PREVIOUS": "Zurück",
                 "NEXT": "Weiter"
             },
-            "SEARCH_LABEL": "Suche..."
+            "SEARCH_LABEL": "Suche...",
+            "SEARCH_RESULTS": "{shown} von {total} Treffern"
         },
         "TASKS": {
             "BUTTONS": {
@@ -3636,7 +3653,8 @@
                 "UPDATES_MODIFIED": "Es liegen Aktualisierungen für diese Ausnahmeliste vor, die jedoch aufgrund von benutzerdefinierten Änderungen nicht angewendet wurden.",
                 "USER_DEFINED": "Benutzerdefinierte App"
             },
-            "UPDATE_WARNING": "Es liegen Aktualisierungen für einige Ausnahmelisten vor, die jedoch aufgrund von benutzerdefinierten Änderungen nicht angewendet wurden. Bitte setze diese Ausnahmelisten zurück, damit die Aktualisierungen angewendet werden können. Du kannst deine Änderungen notieren, um sie danach gegebenenfalls wieder einzutragen."
+            "UPDATE_WARNING": "Es liegen Aktualisierungen für einige Ausnahmelisten vor, die jedoch aufgrund von benutzerdefinierten Änderungen nicht angewendet wurden. Bitte setze diese Ausnahmelisten zurück, damit die Aktualisierungen angewendet werden können. Du kannst deine Änderungen notieren, um sie danach gegebenenfalls wieder einzutragen.",
+            "NOTIFICATION": {"ERROR_SAVE": "Vertrauenswürdige App konnte nicht gespeichert werden."}
         },
         "TRUSTED_DOMAINS": {
             "ACTION": {
@@ -3788,7 +3806,9 @@
                     "ERROR_SAVE_USER": "Benutzer konnte nicht gespeichert werden.",
                     "PIN_RESET": "PIN wurde entfernt",
                     "PIN_SET": "PIN wurde gesetzt",
-                    "PIN_ERROR": "PIN konnte nicht gesetzt werden"
+                    "PIN_ERROR": "PIN konnte nicht gesetzt werden",
+                    "ERROR_ASSIGN_DEVICE": "Gerät konnte nicht zugewiesen werden.",
+                    "ERROR_REMOVE_DEVICE": "Gerät konnte nicht entfernt werden."
                 },
                 "PROFILE": {
                     "ACTION": {
@@ -3827,7 +3847,8 @@
                     "USAGE_RESTRICTIONS_MINUTES": "{{minutes}} Minuten",
                     "USAGE_RESTRICTIONS_NO_TIME": "Kein Internet-Zugang",
                     "WHITELIST_EXCEPTIONS": "Als Ausnahmen sind diese Kategorien verboten:"
-                }
+                },
+                "PROFILE_UNRESOLVED": "Das zugeordnete Profil konnte nicht aufgelöst werden. Einschränkungen werden als ungeklärt angezeigt."
             },
             "EXPLANATION_ACTIVATE_SSL_GLOBAL": "Die HTTPS-Unterstützung und die DNS-Funktion deines eBlockers sind nicht aktiviert. Eine dieser Funktionen wird benötigt, um per HTTPS geladene Websites zu überwachen und zu blockieren. Du kannst Domain Blocker (benötigen die DNS-Funktion) oder Pattern Blocker (benötigen HTTPS-Unterstützung) nutzen.",
             "LABEL": "Benutzer",
@@ -3840,7 +3861,9 @@
                     "YES": "Ja",
                     "NO": "Nein",
                     "YEAR_LABEL": " J.",
-                    "NO_BIRTHDAY": "Bitte setze den Geburtstag für diesen Benutzer!"
+                    "NO_BIRTHDAY": "Bitte setze den Geburtstag für diesen Benutzer!",
+                    "UNRESOLVED": "Ungeklärt",
+                    "UNRESOLVED_PROFILE_TITLE": "Das zugeordnete Profil konnte nicht aufgelöst werden."
                 },
                 "COLUMN": {
                     "NAME": "Benutzername",
@@ -3852,7 +3875,8 @@
             },
             "TOOLTIP": {
                 "REMOVE_BUTTON": "Es können nur Benutzer gelöscht werden, die keinem Gerät zugewiesen sind."
-            }
+            },
+            "UNRESOLVED_ASSIGNMENTS": "{num, select, 1{1 Gerätezuordnung verweist auf einen unbekannten Benutzer oder ein unbekanntes Profil und wird als ungeklärt angezeigt.} other{{num} Gerätezuordnungen verweisen auf unbekannte Benutzer oder Profile und werden als ungeklärt angezeigt.}}"
         },
         "USER_SERVICE": {
             "ERROR": {
@@ -3862,7 +3886,8 @@
                 "SAVE_NEW": "Konnte Benutzer nicht speichern.",
                 "SAVE_USER": "Konnte Benutzer nicht speichern.",
                 "SET_PIN": "Fehler beim Setzen der PIN.",
-                "UNIQUE": "Name ist nicht eindeutig."
+                "UNIQUE": "Name ist nicht eindeutig.",
+                "CHECK_NAME": "Konnte nicht prüfen, ob der Name eindeutig ist."
             },
             "INFO": {
                 "RESET_PIN": "PIN entfernt."

@@ -204,6 +204,18 @@ body.eblocker-adminconsole {
     box-shadow: 2px 0 4px rgba(0, 0, 0, 0.08);
 }
 
+@media (min-width: 1280px) {
+    .settings-sidenav {
+        position: sticky;
+        top: var(--settings-toolbar-height);
+        align-self: flex-start;
+        height: calc(100vh - var(--settings-toolbar-height));
+        height: calc(100dvh - var(--settings-toolbar-height));
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+    }
+}
+
 .settings-sidenav-backdrop {
     display: none;
 }
@@ -599,17 +611,25 @@ textarea.settings-input {
     background-color: var(--eb-status-off, #7d8794);
 }
 
-.settings-sort-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+.settings-table th.settings-sort-header {
     padding: 0;
+}
+
+.settings-sort-button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    width: 100%;
+    min-height: 44px;
+    padding: 11px 14px;
     border: 0;
     background: transparent;
     color: inherit;
     font: inherit;
     letter-spacing: inherit;
     text-transform: inherit;
+    text-align: left;
     cursor: pointer;
 }
 
@@ -622,9 +642,19 @@ textarea.settings-input {
     outline-offset: 2px;
 }
 
+
+.settings-search-count {
+    display: inline-block;
+    margin-top: 4px;
+    color: var(--eb-text-secondary, #57606a);
+    font-size: 0.82rem;
+}
 .settings-sort-indicator {
+    flex: 0 0 auto;
+    min-width: 0.8em;
     font-size: 0.72em;
     line-height: 1;
+    text-align: center;
 }
 
 .settings-icon-orange {

@@ -156,6 +156,21 @@ public class DeviceControllerImplTest {
     }
 
     @Test
+    public void getOperatingUserDevicesReturnsEmptyListForUnknownCurrentDevice() {
+        Device known = deviceService.getDeviceById("device:0123456789ab");
+        Request knownRequest = ControllerTestUtils.mockRequestByDevice(known);
+        List<Device> knownDevices = controller.getOperatingUserDevices(knownRequest, response);
+        assertFalse(knownDevices.isEmpty());
+
+        Request unknownRequest = Mockito.mock(Request.class);
+        ControllerTestUtils.setIpAddressOfMockRequest(IpAddress.parse("10.99.99.99"), unknownRequest);
+        when(deviceService.getDeviceByIp(IpAddress.parse("10.99.99.99"))).thenReturn(null);
+
+        List<Device> devices = controller.getOperatingUserDevices(unknownRequest, response);
+        assertTrue(devices.isEmpty());
+    }
+
+    @Test
     public void saveDevice() throws IOException {
         Device device = TestDeviceFactory.createDevice("0123456789ab", "10.2.3.4", true);
 

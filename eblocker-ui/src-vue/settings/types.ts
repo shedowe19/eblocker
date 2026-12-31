@@ -122,6 +122,7 @@ export interface DeviceData {
     displayVendor?: string;
     displayName?: string;
     sortingKeyIpAddress?: number;
+    sortingIpAddress?: string;
     isVpnClient?: boolean;
     [key: string]: unknown;
 }

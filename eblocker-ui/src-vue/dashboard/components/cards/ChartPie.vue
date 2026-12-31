@@ -20,9 +20,11 @@ const props = withDefaults(defineProps<{
     colors: string[];
     width?: number;
     height?: number;
+    ariaLabel?: string;
 }>(), {
     width: 200,
-    height: 64
+    height: 64,
+    ariaLabel: ''
 });
 
 interface Slice {
@@ -83,7 +85,7 @@ const slices = computed<Slice[]>(() => {
         :height="height"
         :viewBox="'0 0 ' + width + ' ' + height"
         role="img"
-        aria-label="Statistics pie chart"
+        :aria-label="ariaLabel"
     >
         <template v-if="slices.length === 0">
             <circle :cx="CX" :cy="CY" :r="R" fill="#e0e0e0"></circle>

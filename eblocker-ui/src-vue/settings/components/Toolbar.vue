@@ -31,6 +31,13 @@ const menuRoot = ref<HTMLElement | null>(null);
 const title = computed(() => {
     const activeName = ctx.router.activeStateName.value;
     const state = ctx.router.getStateByName(activeName);
+    if (state && state.name === 'shutdown') {
+        const currentState = typeof ctx.system.getCurrentStatus === 'function' ? ctx.system.getCurrentStatus() : '';
+        const restarting = ctx.system.isRestarting() || currentState === 'SHUTTING_DOWN_FOR_REBOOT';
+        return i18n.t(restarting
+            ? 'ADMINCONSOLE.SHUTDOWN.TOOLBAR.TITLE_REBOOT'
+            : 'ADMINCONSOLE.SHUTDOWN.TOOLBAR.TITLE_SHUTDOWN');
+    }
     const key = ctx.router.getStateTranslationKey(state);
     return key ? i18n.t(key) : '';
 });

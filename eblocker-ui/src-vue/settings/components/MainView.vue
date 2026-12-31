@@ -108,7 +108,7 @@ onMounted(() => {
 <template>
     <div class="settings-main-layout">
         <div v-if="ctx.navOpen.value" class="settings-sidenav-backdrop" @click="closeSidenav"></div>
-        <aside class="settings-sidenav" :class="{ open: ctx.navOpen.value }" aria-label="Navigation">
+        <aside class="settings-sidenav" :class="{ open: ctx.navOpen.value }" :aria-label="i18n.t('ADMINCONSOLE.TOOLBAR.CONTENT.NAVBAR.LABEL')">
             <nav class="settings-navlist">
                 <template v-for="section in sections" :key="section.name">
                     <hr v-if="section.separator" class="settings-nav-divider">

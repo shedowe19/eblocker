@@ -167,6 +167,7 @@ onBeforeUnmount(() => {
                 :series="chart.series"
                 :data="chart.data"
                 :colors="chart.colors"
+                :aria-label="t('APP.CHART.LINE')"
                 @select="chartClick"
             />
         </div>
@@ -176,6 +177,7 @@ onBeforeUnmount(() => {
                 :data="pie.data"
                 :labels="pie.labels"
                 :colors="pie.colors"
+                :aria-label="t('APP.CHART.PIE')"
             />
         </div>
 

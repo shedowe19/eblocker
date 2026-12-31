@@ -57,6 +57,9 @@ const ipRange = computed(() => {
     for (let i = 0; i < (32 - mask); i++) {
         max = max * 2 + 1;
     }
+    if (mask === 32) {
+        return dottedIp(min);
+    }
     return dottedIp(min) + ' - ' + dottedIp(max);
 });
 
@@ -94,7 +97,7 @@ function submit(): void {
                         <span>{{ i18n.t('ADMINCONSOLE.DIALOG.DOMAIN_IP_RANGE.LABEL_IP') }} {{ module.recordedIp }}</span>
                     </label>
                     <div class="settings-inline-fields">
-                        <label class="sr-only" for="domain-ip-mask">Netmask</label>
+                        <label class="sr-only" for="domain-ip-mask">{{ i18n.t('ADMINCONSOLE.NETWORK_SETTINGS.LABEL_NETMASK') }}</label>
                         <select id="domain-ip-mask" v-model.number="module.iprangemask" class="settings-select settings-select-small">
                             <option v-for="mask in masks" :key="mask" :value="mask">/{{ mask }}</option>
                         </select>

@@ -65,7 +65,10 @@
             "TITLE" : "Dashboard for",
             "TITLE_FULL" : "Dashboard for this device",
             "USER_LOCKED" : "Locked"
-        }
+        },
+        "CARD" : {"COLLAPSE": "Collapse card", "EXPAND": "Expand card"},
+        "LOADING" : "Loading",
+        "CHART" : {"PIE": "Statistics pie chart", "LINE": "Statistics line chart"}
     },
     "CONSOLE" : {
         "CARD" : {
@@ -811,7 +814,8 @@
             "LABEL_OPERATING_USER" : "Device is used by:",
             "LABEL_SELECT_USER" : "Select a user",
             "TITLE" : "User",
-            "TOOLTIP_CARD" : "Here you can change the user of the current device, change your PIN, lock the device or return it to its actual user."
+            "TOOLTIP_CARD" : "Here you can change the user of the current device, change your PIN, lock the device or return it to its actual user.",
+            "ARIA" : {"RETURN_DEVICE": "Return device to owner"}
         }
     },
     "WHITELIST" : {
@@ -832,7 +836,8 @@
                 "MARK_DELETE" : "eBlocker is no longer deactivated for this website. This entry will be removed from this list when reloading the dashboard."
             },
             "TITLE" : "Trackers and Ads",
-            "TOOLTIP" : "Websites on which tracker/ad blockers are disabled."
+            "TOOLTIP" : "Websites on which tracker/ad blockers are disabled.",
+            "ARIA" : {"SELECT_ALL_TRACKERS": "Select all trackers", "SELECT_ALL_ADS": "Select all ads", "BLOCK_TRACKERS": "Block trackers", "BLOCK_ADS": "Block ads"}
         }
     },
     "WIZARD" : {
