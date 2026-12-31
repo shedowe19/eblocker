@@ -88,6 +88,10 @@ if [ "$1" = configure ]; then
     # Install network configuration import service
     systemctl enable eblocker-network-config-import
 
+    # Enable the boot-time Developer Mode guard (locks root/SSH unless a valid
+    # device-bound activation token exists for this device).
+    systemctl enable eblocker-developer-guard.service
+
     # Show newest release message in all sessions (again)
     redis-cli del MessageContainer:42 || true
 

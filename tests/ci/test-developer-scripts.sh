@@ -137,6 +137,8 @@ expect_failure() {
 SCRIPTS=(
     developer_root_password
     developer_root_lock
+    developer_shadow_lock
+    developer_boot_guard
     developer_ssh
     developer_ssh_keys
     developer_logs
@@ -203,81 +205,389 @@ pass "developer_diag rejects invalid host/kind before invoking tools"
 
 reset_fake
 expect_failure "root_lock with arg" run_script developer_root_lock extra
-[[ ! -e "$FAKE_DIR/passwd.calls" ]] || fail "invalid developer_root_lock called passwd"
+expect_failure "root_lock bad root" run_script developer_root_lock --root
+expect_failure "shadow_lock with arg" run_script developer_shadow_lock extra
+expect_failure "shadow_lock bad root" run_script developer_shadow_lock --root "$TMP_ROOT/does-not-exist"
+expect_failure "boot_guard with arg" run_script developer_boot_guard extra
+expect_failure "boot_guard bad root" run_script developer_boot_guard --root "$TMP_ROOT/does-not-exist"
+[[ ! -e "$FAKE_DIR/systemctl.calls" ]] || fail "invalid developer guard/root_lock invocation called systemctl"
 expect_failure "console with arg" run_script developer_console extra
 expect_failure "root_password with arg" run_script developer_root_password extra
-pass "developer_root_lock/console/root_password reject unexpected arguments"
+pass "developer guard/root_lock/console/root_password reject unexpected arguments"
+
+# --- developer_shadow_lock: remove root hash from shadow and shadow- -------
+# Tests run as an unprivileged user on a temporary root directory.
+SHADOW_ROOT="$TMP_ROOT/shadow-root"
+mkdir -p "$SHADOW_ROOT/etc"
+printf 'root:$6$current$secret:19000:0:99999:7:::\nicapd:!:19000:0:99999:7:::\n' > "$SHADOW_ROOT/etc/shadow"
+chmod 0640 "$SHADOW_ROOT/etc/shadow"
+printf 'root:!$6$backup$old:18000:0:99999:7:::\nicapd:!:18000:0:99999:7:::\n' > "$SHADOW_ROOT/etc/shadow-"
+chmod 0600 "$SHADOW_ROOT/etc/shadow-"
+reset_fake
+"$SCRIPTS_DIR/developer_shadow_lock" --root "$SHADOW_ROOT" || fail "developer_shadow_lock failed"
+[[ "$(awk -F: '$1=="root"{print $2}' "$SHADOW_ROOT/etc/shadow")" = "!" ]] \
+    || fail "developer_shadow_lock did not clear root hash in /etc/shadow"
+[[ "$(awk -F: '$1=="root"{print $2}' "$SHADOW_ROOT/etc/shadow-")" = "!" ]] \
+    || fail "developer_shadow_lock did not clear root hash in /etc/shadow-"
+grep -Fxq 'icapd:!:19000:0:99999:7:::' "$SHADOW_ROOT/etc/shadow" \
+    || fail "developer_shadow_lock changed a non-root shadow entry"
+[[ "$(stat -c '%a' "$SHADOW_ROOT/etc/shadow")" = "640" ]] \
+    || fail "developer_shadow_lock did not preserve /etc/shadow mode"
+[[ "$(stat -c '%a' "$SHADOW_ROOT/etc/shadow-")" = "600" ]] \
+    || fail "developer_shadow_lock did not preserve /etc/shadow- mode"
+rm -f "$SHADOW_ROOT/etc/shadow-"
+"$SCRIPTS_DIR/developer_shadow_lock" --root "$SHADOW_ROOT" \
+    || fail "developer_shadow_lock failed without shadow- backup"
+[[ "$(awk -F: '$1=="root"{print $2}' "$SHADOW_ROOT/etc/shadow")" = "!" ]]
+
+BROKEN_SHADOW="$TMP_ROOT/shadow-broken"
+mkdir -p "$BROKEN_SHADOW/etc"
+if "$SCRIPTS_DIR/developer_shadow_lock" --root "$BROKEN_SHADOW" >/dev/null 2>&1; then
+    fail "developer_shadow_lock succeeded without /etc/shadow"
+fi
+printf 'icapd:!:19000:0:99999:7:::\n' > "$BROKEN_SHADOW/etc/shadow"
+if "$SCRIPTS_DIR/developer_shadow_lock" --root "$BROKEN_SHADOW" >/dev/null 2>&1; then
+    fail "developer_shadow_lock succeeded without root entry"
+fi
+grep -Fxq 'icapd:!:19000:0:99999:7:::' "$BROKEN_SHADOW/etc/shadow" \
+    || fail "developer_shadow_lock modified shadow without root entry"
+pass "developer_shadow_lock removes root hashes from shadow and shadow- preserving other entries/modes"
 
 # --- developer_root_lock: transient systemd units and direct fallback -------
-# Use a dedicated fake bin so the fake systemd-run can only run fake passwd/rm
-# (never the host's passwd/rm or /root/.ssh/authorized_keys).
-LOCK_BIN_SANDBOX="$TMP_ROOT/lock-bin-sandbox"
-LOCK_BIN_DIRECT="$TMP_ROOT/lock-bin-direct"
-write_bin "$LOCK_BIN_SANDBOX" passwd '
-printf "%s\n" "$*" >> "'"$FAKE_DIR"'/passwd.calls"
-if [ "${FAKE_PASSWD_FAIL:-0}" = "1" ]; then exit 1; fi
-exit 0'
-write_bin "$LOCK_BIN_SANDBOX" rm '
-printf "%s\n" "$*" >> "'"$FAKE_DIR"'/rm.calls"
-if [ "${FAKE_RM_FAIL:-0}" = "1" ]; then exit 1; fi
-exit 0'
-write_bin "$LOCK_BIN_SANDBOX" systemd-run '
-printf "%s\n" "$*" >> "'"$FAKE_DIR"'/systemd-run.calls"
-while [ "$#" -gt 0 ]; do
-    case "$1" in
-        --quiet|--wait|--collect|--pipe) shift ;;
-        --property=*) shift ;;
-        --) shift; break ;;
-        *) break ;;
-    esac
-done
-"$@"'
-write_bin "$LOCK_BIN_DIRECT" passwd '
-printf "%s\n" "$*" >> "'"$FAKE_DIR"'/passwd.calls"
-if [ "${FAKE_PASSWD_FAIL:-0}" = "1" ]; then exit 1; fi
-exit 0'
-write_bin "$LOCK_BIN_DIRECT" rm '
-printf "%s\n" "$*" >> "'"$FAKE_DIR"'/rm.calls"
-if [ "${FAKE_RM_FAIL:-0}" = "1" ]; then exit 1; fi
-exit 0'
+create_lock_root() {
+    local root="$1"
+    rm -rf "$root"
+    mkdir -p "$root/etc" "$root/root/.ssh"
+    printf 'root:$6$current$secret:19000:0:99999:7:::\nicapd:!:19000:0:99999:7:::\n' > "$root/etc/shadow"
+    printf 'root:$6$backup$old:18000:0:99999:7:::\nicapd:!:18000:0:99999:7:::\n' > "$root/etc/shadow-"
+    printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl root\n' > "$root/root/.ssh/authorized_keys"
+    printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl root2\n' > "$root/root/.ssh/authorized_keys2"
+}
+assert_lock_root_cleared() {
+    local root="$1" label="$2"
+    [[ "$(awk -F: '$1=="root"{print $2}' "$root/etc/shadow")" = "!" ]] \
+        || fail "$label: developer_root_lock did not clear root hash in /etc/shadow"
+    [[ "$(awk -F: '$1=="root"{print $2}' "$root/etc/shadow-")" = "!" ]] \
+        || fail "$label: developer_root_lock did not clear root hash in /etc/shadow-"
+    [[ ! -e "$root/root/.ssh/authorized_keys" ]] \
+        || fail "$label: developer_root_lock did not remove root authorized_keys"
+    [[ ! -e "$root/root/.ssh/authorized_keys2" ]] \
+        || fail "$label: developer_root_lock did not remove root authorized_keys2"
+}
 
+LOCK_ROOT="$TMP_ROOT/lock-root"
+create_lock_root "$LOCK_ROOT"
 reset_fake
-PATH="$LOCK_BIN_SANDBOX" "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1 \
-    || fail "developer_root_lock (sandbox path) failed"
-grep -Fxq -- '-l root' "$FAKE_DIR/passwd.calls" || fail "developer_root_lock did not call passwd -l root"
-grep -Fxq -- '-f /root/.ssh/authorized_keys' "$FAKE_DIR/rm.calls" \
-    || fail "developer_root_lock did not remove /root/.ssh/authorized_keys"
-grep -Fq -- '--quiet --wait --collect' "$FAKE_DIR/systemd-run.calls" \
-    || fail "developer_root_lock did not use transient systemd units"
-grep -Fq -- '/usr/bin/env passwd -l root' "$FAKE_DIR/systemd-run.calls" \
-    || fail "developer_root_lock did not run passwd via systemd-run"
-grep -Fq -- '/usr/bin/env rm -f /root/.ssh/authorized_keys' "$FAKE_DIR/systemd-run.calls" \
-    || fail "developer_root_lock did not remove root authorized keys via systemd-run"
-[[ "$(wc -l < "$FAKE_DIR/systemd-run.calls")" -eq 2 ]] \
-    || fail "developer_root_lock must run both privileged operations in transient units"
+PATH="$FAKEBIN:$PATH" "$SCRIPTS_DIR/developer_root_lock" --direct --root "$LOCK_ROOT" >/dev/null 2>&1 \
+    || fail "developer_root_lock --direct --root failed"
+assert_lock_root_cleared "$LOCK_ROOT" "direct fallback"
+[[ ! -e "$FAKE_DIR/systemd-run.calls" ]] || fail "developer_root_lock --direct used systemd-run"
 
+create_lock_root "$LOCK_ROOT"
 reset_fake
-if PATH="$LOCK_BIN_SANDBOX" FAKE_PASSWD_FAIL=1 "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1; then
-    fail "developer_root_lock ignored passwd failure in transient unit"
-fi
-if PATH="$LOCK_BIN_SANDBOX" FAKE_RM_FAIL=1 "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1; then
-    fail "developer_root_lock ignored authorized_keys removal failure in transient unit"
+PATH="$FAKEBIN:$PATH" "$SCRIPTS_DIR/developer_root_lock" --root "$LOCK_ROOT" >/dev/null 2>&1 \
+    || fail "developer_root_lock --root failed"
+assert_lock_root_cleared "$LOCK_ROOT" "transient path"
+if [ -d /run/systemd/system ]; then
+    grep -Fq -- '--quiet --wait --collect' "$FAKE_DIR/systemd-run.calls" \
+        || fail "developer_root_lock did not use transient systemd units"
+    grep -Fq -- "/usr/bin/env $SCRIPTS_DIR/developer_shadow_lock --root $LOCK_ROOT" "$FAKE_DIR/systemd-run.calls" \
+        || fail "developer_root_lock did not run developer_shadow_lock through systemd-run"
+    grep -Fq -- "/usr/bin/env rm -f $LOCK_ROOT/root/.ssh/authorized_keys $LOCK_ROOT/root/.ssh/authorized_keys2" "$FAKE_DIR/systemd-run.calls" \
+        || fail "developer_root_lock did not remove root authorized keys via systemd-run"
+    [[ "$(wc -l < "$FAKE_DIR/systemd-run.calls")" -eq 2 ]] \
+        || fail "developer_root_lock must run both privileged operations in transient units"
+else
+    [[ ! -e "$FAKE_DIR/systemd-run.calls" ]] \
+        || fail "developer_root_lock used systemd-run without /run/systemd/system"
 fi
 
+BROKEN_LOCK="$TMP_ROOT/lock-broken"
+mkdir -p "$BROKEN_LOCK/etc"
+if PATH="$FAKEBIN:$PATH" "$SCRIPTS_DIR/developer_root_lock" --direct --root "$BROKEN_LOCK" >/dev/null 2>&1; then
+    fail "developer_root_lock succeeded without /etc/shadow"
+fi
+if PATH="$FAKEBIN:$PATH" "$SCRIPTS_DIR/developer_root_lock" --direct --root "$LOCK_ROOT" extra >/dev/null 2>&1; then
+    fail "developer_root_lock accepted unexpected argument"
+fi
+pass "developer_root_lock clears root hash and keys via transient units or direct mode and fails closed"
+
+# --- developer_boot_guard: offline token verification and boot lockdown ------
+command -v openssl >/dev/null 2>&1 || fail "openssl is required for developer guard tests"
+GUARD_PRIV="$TMP_ROOT/guard-signing.pem"
+GUARD_PRIV_OTHER="$TMP_ROOT/guard-signing-other.pem"
+GUARD_PUB="$TMP_ROOT/guard-signing-public.pem"
+openssl genpkey -algorithm ED25519 -out "$GUARD_PRIV" 2>/dev/null \
+    || fail "could not generate test signing key"
+openssl pkey -in "$GUARD_PRIV" -pubout -out "$GUARD_PUB" 2>/dev/null \
+    || fail "could not export test signing public key"
+openssl genpkey -algorithm ED25519 -out "$GUARD_PRIV_OTHER" 2>/dev/null \
+    || fail "could not generate second test signing key"
+GUARD_DEVICE_ID="11111111-2222-3333-4444-555555555555"
+GUARD_OTHER_DEVICE_ID="99999999-2222-3333-4444-555555555555"
+GUARD_VALID_PAYLOAD='{"v":1,"kid":"1","deviceId":"'"$GUARD_DEVICE_ID"'","iat":1767225600,"jti":"0123456789abcdef"}'
+
+guard_sign_token() {
+    local out="$1" key="$2" payload="$3"
+    local payload_file="$TMP_ROOT/token-payload.json"
+    local msg_file="$TMP_ROOT/token-msg"
+    local sig_file="$TMP_ROOT/token-sig"
+    local payload_b64 sig_b64
+    printf '%s' "$payload" > "$payload_file"
+    payload_b64=$(python3 - "$payload_file" <<'PY'
+import base64
+import sys
+print(base64.urlsafe_b64encode(open(sys.argv[1], "rb").read()).rstrip(b"=").decode(), end="")
+PY
+)
+    printf 'eb1.%s' "$payload_b64" > "$msg_file"
+    openssl pkeyutl -sign -rawin -inkey "$key" -in "$msg_file" -out "$sig_file" 2>/dev/null \
+        || fail "could not sign test token"
+    sig_b64=$(python3 - "$sig_file" <<'PY'
+import base64
+import sys
+print(base64.urlsafe_b64encode(open(sys.argv[1], "rb").read()).rstrip(b"=").decode(), end="")
+PY
+)
+    printf 'eb1.%s.%s' "$payload_b64" "$sig_b64" > "$out"
+}
+
+write_activation_token() {
+    local root="$1" token_file="$2"
+    python3 - "$token_file" "$root/opt/eblocker-icap/developer/activation.json" <<'PY'
+import json
+import sys
+token = open(sys.argv[1], encoding="utf-8").read()
+with open(sys.argv[2], "w", encoding="utf-8") as handle:
+    json.dump({"token": token, "activatedAt": 1767225600000}, handle)
+PY
+}
+
+create_guard_root() {
+    local root="$1" device="${2-$GUARD_DEVICE_ID}"
+    rm -rf "$root"
+    mkdir -p "$root/etc/ssh/sshd_config.d" "$root/etc/ssh/eblocker-developer" \
+        "$root/root/.ssh" "$root/etc/systemd/system/multi-user.target.wants" \
+        "$root/etc/systemd/system/sockets.target.wants" \
+        "$root/opt/eblocker-icap/scripts" "$root/opt/eblocker-icap/developer" \
+        "$root/opt/eblocker-icap/registration" "$root/opt/eblocker-icap/conf"
+    printf 'root:$6$current$secret:19000:0:99999:7:::\nicapd:!:19000:0:99999:7:::\n' > "$root/etc/shadow"
+    chmod 0640 "$root/etc/shadow"
+    printf 'root:$6$backup$old:18000:0:99999:7:::\nicapd:!:18000:0:99999:7:::\n' > "$root/etc/shadow-"
+    chmod 0600 "$root/etc/shadow-"
+    printf 'PermitRootLogin yes\n' > "$root/etc/ssh/sshd_config.d/10-eblocker-developer.conf"
+    printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl dev\n' > "$root/etc/ssh/eblocker-developer/authorized_keys"
+    printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl root\n' > "$root/root/.ssh/authorized_keys"
+    ln -s /lib/systemd/system/ssh.service "$root/etc/systemd/system/multi-user.target.wants/ssh.service"
+    ln -s /lib/systemd/system/ssh.socket "$root/etc/systemd/system/sockets.target.wants/ssh.socket"
+    if [ -n "$device" ]; then
+        printf 'registrationState=OK_UNREGISTERED\ndeviceId=%s\n' "$device" \
+            > "$root/opt/eblocker-icap/registration/registration.properties"
+    else
+        printf 'registrationState=OK_UNREGISTERED\n' \
+            > "$root/opt/eblocker-icap/registration/registration.properties"
+    fi
+    cp "$GUARD_PUB" "$root/opt/eblocker-icap/scripts/developer-signing-public.pem"
+}
+
+snapshot_tree() {
+    local root="$1"
+    (cd "$root" && find etc root opt -type f -exec sha256sum {} + | LC_ALL=C sort)
+}
+
+assert_guard_lockdown() {
+    local root="$1" label="$2"
+    [[ "$(awk -F: '$1=="root"{print $2}' "$root/etc/shadow")" = "!" ]] \
+        || fail "$label: root hash not removed from /etc/shadow"
+    [[ "$(awk -F: '$1=="root"{print $2}' "$root/etc/shadow-")" = "!" ]] \
+        || fail "$label: root hash not removed from /etc/shadow-"
+    grep -Fxq 'icapd:!:19000:0:99999:7:::' "$root/etc/shadow" \
+        || fail "$label: non-root shadow entry changed"
+    [[ "$(stat -c '%a' "$root/etc/shadow")" = "640" ]] \
+        || fail "$label: /etc/shadow mode changed"
+    [[ ! -e "$root/etc/ssh/sshd_config.d/10-eblocker-developer.conf" ]] \
+        || fail "$label: developer ssh drop-in remains"
+    [[ ! -e "$root/etc/ssh/eblocker-developer/authorized_keys" ]] \
+        || fail "$label: developer authorized_keys remains"
+    [[ ! -e "$root/root/.ssh/authorized_keys" ]] \
+        || fail "$label: root authorized_keys remains"
+    [[ ! -e "$root/etc/systemd/system/multi-user.target.wants/ssh.service" ]] \
+        || fail "$label: ssh.service enable link remains"
+    [[ ! -e "$root/etc/systemd/system/sockets.target.wants/ssh.socket" ]] \
+        || fail "$label: ssh.socket enable link remains"
+    grep -Fxq -- 'disable --now ssh.service ssh.socket' "$FAKE_DIR/systemctl.calls" \
+        || fail "$label: guard did not call systemctl disable --now ssh.service ssh.socket"
+}
+
+expect_guard_lockdown() {
+    local label="$1" root="$2" reason="${3-}"
+    reset_fake
+    if ! PATH="$FAKEBIN:$PATH" "$SCRIPTS_DIR/developer_boot_guard" --root "$root" \
+        >"$FAKE_DIR/out" 2>"$FAKE_DIR/err"; then
+        fail "$label: guard failed instead of enforcing lockdown: $(cat "$FAKE_DIR/err")"
+    fi
+    if [ -n "$reason" ]; then
+        grep -Fq "($reason)" "$FAKE_DIR/err" \
+            || fail "$label: expected reason $reason, got: $(cat "$FAKE_DIR/err")"
+    fi
+    assert_guard_lockdown "$root" "$label"
+}
+
+guard_sign_token "$TMP_ROOT/token-valid" "$GUARD_PRIV" "$GUARD_VALID_PAYLOAD"
+guard_sign_token "$TMP_ROOT/token-wrong-device" "$GUARD_PRIV" \
+    '{"v":1,"kid":"1","deviceId":"'"$GUARD_OTHER_DEVICE_ID"'","iat":1767225600,"jti":"0123456789abcdef"}'
+guard_sign_token "$TMP_ROOT/token-unknown-kid" "$GUARD_PRIV" \
+    '{"v":1,"kid":"2","deviceId":"'"$GUARD_DEVICE_ID"'","iat":1767225600,"jti":"0123456789abcdef"}'
+guard_sign_token "$TMP_ROOT/token-v2" "$GUARD_PRIV" \
+    '{"v":2,"kid":"1","deviceId":"'"$GUARD_DEVICE_ID"'","iat":1767225600,"jti":"0123456789abcdef"}'
+guard_sign_token "$TMP_ROOT/token-no-jti" "$GUARD_PRIV" \
+    '{"v":1,"kid":"1","deviceId":"'"$GUARD_DEVICE_ID"'","iat":1767225600,"jti":""}'
+guard_sign_token "$TMP_ROOT/token-other-key" "$GUARD_PRIV_OTHER" "$GUARD_VALID_PAYLOAD"
+python3 - "$TMP_ROOT/token-valid" "$TMP_ROOT/token-other-key" "$TMP_ROOT/token-tampered" <<'PY'
+import sys
+valid = open(sys.argv[1], encoding="utf-8").read().split(".")
+other = open(sys.argv[2], encoding="utf-8").read().split(".")
+open(sys.argv[3], "w", encoding="utf-8").write(valid[0] + "." + valid[1] + "." + other[2])
+PY
+
+GUARD_ROOT="$TMP_ROOT/guard-valid"
+create_guard_root "$GUARD_ROOT"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-valid"
 reset_fake
-PATH="$LOCK_BIN_DIRECT" "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1 \
-    || fail "developer_root_lock (direct fallback) failed"
-grep -Fxq -- '-l root' "$FAKE_DIR/passwd.calls" || fail "direct fallback did not call passwd -l root"
-grep -Fxq -- '-f /root/.ssh/authorized_keys' "$FAKE_DIR/rm.calls" \
-    || fail "direct fallback did not remove /root/.ssh/authorized_keys"
-[[ ! -e "$FAKE_DIR/systemd-run.calls" ]] || fail "direct fallback used systemd-run"
-if PATH="$LOCK_BIN_DIRECT" FAKE_PASSWD_FAIL=1 "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1; then
-    fail "developer_root_lock ignored passwd failure in direct fallback"
+before_snapshot="$(snapshot_tree "$GUARD_ROOT")"
+if ! PATH="$FAKEBIN:$PATH" "$SCRIPTS_DIR/developer_boot_guard" --root "$GUARD_ROOT" \
+    >"$FAKE_DIR/out" 2>"$FAKE_DIR/err"; then
+    fail "developer_boot_guard failed with a valid token: $(cat "$FAKE_DIR/err")"
 fi
-if PATH="$LOCK_BIN_DIRECT" FAKE_RM_FAIL=1 "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1; then
-    fail "developer_root_lock ignored authorized_keys removal failure in direct fallback"
+grep -Fq 'leaving root/SSH unchanged' "$FAKE_DIR/err" \
+    || fail "developer_boot_guard did not report active no-op"
+after_snapshot="$(snapshot_tree "$GUARD_ROOT")"
+[[ "$before_snapshot" = "$after_snapshot" ]] \
+    || fail "developer_boot_guard modified files with a valid token"
+[[ ! -e "$FAKE_DIR/systemctl.calls" ]] \
+    || fail "developer_boot_guard called systemctl with a valid token"
+pass "developer_boot_guard leaves root, hash, SSH files and units untouched with a valid device token"
+
+GUARD_ROOT="$TMP_ROOT/guard-state-override"
+create_guard_root "$GUARD_ROOT"
+mkdir -p "$GUARD_ROOT/custom/state"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-valid"
+mv "$GUARD_ROOT/opt/eblocker-icap/developer/activation.json" "$GUARD_ROOT/custom/state/activation.json"
+printf 'developer.mode.state.dir = /custom/state/\n' > "$GUARD_ROOT/opt/eblocker-icap/conf/configuration.properties"
+reset_fake
+if ! PATH="$FAKEBIN:$PATH" "$SCRIPTS_DIR/developer_boot_guard" --root "$GUARD_ROOT" \
+    >"$FAKE_DIR/out" 2>"$FAKE_DIR/err"; then
+    fail "developer_boot_guard failed with a valid token in an overridden state dir: $(cat "$FAKE_DIR/err")"
 fi
-pass "developer_root_lock locks root and removes root keys via transient unit or direct fallback"
+grep -Fq 'leaving root/SSH unchanged' "$FAKE_DIR/err" \
+    || fail "developer_boot_guard did not honor overridden developer.mode.state.dir"
+[[ -e "$GUARD_ROOT/etc/ssh/sshd_config.d/10-eblocker-developer.conf" ]] \
+    || fail "developer_boot_guard locked down despite a valid token in an overridden state dir"
+pass "developer_boot_guard honors a validated developer.mode.state.dir override"
+
+GUARD_ROOT="$TMP_ROOT/guard-missing"
+create_guard_root "$GUARD_ROOT"
+expect_guard_lockdown "missing activation" "$GUARD_ROOT" "activation-missing"
+pass "developer_boot_guard enforces lockdown when activation.json is missing"
+
+GUARD_ROOT="$TMP_ROOT/guard-malformed"
+create_guard_root "$GUARD_ROOT"
+printf 'not-json\n' > "$GUARD_ROOT/opt/eblocker-icap/developer/activation.json"
+expect_guard_lockdown "malformed activation" "$GUARD_ROOT" "activation-invalid"
+
+GUARD_ROOT="$TMP_ROOT/guard-missing-token-field"
+create_guard_root "$GUARD_ROOT"
+printf '{"activatedAt":1767225600000}\n' > "$GUARD_ROOT/opt/eblocker-icap/developer/activation.json"
+expect_guard_lockdown "missing token field" "$GUARD_ROOT" "activation-invalid"
+
+GUARD_ROOT="$TMP_ROOT/guard-token-format"
+create_guard_root "$GUARD_ROOT"
+printf '{"token":"not-a-token","activatedAt":1767225600000}\n' \
+    > "$GUARD_ROOT/opt/eblocker-icap/developer/activation.json"
+expect_guard_lockdown "bad token format" "$GUARD_ROOT" "token-format"
+
+GUARD_ROOT="$TMP_ROOT/guard-token-encoding"
+create_guard_root "$GUARD_ROOT"
+printf '{"token":"eb1.abc=.def","activatedAt":1767225600000}\n' \
+    > "$GUARD_ROOT/opt/eblocker-icap/developer/activation.json"
+expect_guard_lockdown "bad token encoding" "$GUARD_ROOT" "token-encoding"
+pass "developer_boot_guard fails closed on missing, malformed and badly encoded activation state"
+
+GUARD_ROOT="$TMP_ROOT/guard-tampered"
+create_guard_root "$GUARD_ROOT"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-tampered"
+expect_guard_lockdown "tampered signature" "$GUARD_ROOT" "token-signature"
+
+GUARD_ROOT="$TMP_ROOT/guard-other-key"
+create_guard_root "$GUARD_ROOT"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-other-key"
+expect_guard_lockdown "signature from other key" "$GUARD_ROOT" "token-signature"
+
+GUARD_ROOT="$TMP_ROOT/guard-wrong-device"
+create_guard_root "$GUARD_ROOT"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-wrong-device"
+expect_guard_lockdown "wrong device id" "$GUARD_ROOT" "token-device"
+
+GUARD_ROOT="$TMP_ROOT/guard-unknown-kid"
+create_guard_root "$GUARD_ROOT"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-unknown-kid"
+expect_guard_lockdown "unknown kid" "$GUARD_ROOT" "token-key"
+
+GUARD_ROOT="$TMP_ROOT/guard-v2"
+create_guard_root "$GUARD_ROOT"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-v2"
+expect_guard_lockdown "unsupported token version" "$GUARD_ROOT" "token-version"
+
+GUARD_ROOT="$TMP_ROOT/guard-no-jti"
+create_guard_root "$GUARD_ROOT"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-no-jti"
+expect_guard_lockdown "missing jti" "$GUARD_ROOT" "token-claims"
+pass "developer_boot_guard rejects tampered, foreign-key, wrong-device, unknown-kid, wrong-version and claim-less tokens"
+
+GUARD_ROOT="$TMP_ROOT/guard-no-device-id"
+create_guard_root "$GUARD_ROOT" ""
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-valid"
+expect_guard_lockdown "missing device id property" "$GUARD_ROOT" "device-id-invalid"
+
+GUARD_ROOT="$TMP_ROOT/guard-no-registration"
+create_guard_root "$GUARD_ROOT"
+rm -f "$GUARD_ROOT/opt/eblocker-icap/registration/registration.properties"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-valid"
+expect_guard_lockdown "missing registration file" "$GUARD_ROOT" "device-id-missing"
+
+GUARD_ROOT="$TMP_ROOT/guard-no-public-key"
+create_guard_root "$GUARD_ROOT"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-valid"
+rm -f "$GUARD_ROOT/opt/eblocker-icap/scripts/developer-signing-public.pem"
+expect_guard_lockdown "missing public key" "$GUARD_ROOT" "public-key-missing"
+pass "developer_boot_guard fails closed without a device id or signing public key"
+
+GUARD_ROOT="$TMP_ROOT/guard-no-python"
+create_guard_root "$GUARD_ROOT"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-valid"
+NO_TOOL_BIN="$TMP_ROOT/no-tools"
+mkdir -p "$NO_TOOL_BIN"
+write_bin "$NO_TOOL_BIN" python3 'exit 127'
+reset_fake
+if ! PATH="$NO_TOOL_BIN:$FAKEBIN:$PATH" "$SCRIPTS_DIR/developer_boot_guard" --root "$GUARD_ROOT" \
+    >"$FAKE_DIR/out" 2>"$FAKE_DIR/err"; then
+    fail "developer_boot_guard failed to lock down without python3"
+fi
+grep -Fq '(verification-unavailable)' "$FAKE_DIR/err" \
+    || fail "developer_boot_guard did not report missing python3"
+assert_guard_lockdown "$GUARD_ROOT" "missing python3"
+
+GUARD_ROOT="$TMP_ROOT/guard-no-openssl"
+create_guard_root "$GUARD_ROOT"
+write_activation_token "$GUARD_ROOT" "$TMP_ROOT/token-valid"
+write_bin "$NO_TOOL_BIN" openssl 'exit 127'
+reset_fake
+if ! PATH="$NO_TOOL_BIN:$FAKEBIN:$PATH" "$SCRIPTS_DIR/developer_boot_guard" --root "$GUARD_ROOT" \
+    >"$FAKE_DIR/out" 2>"$FAKE_DIR/err"; then
+    fail "developer_boot_guard failed to lock down without openssl"
+fi
+assert_guard_lockdown "$GUARD_ROOT" "missing openssl"
+pass "developer_boot_guard still enforces lockdown when python3 or openssl is unavailable"
 
 # --- developer_root_password: validation before chpasswd, stdin only --------
 reset_fake
@@ -430,10 +740,22 @@ grep -Fq 'StandardInput=file:' "$SCRIPTS_DIR/developer_root_password" \
     || fail "developer_root_password must pass stdin via file"
 grep -Fq 'systemd-run --quiet --wait --collect' "$SCRIPTS_DIR/developer_root_lock" \
     || fail "developer_root_lock must use a waited transient systemd unit"
-grep -Fq 'run_privileged passwd -l root' "$SCRIPTS_DIR/developer_root_lock" \
-    || fail "developer_root_lock must run passwd through the transient helper"
-grep -Fq 'run_privileged rm -f /root/.ssh/authorized_keys' "$SCRIPTS_DIR/developer_root_lock" \
-    || fail "developer_root_lock must remove root authorized_keys through the transient helper"
+grep -Fq '"$SELF_DIR/developer_shadow_lock"' "$SCRIPTS_DIR/developer_root_lock" \
+    || fail "developer_root_lock must clear the root hash via developer_shadow_lock"
+grep -Fq 'rm -f "${ROOT_PREFIX}/root/.ssh/authorized_keys"' "$SCRIPTS_DIR/developer_root_lock" \
+    || fail "developer_root_lock must remove root authorized keys through the transient helper"
+if grep -Fq 'passwd -l root' "$SCRIPTS_DIR/developer_root_lock"; then
+    fail "developer_root_lock must not keep a disabled hash with passwd -l root"
+fi
+if grep -Fq 'passwd -l root' "$SCRIPTS_DIR/developer_boot_guard"; then
+    fail "developer_boot_guard must remove the root hash, not only lock it with passwd -l"
+fi
+grep -Fq 'developer_shadow_lock' "$SCRIPTS_DIR/developer_boot_guard" \
+    || fail "developer_boot_guard must clear the root hash via developer_shadow_lock"
+grep -Fq -- '--root is not supported for the installed helper' "$SCRIPTS_DIR/developer_boot_guard" \
+    || fail "developer_boot_guard must ignore --root when installed"
+grep -Fq -- '--root is not supported for the installed helper' "$SCRIPTS_DIR/developer_shadow_lock" \
+    || fail "developer_shadow_lock must ignore --root when installed"
 pass "icapserver sandbox has narrow developer write paths and shadow/root helpers stay outside"
 
 # --- Developer state dir + tmpfiles packaging wiring ------------------------
@@ -492,6 +814,7 @@ if not found_copy:
 jdeb = find_plugin('jdeb')
 found_file = False
 found_dir = False
+found_pem = False
 if jdeb is not None:
     for data in jdeb.findall('m:executions/m:execution/m:configuration/m:dataSet/m:data', ns):
         data_type = child_text(data, 'm:type') or ''
@@ -507,6 +830,14 @@ if jdeb is not None:
                 and child_text(mapper, 'm:user') == 'root'
                 and child_text(mapper, 'm:group') == 'root'):
             found_file = True
+        if (data_type == 'file'
+                and src.endswith('src/main/resources/developer/developer-signing-public.pem')
+                and child_text(mapper, 'm:type') == 'perm'
+                and child_text(mapper, 'm:prefix') == '/opt/eblocker-icap/scripts'
+                and child_text(mapper, 'm:filemode') == '644'
+                and child_text(mapper, 'm:user') == 'root'
+                and child_text(mapper, 'm:group') == 'root'):
+            found_pem = True
         if data_type == 'template':
             paths = [p.text.strip() for p in data.findall('m:paths/m:path', ns) if p.text]
             if ('/opt/eblocker-icap/developer' in paths
@@ -519,6 +850,8 @@ if not found_file:
     errors.append('missing jdeb file entry /lib/tmpfiles.d/eblocker-developer.conf (0644 root:root)')
 if not found_dir:
     errors.append('missing jdeb template directory /opt/eblocker-icap/developer (0700 icapd:icapd)')
+if not found_pem:
+    errors.append('missing jdeb file entry /opt/eblocker-icap/scripts/developer-signing-public.pem (0644 root:root)')
 
 if errors:
     for error in errors:
@@ -529,7 +862,84 @@ grep -Fq 'lib/tmpfiles.d/eblocker-developer.conf' "$REPO_ROOT/.github/workflows/
     || fail "verify.yml must check packaged developer tmpfiles file"
 grep -Fq 'opt/eblocker-icap/developer/' "$REPO_ROOT/.github/workflows/verify.yml" \
     || fail "verify.yml must check packaged developer state directory"
-pass "eblocker-icapserver packages developer state dir (0700 icapd) and tmpfiles file"
+for packaged in \
+    'lib/systemd/system/eblocker-developer-guard.service' \
+    'opt/eblocker-icap/scripts/developer_boot_guard' \
+    'opt/eblocker-icap/scripts/developer_shadow_lock' \
+    'opt/eblocker-icap/scripts/developer-signing-public.pem'; do
+    grep -Fq "$packaged" "$REPO_ROOT/.github/workflows/verify.yml" \
+        || fail "verify.yml must check packaged guard artifact: $packaged"
+done
+pass "eblocker-icapserver packages developer state dir, tmpfiles, boot guard and public key"
+
+# --- Boot-time developer guard unit, packaging enablement and docs ----------
+GUARD_UNIT="$REPO_ROOT/eblocker-icapserver/src/main/package/systemd/eblocker-developer-guard.service"
+[[ -f "$GUARD_UNIT" ]] || fail "missing developer guard unit: $GUARD_UNIT"
+python3 - "$GUARD_UNIT" <<'PY' || fail "developer guard unit has wrong type/ordering/install wiring"
+import sys
+
+sections = {}
+current = None
+for raw in open(sys.argv[1], encoding="utf-8"):
+    line = raw.strip()
+    if not line or line.startswith("#") or line.startswith(";"):
+        continue
+    if line.startswith("[") and line.endswith("]"):
+        current = line[1:-1]
+        sections.setdefault(current, {})
+        continue
+    if "=" in line and current is not None:
+        key, value = line.split("=", 1)
+        sections[current][key.strip()] = value.strip()
+
+errors = []
+unit = sections.get("Unit", {})
+service = sections.get("Service", {})
+install = sections.get("Install", {})
+if service.get("Type") != "oneshot":
+    errors.append("Service.Type must be oneshot")
+if service.get("ExecStart") != "/opt/eblocker-icap/scripts/developer_boot_guard":
+    errors.append("Service.ExecStart must run /opt/eblocker-icap/scripts/developer_boot_guard")
+if unit.get("DefaultDependencies") != "no":
+    errors.append("Unit.DefaultDependencies must be no")
+after = set(unit.get("After", "").split())
+for needed in ("local-fs.target", "systemd-remount-fs.service"):
+    if needed not in after:
+        errors.append("Unit.After missing " + needed)
+before = set(unit.get("Before", "").split())
+for needed in ("sysinit.target", "ssh.service", "ssh.socket"):
+    if needed not in before:
+        errors.append("Unit.Before missing " + needed)
+if install.get("WantedBy") != "sysinit.target":
+    errors.append("Install.WantedBy must be sysinit.target")
+if not unit.get("Description"):
+    errors.append("Unit.Description missing")
+if service.get("RemainAfterExit") == "yes":
+    errors.append("Service.RemainAfterExit=yes would block later runtime SSH activation")
+if errors:
+    for error in errors:
+        print(error, file=sys.stderr)
+    sys.exit(1)
+PY
+if command -v systemd-analyze >/dev/null 2>&1; then
+    UNIT_CHECK_DIR="$TMP_ROOT/unit-check"
+    mkdir -p "$UNIT_CHECK_DIR"
+    sed 's#/opt/eblocker-icap/scripts/developer_boot_guard#/bin/true#' "$GUARD_UNIT" \
+        > "$UNIT_CHECK_DIR/eblocker-developer-guard.service"
+    systemd-analyze verify "$UNIT_CHECK_DIR/eblocker-developer-guard.service" >/dev/null 2>&1 \
+        || fail "systemd-analyze verify rejected eblocker-developer-guard.service"
+fi
+pass "eblocker-developer-guard.service is a oneshot ordered after local-fs/before sysinit and ssh"
+
+ICAP_POSTINST="$REPO_ROOT/eblocker-icapserver/src/deb/control/postinst"
+sh -n "$ICAP_POSTINST" || fail "eblocker-icapserver postinst syntax error"
+grep -Fq 'systemctl enable eblocker-developer-guard.service' "$ICAP_POSTINST" \
+    || fail "eblocker-icapserver postinst must enable the developer guard"
+ICAP_POSTRM="$REPO_ROOT/eblocker-icapserver/src/deb/control/postrm"
+sh -n "$ICAP_POSTRM" || fail "eblocker-icapserver postrm syntax error"
+grep -Fq 'systemctl disable eblocker-developer-guard.service' "$ICAP_POSTRM" \
+    || fail "eblocker-icapserver postrm must disable the developer guard"
+pass "icapserver package enables the developer guard on install/upgrade"
 
 CONTROL="$REPO_ROOT/eblocker-baseconfig/src/deb/control/control"
 grep -Eq '^Depends:.*openssh-server' "$CONTROL" || fail "eblocker-baseconfig must depend on openssh-server"
@@ -541,7 +951,12 @@ grep -Fq '/run/eblocker-image-build' "$POSTINST" \
     || fail "eblocker-baseconfig postinst must preserve build SSH via image build marker"
 grep -Fq '10-eblocker-developer.conf' "$POSTINST" \
     || fail "eblocker-baseconfig postinst must preserve active developer SSH"
-pass "eblocker-baseconfig installs openssh-server and disables SSH by default"
+grep -Fq 'systemctl enable eblocker-developer-guard.service' "$POSTINST" \
+    || fail "eblocker-baseconfig postinst must enable the developer guard"
+if grep -Eq 'systemctl disable[^\n]*eblocker-developer-guard' "$POSTINST"; then
+    fail "eblocker-baseconfig postinst must not disable the developer guard"
+fi
+pass "eblocker-baseconfig installs openssh-server, enables the guard and disables SSH by default"
 
 FACTORY_RESET="$SCRIPTS_DIR/factory_reset"
 bash -n "$FACTORY_RESET" || fail "factory_reset syntax error"
@@ -622,6 +1037,14 @@ grep -Fq 'bash tests/ci/test-developer-scripts.sh' "$VERIFY_WORKFLOW" \
 grep -Fq 'bash tests/ci/test-security-hardening.sh' "$VERIFY_WORKFLOW" \
     || fail "verify.yml missing test-security-hardening.sh"
 pass "verify.yml runs license-server Go tests and developer script checks"
+
+for doc in "$REPO_ROOT/docs/DEVELOPER_MODE.md" "$REPO_ROOT/docs/RUNBOOK.md" "$REPO_ROOT/CHANGELOG.md"; do
+    grep -Fq 'eblocker-developer-guard' "$doc" \
+        || fail "$doc must document eblocker-developer-guard.service"
+done
+grep -Fq 'eblocker-developer-guard' "$REPO_ROOT/docs/DEVELOPER_MODE.md" \
+    || fail "DEVELOPER_MODE.md missing boot guard documentation"
+pass "developer boot guard is documented in DEVELOPER_MODE, RUNBOOK and CHANGELOG"
 
 DOCS_REF="$REPO_ROOT/docs/configuration-reference.md"
 grep -Fq 'developer.license.server.url' "$DOCS_REF" || fail "configuration reference missing developer.license.server.url"

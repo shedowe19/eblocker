@@ -1,20 +1,61 @@
 #!/bin/bash
-# Locks the root password and removes legacy root SSH authorized keys.
-# shadow-utils needs write access to /etc (lock /etc/.pwd.lock, temporary
-# /etc/shadow+ and backup /etc/shadow-) and /root is hidden by
-# ProtectHome=true in the icapserver.service sandbox. Both operations run in
-# transient root systemd units outside that sandbox, with a direct fallback
-# when systemd is not running (for example in image build chroots).
+# Removes the root password hash from /etc/shadow (and /etc/shadow-) and
+# removes legacy root SSH authorized keys. shadow-utils and /root are not
+# writable inside the icapserver.service sandbox (ProtectHome=true,
+# ProtectSystem=strict), so the operations run in transient root systemd units
+# outside that sandbox, with a direct fallback when systemd is not running
+# (for example in image build chroots) or when --direct is passed by the
+# boot-time guard, which already runs as root outside the sandbox.
 set -u
 export LC_ALL=C
 
-if [ "$#" -ne 0 ]; then
-    echo "usage: developer_root_lock" >&2
+SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")"
+SELF_DIR="$(dirname "$SELF_PATH")"
+
+usage() {
+    echo "usage: developer_root_lock [--direct] [--root DIR]" >&2
     exit 2
+}
+
+DIRECT=0
+ROOT_DIR="/"
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --direct)
+            DIRECT=1
+            shift
+            ;;
+        --root)
+            [ "$#" -ge 2 ] || usage
+            ROOT_DIR="$2"
+            shift 2
+            ;;
+        *)
+            usage
+            ;;
+    esac
+done
+
+case "$SELF_PATH" in
+    /opt/eblocker-icap/scripts/*)
+        if [ "$ROOT_DIR" != "/" ]; then
+            echo "--root is not supported for the installed helper" >&2
+            exit 2
+        fi
+        ;;
+esac
+
+if [ "$ROOT_DIR" != "/" ]; then
+    if [ ! -d "$ROOT_DIR" ]; then
+        echo "invalid root directory" >&2
+        exit 2
+    fi
 fi
+ROOT_PREFIX="${ROOT_DIR%/}"
 
 run_privileged() {
-    if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+    if [ "$DIRECT" -eq 0 ] \
+        && command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
         systemd-run --quiet --wait --collect \
             --property="StandardOutput=null" \
             --property="StandardError=journal" \
@@ -24,11 +65,18 @@ run_privileged() {
     "$@"
 }
 
-if ! run_privileged passwd -l root >/dev/null; then
-    echo "could not lock root password" >&2
+shadow_args=()
+if [ "$ROOT_DIR" != "/" ]; then
+    shadow_args=(--root "$ROOT_DIR")
+fi
+
+if ! run_privileged "$SELF_DIR/developer_shadow_lock" "${shadow_args[@]}"; then
+    echo "could not remove root password hash" >&2
     exit 1
 fi
-if ! run_privileged rm -f /root/.ssh/authorized_keys; then
+if ! run_privileged rm -f "${ROOT_PREFIX}/root/.ssh/authorized_keys" \
+    "${ROOT_PREFIX}/root/.ssh/authorized_keys2"; then
     echo "could not remove /root/.ssh/authorized_keys" >&2
     exit 1
 fi
+exit 0

@@ -1,0 +1,109 @@
+#!/bin/bash
+# Removes the root password hash entirely by setting the root password field
+# in /etc/shadow (and the /etc/shadow- backup, if present) to "!". The files
+# are rewritten atomically with their original ownership and mode preserved.
+# A --root DIR prefix is accepted only for offline/test invocations of the
+# repository copy; the installed helper always operates on the real root.
+set -u
+export LC_ALL=C
+umask 077
+
+SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")"
+
+usage() {
+    echo "usage: developer_shadow_lock [--root DIR]" >&2
+    exit 2
+}
+
+ROOT_DIR="/"
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --root)
+            [ "$#" -ge 2 ] || usage
+            ROOT_DIR="$2"
+            shift 2
+            ;;
+        *)
+            usage
+            ;;
+    esac
+done
+
+case "$SELF_PATH" in
+    /opt/eblocker-icap/scripts/*)
+        if [ "$ROOT_DIR" != "/" ]; then
+            echo "--root is not supported for the installed helper" >&2
+            exit 2
+        fi
+        ;;
+esac
+
+if [ "$ROOT_DIR" != "/" ]; then
+    if [ ! -d "$ROOT_DIR" ]; then
+        echo "invalid root directory" >&2
+        exit 2
+    fi
+fi
+ROOT_PREFIX="${ROOT_DIR%/}"
+
+scrub_shadow_file() {
+    local file="$1"
+    local required="$2"
+    local tmp=""
+
+    if [ ! -e "$file" ]; then
+        if [ "$required" = "required" ]; then
+            echo "missing shadow file: $file" >&2
+            return 1
+        fi
+        return 0
+    fi
+    if [ -L "$file" ] || [ ! -f "$file" ]; then
+        echo "invalid shadow file: $file" >&2
+        return 1
+    fi
+    if ! grep -q '^root:' "$file"; then
+        if [ "$required" = "required" ]; then
+            echo "root entry missing from shadow file: $file" >&2
+            return 1
+        fi
+        return 0
+    fi
+
+    tmp=$(mktemp "${file}.eblocker.XXXXXX") || return 1
+    if ! awk -F: 'BEGIN { OFS=":" } $1 == "root" { $2="!" } { print }' "$file" > "$tmp"; then
+        rm -f "$tmp"
+        echo "could not rewrite shadow file: $file" >&2
+        return 1
+    fi
+    if [ "$(id -u)" = "0" ]; then
+        if ! chown --reference="$file" "$tmp"; then
+            rm -f "$tmp"
+            echo "could not preserve owner of shadow file: $file" >&2
+            return 1
+        fi
+    fi
+    if ! chmod --reference="$file" "$tmp"; then
+        rm -f "$tmp"
+        echo "could not preserve mode of shadow file: $file" >&2
+        return 1
+    fi
+    if ! mv -f "$tmp" "$file"; then
+        rm -f "$tmp"
+        echo "could not replace shadow file: $file" >&2
+        return 1
+    fi
+    if ! awk -F: '$1 == "root" { if ($2 != "!") exit 1; found=1 } END { if (!found) exit 1 }' "$file"; then
+        echo "root password field was not cleared in: $file" >&2
+        return 1
+    fi
+    return 0
+}
+
+if ! scrub_shadow_file "${ROOT_PREFIX}/etc/shadow" required; then
+    exit 1
+fi
+if ! scrub_shadow_file "${ROOT_PREFIX}/etc/shadow-" optional; then
+    exit 1
+fi
+exit 0

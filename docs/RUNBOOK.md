@@ -345,7 +345,8 @@ data. There is no undo.
   under `/etc/openvpn/`. It also removes `/opt/eblocker-icap/developer/`,
   disables/stops `ssh.service`/`ssh.socket`, removes the Developer Mode SSH
   drop-in and `/etc/ssh/eblocker-developer/`, removes the Unbound/TLS-
-  forwarder/QUIC-proxy developer debug drop-ins, and locks root and removes
+  forwarder/QUIC-proxy developer debug drop-ins, removes the root password
+  hash from `/etc/shadow` and `/etc/shadow-` and removes
   `/root/.ssh/authorized_keys` through `developer_root_lock` (transient
   systemd units outside the icapserver sandbox, direct fallback in image
   build chroots).
@@ -732,22 +733,64 @@ Corefile is byte-identical to the previous configuration.
    close/disconnect; works independently of SSH toggle. While inactive all
    `/api/adminconsole/developer/*` routes except `status`/`activate` return
    `403`. Default SSH posture remains installed but disabled/stopped, no
-   listener on port 22, root locked, no host keys; SSH requires password or
-   authorized key (`409` otherwise). Deactivate (confirmation) removes token,
-   disables/stops SSH, locks root, removes authorized keys and debug drop-ins
-   and terminates PTYs; factory reset does the same.
+   listener on port 22, root password hash removed (`!` in `/etc/shadow` and
+   `/etc/shadow-`), no host keys; SSH requires password or authorized key
+   (`409` otherwise). Deactivate (confirmation) removes token, disables/stops
+   SSH, removes the root password hash, removes authorized keys and debug
+   drop-ins and terminates PTYs; factory reset does the same.
 6. **Sandbox and known limits:** `icapserver.service` keeps
    `NoNewPrivileges=false`, `ProtectSystem=strict`, `ProtectHome=true`,
    `PrivateTmp=true` and only adds `/etc/ssh`, `/etc/unbound`,
-   `/etc/systemd/system` to `ReadWritePaths`; `chpasswd`/`passwd -l root` run
-   in transient `systemd-run` units outside the sandbox. Token check is an
-   application-level gate plus OS lockdown, not protection against physical
-   console/root/OS modification; `script_wrapper` runs `developer_*` helpers
-   regardless of the Java gate; a valid token has no expiry and stays active
-   until local deactivation/factory reset; no device registry/heartbeat/
-   statistics/server-side deactivation exists. Evidence:
+   `/etc/systemd/system` to `ReadWritePaths`; `chpasswd`, `developer_shadow_lock`
+   (root hash removal) and `/root/.ssh` cleanup run in transient
+   `systemd-run` units outside the sandbox via `developer_root_lock`. Token
+   check is an application-level gate plus OS lockdown, not protection against
+   physical console/root/OS modification; `script_wrapper` runs `developer_*`
+   helpers regardless of the Java gate; a valid token has no expiry and stays
+   active until local deactivation/factory reset; no device
+   registry/heartbeat/statistics/server-side deactivation exists. Evidence:
    `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md` and
    `docs/DEVELOPER_MODE.md`.
+7. **Boot-time guard (4.6.12, `eblocker-developer-guard.service`):** runs as
+   root on every boot before `ssh.service`/`ssh.socket`, independent of
+   `icapserver` and network. It verifies
+   `/opt/eblocker-icap/developer/activation.json` offline with
+   `/opt/eblocker-icap/scripts/developer-signing-public.pem` and the device id
+   from `/opt/eblocker-icap/registration/registration.properties`. If the
+   token is valid for this device it changes nothing. If state is
+   missing/unreadable/malformed/invalid, device id or public key is
+   missing/invalid, the signature is bad, the key id is unknown, or
+   `python3`/`openssl` is unavailable, it fails closed: root password field in
+   `/etc/shadow` and `/etc/shadow-` set to `!` (hash removed via
+   `developer_shadow_lock`), `/root/.ssh/authorized_keys*` and
+   `/etc/ssh/eblocker-developer/authorized_keys*` removed,
+   `/etc/ssh/sshd_config.d/10-eblocker-developer.conf` removed, and
+   `ssh.service`/`ssh.socket` stopped/disabled (`disable --now`) with
+   `/etc/systemd/system/*.wants/` enable links removed. Exit `0` means valid
+   no-op or successful lockdown; non-zero means enforcement failed.
+   Diagnosis (root, read-only checks; never print hashes or tokens):
+   ```bash
+   systemctl is-enabled eblocker-developer-guard.service
+   systemctl status eblocker-developer-guard.service --no-pager
+   journalctl -b -u eblocker-developer-guard.service --no-pager
+   systemctl is-enabled ssh.service ssh.socket || true
+   systemctl is-active ssh.service ssh.socket || true
+   ss -ltn | grep -E '[:.]22[[:space:]]' || echo "no ssh listener"
+   passwd -S root
+   awk -F: '$1=="root"{print ($2=="!" ? "root-field=!" : "root-field=hash-or-other")}' /etc/shadow /etc/shadow-
+   test ! -e /etc/ssh/sshd_config.d/10-eblocker-developer.conf && echo "no developer ssh drop-in"
+   test ! -e /etc/ssh/eblocker-developer/authorized_keys && echo "no developer authorized keys"
+   test ! -e /root/.ssh/authorized_keys && echo "no root authorized keys"
+   grep -q '^deviceId=' /opt/eblocker-icap/registration/registration.properties && echo "deviceId present"
+   sudo systemctl start eblocker-developer-guard.service   # re-run: no-op if valid, lockdown otherwise
+   ```
+   Do not print `activation.json`, the token, `/etc/shadow` hashes or the
+   private signing key into tickets/logs/evidence. Expected result on an
+   inactive device after boot: guard unit exit `0` with
+   `lockdown enforced`/reason code in the journal, SSH inactive/disabled, no
+   port-22 listener, root field `!` in both shadow files, no developer drop-in
+   or authorized keys. On an active device: journal shows
+   `leaving root/SSH unchanged` and configured root password/SSH stay intact.
 
 ### Keystore secrets
 

@@ -1,0 +1,440 @@
+#!/bin/bash
+# Boot-time Developer Mode guard. Verifies activation.json offline against the
+# packaged Ed25519 public key and this device's id. If Developer Mode is not
+# validly activated (missing/unreadable/malformed/invalid state, wrong device,
+# unknown key, bad signature, or missing verification tools) it locks down the
+# device before SSH can start: root password hash removed from /etc/shadow and
+# /etc/shadow- (via developer_shadow_lock), root and developer SSH keys
+# removed, SSH drop-in removed and ssh.service/ssh.socket stopped, disabled
+# and de-enabled. With a valid token nothing is changed.
+#
+# A --root DIR prefix is accepted only for offline/test invocations of the
+# repository copy; the installed script always operates on the real root.
+set -u
+export LC_ALL=C
+umask 077
+
+SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")"
+SELF_DIR="$(dirname "$SELF_PATH")"
+
+usage() {
+    echo "usage: developer_boot_guard [--root DIR]" >&2
+    exit 2
+}
+
+ROOT_DIR="/"
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --root)
+            [ "$#" -ge 2 ] || usage
+            ROOT_DIR="$2"
+            shift 2
+            ;;
+        *)
+            usage
+            ;;
+    esac
+done
+
+case "$SELF_PATH" in
+    /opt/eblocker-icap/scripts/*)
+        if [ "$ROOT_DIR" != "/" ]; then
+            echo "--root is not supported for the installed helper" >&2
+            exit 2
+        fi
+        ;;
+esac
+
+case "$ROOT_DIR" in
+    /*) ;;
+    *)
+        echo "invalid root directory" >&2
+        exit 2
+        ;;
+esac
+if [ "$ROOT_DIR" != "/" ] && [ ! -d "$ROOT_DIR" ]; then
+    echo "invalid root directory" >&2
+    exit 2
+fi
+ROOT_PREFIX="${ROOT_DIR%/}"
+
+log() {
+    printf 'eblocker-developer-guard: %s\n' "$*" >&2
+}
+
+verify_rc=0
+verify_reason="$(python3 - "$ROOT_DIR" <<'PY' 2>/dev/null
+import base64
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+
+MAX_FILE_BYTES = 1024 * 1024
+LONG_MIN = -(2 ** 63)
+LONG_MAX = 2 ** 63 - 1
+
+
+def fail(code):
+    print(code)
+    sys.exit(1)
+
+
+def under_root(root, path):
+    if root == "/":
+        return path
+    return os.path.join(root, path.lstrip("/"))
+
+
+def unescape_property(value):
+    out = []
+    i = 0
+    while i < len(value):
+        c = value[i]
+        if c != "\\":
+            out.append(c)
+            i += 1
+            continue
+        i += 1
+        if i >= len(value):
+            break
+        e = value[i]
+        if e == "t":
+            out.append("\t")
+            i += 1
+        elif e == "n":
+            out.append("\n")
+            i += 1
+        elif e == "r":
+            out.append("\r")
+            i += 1
+        elif e == "f":
+            out.append("\f")
+            i += 1
+        elif e == "u":
+            digits = value[i + 1:i + 5]
+            if len(digits) != 4 or any(ch not in "0123456789abcdefABCDEF" for ch in digits):
+                fail("config-invalid")
+            out.append(chr(int(digits, 16)))
+            i += 5
+        else:
+            out.append(e)
+            i += 1
+    return "".join(out)
+
+
+def read_properties(path):
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_FILE_BYTES + 1)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        fail("config-unreadable")
+    if len(data) > MAX_FILE_BYTES:
+        fail("config-too-large")
+    text = data.decode("latin-1")
+    logical = []
+    buf = ""
+    continuing = False
+    for raw in text.splitlines():
+        line = raw.lstrip(" \t\f") if continuing else raw
+        backslashes = 0
+        pos = len(line) - 1
+        while pos >= 0 and line[pos] == "\\":
+            backslashes += 1
+            pos -= 1
+        if backslashes % 2 == 1:
+            buf += line[:-1]
+            continuing = True
+            continue
+        buf += line
+        logical.append(buf)
+        buf = ""
+        continuing = False
+    if continuing:
+        logical.append(buf)
+
+    entries = []
+    for line in logical:
+        stripped = line.lstrip(" \t\f")
+        if not stripped or stripped[0] in "#!":
+            continue
+        key_chars = []
+        i = 0
+        while i < len(stripped):
+            c = stripped[i]
+            if c == "\\":
+                if i + 1 < len(stripped):
+                    key_chars.append(stripped[i:i + 2])
+                    i += 2
+                    continue
+                i += 1
+                continue
+            if c in "=: \t\f":
+                break
+            key_chars.append(c)
+            i += 1
+        key = unescape_property("".join(key_chars))
+        while i < len(stripped) and stripped[i] in " \t\f":
+            i += 1
+        if i < len(stripped) and stripped[i] in "=:":
+            i += 1
+            while i < len(stripped) and stripped[i] in " \t\f":
+                i += 1
+        entries.append((key, unescape_property(stripped[i:])))
+    return entries
+
+
+def property_value(entries, key):
+    values = [value for name, value in entries if name == key]
+    if len(values) > 1:
+        fail("config-invalid")
+    return values[0] if values else None
+
+
+def validate_abs_path(value, code):
+    if not isinstance(value, str) or not value:
+        fail(code)
+    if not re.fullmatch(r"/[A-Za-z0-9._/-]+", value):
+        fail(code)
+    if "//" in value or "/../" in value or value.endswith("/..") or value.endswith("/."):
+        fail(code)
+    normalized = os.path.normpath(value)
+    if normalized == "/" or (value != normalized and value != normalized + "/"):
+        fail(code)
+    return normalized
+
+
+def parse_json_bytes(raw, code):
+    try:
+        text = raw.decode("utf-8")
+        return json.loads(text, parse_constant=lambda _value: (_ for _ in ()).throw(ValueError()))
+    except Exception:
+        fail(code)
+
+
+def decode_raw_base64url(part):
+    if not part or not re.fullmatch(r"[A-Za-z0-9_-]+", part):
+        fail("token-encoding")
+    try:
+        decoded = base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+    except Exception:
+        fail("token-encoding")
+    if base64.urlsafe_b64encode(decoded).rstrip(b"=").decode("ascii") != part:
+        fail("token-encoding")
+    return decoded
+
+
+def main():
+    root = sys.argv[1] if len(sys.argv) > 1 else "/"
+    root = os.path.normpath(root)
+    if not root.startswith("/"):
+        fail("verification-error")
+
+    state_dir = "/opt/eblocker-icap/developer"
+    registration_path = "/opt/eblocker-icap/registration/registration.properties"
+    local_config = under_root(root, "/opt/eblocker-icap/conf/configuration.properties")
+    local_entries = read_properties(local_config)
+    if local_entries is not None:
+        override = property_value(local_entries, "developer.mode.state.dir")
+        if override is not None:
+            state_dir = validate_abs_path(override, "config-invalid")
+        override = property_value(local_entries, "registration.properties")
+        if override is not None:
+            registration_path = validate_abs_path(override, "config-invalid")
+
+    reg_entries = read_properties(under_root(root, registration_path))
+    if reg_entries is None:
+        fail("device-id-missing")
+    device_id = property_value(reg_entries, "deviceId")
+    if device_id is None or not device_id:
+        fail("device-id-invalid")
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", device_id):
+        fail("device-id-invalid")
+
+    activation_path = os.path.join(under_root(root, state_dir.rstrip("/")), "activation.json")
+    try:
+        st = os.lstat(activation_path)
+    except FileNotFoundError:
+        fail("activation-missing")
+    except OSError:
+        fail("activation-unreadable")
+    if not stat.S_ISREG(st.st_mode):
+        fail("activation-invalid")
+    if st.st_size > MAX_FILE_BYTES:
+        fail("activation-invalid")
+    try:
+        with open(activation_path, "rb") as handle:
+            activation_raw = handle.read(MAX_FILE_BYTES + 1)
+    except OSError:
+        fail("activation-unreadable")
+    if len(activation_raw) > MAX_FILE_BYTES:
+        fail("activation-invalid")
+    activation = parse_json_bytes(activation_raw, "activation-invalid")
+    if not isinstance(activation, dict):
+        fail("activation-invalid")
+    token = activation.get("token")
+    activated_at = activation.get("activatedAt")
+    if not isinstance(token, str) or token.strip() == "":
+        fail("activation-invalid")
+    if (not isinstance(activated_at, int) or isinstance(activated_at, bool)
+            or activated_at < LONG_MIN or activated_at > LONG_MAX):
+        fail("activation-invalid")
+
+    parts = token.split(".")
+    if len(parts) != 3 or parts[0] != "eb1" or not parts[1] or not parts[2]:
+        fail("token-format")
+    payload = decode_raw_base64url(parts[1])
+    signature = decode_raw_base64url(parts[2])
+    claims = parse_json_bytes(payload, "token-payload")
+    if not isinstance(claims, dict):
+        fail("token-payload")
+    version = claims.get("v")
+    if not isinstance(version, int) or isinstance(version, bool) or version != 1:
+        fail("token-version")
+    if claims.get("kid") != "1":
+        fail("token-key")
+    if "iat" in claims:
+        issued_at = claims.get("iat")
+        if (not isinstance(issued_at, int) or isinstance(issued_at, bool)
+                or issued_at < LONG_MIN or issued_at > LONG_MAX):
+            fail("token-claims")
+    if len(signature) != 64:
+        fail("token-signature")
+
+    public_key_path = under_root(root, "/opt/eblocker-icap/scripts/developer-signing-public.pem")
+    try:
+        pub_st = os.lstat(public_key_path)
+    except FileNotFoundError:
+        fail("public-key-missing")
+    except OSError:
+        fail("public-key-invalid")
+    if not stat.S_ISREG(pub_st.st_mode) or pub_st.st_size > 65536:
+        fail("public-key-invalid")
+    try:
+        with open(public_key_path, "rb") as handle:
+            public_key = handle.read(65537)
+    except OSError:
+        fail("public-key-invalid")
+    if not public_key.startswith(b"-----BEGIN PUBLIC KEY-----"):
+        fail("public-key-invalid")
+
+    message = (parts[0] + "." + parts[1]).encode("ascii")
+    temp_parent = "/run" if os.path.isdir("/run") and os.access("/run", os.W_OK) else None
+    try:
+        with tempfile.TemporaryDirectory(prefix="eblocker-developer-guard-", dir=temp_parent) as tmp_dir:
+            key_path = os.path.join(tmp_dir, "key.pem")
+            sig_path = os.path.join(tmp_dir, "sig.bin")
+            msg_path = os.path.join(tmp_dir, "msg.bin")
+            for path, content in ((key_path, public_key), (sig_path, signature), (msg_path, message)):
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(content)
+            result = subprocess.run(
+                ["openssl", "pkeyutl", "-verify", "-rawin", "-pubin",
+                 "-inkey", key_path, "-sigfile", sig_path, "-in", msg_path],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=10, check=False)
+    except FileNotFoundError:
+        fail("verification-unavailable")
+    except Exception:
+        fail("token-signature")
+    if result.returncode != 0:
+        fail("token-signature")
+
+    jti = claims.get("jti")
+    if not isinstance(jti, str) or not jti:
+        fail("token-claims")
+    if claims.get("deviceId") != device_id:
+        fail("token-device")
+    sys.exit(0)
+
+
+try:
+    main()
+except SystemExit:
+    raise
+except Exception:
+    fail("verification-error")
+PY
+)" || verify_rc=$?
+
+if [ "$verify_rc" -eq 0 ]; then
+    log "Developer Mode activation is valid for this device; leaving root/SSH unchanged"
+    exit 0
+fi
+
+case "$verify_reason" in
+    ''|*[!a-z0-9-]*) verify_reason="verification-unavailable" ;;
+esac
+if [ "${#verify_reason}" -gt 64 ]; then
+    verify_reason="verification-unavailable"
+fi
+log "Developer Mode activation is not valid (${verify_reason}); enforcing lockdown"
+
+lock_rc=0
+ssh_rc=0
+
+shadow_args=()
+if [ "$ROOT_DIR" != "/" ]; then
+    shadow_args=(--root "$ROOT_DIR")
+fi
+if [ -x "$SELF_DIR/developer_shadow_lock" ]; then
+    if ! "$SELF_DIR/developer_shadow_lock" "${shadow_args[@]}"; then
+        log "could not remove root password hash"
+        lock_rc=1
+    fi
+else
+    log "missing developer_shadow_lock helper"
+    lock_rc=1
+fi
+
+if ! rm -f "${ROOT_PREFIX}/root/.ssh/authorized_keys" \
+    "${ROOT_PREFIX}/root/.ssh/authorized_keys2"; then
+    log "could not remove root SSH authorized keys"
+    lock_rc=1
+fi
+
+if ! rm -f "${ROOT_PREFIX}/etc/ssh/sshd_config.d/10-eblocker-developer.conf"; then
+    log "could not remove developer SSH drop-in"
+    ssh_rc=1
+fi
+if ! rm -f "${ROOT_PREFIX}/etc/ssh/eblocker-developer/authorized_keys" \
+    "${ROOT_PREFIX}/etc/ssh/eblocker-developer/authorized_keys2"; then
+    log "could not remove developer SSH authorized keys"
+    ssh_rc=1
+fi
+rmdir "${ROOT_PREFIX}/etc/ssh/eblocker-developer" 2>/dev/null || true
+
+if command -v systemctl >/dev/null 2>&1; then
+    if ! systemctl disable --now ssh.service ssh.socket >/dev/null 2>&1; then
+        systemctl stop ssh.service ssh.socket >/dev/null 2>&1 || true
+        if ! systemctl disable ssh.service ssh.socket >/dev/null 2>&1; then
+            log "could not disable SSH units via systemctl"
+            ssh_rc=1
+        fi
+    fi
+else
+    log "systemctl not available"
+    ssh_rc=1
+fi
+if ! rm -f "${ROOT_PREFIX}"/etc/systemd/system/*.wants/ssh.service \
+    "${ROOT_PREFIX}"/etc/systemd/system/*.wants/ssh.socket \
+    "${ROOT_PREFIX}"/etc/systemd/system/*.wants/sshd.service \
+    "${ROOT_PREFIX}/etc/systemd/system/ssh.service" \
+    "${ROOT_PREFIX}/etc/systemd/system/ssh.socket" \
+    "${ROOT_PREFIX}/etc/systemd/system/sshd.service"; then
+    log "could not remove SSH enable links"
+    ssh_rc=1
+fi
+
+if [ "$lock_rc" -ne 0 ] || [ "$ssh_rc" -ne 0 ]; then
+    log "lockdown incomplete (root=$lock_rc ssh=$ssh_rc)"
+    exit 1
+fi
+log "lockdown enforced"
+exit 0

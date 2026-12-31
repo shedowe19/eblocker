@@ -21,8 +21,9 @@ server-side deactivation or lock state.
 | Reverse proxy | ShieldPM LXC `104` (`10.0.17.138`) | Exposes the service under `/license/` on the existing TLS vhosts |
 | Device backend | `eblocker-icapserver` (`DeveloperModeService`, `DeveloperPrivilegedService`, `DeveloperControllerImpl`, `DeveloperConsoleService`) | Activation client, token verification/persistence, privileged helper calls, REST API and WebSocket console |
 | Privileged helpers | `eblocker-icapserver/src/main/package/scripts/developer_*` | Allowlisted root helpers invoked through `/opt/eblocker-network/bin/script_wrapper` |
+| Boot-time guard | `eblocker-icapserver/src/main/package/scripts/developer_boot_guard`, `developer_shadow_lock`, `eblocker-developer-guard.service` | Runs as root on every boot before SSH, verifies `activation.json` offline and locks root/SSH fail-closed when Developer Mode is not validly activated |
 | Settings UI | `eblocker-ui/src-vue/settings` | Developer Mode card on the License page, Developer page tabs and xterm.js web console |
-| Public signing key | `eblocker-icapserver/src/main/resources/developer/developer-signing-public.pem` | Verifies activation tokens offline on the device |
+| Public signing key | `eblocker-icapserver/src/main/resources/developer/developer-signing-public.pem`; packaged root-owned copy `/opt/eblocker-icap/scripts/developer-signing-public.pem` (`0644 root:root`) | Verifies activation tokens offline on the device (Java backend and boot guard) |
 
 ## License service on the APT server
 
@@ -241,8 +242,9 @@ state is never silently regenerated).
    `server_unreachable`, `server_error`, `invalid_response`.
 6. **Deactivate** (confirmation required) removes the token and performs the
    full teardown: disables SSH and stops/disables `ssh.service`/`ssh.socket`,
-   locks root, removes authorized keys, turns off all debug switches and
-   reverts debug drop-ins, and terminates open web console PTYs.
+   removes the root password hash and locks root, removes authorized keys,
+   turns off all debug switches and reverts debug drop-ins, and terminates
+   open web console PTYs.
 
 ### Configuration keys
 
@@ -275,6 +277,76 @@ developer.license.server.url = https://10.0.17.138/license
 The package ships the empty state directory `/opt/eblocker-icap/developer`
 (`0700 icapd:icapd`) and `/lib/tmpfiles.d/eblocker-developer.conf`, so the
 directory is also recreated at boot after a factory reset removes it.
+
+## Boot-time guard
+
+`eblocker-developer-guard.service` runs `/opt/eblocker-icap/scripts/developer_boot_guard`
+as root on every boot, completely independent of the Java `icapserver` process
+and without any network or license-server dependency:
+
+* **Ordering:** the unit is a `Type=oneshot` with `DefaultDependencies=no`,
+  `After=local-fs.target systemd-remount-fs.service` (so `/etc`, `/root` and
+  `/opt` are writable) and `Before=sysinit.target ssh.service ssh.socket`,
+  `WantedBy=sysinit.target`. It therefore completes before `ssh.service` or
+  `ssh.socket` can start, even if someone manually enabled SSH while Developer
+  Mode was inactive. It runs outside the `icapserver.service` sandbox.
+* **Offline verification:** it reads `/opt/eblocker-icap/developer/activation.json`
+  (honoring a valid absolute `developer.mode.state.dir` or
+  `registration.properties` override in `/opt/eblocker-icap/conf/configuration.properties`),
+  requires a JSON object with a non-blank `token` string and integral
+  `activatedAt`, and checks the token with the same rules as
+  `DeveloperTokenVerifier`: `eb1.<raw-base64url(payload)>.<raw-base64url(signature)>`
+  with canonical unpadded URL-safe base64, JSON payload (`v`=1, `kid`=`1`,
+  non-empty `jti`, integral `iat` when present), 64-byte Ed25519 signature
+  verified with `openssl pkeyutl -verify -rawin` over the ASCII string
+  `eb1.<payload>` using the root-owned public key file
+  `/opt/eblocker-icap/scripts/developer-signing-public.pem`, and a `deviceId`
+  claim exactly equal to the `deviceId` property in
+  `/opt/eblocker-icap/registration/registration.properties` (the same file and
+  property read by `DeviceRegistrationProperties.getDeviceId()`). Tokens do
+  not expire.
+* **Failure closed:** a missing, unreadable, malformed or non-regular
+  activation file, malformed JSON/claims, missing or invalid `deviceId`,
+  unknown `kid`, bad signature, wrong device, missing public key, or missing
+  `python3`/`openssl` verification tools all count as inactive and trigger the
+  lockdown. Missing state never silently permits access.
+* **Lockdown (only when not validly activated):**
+  * Root password hash is actually removed: `developer_shadow_lock` rewrites
+    the root password field to `!` atomically in `/etc/shadow` and in the
+    `/etc/shadow-` backup (if present), preserving owner and mode of both
+    files and leaving all other accounts untouched. This is not a `!` prefix
+    in front of a retained hash.
+  * Root SSH keys `/root/.ssh/authorized_keys` and `authorized_keys2` are
+    removed.
+  * Developer SSH is removed: `/etc/ssh/sshd_config.d/10-eblocker-developer.conf`,
+    `/etc/ssh/eblocker-developer/authorized_keys` (and `authorized_keys2`)
+    and the empty developer directory are deleted.
+  * SSH units are stopped and disabled with
+    `systemctl disable --now ssh.service ssh.socket`; enable symlinks under
+    `/etc/systemd/system/*.wants/` for `ssh.service`/`ssh.socket`/`sshd.service`
+    and unit links in `/etc/systemd/system/` are removed as a direct fallback.
+    Combined with the boot ordering, no `sshd` listener or port 22 comes up.
+  * The guard exits `0` after a successful lockdown (or valid-token no-op) and
+    non-zero only if enforcement itself failed, so failures are visible as a
+    failed unit in `systemctl --failed`/journal.
+* **Valid activation:** if the token is valid for this device, the guard
+  changes nothing: the configured root password, SSH toggle, drop-in and
+  authorized keys remain as set on the Developer page.
+* **Packaging:** the unit is shipped in `eblocker-icapserver` under
+  `/lib/systemd/system/` and enabled by both `eblocker-icapserver.postinst`
+  and `eblocker-baseconfig.postinst` (and disabled by `postrm`). The
+  `eblocker-baseconfig.postinst` SSH-disable logic is unchanged and does not
+  disable the guard.
+* **Scope:** the guard runs at boot (and whenever the unit is started, e.g.
+  `systemctl start eblocker-developer-guard.service`). Manually enabling or
+  starting SSH as root after boot while Developer Mode is inactive is not
+  intercepted until the next boot; there is no runtime file watcher.
+
+The same hash-removing `developer_shadow_lock` is used by
+`developer_root_lock` for Java teardown, factory reset and the guard. Inside
+the `icapserver.service` sandbox `developer_root_lock` runs it in a transient
+`systemd-run --wait` unit outside the sandbox (direct fallback in systemd-less
+image-build contexts); the guard calls it directly as root.
 
 ## Developer features (only while active)
 
@@ -362,12 +434,18 @@ clients must re-trust the new CA) and clear certificate cache (existing
 
 ## Security model and limits
 
-* **Default posture unchanged**: `openssh-server` is installed as a package
-  dependency (`eblocker-baseconfig` `Depends`) but `ssh.service`/`ssh.socket`
-  are disabled and stopped, there is no listener on port 22, root is locked
-  and no SSH host keys are baked into images. `eblocker-baseconfig.postinst`
-  stops/disables SSH after install unless an active Developer Mode drop-in is
-  present or a VM image build marker (`/run/eblocker-image-build`) is set.
+* **Default posture unchanged and re-enforced every boot:**
+  `openssh-server` is installed as a package dependency (`eblocker-baseconfig`
+  `Depends`) but `ssh.service`/`ssh.socket` are disabled and stopped, there is
+  no listener on port 22, root is locked (password field `!`, no retained hash
+  in `/etc/shadow` or `/etc/shadow-`) and no SSH host keys are baked into
+  images. `eblocker-baseconfig.postinst` stops/disables SSH after install
+  unless an active Developer Mode drop-in is present or a VM image build
+  marker (`/run/eblocker-image-build`) is set. On every boot,
+  `eblocker-developer-guard.service` runs before SSH, verifies the device-bound
+  activation token offline and re-enforces the lockdown (root hash removed,
+  root/developer SSH keys and drop-in removed, SSH stopped/disabled) unless
+  Developer Mode is validly activated; it changes nothing when activated.
 * **Online activation only**: activation requires an authenticated admin
   console session and network reachability to the license service; there is
   no offline key import. After activation the signed token works offline and
@@ -376,8 +454,12 @@ clients must re-trust the new CA) and clear certificate cache (existing
   statistics, server-side deactivation or lock state. Deactivation is local
   and permanent for that token; re-activation requires a current key.
 * **Token**: Ed25519-signed, bound to the device id, stored `0600` in a
-  `0700` directory on the device; verification uses the embedded public key.
-  Tokens do not expire.
+  `0700` directory on the device; verification uses the embedded public key
+  and, for the boot guard, the packaged root-owned copy
+  `/opt/eblocker-icap/scripts/developer-signing-public.pem`. Tokens do not
+  expire. Both the Java service and the boot guard verify the same token
+  rules including the device id from
+  `/opt/eblocker-icap/registration/registration.properties`.
 * **Privileged actions**: fixed allowlisted root helper scripts with strict
   input validation (regex/clamps, stdin for secrets, no shell interpolation),
   invoked through the setuid-root `script_wrapper`.
@@ -391,17 +473,24 @@ clients must re-trust the new CA) and clear certificate cache (existing
   the setuid `script_wrapper`), the minimal capability set without
   `CAP_SYS_ADMIN`, and explicit `ReadWritePaths`. Developer Mode adds only
   `/etc/ssh`, `/etc/unbound` and `/etc/systemd/system` to `ReadWritePaths`;
-  `/etc` and `/etc/shadow` stay read-only. `chpasswd`/`passwd` need write
-  access to `/etc` (`/etc/.pwd.lock`, temporary `/etc/shadow+` rename and
-  `/etc/shadow-` backup), so `developer_root_password` and
-  `developer_root_lock` run those tools in transient `systemd-run` units
-  outside the sandbox (the password is passed via a root-only file on stdin,
-  never argv/logs).
+  `/etc` and `/etc/shadow` stay read-only. `chpasswd`/`passwd` and the atomic
+  shadow rewrite need write access to `/etc` (`/etc/.pwd.lock`, temporary
+  `/etc/shadow+` rename and `/etc/shadow-` backup). `developer_root_password`
+  and `developer_root_lock` therefore run those operations in transient
+  `systemd-run` units outside the sandbox (the password is passed via a
+  root-only file on stdin, never argv/logs); `developer_root_lock` removes the
+  root hash via `developer_shadow_lock` instead of only prefixing `!` with
+  `passwd -l`. The separate `eblocker-developer-guard.service` runs as root
+  outside the sandbox before SSH on every boot.
 * **OS-level note**: Developer Mode is an application-level access gate plus
-  default OS lockdown (disabled SSH, locked root, no host keys). It is not a
-  protection against someone with physical console access, existing root
-  access on the device, or the ability to modify the OS/image; do not treat
-  the editable local token check as tamper-proof against local root.
+  default OS lockdown (disabled SSH, root password hash removed from
+  `/etc/shadow` and `/etc/shadow-`, no host keys) re-enforced by the boot
+  guard before SSH starts. It is not a protection against someone with
+  physical console access, existing root access on the device, or the ability
+  to modify the OS/image (including disabling or editing the guard unit); do
+  not treat the editable local token check as tamper-proof against local
+  root. Manually enabling SSH after boot while inactive is only corrected at
+  the next boot.
 * **Web console**: admin JWT auth plus short-lived one-time ticket, one PTY
   per connection, login handled by `/bin/login`/PAM.
 * **Admin page**: no default password, bcrypt hash, secure session cookie,
@@ -441,9 +530,10 @@ clients must re-trust the new CA) and clear certificate cache (existing
   `systemctl daemon-reload`. Those paths are in the icapserver sandbox's
   `ReadWritePaths`. A UI-triggered factory reset runs inside the
   `icapserver.service` sandbox (`ProtectSystem=strict`, `ProtectHome=true`),
-  where `passwd -l root` cannot write `/etc` and `/root` is hidden. The reset
+  where shadow rewrites cannot write `/etc` and `/root` is hidden. The reset
   therefore delegates root locking and legacy `/root/.ssh/authorized_keys`
-  removal to `developer_root_lock`, which runs `passwd -l root` and
+  removal to `developer_root_lock`, which runs `developer_shadow_lock`
+  (removes the root hash from `/etc/shadow` and `/etc/shadow-`) and
   `rm -f /root/.ssh/authorized_keys` in transient `systemd-run --wait` root
   units outside the sandbox, with a direct fallback in systemd-less contexts
   such as the VM image finalization/RPi chroot. Failures abort the reset and
@@ -475,13 +565,19 @@ git diff --check
 On the device (after activation/tools are implemented and packages installed):
 
 ```bash
-# default locked-down state
+# default locked-down state / boot guard
+systemctl is-enabled eblocker-developer-guard.service
+systemctl status eblocker-developer-guard.service --no-pager
+journalctl -b -u eblocker-developer-guard.service --no-pager
 dpkg-query -W -f='${Status} ${Version}\n' openssh-server
 systemctl is-enabled ssh.service ssh.socket || true
 systemctl is-active ssh.service ssh.socket || true
 ss -ltn | grep -E '[:.]22[[:space:]]' || echo "no ssh listener"
 passwd -S root
+awk -F: '$1=="root"{print ($2=="!" ? "root-field=!" : "root-field=hash-or-other")}' /etc/shadow /etc/shadow-
 test ! -e /etc/ssh/sshd_config.d/10-eblocker-developer.conf && echo "no developer ssh drop-in"
+test ! -e /etc/ssh/eblocker-developer/authorized_keys && echo "no developer authorized keys"
+test ! -e /root/.ssh/authorized_keys && echo "no root authorized keys"
 test ! -e /opt/eblocker-icap/developer/activation.json && echo "not activated"
 
 # license service health / admin (APT host or via ShieldPM)

@@ -1,0 +1,14 @@
+[Unit]
+Description=eBlocker Developer Mode boot guard
+DefaultDependencies=no
+After=local-fs.target systemd-remount-fs.service
+Before=sysinit.target ssh.service ssh.socket
+
+[Service]
+Type=oneshot
+ExecStart=/opt/eblocker-icap/scripts/developer_boot_guard
+TimeoutStartSec=60s
+UMask=0077
+
+[Install]
+WantedBy=sysinit.target
