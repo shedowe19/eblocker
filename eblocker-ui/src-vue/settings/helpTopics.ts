@@ -380,7 +380,7 @@ export const helpTopics: HelpTopic[] = [
         id: 'parental',
         categoryId: 'protection',
         related: ['blocker', 'dashboard', 'troubleshooting'],
-        keywords: ['parental', 'Jugendschutz', 'Kinder', 'Kinderzeit', 'blacklist', 'whitelist', 'user', 'Benutzer', 'profile', 'Online-Zeit'],
+        keywords: ['parental', 'Jugendschutz', 'Kinder', 'Kinderzeit', 'blacklist', 'whitelist', 'user', 'Benutzer', 'profile', 'Online-Zeit', 'fragFINN', 'Suchhilfen', 'search helpers', 'Positivliste'],
         title: {
             en: 'Parental controls',
             de: 'Jugendschutz'
@@ -404,6 +404,12 @@ export const helpTopics: HelpTopic[] = [
                     ]
                 },
                 {
+                    heading: 'fragFINN profile and search helpers',
+                    paragraphs: [
+                        'The built-in fragFINN profile is a whitelist profile for younger children with a daily usage limit of two hours. It only allows the technical helper domains needed by the fragFINN search (cse.google.com, googleapis.com, www.googleapis.com, www.google.com and duckduckgo.com). It does not contain a curated positive list of child-friendly websites: all other websites, including pages linked from search results, remain blocked unless you add further whitelists or exceptions. The fragFINN search box on the dashboard and blocked page is provided separately.'
+                    ]
+                },
+                {
                     heading: 'Online time',
                     paragraphs: [
                         'Access contingents limit how long a user may be online within a chosen period. When the contingent is used up, access is blocked until the next period begins or you extend it. You can review usage in the user settings and adjust the rules there.'
@@ -421,6 +427,12 @@ export const helpTopics: HelpTopic[] = [
                     heading: 'Blacklists und Whitelists',
                     paragraphs: [
                         'Blacklists sperren Kategorien oder einzelne Websites für einen Benutzer. Whitelists erlauben ausdrücklich Ziele, die sonst blockiert würden, zum Beispiel eine Schule oder Lernplattform. Setze beide bewusst ein: Eine immer größere Whitelist kann den gewünschten Schutz abschwächen.'
+                    ]
+                },
+                {
+                    heading: 'fragFINN-Profil und Suchhilfen',
+                    paragraphs: [
+                        'Das integrierte fragFINN-Profil ist ein Whitelist-Profil für jüngere Kinder mit einer täglichen Nutzungsdauer von zwei Stunden. Es erlaubt nur die technischen Suchhilfen, die die fragFINN-Suche benötigt (cse.google.com, googleapis.com, www.googleapis.com, www.google.com und duckduckgo.com). Eine redaktionell gepflegte Positivliste kindgerechter Webseiten enthält es nicht: Alle anderen Webseiten – auch Seiten, die die Suche als Treffer verlinkt – bleiben gesperrt, solange du keine weiteren Whitelists oder Ausnahmen hinzufügst. Das fragFINN-Suchfeld im Dashboard und auf der Sperrseite wird separat bereitgestellt.'
                     ]
                 },
                 {
