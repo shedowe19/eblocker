@@ -10,6 +10,9 @@ import java.util.List;
  * Persisted WireGuard peer. Private and preshared keys are encrypted at rest
  * through the application ObjectMapper's {@link JsonEncrypt} support and are
  * never returned by secret-free API views.
+ *
+ * {@code tunnelMode} defaults to FULL_TUNNEL and {@code customAllowedIps} to
+ * an empty list for peers persisted before Phase 2a (migration default).
  */
 public class WireGuardPeer {
 

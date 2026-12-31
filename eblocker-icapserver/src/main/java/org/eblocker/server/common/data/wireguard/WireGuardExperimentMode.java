@@ -4,8 +4,9 @@ package org.eblocker.server.common.data.wireguard;
  * Persisted experiment mode of the developer-only WireGuard server.
  *
  * {@code AUS} is the default fully off state. {@code LITE} is the IPv4-only
- * server experiment implemented in Phase 1; {@code FULL} is reserved for the
- * dual-stack phase and is rejected by Phase 1 transitions and preflight.
+ * full-tunnel server experiment; {@code FULL} adds per-peer routing
+ * (Phase 2a, IPv4 on the wire) and will add the dual-stack IPv6 tunnel/DNS
+ * push in Phase 2b.
  */
 public enum WireGuardExperimentMode {
     AUS,

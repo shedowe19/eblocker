@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Request DTO kept as an API seam for Phase 2 per-peer routing. In Phase 1
- * Lite the routing route always answers 404.
+ * Request body for PUT /api/adminconsole/developer/wireguard/peers/{id}/routing.
+ * Only available while the experiment mode is FULL (404 in LITE/AUS).
  */
 public class WireGuardPeerRoutingRequest {
 

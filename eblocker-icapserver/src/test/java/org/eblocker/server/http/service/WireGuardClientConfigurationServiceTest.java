@@ -139,11 +139,99 @@ class WireGuardClientConfigurationServiceTest {
     }
 
     @Test
-    void rejectsNonFullTunnelRoutingInLite() {
+    void liteRendersIpv4FullTunnelForStoredPolicyWhileKeepingStoredFields() {
+        WireGuardPeer lanOnly = peer(7, "10.13.13.7/32");
+        lanOnly.setTunnelMode(WireGuardTunnelMode.LAN_ONLY);
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(lanOnly);
+        String lanConfig = service.renderClientConfig(7);
+        assertTrue(lanConfig.contains("AllowedIPs = 0.0.0.0/0\n"));
+        assertFalse(lanConfig.contains("192.168.0.0/16"));
+        assertEquals(WireGuardTunnelMode.LAN_ONLY, lanOnly.getTunnelMode());
+
+        WireGuardPeer custom = peer(7, "10.13.13.7/32");
+        custom.setTunnelMode(WireGuardTunnelMode.CUSTOM);
+        custom.setCustomAllowedIps(java.util.List.of("10.0.0.0/8", "fd00::/8"));
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(custom);
+        String customConfig = service.renderClientConfig(7);
+        assertTrue(customConfig.contains("AllowedIPs = 0.0.0.0/0\n"));
+        assertEquals(java.util.List.of("10.0.0.0/8", "fd00::/8"), custom.getCustomAllowedIps());
+        assertEquals(WireGuardTunnelMode.CUSTOM, custom.getTunnelMode());
+    }
+
+    @Test
+    void fullRendersLanOnlyIpv4RoutesOnly() {
+        WireGuardClientConfigurationService full = fullService();
         WireGuardPeer peer = peer(7, "10.13.13.7/32");
         peer.setTunnelMode(WireGuardTunnelMode.LAN_ONLY);
         Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(peer);
-        assertThrows(IllegalStateException.class, () -> service.renderClientConfig(7));
+
+        String config = full.renderClientConfig(7);
+        assertTrue(config.contains(
+                "AllowedIPs = 192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8, 169.254.0.0/16\n"));
+        assertFalse(config.contains("fc00::/7"));
+        assertFalse(config.contains("fe80::/10"));
+        assertFalse(config.contains("::/0"));
+        assertFalse(config.contains("DNS ="));
+        assertEquals(java.util.List.of("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8", "169.254.0.0/16"),
+                full.resolveAllowedIps(peer));
+    }
+
+    @Test
+    void fullRendersCustomMixedCanonicalIpv4RoutesAndDeduplicates() {
+        WireGuardClientConfigurationService full = fullService();
+        WireGuardPeer peer = peer(7, "10.13.13.7/32");
+        peer.setTunnelMode(WireGuardTunnelMode.CUSTOM);
+        peer.setCustomAllowedIps(java.util.List.of(
+                "10.1.2.3/8", "fd00:0:0:1::5/64", "10.0.0.0/8", "192.168.1.0/24"));
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(peer);
+
+        String config = full.renderClientConfig(7);
+        assertTrue(config.contains("AllowedIPs = 10.0.0.0/8, 192.168.1.0/24\n"));
+        assertFalse(config.contains("fd00:"));
+        assertFalse(config.contains("::/64"));
+        assertFalse(config.contains("DNS ="));
+        assertEquals(java.util.List.of("10.0.0.0/8", "192.168.1.0/24"), full.resolveAllowedIps(peer));
+    }
+
+    @Test
+    void fullTunnelRendersIpv4OnlyInPhaseTwoAAndFallsBackForInvalidStoredPolicy() {
+        WireGuardClientConfigurationService full = fullService();
+        WireGuardPeer peer = peer(7, "10.13.13.7/32");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(peer);
+        String config = full.renderClientConfig(7);
+        assertTrue(config.contains("AllowedIPs = 0.0.0.0/0\n"));
+        assertFalse(config.contains("::/0"));
+        assertEquals(java.util.List.of("0.0.0.0/0"), full.resolveAllowedIps(peer));
+
+        peer.setTunnelMode(WireGuardTunnelMode.CUSTOM);
+        peer.setCustomAllowedIps(java.util.List.of("not-a-cidr"));
+        String fallback = full.renderClientConfig(7);
+        assertTrue(fallback.contains("AllowedIPs = 0.0.0.0/0\n"));
+        assertEquals(java.util.List.of("0.0.0.0/0"), full.resolveAllowedIps(peer));
+    }
+
+    @Test
+    void fullCustomWithIpv6OnlyIsUnusableAndFallsBackToFullTunnel() {
+        WireGuardClientConfigurationService full = fullService();
+        WireGuardPeer peer = peer(7, "10.13.13.7/32");
+        peer.setTunnelMode(WireGuardTunnelMode.CUSTOM);
+        peer.setCustomAllowedIps(java.util.List.of("fd00::/8"));
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(peer);
+        assertEquals(java.util.List.of("0.0.0.0/0"), full.resolveAllowedIps(peer));
+        assertTrue(full.renderClientConfig(7).contains("AllowedIPs = 0.0.0.0/0\n"));
+    }
+
+    @Test
+    void effectiveMtuAndDnsPushArePreparedForPhaseTwoBButInactive() {
+        assertEquals(1420, service.getEffectiveMtu());
+        assertEquals(1420, fullService().getEffectiveMtu());
+        assertFalse(service.isDnsPushActive());
+        assertFalse(fullService().isDnsPushActive());
+    }
+
+    private WireGuardClientConfigurationService fullService() {
+        return new WireGuardClientConfigurationService(dataSource, dynDnsService, controlService,
+                () -> org.eblocker.server.common.data.wireguard.WireGuardExperimentMode.FULL);
     }
 
     @Test

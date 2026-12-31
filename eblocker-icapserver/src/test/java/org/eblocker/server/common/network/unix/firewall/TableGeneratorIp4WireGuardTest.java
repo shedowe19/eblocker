@@ -129,6 +129,33 @@ class TableGeneratorIp4WireGuardTest extends TableGeneratorTestBase {
     }
 
     @Test
+    void routingModesDoNotChangeServerFirewallRules() {
+        WireGuardPeer lanOnly = peer("10.13.13.2/32", false);
+        lanOnly.setTunnelMode(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.LAN_ONLY);
+        WireGuardPeer custom = peer("10.13.13.3/32", false);
+        custom.setTunnelMode(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.CUSTOM);
+        custom.setCustomAllowedIps(List.of("192.168.0.0/16"));
+        WireGuardPeer fullTunnelWithLanAccess = peer("10.13.13.4/32", true);
+        fullTunnelWithLanAccess.setTunnelMode(
+                org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.FULL_TUNNEL);
+        generator.setWireGuardServerEnabled(true);
+        generator.setWireGuardPeers(List.of(lanOnly, custom, fullTunnelWithLanAccess));
+        createTablesAndSimulators(generator);
+        filterForward.setInput(WG_INTERFACE);
+
+        // Routing modes only affect client config; server LAN access stays
+        // governed exclusively by allowLanAccess.
+        assertEquals(Action.reject(), filterForward.tcpPacket("10.13.13.2", OTHER_LOCAL, 1234));
+        assertEquals(Action.reject(), filterForward.tcpPacket("10.13.13.3", OTHER_LOCAL, 1234));
+        assertEquals(Action.accept(), filterForward.tcpPacket("10.13.13.4", OTHER_LOCAL, 1234));
+        assertEquals(Action.returnFromChain(), filterForward.tcpPacket("10.13.13.2", EXTERNAL, 1234));
+        assertEquals(Action.returnFromChain(), filterForward.tcpPacket("10.13.13.3", EXTERNAL, 1234));
+        natPost.setOutput(standardInterface);
+        assertEquals(Action.masquerade(), natPost.tcpPacket("10.13.13.2", EXTERNAL, 1234));
+        assertEquals(Action.masquerade(), natPost.tcpPacket("10.13.13.3", EXTERNAL, 1234));
+    }
+
+    @Test
     void wireGuardRulesNeverAppearInIpv6Generator() {
         TableGeneratorIp6 ip6Generator = new TableGeneratorIp6(standardInterface, mobileVpnInterface,
                 httpPort, httpsPort, proxyPort, proxyHTTPSPort, quicProxyPort, 3132,

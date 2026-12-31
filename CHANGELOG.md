@@ -53,6 +53,31 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   Developer Mode deactivation is re-checked under the transition lock.
   Phase 1 excludes per-peer routing (`FULL`), IPv6 tunnel/DNS, provider mode,
   #94 backup and Device/User authorization.
+- **WireGuard Phase 2a Full mode IPv4 routing backend (issues #93/#107):**
+  experiment mode `FULL` is now supported (`AUS ⇄ LITE ⇄ FULL`) on the same
+  IPv4 `wg0` runtime as Lite; `FULL` exposes the per-peer routing API
+  `PUT /api/adminconsole/developer/wireguard/peers/{id}/routing`
+  (`FULL_TUNNEL` / `LAN_ONLY` / `CUSTOM`) and returns 404 in `LITE`/`AUS`.
+  Adds `Ipv4Cidr`/`Ipv6Cidr` value objects, `WireGuardCustomRouteValidator`
+  (mixed canonical IPv4/IPv6 CIDRs, stable-order dedup, `::/0` accepted,
+  ≤64 entries, ≤4096 input chars, at least one IPv4 CIDR in 2a) and
+  `WireGuardClientRouteResolver` (FULL_TUNNEL `0.0.0.0/0`, LAN_ONLY static
+  private/link-local set, CUSTOM IPv4 routes, invalid legacy policies fall
+  back to FULL_TUNNEL; IPv6 route parts prepared and inert until 2b).
+  Routing changes persist only client policy and never restart `wg0`, sync
+  server peers or refresh the firewall; `FULL -> LITE` switches modes
+  without restart, keeps stored policies inactive and renders
+  `0.0.0.0/0`. Peer views expose `resolvedAllowedIps`; status exposes
+  `capabilities.routingApi` (FULL only), `phase:2`, `mtu:1420`,
+  `dnsPushed:false`, `dnsServers:[]`; preflight adds
+  `ipv6_tunnel_deferred` (`WARN`, confirmable) and keeps IPv6 checks
+  read-only; boot/teardown/rollback/OpenVPN conflict/Developer gating and
+  IPv4 firewall semantics match Phase 1 (no IPv6 WG rules). New DE/EN
+  locale keys for `wireguardInvalidTunnelMode`,
+  `wireguardInvalidCustomRoutes`, `wireguardModeSwitchFailed` and
+  `IPV6_TUNNEL_DEFERRED`. Phase 2a excludes the Vue Full/routing editor
+  (follow-up), IPv6 tunnel/ULA/NAT66/DNS push (2b), provider (3), #94 backup
+  and Device/User authorization.
 - **WireGuard Phase 1 Server Lite Developer UI (issues #93/#107):** new
   **WireGuard** tab in the developer-only Developer page
   (`DeveloperWireGuardTab.vue`), gated by Developer Mode with a dedicated

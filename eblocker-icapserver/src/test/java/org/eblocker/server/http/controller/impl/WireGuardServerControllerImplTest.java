@@ -9,6 +9,7 @@ import org.eblocker.server.common.data.wireguard.WireGuardEndpointType;
 import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.http.model.WireGuardClientConfigurationView;
+import org.eblocker.server.http.model.WireGuardPeerView;
 import org.eblocker.server.http.model.WireGuardPreflightCheck;
 import org.eblocker.server.http.model.WireGuardPreflightReport;
 import org.eblocker.server.http.model.WireGuardServerStatusView;
@@ -284,15 +285,143 @@ class WireGuardServerControllerImplTest {
     }
 
     @Test
-    void routingReturns404InPhaseOneLite() {
-        when(serverService.isRoutingApiAvailable()).thenReturn(false);
-        Request request = ControllerTestUtils.createRequest(
-                "{\"tunnelMode\":\"FULL_TUNNEL\"}", HttpMethod.PUT, BASE + "/peers/7/routing");
-        request.addHeader("id", "7");
-        NotFoundException exception = assertThrows(NotFoundException.class,
-                () -> controller.setRouting(request, new Response()));
-        assertEquals("adminconsole.developer.error.wireguardRoutingUnavailable", exception.getMessage());
+    void routingReturns404InLiteAndAusWithoutSideEffects() {
+        for (WireGuardExperimentMode mode : List.of(WireGuardExperimentMode.LITE, WireGuardExperimentMode.AUS)) {
+            when(serverService.getMode()).thenReturn(mode);
+            when(serverService.isRoutingApiAvailable()).thenReturn(false);
+            Request request = ControllerTestUtils.createRequest(
+                    "{\"tunnelMode\":\"FULL_TUNNEL\"}", HttpMethod.PUT, BASE + "/peers/7/routing");
+            request.addHeader("id", "7");
+            NotFoundException exception = assertThrows(NotFoundException.class,
+                    () -> controller.setRouting(request, new Response()));
+            assertEquals("adminconsole.developer.error.wireguardRoutingUnavailable", exception.getMessage());
+        }
+        verify(peerService, never()).setRouting(anyInt(), Mockito.any(), Mockito.anyList());
         verify(peerService, never()).setLanAccess(anyInt(), anyBoolean());
+    }
+
+    @Test
+    void routingInFullValidatesPersistsAndReturnsResolvedViewWithoutSecrets() throws Exception {
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.FULL);
+        when(serverService.isRoutingApiAvailable()).thenReturn(true);
+        WireGuardPeer peer = peer(7, false);
+        peer.setTunnelMode(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.CUSTOM);
+        peer.setCustomAllowedIps(List.of("10.0.0.0/8", "fd00:0:0:1::/64"));
+        when(peerService.setRouting(eq(7),
+                eq(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.CUSTOM),
+                eq(List.of("10.1.2.3/8", "fd00:0:0:1::5/64", "10.0.0.0/8")))).thenReturn(true);
+        when(peerService.getPeer(7)).thenReturn(peer);
+        when(clientConfigService.resolveAllowedIps(peer)).thenReturn(List.of("10.0.0.0/8"));
+        Request request = ControllerTestUtils.createRequest(
+                "{\"tunnelMode\":\"custom\",\"customAllowedIps\":[\"10.1.2.3/8\",\"fd00:0:0:1::5/64\",\"10.0.0.0/8\"]}",
+                HttpMethod.PUT, BASE + "/peers/7/routing");
+        request.addHeader("id", "7");
+
+        WireGuardPeerView view = controller.setRouting(request, new Response());
+
+        assertEquals(7, view.getId());
+        assertEquals(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.CUSTOM, view.getTunnelMode());
+        assertEquals(List.of("10.0.0.0/8", "fd00:0:0:1::/64"), view.getCustomAllowedIps());
+        assertEquals(List.of("10.0.0.0/8"), view.getResolvedAllowedIps());
+        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(view);
+        assertFalse(json.contains("privateKey"));
+        assertFalse(json.contains("presharedKey"));
+        assertFalse(json.contains("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
+    }
+
+    @Test
+    void routingInFullAcceptsLanOnlyAndFullTunnel() {
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.FULL);
+        when(serverService.isRoutingApiAvailable()).thenReturn(true);
+        WireGuardPeer peer = peer(7, false);
+
+        when(peerService.setRouting(eq(7),
+                eq(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.LAN_ONLY), eq(List.of())))
+                .thenReturn(true);
+        when(peerService.getPeer(7)).thenReturn(peer);
+        Request lanOnly = ControllerTestUtils.createRequest(
+                "{\"tunnelMode\":\"LAN_ONLY\"}", HttpMethod.PUT, BASE + "/peers/7/routing");
+        lanOnly.addHeader("id", "7");
+        assertEquals(7, controller.setRouting(lanOnly, new Response()).getId());
+
+        when(peerService.setRouting(eq(7),
+                eq(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.FULL_TUNNEL), eq(List.of())))
+                .thenReturn(true);
+        Request full = ControllerTestUtils.createRequest(
+                "{\"tunnelMode\":\"FULL_TUNNEL\",\"customAllowedIps\":[]}",
+                HttpMethod.PUT, BASE + "/peers/7/routing");
+        full.addHeader("id", "7");
+        assertEquals(7, controller.setRouting(full, new Response()).getId());
+    }
+
+    @Test
+    void routingInFullRejectsInvalidBodyUnknownPeerAndPersistenceFailure() {
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.FULL);
+        when(serverService.isRoutingApiAvailable()).thenReturn(true);
+
+        Request missingMode = ControllerTestUtils.createRequest("{}", HttpMethod.PUT, BASE + "/peers/7/routing");
+        missingMode.addHeader("id", "7");
+        BadRequestException missing = assertThrows(BadRequestException.class,
+                () -> controller.setRouting(missingMode, new Response()));
+        assertEquals("adminconsole.developer.error.invalidRequest", missing.getMessage());
+
+        Request invalidMode = ControllerTestUtils.createRequest(
+                "{\"tunnelMode\":\"NOPE\"}", HttpMethod.PUT, BASE + "/peers/7/routing");
+        invalidMode.addHeader("id", "7");
+        BadRequestException modeException = assertThrows(BadRequestException.class,
+                () -> controller.setRouting(invalidMode, new Response()));
+        assertEquals("adminconsole.developer.error.wireguardInvalidTunnelMode", modeException.getMessage());
+
+        Request invalidCustom = ControllerTestUtils.createRequest(
+                "{\"tunnelMode\":\"CUSTOM\",\"customAllowedIps\":[\"bad\"]}",
+                HttpMethod.PUT, BASE + "/peers/7/routing");
+        invalidCustom.addHeader("id", "7");
+        when(peerService.setRouting(eq(7),
+                eq(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.CUSTOM), Mockito.anyList()))
+                .thenThrow(new IllegalArgumentException("invalid"));
+        BadRequestException customException = assertThrows(BadRequestException.class,
+                () -> controller.setRouting(invalidCustom, new Response()));
+        assertEquals("adminconsole.developer.error.wireguardInvalidCustomRoutes", customException.getMessage());
+
+        Request missingPeer = ControllerTestUtils.createRequest(
+                "{\"tunnelMode\":\"FULL_TUNNEL\"}", HttpMethod.PUT, BASE + "/peers/404/routing");
+        missingPeer.addHeader("id", "404");
+        when(peerService.setRouting(eq(404),
+                eq(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.FULL_TUNNEL), eq(List.of())))
+                .thenReturn(false);
+        NotFoundException notFound = assertThrows(NotFoundException.class,
+                () -> controller.setRouting(missingPeer, new Response()));
+        assertEquals("adminconsole.developer.error.wireguardPeerNotFound", notFound.getMessage());
+
+        Request failingSave = ControllerTestUtils.createRequest(
+                "{\"tunnelMode\":\"FULL_TUNNEL\"}", HttpMethod.PUT, BASE + "/peers/7/routing");
+        failingSave.addHeader("id", "7");
+        when(peerService.setRouting(eq(7),
+                eq(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.FULL_TUNNEL), eq(List.of())))
+                .thenThrow(new IllegalStateException("redis down"));
+        ConflictException conflict = assertThrows(ConflictException.class,
+                () -> controller.setRouting(failingSave, new Response()));
+        assertEquals("adminconsole.developer.error.wireguardPeerUpdateFailed", conflict.getMessage());
+
+        Request badId = ControllerTestUtils.createRequest(
+                "{\"tunnelMode\":\"FULL_TUNNEL\"}", HttpMethod.PUT, BASE + "/peers/x/routing");
+        badId.addHeader("id", "x");
+        assertThrows(BadRequestException.class, () -> controller.setRouting(badId, new Response()));
+    }
+
+    @Test
+    void peerViewsIncludeResolvedAllowedIpsFromCurrentMode() {
+        WireGuardPeer peer = peer(7, false);
+        peer.setTunnelMode(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.LAN_ONLY);
+        when(peerService.getPeers()).thenReturn(List.of(peer));
+        when(clientConfigService.resolveAllowedIps(peer))
+                .thenReturn(List.of("192.168.0.0/16", "10.0.0.0/8"));
+        List<?> views = controller.getPeers(
+                ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/peers"), new Response());
+        WireGuardPeerView view = (WireGuardPeerView) views.get(0);
+        assertEquals(List.of("192.168.0.0/16", "10.0.0.0/8"), view.getResolvedAllowedIps());
+        assertEquals(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.LAN_ONLY, view.getTunnelMode());
+        assertTrue(view.getCustomAllowedIps().isEmpty());
     }
 
     @Test

@@ -33,9 +33,35 @@ class WireGuardDataModelTest {
     void experimentModeParsingIsCaseInsensitiveAndRejectsInvalid() {
         assertEquals(WireGuardExperimentMode.LITE, WireGuardExperimentMode.parse(" lite "));
         assertEquals(WireGuardExperimentMode.AUS, WireGuardExperimentMode.parse("AUS"));
+        assertEquals(WireGuardExperimentMode.FULL, WireGuardExperimentMode.parse("full"));
         assertThrows(IllegalArgumentException.class, () -> WireGuardExperimentMode.parse(null));
         assertThrows(IllegalArgumentException.class, () -> WireGuardExperimentMode.parse(" "));
         assertThrows(IllegalArgumentException.class, () -> WireGuardExperimentMode.parse("WIREGUARD"));
+    }
+
+    @Test
+    void tunnelModeParsingIsCaseInsensitiveAndRejectsInvalid() {
+        assertEquals(WireGuardTunnelMode.LAN_ONLY, WireGuardTunnelMode.parse(" lan_only "));
+        assertEquals(WireGuardTunnelMode.FULL_TUNNEL, WireGuardTunnelMode.parse("FULL_TUNNEL"));
+        assertEquals(WireGuardTunnelMode.CUSTOM, WireGuardTunnelMode.parse("custom"));
+        assertThrows(IllegalArgumentException.class, () -> WireGuardTunnelMode.parse(null));
+        assertThrows(IllegalArgumentException.class, () -> WireGuardTunnelMode.parse(" "));
+        assertThrows(IllegalArgumentException.class, () -> WireGuardTunnelMode.parse("LAN"));
+    }
+
+    @Test
+    void phaseOnePeerJsonWithoutRoutingFieldsMigratesToFullTunnelAndEmptyCustom() throws Exception {
+        String legacyJson = "{\"id\":7,\"name\":\"Phone\",\"allowedIp\":\"10.13.13.2/32\","
+                + "\"publicKey\":\"" + PUBLIC_KEY + "\",\"allowLanAccess\":false}";
+        ObjectMapper mapper = new ObjectMapper();
+        WireGuardPeer restored = mapper.readValue(legacyJson, WireGuardPeer.class);
+        assertEquals(WireGuardTunnelMode.FULL_TUNNEL, restored.getTunnelMode());
+        assertTrue(restored.getCustomAllowedIps().isEmpty());
+
+        String nullJson = "{\"id\":8,\"name\":\"Null\",\"tunnelMode\":null,\"customAllowedIps\":null}";
+        WireGuardPeer restoredNull = mapper.readValue(nullJson, WireGuardPeer.class);
+        assertEquals(WireGuardTunnelMode.FULL_TUNNEL, restoredNull.getTunnelMode());
+        assertTrue(restoredNull.getCustomAllowedIps().isEmpty());
     }
 
     @Test

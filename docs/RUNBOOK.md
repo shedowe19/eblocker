@@ -34,7 +34,7 @@ systemctl status icapserver eblocker-tls-forwarder eblocker-quic-proxy certvalid
 | `redis-server` | Debian package | Redis on 127.0.0.1:6379; data in `/var/lib/redis`. |
 | `tor@eblocker` | Debian Tor + eblocker-baseconfig postinst | Uses `/etc/tor/torrc-eblocker`; control 9051, DNS 9053, TransPort 12346. |
 | `openvpn@eblocker` | Debian OpenVPN + eBlocker Mobile | Config `/etc/openvpn/eblocker.conf` (symlink to packaged config), UDP 1194, `tun33`. |
-| `wg-quick@wg0.service` | Developer WireGuard Lite experiment (helper `wireguard-server-control`) | Only active while Developer Mode is active and the experiment mode is `LITE`; never enabled at boot, started/stopped by the backend; config/keys `/etc/wireguard/wg0.*` (0700/0600), UDP 51820, IPv4 `10.13.13.0/24` only. |
+| `wg-quick@wg0.service` | Developer WireGuard Lite/Full experiment (helper `wireguard-server-control`) | Only active while Developer Mode is active and the experiment mode is `LITE` or `FULL`; never enabled at boot, started/stopped by the backend; config/keys `/etc/wireguard/wg0.*` (0700/0600), UDP 51820, IPv4 `10.13.13.0/24` only (Phase 2a). |
 | `isc-dhcp-server` | Debian package | Enabled only in local DHCP network mode. |
 | `arpread`/`arpwrite`/DHCP helpers (`eblocker-network-tools`) | eblocker-network-tools package | Exchange ARP/DHCP/IPv6 messages over Redis pub/sub. |
 | `eblocker-led` | external package | LED service on localhost:9000 (verify on image). |
@@ -58,7 +58,7 @@ proxy UDP 3140, Squid
 service 7777, plus optional
 internal listeners 3001/3002 (SSL tests), 3003/3004 (parental-control
 redirect), 9051/9053/12346 (Tor), 1194/udp (OpenVPN), 9000 (LED), and
-51820/udp only while the developer WireGuard Lite experiment is active.
+51820/udp only while the developer WireGuard Lite/Full (Phase 2a) experiment is active.
 See [ARCHITECTURE.md](ARCHITECTURE.md) for evidence and source paths.
 
 ## 2. Logs and rotation
@@ -223,11 +223,11 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
 * `includeKeys=false` still requires the password and verifies the archive,
   but skips key providers (`NO_PASSWORD_*` warnings; CA/JKS/truststore files
   stay unchanged). Treat **every** backup as sensitive.
-* **Developer WireGuard experiment (Phase 1 Lite):** WireGuard is not part
+* **Developer WireGuard experiment (Phase 2a):** WireGuard is not part
   of the backup format yet (#94). Until that provider exists, a normal backup
   import (after password verification, before providers run), factory reset
   and Developer Mode deactivation force WireGuard teardown and wipe
-  (`AUS`, peers/endpoint/mode file removed, `/etc/wireguard/wg0.{conf,key,pub,ip6}`
+  (`AUS`, peers/endpoint/routing/mode file removed, `/etc/wireguard/wg0.{conf,key,pub,ip6}`
   removed, IPv4/IPv6 firewall refreshed). Exporting a backup does
   **not** include WireGuard configuration; restoring one leaves the
   experiment `AUS`.
@@ -674,33 +674,42 @@ through trusted support channels.
 * DNS for VPN clients uses pushed resolvers (`vpn_<id>` in
   `DnsServerConfig`); verify with `redis-cli get DnsServerConfig`.
 
-#### WireGuard Lite (Developer Mode experiment)
+#### WireGuard Lite/Full (Developer Mode experiment, Phase 2a)
 
 * Only relevant while Developer Mode is active and the experiment mode is
-  `LITE`; `wg-quick@wg0.service` is never enabled at boot. Inspect
+  `LITE` or `FULL`; `wg-quick@wg0.service` is never enabled at boot. Inspect
   `GET /api/adminconsole/developer/wireguard/status` and
-  `GET /api/adminconsole/developer/wireguard/preflight?targetMode=LITE`.
+  `GET /api/adminconsole/developer/wireguard/preflight?targetMode=LITE|FULL`.
 * Helper: `/opt/eblocker-icap/scripts/wireguard-server-control status-json`
   (root via `script_wrapper`); keys/config in `/etc/wireguard/` (directory
   `0700`, files `0600`); `wg show wg0`; `ss -lunp | grep 51820`; IPv4
   `iptables-save` should contain UDP/51820 INPUT accept, `10.13.13.0/24`
   MASQUERADE and per-peer FORWARD rules; `ip6tables-save` must contain **no**
-  `wg0`/51820/10.13.13 rules (Lite is IPv4-only; IPv6 may leak on clients).
-* `LITE` requires the OpenVPN Mobile server to be off (409
-  `openvpn_server_active`); active VPN Connect profiles only warn. DNS is
-  not pushed in Lite.
+  `wg0`/51820/10.13.13 rules (Phase 2a is IPv4-only at the firewall; IPv6
+  tunnel/NAT66 follow in Phase 2b, IPv6 may leak on clients).
+* `LITE` and `FULL` require the OpenVPN Mobile server to be off (409
+  `openvpn_server_active`); active VPN Connect profiles only warn. DNS is not
+  pushed in Phase 2a (`mtu=1420`, `dnsPushed=false`). `FULL` adds per-peer
+  routing (`PUT .../peers/{id}/routing`: `FULL_TUNNEL`/`LAN_ONLY`/`CUSTOM`,
+  mixed v4/v6 CUSTOM CIDRs canonicalized, at least one IPv4 CIDR in 2a);
+  routing only changes the generated client `AllowedIPs` (IPv4 only in 2a)
+  and never restarts `wg0`. `FULL -> LITE` switches the running mode without
+  restarting `wg0`, keeps stored policies inactive and makes routing 404.
 * API mode gating: in `AUS` only `status`, `preflight`, `mode` and `reset`
   are served; endpoint, peers, LAN access, client-config and qrcode return
-  `409 adminconsole.developer.error.wireguardModeInactive` (routing remains
-  404 in Lite/AUS). Enable `LITE` first.
+  `409 adminconsole.developer.error.wireguardModeInactive` (routing returns
+  404 in `LITE`/`AUS`). Enable `LITE`/`FULL` first. FULL preflight carries
+  the confirmable warning `ipv6_tunnel_deferred` (IPv4 routing only until
+  Phase 2b).
 * Teardown: `POST .../wireguard/reset`, Developer Mode deactivation, factory
   reset or backup restore stop `wg0`, remove
   `/etc/wireguard/wg0.{conf,key,pub,ip6}` and peers/endpoint/mode file and
   refresh IPv4+IPv6 firewall. Exporting a configuration backup does not
-  include WireGuard yet (#94). If firewall apply fails during LITE
-  activation, the transition rolls back (`wg0` stopped, state/mode `AUS`);
-  start/disable failures return safe locale keys `wireguardEnableFailed` /
-  `wireguardDisableFailed`.
+  include WireGuard yet (#94). If firewall apply fails during activation,
+  the transition rolls back (`wg0` stopped, previous state/mode restored);
+  start/disable/mode-switch failures return safe locale keys
+  `wireguardEnableFailed` / `wireguardDisableFailed` /
+  `wireguardModeSwitchFailed`.
 
 ### DNS / CoreDNS
 
@@ -1469,8 +1478,8 @@ points:
 | `/etc/eblocker-device.properties` | Device identity/serial/memory info | root, 0644 (shown in diagnostics). |
 | `/etc/openvpn/` keys (`ca.crt`, `eblocker.key`, `ta.key`, `dhcr*.pem`) | VPN server private key/shared secret | root-owned; `ta.key` 0640 `root:icapd` (script requires `icapd` readability for client configs). |
 | `/var/lib/redis/dump.rdb*` | Full configuration DB incl. password hash/PIN hashes, devices, users, VPN profiles, WireGuard peer private/preshared keys (`@JsonEncrypt`) and endpoint | `redis:redis` (0600/0640), directory `/var/lib/redis` restricted; backups `dump.rdb.N` owned by redis group. |
-| `/etc/wireguard/` (`wg0.conf`, `wg0.key`, `wg0.pub`, `wg0.ip6`) | Developer WireGuard Lite server private/public keys and runtime config | root:root, directory `0700`, files `0600`; `icapserver.service` `ReadWritePaths=/etc/wireguard`; wiped on reset/deactivation/restore/factory reset. |
-| `/opt/eblocker-icap/developer/wireguard-experiment.json` | Developer WireGuard experiment mode (`AUS`/`LITE`) | `icapd:icapd`, `0600` in `0700` developer dir; removed on deactivation/factory reset/restore wipe. |
+| `/etc/wireguard/` (`wg0.conf`, `wg0.key`, `wg0.pub`, `wg0.ip6`) | Developer WireGuard Lite/Full (Phase 2a) server private/public keys and runtime config | root:root, directory `0700`, files `0600`; `icapserver.service` `ReadWritePaths=/etc/wireguard`; wiped on reset/deactivation/restore/factory reset. |
+| `/opt/eblocker-icap/developer/wireguard-experiment.json` | Developer WireGuard experiment mode (`AUS`/`LITE`/`FULL`) | `icapd:icapd`, `0600` in `0700` developer dir; removed on deactivation/factory reset/restore wipe. |
 | `/opt/eblocker-icap/mnt/eblocker-config.eblcfg` | Configuration backup (format v7, password-required HMAC/auth + AES-256-GCM for certificates, keys, VPN client configuration and selected secrets; remaining settings plain JSON) | Mounted USB; restrict physical access, remove after restore. |
 | `/var/cache/eblocker-icap/*`, `/var/cache/certvalidator/*` | Filter caches, stats, CRL/OCSP caches | Service users (`icapd`, `certvalidatord`), not world-writable. |
 | `/var/log/eblocker/*`, `/var/log/squid/*`, `/var/log/certvalidator/*` | Logs may contain domains, URLs, IPs, usernames | Restrict to service groups (`icapd` in `proxy` and `redis` groups by postinst); packaging sets `/var/log/eblocker` to 0750 `icapd:icapd`. |

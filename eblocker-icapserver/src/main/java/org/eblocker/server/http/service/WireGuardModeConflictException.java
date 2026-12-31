@@ -4,8 +4,8 @@ import org.eblocker.server.http.model.WireGuardPreflightReport;
 
 /**
  * Signals a 409 WireGuard mode transition rejection with the preflight
- * report/check results that caused it (hard failure, confirmation required,
- * OpenVPN conflict or unsupported Phase 1 mode).
+ * report/check results that caused it (hard failure, confirmation required
+ * or OpenVPN Mobile conflict).
  */
 public class WireGuardModeConflictException extends RuntimeException {
 

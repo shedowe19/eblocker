@@ -7,10 +7,12 @@ import io.netty.handler.codec.http.HttpResponseStatus;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
 import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.data.wireguard.WireGuardTunnelMode;
 import org.eblocker.server.http.controller.WireGuardServerController;
 import org.eblocker.server.http.model.WireGuardClientConfigurationView;
 import org.eblocker.server.http.model.WireGuardModeRequest;
 import org.eblocker.server.http.model.WireGuardPeerCreateRequest;
+import org.eblocker.server.http.model.WireGuardPeerRoutingRequest;
 import org.eblocker.server.http.model.WireGuardPeerView;
 import org.eblocker.server.http.model.WireGuardPreflightReport;
 import org.eblocker.server.http.model.WireGuardServerStatusView;
@@ -32,12 +34,13 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Developer-gated WireGuard server API (Phase 1 Lite).
+ * Developer-gated WireGuard server API (Phase 2a: AUS/LITE/FULL).
  *
  * All routes live under /api/adminconsole/developer/wireguard and require an
  * active Developer Mode. Secret-free views are returned by GET operations;
  * client-config and qrcode are explicit sensitive endpoints with
- * Cache-Control: no-store. Per-peer routing returns 404 in Lite.
+ * Cache-Control: no-store. Per-peer routing is only served in FULL and
+ * returns 404 in LITE/AUS.
  */
 public class WireGuardServerControllerImpl implements WireGuardServerController {
 
@@ -132,7 +135,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     public List<WireGuardPeerView> getPeers(Request request, Response response) {
         requireActive();
         requireLiteOrFullMode();
-        return peerService.getPeers().stream().map(WireGuardPeerView::fromPeer).collect(Collectors.toList());
+        return peerService.getPeers().stream().map(this::toPeerView).collect(Collectors.toList());
     }
 
     @Override
@@ -146,7 +149,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
         try {
             WireGuardPeer peer = peerService.createPeer(body.getName());
             response.setResponseCode(HttpResponseStatus.CREATED.code());
-            return WireGuardPeerView.fromPeer(peer);
+            return toPeerView(peer);
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("adminconsole.developer.error.wireguardInvalidPeerName", e);
         } catch (IllegalStateException e) {
@@ -189,7 +192,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
         if (peer == null) {
             throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
         }
-        return WireGuardPeerView.fromPeer(peer);
+        return toPeerView(peer);
     }
 
     @Override
@@ -198,7 +201,31 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
         if (!serverService.isRoutingApiAvailable()) {
             throw new NotFoundException("adminconsole.developer.error.wireguardRoutingUnavailable");
         }
-        throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        int id = parsePeerId(request);
+        WireGuardPeerRoutingRequest body = request.getBodyAs(WireGuardPeerRoutingRequest.class);
+        if (body == null || body.getTunnelMode() == null || body.getTunnelMode().trim().isEmpty()) {
+            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        }
+        final WireGuardTunnelMode tunnelMode;
+        try {
+            tunnelMode = WireGuardTunnelMode.parse(body.getTunnelMode());
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidTunnelMode", e);
+        }
+        try {
+            if (!peerService.setRouting(id, tunnelMode, body.getCustomAllowedIps())) {
+                throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
+            }
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidCustomRoutes", e);
+        } catch (IllegalStateException e) {
+            throw new ConflictException("adminconsole.developer.error.wireguardPeerUpdateFailed", e);
+        }
+        WireGuardPeer peer = peerService.getPeer(id);
+        if (peer == null) {
+            throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
+        }
+        return toPeerView(peer);
     }
 
     @Override
@@ -245,6 +272,10 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     public WireGuardServerStatusView reset(Request request, Response response) {
         requireActive();
         return serverService.reset();
+    }
+
+    private WireGuardPeerView toPeerView(WireGuardPeer peer) {
+        return WireGuardPeerView.fromPeer(peer, clientConfigurationService.resolveAllowedIps(peer));
     }
 
     private void requireActive() {
