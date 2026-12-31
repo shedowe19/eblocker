@@ -2,7 +2,6 @@ package org.eblocker.server.common.diagnostics;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -13,6 +12,7 @@ import java.util.regex.Pattern;
 public final class ReturnToValidator {
 
     private static final int MAX_LENGTH = 2048;
+    private static final int MAX_DECODE_ROUNDS = 8;
     private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
 
     private ReturnToValidator() {
@@ -32,17 +32,11 @@ public final class ReturnToValidator {
         if (!hasOnlySafeRawChars(value)) {
             return false;
         }
-        if (value.contains("\\") || value.startsWith("//")) {
-            return false;
-        }
-        if (SCHEME.matcher(value).find()) {
-            return false;
-        }
-        if (!(value.startsWith("/") || value.startsWith("#") || value.startsWith("?"))) {
+        if (!hasSafeShape(value) || !(value.startsWith("/") || value.startsWith("#") || value.startsWith("?"))) {
             return false;
         }
         String decoded = value;
-        for (int i = 0; i < 3; i++) {
+        for (int round = 0; round < MAX_DECODE_ROUNDS; round++) {
             String next;
             try {
                 next = URLDecoder.decode(decoded.replace("+", "%2B"), StandardCharsets.UTF_8);
@@ -50,20 +44,22 @@ public final class ReturnToValidator {
                 return false;
             }
             if (next.equals(decoded)) {
-                break;
+                return hasSafeShape(decoded);
+            }
+            if (!hasSafeShape(next) || !hasOnlySafeDecodedChars(next)) {
+                return false;
             }
             decoded = next;
         }
-        if (!hasOnlySafeDecodedChars(decoded)) {
-            return false;
-        }
-        if (decoded.contains("\\") || decoded.startsWith("//") || SCHEME.matcher(decoded).find()) {
-            return false;
-        }
-        if (decoded.contains("..")) {
-            return false;
-        }
-        return !decoded.toLowerCase(Locale.ROOT).contains("%2e%2e");
+        // Reject values that never reach a stable decoding (excessively nested encoding).
+        return false;
+    }
+
+    private static boolean hasSafeShape(String value) {
+        return !value.contains("\\")
+                && !value.startsWith("//")
+                && !SCHEME.matcher(value).find()
+                && !value.contains("..");
     }
 
     private static boolean hasOnlySafeRawChars(String value) {

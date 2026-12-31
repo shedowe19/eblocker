@@ -94,12 +94,23 @@ public class DiagnosticRunStore {
         }
     }
 
+    /**
+     * Removes run metadata together with future run sub-keys such as
+     * {@code analysis:run:{id}:events}, {@code :markers} or {@code :exceptions}.
+     */
     public void remove(String id) {
-        if (id == null) {
+        if (id == null || id.trim().isEmpty()) {
             return;
         }
+        String metadataKey = key(id);
+        String subKeyPrefix = metadataKey + ":";
         try (Jedis jedis = jedisPool.getResource()) {
-            jedis.del(key(id));
+            Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PREFIX + "*",
+                    candidate -> candidate.equals(metadataKey) || candidate.startsWith(subKeyPrefix));
+            for (String candidate : keys) {
+                jedis.del(candidate);
+            }
+            jedis.del(metadataKey);
             jedis.srem(INDEX_KEY, id);
         }
     }
@@ -113,9 +124,14 @@ public class DiagnosticRunStore {
         }
     }
 
+    /**
+     * Removes all run metadata and run sub-keys ({@code analysis:run:*}) plus
+     * the index. Non-run keys are untouched.
+     */
     public void deleteAll() {
-        Set<String> keys = scanRunKeys();
         try (Jedis jedis = jedisPool.getResource()) {
+            Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PREFIX + "*",
+                    candidate -> candidate.startsWith(KEY_PREFIX));
             for (String key : keys) {
                 jedis.del(key);
             }

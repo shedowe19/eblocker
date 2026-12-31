@@ -33,6 +33,7 @@ const DEFAULT_COMPARE: AnalysisCompare = 'previous';
 const DEFAULT_UNIT: AnalysisUnit = 'auto';
 const MAX_RETURN_TO_LENGTH = 2048;
 const MAX_LABEL_LENGTH = 200;
+const MAX_RETURN_TO_DECODE_ROUNDS = 8;
 const MAX_DEVICE_ID_LENGTH = 128;
 
 export interface AnalysisRange {
@@ -686,20 +687,14 @@ export function isSafeReturnTo(value: unknown): value is string {
     if (value.length === 0 || value.length > MAX_RETURN_TO_LENGTH) {
         return false;
     }
-    if (/[\u0000-\u0020\u007f]/.test(value) || value.includes('\\')) {
-        return false;
-    }
-    if (value.startsWith('//')) {
-        return false;
-    }
-    if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(value)) {
+    if (/[\u0000-\u0020\u007f]/.test(value) || !hasSafeReturnToShape(value)) {
         return false;
     }
     if (!(value.startsWith('/') || value.startsWith('#') || value.startsWith('?'))) {
         return false;
     }
     let decoded = value;
-    for (let i = 0; i < 3; i++) {
+    for (let round = 0; round < MAX_RETURN_TO_DECODE_ROUNDS; round++) {
         let next: string;
         try {
             next = decodeURIComponent(decoded);
@@ -707,20 +702,22 @@ export function isSafeReturnTo(value: unknown): value is string {
             return false;
         }
         if (next === decoded) {
-            break;
+            return hasSafeReturnToShape(decoded) && !/[\u0000-\u001f\u007f]/.test(decoded);
+        }
+        if (!hasSafeReturnToShape(next) || /[\u0000-\u001f\u007f]/.test(next)) {
+            return false;
         }
         decoded = next;
     }
-    if (/[\u0000-\u001f\u007f\\]/.test(decoded)) {
-        return false;
-    }
-    if (decoded.startsWith('//') || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(decoded)) {
-        return false;
-    }
-    if (decoded.includes('..')) {
-        return false;
-    }
-    return !/%(2e){2}/i.test(decoded);
+    // Reject values that never reach a stable decoding (excessively nested encoding).
+    return false;
+}
+
+function hasSafeReturnToShape(value: string): boolean {
+    return !value.includes('\\')
+        && !value.startsWith('//')
+        && !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(value)
+        && !value.includes('..');
 }
 
 function relativeCurrentRoute(location: AnalysisContextLocation): string {
@@ -743,7 +740,7 @@ export function openInDoctor(tool: string, context: AnalysisContext, options: Op
     if (candidate && isSafeReturnTo(candidate)) {
         params.set('returnTo', candidate);
     }
-    return (options.basePath ?? '/doctor') + '?' + params.toString();
+    return (options.basePath ?? '/settings/#!/doctor') + '?' + params.toString();
 }
 
 export const analysisContextStore = createAnalysisContextStore();

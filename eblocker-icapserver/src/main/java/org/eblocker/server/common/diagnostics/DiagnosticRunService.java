@@ -27,11 +27,12 @@ import java.util.HexFormat;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
  * Lifecycle service for diagnostic tool runs.
@@ -64,6 +65,7 @@ public class DiagnosticRunService {
     private static final int MAX_VIEW_LENGTH = 200;
     private static final int DEFAULT_RECENT_LIMIT = 20;
     private static final int MAX_RECENT_LIMIT = 100;
+    private static final Pattern RUN_ID_PATTERN = Pattern.compile("^run-[0-9a-f]{24}$");
 
     private final DiagnosticToolRegistry registry;
     private final DiagnosticRunStore store;
@@ -228,6 +230,7 @@ public class DiagnosticRunService {
                 } catch (RuntimeException e) {
                     log.warn("Diagnostic tool runner failed to start run {}", run.getId());
                     markFailedLocked(run);
+                    auditLog.failed(run, auditActor);
                     throw e;
                 }
             }
@@ -264,7 +267,12 @@ public class DiagnosticRunService {
             List<DiagnosticRun> active = new ArrayList<>();
             List<DiagnosticRun> recent = new ArrayList<>();
             for (DiagnosticRun run : all) {
-                if (run.getState() != null && run.getState().isActive()) {
+                if (run.getState() == null) {
+                    log.warn("Skipping diagnostic run {} with missing state", run.getId());
+                    store.remove(run.getId());
+                    continue;
+                }
+                if (run.getState().isActive()) {
                     active.add(run);
                 } else {
                     recent.add(run);
@@ -300,10 +308,7 @@ public class DiagnosticRunService {
             run.setFinishedAt(now);
             run.setExpiresAt(now.plusSeconds(runTtlSeconds));
             store.save(run);
-            DiagnosticToolRunner runner = runners.get(run.getTool());
-            if (runner != null) {
-                runner.onEnd(run);
-            }
+            invokeRunner("end", run, runner -> runner.onEnd(run));
             auditLog.completed(run, auditActor);
             return run;
         }
@@ -327,10 +332,7 @@ public class DiagnosticRunService {
             run.setFinishedAt(now);
             run.setExpiresAt(now.plusSeconds(runTtlSeconds));
             store.save(run);
-            DiagnosticToolRunner runner = runners.get(run.getTool());
-            if (runner != null) {
-                runner.onCancel(run);
-            }
+            invokeRunner("cancel", run, runner -> runner.onCancel(run));
             auditLog.cancelled(run, auditActor);
             return run;
         }
@@ -349,18 +351,17 @@ public class DiagnosticRunService {
             Instant now = clock.instant();
             List<DiagnosticRun> all = store.findAll();
             for (DiagnosticRun run : all) {
-                if (run.getState() == null || run.getState().isActive()) {
-                    if (run.getState() == null) {
-                        run.setState(DiagnosticRunState.PENDING);
-                    }
+                if (run.getState() == null) {
+                    log.warn("Removing corrupt diagnostic run {} with missing state", run.getId());
+                    store.remove(run.getId());
+                    continue;
+                }
+                if (run.getState().isActive()) {
                     transition(run, DiagnosticRunState.INTERRUPTED);
                     run.setFinishedAt(now);
                     run.setExpiresAt(now.plusSeconds(runTtlSeconds));
                     store.save(run);
-                    DiagnosticToolRunner runner = runners.get(run.getTool());
-                    if (runner != null) {
-                        runner.onInterrupt(run);
-                    }
+                    invokeRunner("interrupt", run, runner -> runner.onInterrupt(run));
                     auditLog.interrupted(run, DiagnosticActor.system());
                 }
             }
@@ -371,24 +372,16 @@ public class DiagnosticRunService {
 
     public void onDeveloperModeDeactivated() {
         synchronized (lock) {
+            Instant now = clock.instant();
             List<DiagnosticRun> all = store.findAll();
             for (DiagnosticRun run : all) {
                 if (run.getState() != null && run.getState().isActive()) {
-                    DiagnosticToolRunner runner = runners.get(run.getTool());
-                    if (runner != null) {
-                        try {
-                            runner.onCancel(run);
-                        } catch (RuntimeException e) {
-                            log.warn("Diagnostic tool runner failed to cancel run {}", run.getId());
-                        }
-                    }
-                    try {
-                        transition(run, DiagnosticRunState.CANCELLED);
-                        run.setFinishedAt(clock.instant());
-                        auditLog.cancelled(run, DiagnosticActor.system());
-                    } catch (RuntimeException ignored) {
-                        // run is deleted below regardless
-                    }
+                    transition(run, DiagnosticRunState.CANCELLED);
+                    run.setFinishedAt(now);
+                    run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+                    store.save(run);
+                    invokeRunner("cancel", run, runner -> runner.onCancel(run));
+                    auditLog.cancelled(run, DiagnosticActor.system());
                 }
             }
             store.deleteAll();
@@ -463,11 +456,33 @@ public class DiagnosticRunService {
     }
 
     private DiagnosticRun loadOrThrow(String id) {
-        if (id == null || id.trim().isEmpty()) {
+        if (id == null) {
             throw new NotFoundException(ERROR_NOT_FOUND);
         }
-        Optional<DiagnosticRun> run = store.find(id.trim());
-        return run.orElseThrow(() -> new NotFoundException(ERROR_NOT_FOUND));
+        String normalizedId = id.trim();
+        if (!RUN_ID_PATTERN.matcher(normalizedId).matches()) {
+            throw new NotFoundException(ERROR_NOT_FOUND);
+        }
+        DiagnosticRun run = store.find(normalizedId)
+                .orElseThrow(() -> new NotFoundException(ERROR_NOT_FOUND));
+        if (run.getState() == null) {
+            log.warn("Removing corrupt diagnostic run {} with missing state", normalizedId);
+            store.remove(normalizedId);
+            throw new NotFoundException(ERROR_NOT_FOUND);
+        }
+        return run;
+    }
+
+    private void invokeRunner(String action, DiagnosticRun run, Consumer<DiagnosticToolRunner> callback) {
+        DiagnosticToolRunner runner = runners.get(run.getTool());
+        if (runner == null) {
+            return;
+        }
+        try {
+            callback.accept(runner);
+        } catch (RuntimeException e) {
+            log.warn("Diagnostic tool runner callback {} failed for run {}", action, run.getId());
+        }
     }
 
     private List<DiagnosticRun> activeRunsLocked() {
@@ -497,10 +512,7 @@ public class DiagnosticRunService {
         run.setFinishedAt(endsAt);
         run.setExpiresAt(endsAt.plusSeconds(runTtlSeconds));
         store.save(run);
-        DiagnosticToolRunner runner = runners.get(run.getTool());
-        if (runner != null) {
-            runner.onExpire(run);
-        }
+        invokeRunner("expire", run, runner -> runner.onExpire(run));
         auditLog.expired(run, DiagnosticActor.system());
     }
 

@@ -20,6 +20,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DiagnosticRunStoreTest {
@@ -103,12 +104,15 @@ class DiagnosticRunStoreTest {
     }
 
     @Test
-    void removeDeletesKeyAndIndexEntryAndFindAllIgnoresSubKeys() {
+    void removeDeletesKeyIndexEntryAndRunSubKeysButNotOtherRunsOrKeys() {
         Instant now = Instant.now();
         store.save(run("run-1", DiagnosticRunState.RUNNING, now));
         store.save(run("run-2", DiagnosticRunState.COMPLETED, now));
         try (Jedis jedis = pool.getResource()) {
             jedis.set("analysis:run:run-1:events", "[]");
+            jedis.set("analysis:run:run-1:markers", "[]");
+            jedis.set("analysis:run:run-2:events", "[1]");
+            jedis.set("analysis:other:key", "keep");
         }
 
         List<DiagnosticRun> all = store.findAll();
@@ -120,17 +124,25 @@ class DiagnosticRunStoreTest {
         assertTrue(store.find("run-1").isEmpty());
         assertFalse(store.getIndexedIds().contains("run-1"));
         assertTrue(store.find("run-2").isPresent());
-        // sub-keys are not metadata and remain untouched by remove
         try (Jedis jedis = pool.getResource()) {
-            assertNotNull(jedis.get("analysis:run:run-1:events"));
+            assertNull(jedis.get("analysis:run:run-1:events"));
+            assertNull(jedis.get("analysis:run:run-1:markers"));
+            assertNotNull(jedis.get("analysis:run:run-2:events"));
+            assertNotNull(jedis.get("analysis:other:key"));
         }
     }
 
     @Test
-    void removeIndexEntryAndDeleteAllCleanUpIndex() {
+    void removeIndexEntryAndDeleteAllCleanUpIndexAndRunSubKeys() {
         Instant now = Instant.now();
         store.save(run("run-1", DiagnosticRunState.COMPLETED, now));
         store.save(run("run-2", DiagnosticRunState.COMPLETED, now));
+        try (Jedis jedis = pool.getResource()) {
+            jedis.set("analysis:run:run-1:events", "[]");
+            jedis.set("analysis:run:run-1:exceptions", "[]");
+            jedis.set("analysis:run:run-2:markers", "[]");
+            jedis.set("analysis:other:key", "keep");
+        }
         store.removeIndexEntry("run-1");
         assertEquals(1, store.getIndexedIds().size());
 
@@ -138,6 +150,12 @@ class DiagnosticRunStoreTest {
         assertTrue(store.findAll().isEmpty());
         assertTrue(store.getIndexedIds().isEmpty());
         assertTrue(store.find("run-2").isEmpty());
+        try (Jedis jedis = pool.getResource()) {
+            assertNull(jedis.get("analysis:run:run-1:events"));
+            assertNull(jedis.get("analysis:run:run-1:exceptions"));
+            assertNull(jedis.get("analysis:run:run-2:markers"));
+            assertNotNull(jedis.get("analysis:other:key"));
+        }
     }
 
     private static DiagnosticRun run(String id, DiagnosticRunState state, Instant now) {

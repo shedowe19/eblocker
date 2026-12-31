@@ -429,6 +429,72 @@ class DiagnosticRunServiceTest {
     }
 
     @Test
+    void corruptRunStateAndInvalidIdAreHandledAsNotFoundWithoutNpe() {
+        assertThrows(NotFoundException.class, () -> service.getRun("run-1"));
+        assertThrows(NotFoundException.class, () -> service.getRun("run-000000000000000000000000:events"));
+        assertThrows(NotFoundException.class, () -> service.getRun(null));
+
+        DiagnosticRun corrupt = seedRun("run-" + "a".repeat(24), DiagnosticRunState.RUNNING, clock.instant());
+        corrupt.setState(null);
+        store.save(corrupt);
+        assertThrows(NotFoundException.class, () -> service.getRun(corrupt.getId()));
+        assertTrue(store.find(corrupt.getId()).isEmpty());
+
+        DiagnosticRun corruptList = seedRun("run-" + "b".repeat(24), DiagnosticRunState.COMPLETED, clock.instant());
+        corruptList.setState(null);
+        store.save(corruptList);
+        DiagnosticRunsResponse list = service.listRuns(false, 10);
+        assertTrue(list.getActive().isEmpty());
+        assertTrue(list.getRecent().isEmpty());
+        assertTrue(store.find(corruptList.getId()).isEmpty());
+
+        DiagnosticRun corruptEnd = seedRun("run-" + "c".repeat(24), DiagnosticRunState.RUNNING, clock.instant());
+        corruptEnd.setState(null);
+        store.save(corruptEnd);
+        assertThrows(NotFoundException.class, () -> service.endRun(corruptEnd.getId(), DiagnosticActor.adminconsole()));
+        assertTrue(store.find(corruptEnd.getId()).isEmpty());
+
+        DiagnosticRun corruptCancel = seedRun("run-" + "d".repeat(24), DiagnosticRunState.RUNNING, clock.instant());
+        corruptCancel.setState(null);
+        store.save(corruptCancel);
+        assertThrows(NotFoundException.class, () -> service.cancelRun(corruptCancel.getId(), DiagnosticActor.adminconsole()));
+        assertTrue(store.find(corruptCancel.getId()).isEmpty());
+    }
+
+    @Test
+    void runnerCallbackFailuresAreIsolatedAndDeactivationCancelsInTerminalState() {
+        List<DiagnosticRunState> cancelledStates = new ArrayList<>();
+        DiagnosticToolRunner runner = new DiagnosticToolRunner() {
+            @Override
+            public void onEnd(DiagnosticRun run) {
+                throw new IllegalStateException("end callback failure");
+            }
+
+            @Override
+            public void onCancel(DiagnosticRun run) {
+                cancelledStates.add(run.getState());
+                throw new IllegalStateException("cancel callback failure");
+            }
+        };
+        service.registerRunner("DEVICE_ANALYSIS", runner);
+
+        DiagnosticRun first = service.startRun(deviceAnalysisRequest("device-1", "/developer"), DiagnosticActor.adminconsole());
+        DiagnosticRun ended = service.endRun(first.getId(), DiagnosticActor.adminconsole());
+        assertEquals(DiagnosticRunState.COMPLETED, ended.getState());
+
+        DiagnosticRun second = service.startRun(deviceAnalysisRequest("device-2", "/developer"), DiagnosticActor.adminconsole());
+        DiagnosticRun cancelled = service.cancelRun(second.getId(), DiagnosticActor.adminconsole());
+        assertEquals(DiagnosticRunState.CANCELLED, cancelled.getState());
+        assertEquals(List.of(DiagnosticRunState.CANCELLED), cancelledStates);
+
+        service.startRun(deviceAnalysisRequest("device-3", "/developer"), DiagnosticActor.adminconsole());
+        teardownListener.get().run();
+        assertEquals(2, cancelledStates.size());
+        assertTrue(cancelledStates.stream().allMatch(state -> state == DiagnosticRunState.CANCELLED));
+        assertTrue(store.findAll().isEmpty());
+    }
+
+    @Test
     void failedRunnerMarksRunFailed() {
         service.registerRunner("TOR_PROBE", new DiagnosticToolRunner() {
             @Override

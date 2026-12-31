@@ -28,6 +28,10 @@ public class DiagnosticRunAuditLog {
         log("diagnostic_run_cancel", run, actor);
     }
 
+    public void failed(DiagnosticRun run, DiagnosticActor actor) {
+        log("diagnostic_run_failed", run, actor);
+    }
+
     public void expired(DiagnosticRun run, DiagnosticActor actor) {
         log("diagnostic_run_expire", run, actor);
     }

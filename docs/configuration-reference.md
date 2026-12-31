@@ -444,10 +444,10 @@ generation time.
 | `tls.forwarder.max.body.bytes` | `16777216` |  |
 | `developer.license.server.url` | `https://apt-eblocker.clawsucht.eu/license` | Developer Mode: base URL of the license service activation API (no trailing slash). |
 | `developer.mode.state.dir` | `/opt/eblocker-icap/developer` | Developer Mode: directory for the activation token (activation.json) and debug state. |
-| `analysis.retention.seconds` | `604800` | Diagnostics/statistics analysis context and diagnostic run lifecycle (P0). |
-| `analysis.run.ttlSeconds` | `3600` |  |
-| `analysis.run.maxConcurrent` | `2` |  |
-| `analysis.run.maintenanceIntervalSeconds` | `30` |  |
+| `analysis.retention.seconds` | `604800` | Diagnostics/statistics analysis context and diagnostic run lifecycle (P0). Number of seconds of retained data available for analysis context clamping. |
+| `analysis.run.ttlSeconds` | `3600` | Lifetime in seconds of finished diagnostic runs (default 1 h, clamped to max 24 h). |
+| `analysis.run.maxConcurrent` | `2` | Maximum number of concurrent active diagnostic runs. |
+| `analysis.run.maintenanceIntervalSeconds` | `30` | Interval in seconds between scheduled diagnostic run expiry/cleanup passes. |
 
 ---
 

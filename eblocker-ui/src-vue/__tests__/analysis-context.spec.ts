@@ -7,6 +7,8 @@ import {
     openInDoctor,
     type AnalysisContext
 } from '../settings/services/analysisContext';
+import { resolveHash } from '../settings/router';
+import { STATES } from '../settings/states';
 import { setLocation } from './helpers';
 
 function queryFromLocation(): URLSearchParams {
@@ -238,7 +240,10 @@ describe('openInDoctor and returnTo validation', () => {
         const url = openInDoctor('DEVICE_ANALYSIS', context, {
             returnTo: '/developer?tab=statistics&view=dns&preset=1h&deviceId=device-1'
         });
-        expect(url.startsWith('/doctor?')).toBe(true);
+        expect(url.startsWith('/settings/#!/doctor?')).toBe(true);
+        expect(url).toBe('/settings/#!/doctor?view=tools&tool=DEVICE_ANALYSIS&preset=1h'
+            + '&compare=previous&unit=auto&deviceId=device-1'
+            + '&returnTo=%2Fdeveloper%3Ftab%3Dstatistics%26view%3Ddns%26preset%3D1h%26deviceId%3Ddevice-1');
         const params = new URLSearchParams(url.slice(url.indexOf('?') + 1));
         expect(params.get('view')).toBe('tools');
         expect(params.get('tool')).toBe('DEVICE_ANALYSIS');
@@ -248,7 +253,17 @@ describe('openInDoctor and returnTo validation', () => {
         expect(params.get('unit')).toBe('auto');
         expect(params.get('returnTo')).toBe('/developer?tab=statistics&view=dns&preset=1h&deviceId=device-1');
         expect(params.has('start')).toBe(false);
-        expect(url).toContain('returnTo=%2Fdeveloper%3Ftab%3Dstatistics');
+        const resolved = resolveHash(url.slice(url.indexOf('#')));
+        expect(resolved.name).toBe(STATES.DOCTOR);
+        expect(resolved.query).toMatchObject({
+            view: 'tools',
+            tool: 'DEVICE_ANALYSIS',
+            preset: '1h',
+            compare: 'previous',
+            unit: 'auto',
+            deviceId: 'device-1',
+            returnTo: '/developer?tab=statistics&view=dns&preset=1h&deviceId=device-1'
+        });
     });
 
     it('supports custom ranges and derives returnTo from the current location', () => {
@@ -281,6 +296,7 @@ describe('openInDoctor and returnTo validation', () => {
         expect(isSafeReturnTo('/settings/#!/developer?tab=statistics&view=dns')).toBe(true);
         expect(isSafeReturnTo('#!/doctor?view=tools')).toBe(true);
         expect(isSafeReturnTo('#/statistics')).toBe(true);
+        expect(isSafeReturnTo('/developer?returnTo=%252Fdeveloper%253Fx%253D1')).toBe(true);
 
         const unsafe = [
             null,
@@ -298,6 +314,11 @@ describe('openInDoctor and returnTo validation', () => {
             '/%2e%2e/admin',
             '/%2E%2E/admin',
             '/developer/%252e%252e/admin',
+            '/%252525252e%252525252e/admin',
+            '/%252525252E%252525252E/admin',
+            '/%2525252F%2525252Fevil.example',
+            '/%252525255Cevil.example',
+            '/%252525252e%252525252e/evil',
             '/developer\\..\\admin',
             '/developer\u0000evil',
             '/developer\n/admin',
