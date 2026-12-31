@@ -60,24 +60,39 @@ case "$1" in
     exec 9>/run/eblocker-recording.lock
     flock -n 9
     if [[ -s /run/recording.pid ]] && kill -0 "$(cat /run/recording.pid)" 2>/dev/null; then exit 1; fi
+    rm -f "$state/failed"
     touch "$state/accepted"
     # Allow the web process to finish its response before stopping ICAP.
     sleep 2
     mount_id=$(findmnt -rn -M "$usb" -o ID)
     stopped=()
     recover() {
-        echo 'History export failed. Reset canceled.'
+        touch "$state/failed"
+        logger -t eblocker-history 'History export failed. Factory reset canceled.' || true
         for ((i=${#stopped[@]}-1;i>=0;i--)); do systemctl start --no-block "${stopped[i]}" || true; done
     }
     trap recover EXIT
-    for service in eblocker-quic-proxy.path eblocker-quic-proxy eblocker-tls-forwarder eblocker-coredns squid icapserver redis-server; do
+    # ICAP can restart proxies at boot. Stop its controller first, Redis last.
+    services=(icapserver eblocker-quic-proxy.path eblocker-quic-proxy eblocker-tls-forwarder eblocker-coredns squid certvalidator redis-server)
+    for service in "${services[@]}"; do
         if systemctl is-active --quiet "$service"; then
             stopped+=("$service")
-            systemctl stop "$service"
+            systemctl stop "$service" || { sleep 1; systemctl stop "$service"; }
         fi
     done
+    stopped_check() {
+        local unit
+        for unit in "${services[@]}"; do
+            case "$(systemctl show -p ActiveState --value "$unit")" in
+                inactive|failed) ;;
+                *) return 1 ;;
+            esac
+        done
+    }
+    stopped_check
     [[ "$device" == "$(media)" ]]
     worker commit <<<"$password"
+    stopped_check
     unset password
     sync -f "$usb"
     [[ "$device" == "$(media)" ]]

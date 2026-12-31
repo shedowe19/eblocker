@@ -32,6 +32,12 @@ class HistoryUsbTest {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         assertArrayEquals(digest, HistoryUsb.read(file, pass, null, bytes));
         assertArrayEquals(config, bytes.toByteArray());
+        if (Files.getFileStore(temp).supportsFileAttributeView("posix")) {
+            Path exported = HistoryRecovery.recover(file, temp, pass);
+            assertArrayEquals(config, Files.readAllBytes(exported));
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                    Files.getPosixFilePermissions(exported)));
+        }
         assertArrayEquals(digest, HistoryUsb.read(file, pass, dest, null));
         assertArrayEquals(raw, Files.readAllBytes(dest.resolve(capture)));
         assertEquals("synthetic history", Files.readString(dest.resolve(log)));
