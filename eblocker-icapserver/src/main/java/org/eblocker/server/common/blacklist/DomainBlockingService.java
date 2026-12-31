@@ -40,6 +40,7 @@ import org.eblocker.server.common.ssl.SslService;
 import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
 import org.eblocker.server.common.util.FilterModeUtils;
+import org.eblocker.server.http.service.CentralDomainRuleService;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.DeviceService.DeviceChangeListener;
 import org.eblocker.server.http.service.ParentalControlFilterListsService;
@@ -97,6 +98,8 @@ public class DomainBlockingService {
     private final SslService sslService;
     @Nonnull
     private final UserService userService;
+    @Nonnull
+    private final CentralDomainRuleService centralDomainRuleService;
 
     @Nonnull
     private final Cache<FilterConfig, DomainFilter<String>> filtersByConfig;
@@ -115,7 +118,8 @@ public class DomainBlockingService {
                                  @Nonnull ProductInfoService productInfoService,
                                  @Nonnull SquidConfigController squidConfigController,
                                  @Nonnull SslService sslService,
-                                 @Nonnull UserService userService) {
+                                 @Nonnull UserService userService,
+                                 @Nonnull CentralDomainRuleService centralDomainRuleService) {
         this.accessDeniedIp = accessDeniedIp;
         this.redirectDespiteDisabledSSL = redirectDespiteDisabledSSL;
 
@@ -128,6 +132,7 @@ public class DomainBlockingService {
         this.squidConfigController = squidConfigController;
         this.sslService = sslService;
         this.userService = userService;
+        this.centralDomainRuleService = centralDomainRuleService;
 
         filtersByConfig = CacheBuilder.newBuilder().weakValues().concurrencyLevel(4).build();
         filterByDeviceId = CacheBuilder.newBuilder().concurrencyLevel(4).build();
@@ -169,6 +174,13 @@ public class DomainBlockingService {
         userService.addListener(o -> {
             logger.info("checking all filters due to user changes");
             checkCachedFilters();
+            updateFilteredDevices();
+        });
+
+        centralDomainRuleService.addListener(() -> {
+            logger.info("dropping all filters due to central domain rule changes");
+            filtersByConfig.invalidateAll();
+            filterByDeviceId.invalidateAll();
             updateFilteredDevices();
         });
 
@@ -241,7 +253,8 @@ public class DomainBlockingService {
     private Filter createDeviceFilter(Device device) throws ExecutionException {
         DeviceConfig deviceConfig = new DeviceConfig(device);
         boolean includeClientIdentity = anyEnabledRuleSetUsesClientModifier();
-        FilterConfig filterConfig = new FilterConfig(deviceConfig, isSslEnabledGlobally(), includeClientIdentity);
+        FilterConfig filterConfig = new FilterConfig(deviceConfig, isSslEnabledGlobally(), includeClientIdentity,
+                centralDomainRuleService.resolveRulesForDevice(device));
         DomainFilter<String> filter = filtersByConfig.get(filterConfig, () -> createFilter(filterConfig));
         return new Filter(filter, filterConfig, deviceConfig.getUser().getId(), deviceConfig.getProfile().getId());
     }
@@ -427,33 +440,38 @@ public class DomainBlockingService {
 
     @Nonnull
     private DomainFilter<String> createAdsTrackersFilter(@Nonnull FilterConfig config, @Nonnull Map<Integer, ParentalControlFilterMetaData> metadataById) {
+        DomainFilter<String> filter;
         if (!productInfoService.hasFeature(ProductFeature.PRO)) {
-            return Filters.staticFalse();
-        }
+            filter = Filters.staticFalse();
+        } else {
+            EnumSet<Category> categories = EnumSet.noneOf(Category.class);
+            if (eblockerDnsServer.isEnabled() && config.getFilterMode() == FilterMode.PLUG_AND_PLAY) {
+                if (config.isFilterAds()) {
+                    categories.add(Category.ADS);
+                }
 
-        EnumSet<Category> categories = EnumSet.noneOf(Category.class);
-        if (eblockerDnsServer.isEnabled() && config.getFilterMode() == FilterMode.PLUG_AND_PLAY) {
-            if (config.isFilterAds()) {
-                categories.add(Category.ADS);
+                if (config.isFilterTrackers()) {
+                    categories.add(Category.TRACKERS);
+                }
             }
 
-            if (config.isFilterTrackers()) {
-                categories.add(Category.TRACKERS);
-            }
+            BloomFilter<String> topLevelBloomFilter = getTopLevelBloomFilter(metadataById.values(), Category.ADS_TRACKERS_BLOOM_FILTER);
+            DomainFilter<String> blacklistFilter = createHostnameFilters(toSet(config.getCustomBlacklistId()), metadataById, null);
+            DomainFilter<String> whitelistFilter = createHostnameFilters(toSet(config.getCustomWhitelistId()), metadataById, null);
+
+            Set<Integer> categoryIds = filterByCategory(metadataById.values(), categories);
+            List<Integer> legacyCategoryIds = new ArrayList<>();
+            List<DomainRuleSetFilter> ruleSetFilters = new ArrayList<>();
+            partitionRuleSetIds(categoryIds, metadataById, legacyCategoryIds, ruleSetFilters);
+
+            DomainFilter<String> legacyAdsTrackerFilter = createHostnameFilters(new HashSet<>(legacyCategoryIds), metadataById, topLevelBloomFilter);
+            DomainFilter<String> adsTrackerFilter = combineWithRuleSets(legacyAdsTrackerFilter, ruleSetFilters, config);
+            filter = Filters.and(Filters.not(whitelistFilter), Filters.or(blacklistFilter, adsTrackerFilter));
         }
 
-        BloomFilter<String> topLevelBloomFilter = getTopLevelBloomFilter(metadataById.values(), Category.ADS_TRACKERS_BLOOM_FILTER);
-        DomainFilter<String> blacklistFilter = createHostnameFilters(toSet(config.getCustomBlacklistId()), metadataById, null);
-        DomainFilter<String> whitelistFilter = createHostnameFilters(toSet(config.getCustomWhitelistId()), metadataById, null);
-
-        Set<Integer> categoryIds = filterByCategory(metadataById.values(), categories);
-        List<Integer> legacyCategoryIds = new ArrayList<>();
-        List<DomainRuleSetFilter> ruleSetFilters = new ArrayList<>();
-        partitionRuleSetIds(categoryIds, metadataById, legacyCategoryIds, ruleSetFilters);
-
-        DomainFilter<String> legacyAdsTrackerFilter = createHostnameFilters(new HashSet<>(legacyCategoryIds), metadataById, topLevelBloomFilter);
-        DomainFilter<String> adsTrackerFilter = combineWithRuleSets(legacyAdsTrackerFilter, ruleSetFilters, config);
-        DomainFilter<String> filter = Filters.and(Filters.not(whitelistFilter), Filters.or(blacklistFilter, adsTrackerFilter));
+        if (!config.getCentralRules().isEmpty()) {
+            filter = new CentralDomainRuleOverrideFilter(filter, config.getCentralRules());
+        }
 
         String target = redirectDespiteDisabledSSL || config.isSslEnabled() ? accessDeniedIp : null;
         return attributeFilter(filter, Collections.singletonMap(ATTRIBUTE_TARGET, target));
@@ -543,7 +561,8 @@ public class DomainBlockingService {
 
         Map<Device, FilterConfig> configByEnabledDevice = deviceService.getDevices(false).stream()
                 .filter(Device::isEnabled)
-                .collect(Collectors.toMap(Function.identity(), device -> new FilterConfig(new DeviceConfig(device), isSslEnabledGlobally())));
+                .collect(Collectors.toMap(Function.identity(), device -> new FilterConfig(new DeviceConfig(device), isSslEnabledGlobally(), false,
+                centralDomainRuleService.resolveRulesForDevice(device))));
 
         Set<Device> domainFilteredDevices = filterDomainFilteredDevices(configByEnabledDevice);
         Set<Device> parentalControlledDevices = filterParentalControlFilteredDevices(configByEnabledDevice);
@@ -571,19 +590,23 @@ public class DomainBlockingService {
 
     @Nonnull
     private Set<Device> filterDomainFilteredDevices(@Nonnull Map<Device, FilterConfig> configByEnabledDevice) {
-        if (!productInfoService.hasFeature(ProductFeature.PRO)) {
-            return Collections.emptySet();
+        Set<Device> filtered = new HashSet<>();
+        if (productInfoService.hasFeature(ProductFeature.PRO)) {
+            boolean hasFamilyFeature = productInfoService.hasFeature(ProductFeature.FAM);
+            configByEnabledDevice.entrySet().stream()
+                    .filter(e -> !e.getValue().parentalControlUrlControlModeEnabled || !hasFamilyFeature)
+                    .filter(e -> e.getValue().getCustomBlacklistId() != null
+                            || e.getValue().getCustomWhitelistId() != null
+                            || e.getValue().isDomainRecordingEnabled()
+                            || e.getValue().getFilterMode() == FilterMode.PLUG_AND_PLAY && (e.getValue().isFilterAds() || e.getValue().isFilterTrackers()))
+                    .map(Map.Entry::getKey)
+                    .forEach(filtered::add);
         }
-
-        boolean hasFamilyFeature = productInfoService.hasFeature(ProductFeature.FAM);
-        return configByEnabledDevice.entrySet().stream()
-                .filter(e -> !e.getValue().parentalControlUrlControlModeEnabled || !hasFamilyFeature)
-                .filter(e -> e.getValue().getCustomBlacklistId() != null
-                        || e.getValue().getCustomWhitelistId() != null
-                        || e.getValue().isDomainRecordingEnabled()
-                        || e.getValue().getFilterMode() == FilterMode.PLUG_AND_PLAY && (e.getValue().isFilterAds() || e.getValue().isFilterTrackers()))
+        configByEnabledDevice.entrySet().stream()
+                .filter(e -> !e.getValue().getCentralRules().isEmpty())
                 .map(Map.Entry::getKey)
-                .collect(Collectors.toSet());
+                .forEach(filtered::add);
+        return filtered;
     }
 
     @Nonnull
@@ -600,7 +623,8 @@ public class DomainBlockingService {
             return;
         }
 
-        FilterConfig currentConfig = new FilterConfig(new DeviceConfig(device), isSslEnabledGlobally(), anyEnabledRuleSetUsesClientModifier());
+        FilterConfig currentConfig = new FilterConfig(new DeviceConfig(device), isSslEnabledGlobally(), anyEnabledRuleSetUsesClientModifier(),
+                centralDomainRuleService.resolveRulesForDevice(device));
         if (currentConfig.equals(filter.getConfig())) {
             logger.debug("configuration unchanged");
             return;
@@ -941,6 +965,8 @@ public class DomainBlockingService {
         private final boolean domainRecordingEnabled;
         private final Integer customBlacklistId;
         private final Integer customWhitelistId;
+        @Nonnull
+        private final List<CentralDomainRuleService.ResolvedRule> centralRules;
 
         private final boolean parentalControlUrlControlModeEnabled;
         private final boolean parentalControlDefaultDeny;
@@ -953,10 +979,15 @@ public class DomainBlockingService {
         private final Set<IpAddress> clientIps;
 
         FilterConfig(DeviceConfig deviceConfig, boolean sslEnabledGlobally) {
-            this(deviceConfig, sslEnabledGlobally, false);
+            this(deviceConfig, sslEnabledGlobally, false, Collections.emptyList());
         }
 
         FilterConfig(DeviceConfig deviceConfig, boolean sslEnabledGlobally, boolean includeClientIdentity) {
+            this(deviceConfig, sslEnabledGlobally, includeClientIdentity, Collections.emptyList());
+        }
+
+        FilterConfig(DeviceConfig deviceConfig, boolean sslEnabledGlobally, boolean includeClientIdentity,
+                     @Nonnull List<CentralDomainRuleService.ResolvedRule> centralRules) {
             Device device = deviceConfig.getDevice();
             filterMode = FilterModeUtils.getEffectiveFilterMode(sslEnabledGlobally, device);
             sslEnabled = device.isSslEnabled();
@@ -968,6 +999,7 @@ public class DomainBlockingService {
             UserModule user = deviceConfig.getUser();
             customBlacklistId = user.getCustomBlacklistId();
             customWhitelistId = user.getCustomWhitelistId();
+            this.centralRules = centralRules != null ? List.copyOf(centralRules) : Collections.emptyList();
 
             UserProfileModule profile = deviceConfig.getProfile();
             parentalControlUrlControlModeEnabled = profile.isControlmodeUrls();
@@ -994,6 +1026,7 @@ public class DomainBlockingService {
 
             customBlacklistId = null;
             customWhitelistId = null;
+            centralRules = Collections.emptyList();
 
             parentalControlUrlControlModeEnabled = false;
             parentalControlDefaultDeny = false;
@@ -1030,6 +1063,11 @@ public class DomainBlockingService {
 
         Integer getCustomWhitelistId() {
             return customWhitelistId;
+        }
+
+        @Nonnull
+        List<CentralDomainRuleService.ResolvedRule> getCentralRules() {
+            return centralRules;
         }
 
         boolean isDomainRecordingEnabled() {
@@ -1078,6 +1116,7 @@ public class DomainBlockingService {
                     filterMode == that.filterMode &&
                     Objects.equals(customBlacklistId, that.customBlacklistId) &&
                     Objects.equals(customWhitelistId, that.customWhitelistId) &&
+                    Objects.equals(centralRules, that.centralRules) &&
                     Objects.equals(parentalControlPermittedIds, that.parentalControlPermittedIds) &&
                     Objects.equals(parentalControlProhibitedIds, that.parentalControlProhibitedIds) &&
                     Objects.equals(clientName, that.clientName) &&
@@ -1087,7 +1126,7 @@ public class DomainBlockingService {
         @Override
         public int hashCode() {
             return Objects.hash(filterMode, sslEnabled, filterAds, filterTrackers, customBlacklistId, customWhitelistId,
-                    parentalControlUrlControlModeEnabled, parentalControlDefaultDeny, parentalControlPermittedIds,
+                    centralRules, parentalControlUrlControlModeEnabled, parentalControlDefaultDeny, parentalControlPermittedIds,
                     parentalControlProhibitedIds, clientName, clientIps);
         }
     }

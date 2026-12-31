@@ -38,6 +38,7 @@ import org.eblocker.server.common.util.ByteArrays;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.ParentalControlFilterListsService;
 import org.eblocker.server.http.service.ParentalControlService;
+import org.eblocker.server.http.service.CentralDomainRuleService;
 import org.eblocker.server.http.service.ProductInfoService;
 import org.eblocker.server.http.service.UserService;
 import org.junit.jupiter.api.Assertions;
@@ -74,6 +75,7 @@ class DomainBlockingServiceTest {
     private SquidConfigController squidConfigController;
     private SslService sslService;
     private UserService userService;
+    private CentralDomainRuleService centralDomainRuleService;
 
     private DomainBlockingService service;
 
@@ -208,7 +210,27 @@ class DomainBlockingServiceTest {
         when(domainBlacklistService.getFilter(19)).thenReturn(customEnabledAdsFilter);
         when(domainBlacklistService.getFilter(20)).thenReturn(customDisabledAdsFilter);
 
-        service = new DomainBlockingService(ACCESS_DENIED_IP, false, deviceService, domainBlacklistService, eblockerDnsServer, parentalControlService, parentalControlFilterListsService, productInfoService, squidConfigController, sslService, userService);
+        centralDomainRuleService = Mockito.mock(CentralDomainRuleService.class);
+        when(centralDomainRuleService.resolveRulesForDevice(Mockito.any())).thenReturn(Collections.emptyList());
+        service = new DomainBlockingService(ACCESS_DENIED_IP, false, deviceService, domainBlacklistService, eblockerDnsServer, parentalControlService, parentalControlFilterListsService, productInfoService, squidConfigController, sslService, userService, centralDomainRuleService);
+    }
+
+    @Test
+    void testCentralRulesOverrideLocalRulesButNotMalwareProtection() {
+        when(centralDomainRuleService.resolveRulesForDevice(enabledDevice)).thenReturn(List.of(
+                new CentralDomainRuleService.ResolvedRule("whitelist.ads.com", org.eblocker.server.http.model.CentralDomainRule.Action.BLOCK, false),
+                new CentralDomainRuleService.ResolvedRule("blacklist-ads.com", org.eblocker.server.http.model.CentralDomainRule.Action.ALLOW, false),
+                new CentralDomainRuleService.ResolvedRule("malware.com", org.eblocker.server.http.model.CentralDomainRule.Action.ALLOW, false),
+                new CentralDomainRuleService.ResolvedRule("central-blocked.com", org.eblocker.server.http.model.CentralDomainRule.Action.BLOCK, true)));
+        service.init();
+
+        assertTrue(service.isBlocked(enabledDevice, "whitelist.ads.com").isBlocked());
+        assertFalse(service.isBlocked(enabledDevice, "blacklist-ads.com").isBlocked());
+        assertTrue(service.isBlocked(enabledDevice, "malware.com").isBlocked());
+        assertTrue(service.isBlocked(enabledDevice, "sub.central-blocked.com").isBlocked());
+        assertFalse(service.isBlocked(enabledDevice, "other.com").isBlocked());
+        assertFalse(service.isBlocked(disabledDevice, "central-blocked.com").isBlocked());
+        verify(centralDomainRuleService).addListener(Mockito.any(Runnable.class));
     }
 
     @Test

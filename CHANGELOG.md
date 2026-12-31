@@ -11,6 +11,35 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Central domain rules from device details (4.6.10 item 4c):** added a
+  "Central rules" tab to the device details page (Settings → Devices → device)
+  to allow or block a domain centrally for the selected device or for all
+  devices of a selected user (user list). Before confirmation a server-side
+  preview shows the exact normalized domain (IDN/punycode, lowercase, optional
+  subdomains), all affected devices, existing opposite/overlapping central
+  rules and local user-list counter-rules, plus protection requirements
+  (central precedence over local allow/block lists and pattern whitelists,
+  malware/parental-control protection remaining active, per-device disabled/
+  paused/HTTPS warnings). New persistent store `CentralDomainRulesConfig`
+  (Redis key `CentralDomainRulesConfig`) with admin API
+  `GET/POST /api/adminconsole/centraldomainrules`,
+  `POST /api/adminconsole/centraldomainrules/preview`,
+  `DELETE /api/adminconsole/centraldomainrules/{id}` and
+  `POST /api/adminconsole/centraldomainrules/{id}/undo`. Applying is atomic:
+  duplicate rules are rejected, opposite central rules require explicit
+  confirmation and are replaced atomically with an undo snapshot; undo
+  restores replaced rules, removal deletes own rules. Central rules are
+  enforced in `DomainBlockingService` (also without PRO and independent of
+  the local filter mode) and in the URL pattern whitelist processor, while
+  malware and parental-control filters are never bypassed. UI handles stale
+  device switches and failed writes without stale preview/success state.
+  Builds on the rule-conflict and device-switch fixes from item 1 (PR #65,
+  open) without duplicating unrelated changes. Tests: new JUnit 5 suites for
+  normalization/preview/conflicts/atomic apply/undo/user-list fan-out/
+  precedence/controller and DomainBlockingService/processor tests; new Vitest
+  suite for preview/list/conflict/cancel/apply/undo/remove/error/stale-switch
+  paths.
+
 - **Hotfix — HaGeZi list downloads:** switched the two pattern-list URLs
   (`hagezi-pro`, `hagezi-tif-mini`) in
   `subprojects/eblocker-lists/src/main/resources/lists.properties` and the

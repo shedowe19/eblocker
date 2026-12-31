@@ -832,6 +832,97 @@
                     "LABEL_PRIVATE_NETWORK_ACCESS" : "Remote device may access resources in the local network",
                     "TAB_LABEL" : "Mobile"
                 },
+                "RULES": {
+                    "TAB_LABEL": "Central rules",
+                    "HEADING": "Central domain rules",
+                    "INTRO": "Allow or block a domain centrally for this device or for all devices of a user list. You will see all affected devices, counter-rules and protection requirements before you confirm.",
+                    "PRECEDENCE": "Precedence: central rules override local allow/block lists (including the operating user's custom lists and URL pattern whitelists) on the affected devices. Malware and parental-control protection remain active and are not bypassed by a central allow rule.",
+                    "DOMAIN": {
+                        "LABEL": "Domain",
+                        "PLACEHOLDER": "example.com"
+                    },
+                    "ACTION": {
+                        "LABEL": "Action",
+                        "ALLOW": "Allow",
+                        "BLOCK": "Block"
+                    },
+                    "SUBDOMAINS": {
+                        "LABEL": "Include subdomains"
+                    },
+                    "SCOPE": {
+                        "LABEL": "Applies to",
+                        "DEVICE": "Only this device",
+                        "USER": "All devices of the selected user (user list)",
+                        "USER_SELECT": "User"
+                    },
+                    "BUTTON": {
+                        "PREVIEW": "Check and preview",
+                        "CONFIRM": "Confirm rule",
+                        "CANCEL": "Cancel",
+                        "UNDO": "Undo",
+                        "REMOVE": "Remove",
+                        "RETRY": "Retry"
+                    },
+                    "PREVIEW": {
+                        "HEADING": "Confirm central rule",
+                        "DOMAIN": "Exact domain",
+                        "ACTION": "Action",
+                        "SUBDOMAINS": "Subdomains",
+                        "YES": "Included",
+                        "NO": "Exact domain only",
+                        "AFFECTED_DEVICES": "Affected devices",
+                        "VIA_DEVICE": "selected device",
+                        "VIA_OPERATING_USER": "operating user",
+                        "VIA_ASSIGNED_USER": "assigned user",
+                        "CONFLICTS": "Counter-rules and conflicts",
+                        "NO_CONFLICTS": "No counter-rules found.",
+                        "PROTECTION": "Protection requirements",
+                        "BLOCKED_DUPLICATE": "An identical central rule already exists. Remove or change the existing rule instead.",
+                        "CONFIRM_REQUIRED": "Conflicts were found. Confirm explicitly to replace opposite central rules or override local counter-rules."
+                    },
+                    "CONFLICTS": {
+                        "DUPLICATE": "Duplicate central rule for {{domain}}",
+                        "OPPOSITE_CENTRAL": "Opposite central rule {{action}} for {{domain}} (rule #{{id}}) on the same devices",
+                        "SAME_ACTION_OVERLAP": "Overlapping central rule {{action}} for {{domain}} (rule #{{id}})",
+                        "LOCAL_ALLOW": "Local allow list of {{user}} contains {{domain}}",
+                        "LOCAL_BLOCK": "Local block list of {{user}} contains {{domain}}"
+                    },
+                    "PROTECTION": {
+                        "CENTRAL_OVERRIDES_LOCAL": "Central rules take precedence over local allow/block lists.",
+                        "MALWARE_PARENTAL_UNCHANGED": "Malware and parental-control protection remain active.",
+                        "DEVICE_DISABLED": "{{device}}: eBlocker is disabled for this device, so the rule is not effective.",
+                        "DEVICE_PAUSED": "{{device}}: eBlocker is paused for this device.",
+                        "HTTPS_NOT_ENABLED": "{{device}}: HTTPS inspection is disabled; domain blocking works, but URL pattern blocking is not fully effective."
+                    },
+                    "LIST": {
+                        "HEADING": "Own central rules",
+                        "LOADING": "Loading central rules ...",
+                        "EMPTY": "No central rules defined yet.",
+                        "LOAD_ERROR": "Central rules could not be loaded.",
+                        "SCOPE_DEVICE": "Device",
+                        "SCOPE_USER": "User list",
+                        "AFFECTED": "Affected devices",
+                        "SUBDOMAINS": "incl. subdomains",
+                        "APPLY_SUCCESS": "Central rule for {{domain}} was saved.",
+                        "REMOVE_SUCCESS": "Central rule was removed.",
+                        "UNDO_SUCCESS": "Central rule was undone.",
+                        "UNDO_RESTORE": "Undo and restore previous rule",
+                        "REMOVE": "Remove",
+                        "UNDO": "Undo",
+                        "RETRY": "Retry"
+                    },
+                    "ERROR": {
+                        "DOMAIN_REQUIRED": "Please enter a domain.",
+                        "INVALID": "The domain or rule is invalid.",
+                        "NOT_FOUND": "The rule or device was not found.",
+                        "CONFLICT": "The rule conflicts with an existing rule or requires confirmation. Please check the preview again.",
+                        "PREVIEW": "The rule could not be checked.",
+                        "APPLY": "The central rule could not be saved.",
+                        "UNDO": "The central rule could not be undone.",
+                        "REMOVE": "The central rule could not be removed.",
+                        "DUPLICATE": "An identical central rule already exists."
+                    }
+                },
                 "USERS" : {
                     "ACTION" : {
                         "LOGOUT_OP_USER" : "Return device"

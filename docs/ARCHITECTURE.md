@@ -788,6 +788,76 @@ flowchart LR
   side effects (duplicate unused system users, cleared device IPs). The
   dedicated DNS backup round-trip is unaffected.
 
+#### Central domain rules (4.6.10 item 4c)
+
+Administrators can allow or block a domain centrally from Settings → Devices →
+device details → **Central rules**. Rules are stored as one global entity
+`CentralDomainRulesConfig` (Redis key `CentralDomainRulesConfig`, JSON list of
+`rules` plus `nextRuleId`) and edited through:
+
+* `GET /api/adminconsole/centraldomainrules` – own central rules with resolved
+  affected devices, current local counter-rule conflicts and `canUndo`.
+* `POST /api/adminconsole/centraldomainrules/preview` – dry-run preview
+  (`domain`, normalized, `action`, `includeSubdomains`, `scope`,
+  `affectedDevices`, `conflicts`, `protectionRequirements`,
+  `requiresConfirmation`, `blocked`).
+* `POST /api/adminconsole/centraldomainrules` – atomic apply; duplicates are
+  rejected (`409`), opposite/overlapping central rules and local counter-rules
+  require `confirmConflict=true`; opposite central rules are removed and saved
+  as `replacedRules` snapshots in the new rule.
+* `POST /api/adminconsole/centraldomainrules/{id}/undo` – removes the rule and
+  restores any `replacedRules` atomically.
+* `DELETE /api/adminconsole/centraldomainrules/{id}` – permanently removes an
+  own rule.
+
+**Scope and user lists.** `scope=DEVICE` targets only `deviceId`; `scope=USER`
+targets `userId` and fans out to every device where that user is
+`operatingUser` or `assignedUser` (user list), which can affect multiple
+devices. The preview always resolves the exact affected device set; a rule for
+a user without devices is rejected.
+
+**Validation and normalization.** Domains are trimmed, URLs (with scheme)
+reduced to their host, converted with `IDN.toASCII` (punycode), lowercased,
+trailing dots removed and validated as labels (max 253/63 chars, no wildcards,
+IPs, paths, ports or whitespace); invalid input returns `400`.
+
+**Precedence.** Central rules are evaluated in
+`CentralDomainRuleOverrideFilter` around the ad/tracker/custom-domain branch
+of `DomainBlockingService` (built even without the PRO feature and independent
+of the device's filter mode; devices with applicable central rules are added
+to the filtered peers). Within matching central rules the most specific domain
+wins (longest match, exact over subdomain, block tie-break), and the winning
+central rule overrides local custom allow/block lists of the operating user
+(`CustomDomainFilterConfigService`) and local URL pattern whitelists
+(`CustomDomainFilterWhitelistProcessor`: central ALLOW passes, central BLOCK
+suppresses local pass). The outer `or(malware, parental-control, ads/tracker)`
+pipeline is unchanged, so a central allow never bypasses malware or
+parental-control blocking. Central rule changes invalidate both
+`DomainBlockingService` filter caches and refresh filtered peers.
+
+**Conflicts, protection and undo.** Conflict detection covers duplicate rules,
+opposite/overlapping central rules on intersecting affected devices and local
+counter-rules (`LOCAL_ALLOW`/`LOCAL_BLOCK`) of every affected device's
+operating user (including every device of a user list). The preview also
+reports protection requirements (`CENTRAL_OVERRIDES_LOCAL`,
+`MALWARE_PARENTAL_UNCHANGED`, and per-device `DEVICE_DISABLED`,
+`DEVICE_PAUSED`, `HTTPS_NOT_ENABLED`). Writes are serialized, built on a copy
+of the config and published only after `DataSource.save` succeeds, then all
+listeners are notified; undo restores the snapshots taken at replacement time.
+
+**UI.** `DevicesDetailsPage.vue` adds a **Central rules** tab backed by
+`settings/services/centralDomainRules.ts`: form (domain, action, subdomains,
+device or user-list scope with user selector), preview/confirmation panel
+showing exact domain, action, subdomains, affected devices with match reasons,
+conflicts with counter-rules and protection requirements, own rules list with
+anchored current conflicts, undo/restore, remove and retry. Request/device
+tokens ignore late preview/list responses after a device switch; failed
+preview/apply/undo/remove clear stale preview/success state, show localized
+errors (`400`/`404`/`409`/generic) and reload the rule list. Dependency: the
+device-switch and local-rule conflict handling in item 1 (PR #65) is the
+baseline for the dashboard custom-filter UI; this feature does not modify
+`CardDeviceFirewall.vue` or `CustomDomainFilterService.ts`.
+
 ### 4.3 REST API, JWT authentication and UI
 
 ```mermaid
