@@ -88,7 +88,9 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         expect(window.location.hash).toBe('#!/devices/list');
         expect(wrapper!.text()).toContain('Devices');
         expect(document.title).toBe('eBlocker Settings');
-        expect(localStorage.length).toBe(0);
+        // The device list persists only its display-preference view state once on load.
+        expect(Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)))
+            .toEqual(['eblocker.settings.devices.views.v2']);
         expect(sessionStorage.length).toBe(0);
         expect(mock.requests.every((request) => !request.url.includes('admin-jwt'))).toBe(true);
     });

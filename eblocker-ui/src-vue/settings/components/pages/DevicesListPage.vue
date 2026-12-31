@@ -3,15 +3,35 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { computed, inject, onMounted, ref } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import { getIdFromParam } from '../../router';
+import {
+    BUILT_IN_VIEWS,
+    COLUMN_DEFINITIONS,
+    CUSTOM_VIEW_DEFINITION,
+    DEFAULT_CUSTOM_VIEW_NAME,
+    MAX_VIEW_NAME_LENGTH,
+    applyDeviceView,
+    cloneViewsState,
+    discardDeviceDraft,
+    isDeviceViewDirty,
+    isLastVisibleIdentifier as isLastVisibleIdentifierFor,
+    loadDeviceViews,
+    normalizeCustomViewName,
+    persistDeviceViews,
+    resetDeviceViews,
+    saveCustomView,
+    toggleDeviceColumn,
+    type DeviceColumnKey,
+    type DeviceViewDefinition,
+    type DeviceViewId,
+    type DeviceViewsState
+} from '../../services/deviceViews';
 import type { DeviceListSortKey, DeviceListSortState } from '../../services/devices';
 import { getDeviceDisplayName, ipAddressSortKey, isIpv4Address, isIpv6Address } from '../../services/utils';
 import type { DeviceData, UserData, UserProfileData } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
-
-type DeviceColumnKey = 'ipv4' | 'ipv6' | 'name' | 'hostname' | 'manufacturer' | 'user' | 'profile' | 'activation' | 'online';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -27,86 +47,52 @@ const mobileEnabled = ref(false);
 const exporting = ref(false);
 const family = ctx.registration.hasProductKey('FAM');
 
-const COLUMNS_STORAGE_KEY = 'eblocker.settings.devices.columns.v1';
-const DEFAULT_COLUMNS: Record<DeviceColumnKey, boolean> = {
-    ipv4: true,
-    ipv6: true,
-    name: true,
-    hostname: true,
-    manufacturer: true,
-    user: true,
-    profile: true,
-    activation: true,
-    online: true
-};
-const COLUMN_DEFINITIONS: Array<{ key: DeviceColumnKey; labelKey: string; identifier?: boolean }> = [
-    { key: 'ipv4', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.IPV4', identifier: true },
-    { key: 'ipv6', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.IPV6', identifier: true },
-    { key: 'name', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.NAME', identifier: true },
-    { key: 'hostname', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.HOSTNAME' },
-    { key: 'manufacturer', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.MANUFACTURER' },
-    { key: 'user', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.USER' },
-    { key: 'profile', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.PROFILE' },
-    { key: 'activation', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.ACTIVATION' },
-    { key: 'online', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.ONLINE' }
-];
+const viewsState = ref<DeviceViewsState>(loadDeviceViews({ family }));
+const columns = computed(() => viewsState.value.draft);
+const dirty = computed(() => isDeviceViewDirty(viewsState.value));
+const availableViews = computed<DeviceViewDefinition[]>(() => [
+    ...BUILT_IN_VIEWS.filter((view) => !view.familyOnly || family),
+    CUSTOM_VIEW_DEFINITION
+]);
+const activeViewLabel = computed(() => {
+    const definition = availableViews.value.find((view) => view.id === viewsState.value.activeView)
+        || BUILT_IN_VIEWS[BUILT_IN_VIEWS.length - 1];
+    return viewLabel(definition);
+});
+const statusMessage = ref('');
 
-function normalizeColumns(input: unknown): Record<DeviceColumnKey, boolean> {
-    const result = { ...DEFAULT_COLUMNS };
-    if (input && typeof input === 'object') {
-        const values = input as Record<string, unknown>;
-        COLUMN_DEFINITIONS.forEach((definition) => {
-            if (typeof values[definition.key] === 'boolean') {
-                result[definition.key] = values[definition.key] as boolean;
-            }
-        });
-    }
-    if (!result.name && !result.ipv4 && !result.ipv6) {
-        result.name = true;
-    }
-    return result;
+function announce(message: string): void {
+    statusMessage.value = '';
+    void nextTick(() => {
+        statusMessage.value = message;
+    });
 }
 
-function loadColumns(): Record<DeviceColumnKey, boolean> {
-    try {
-        const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(COLUMNS_STORAGE_KEY) : null;
-        if (stored) {
-            return normalizeColumns(JSON.parse(stored));
-        }
-    } catch (e) {
-        // Ignore malformed local storage and fall back to defaults.
+function viewLabel(view: DeviceViewDefinition): string {
+    if (view.id === 'custom' && viewsState.value.custom.name !== DEFAULT_CUSTOM_VIEW_NAME) {
+        return viewsState.value.custom.name;
     }
-    return { ...DEFAULT_COLUMNS };
+    return i18n.t(view.labelKey);
 }
 
-const columns = ref<Record<DeviceColumnKey, boolean>>(loadColumns());
+function customDisplayName(name: string): string {
+    return name === DEFAULT_CUSTOM_VIEW_NAME ? i18n.t(CUSTOM_VIEW_DEFINITION.labelKey) : name;
+}
 
-function saveColumns(): void {
-    try {
-        if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(columns.value));
-        }
-    } catch (e) {
-        // Storage may be unavailable; the selection still applies to this session.
-    }
+function commitViews(next: DeviceViewsState): void {
+    viewsState.value = next;
+    persistDeviceViews(next);
 }
 
 function isLastVisibleIdentifier(key: DeviceColumnKey): boolean {
-    const definition = COLUMN_DEFINITIONS.find((entry) => entry.key === key);
-    if (!definition || !definition.identifier || !columns.value[key]) {
-        return false;
-    }
-    return COLUMN_DEFINITIONS
-        .filter((entry) => entry.identifier && entry.key !== key)
-        .every((entry) => !columns.value[entry.key]);
+    return isLastVisibleIdentifierFor(viewsState.value.draft, key);
 }
 
 function toggleColumn(key: DeviceColumnKey, visible: boolean): void {
-    if (!visible && isLastVisibleIdentifier(key)) {
-        return;
+    const next = toggleDeviceColumn(viewsState.value, key, visible);
+    if (next !== viewsState.value) {
+        commitViews(next);
     }
-    columns.value = { ...columns.value, [key]: visible };
-    saveColumns();
 }
 
 function onColumnChange(key: DeviceColumnKey, event: Event): void {
@@ -118,9 +104,301 @@ function onColumnChange(key: DeviceColumnKey, event: Event): void {
     toggleColumn(key, input.checked);
 }
 
+type OpenMenu = 'views' | 'export' | null;
+const openMenu = ref<OpenMenu>(null);
+const viewsOpen = computed(() => openMenu.value === 'views');
+const exportOpen = computed(() => openMenu.value === 'export');
+const columnsOpen = ref(false);
+const viewsRoot = ref<HTMLElement | null>(null);
+const viewsTrigger = ref<HTMLButtonElement | null>(null);
+const viewsMenu = ref<HTMLElement | null>(null);
+const exportRoot = ref<HTMLElement | null>(null);
+const exportTrigger = ref<HTMLButtonElement | null>(null);
+const exportMenu = ref<HTMLElement | null>(null);
+const columnsRoot = ref<HTMLElement | null>(null);
+const columnsTrigger = ref<HTMLButtonElement | null>(null);
+const columnsPanel = ref<HTMLElement | null>(null);
+const customNameInput = ref(DEFAULT_CUSTOM_VIEW_NAME);
+let viewsSnapshot: DeviceViewsState | null = null;
+let columnsSnapshot: DeviceViewsState | null = null;
+const EXPORT_FORMATS: Array<'csv' | 'tsv' | 'xlsx'> = ['csv', 'tsv', 'xlsx'];
+
+function menuItems(container: HTMLElement | null): HTMLElement[] {
+    if (!container) {
+        return [];
+    }
+    return Array.from(container.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])'));
+}
+
+function focusMenuItem(container: HTMLElement | null, preferredIndex: number = 0): void {
+    const items = menuItems(container);
+    if (items.length === 0) {
+        return;
+    }
+    const index = Math.max(0, Math.min(preferredIndex, items.length - 1));
+    items[index].focus();
+}
+
+function closeViewsMenu(restore: boolean, returnFocus: boolean): void {
+    if (openMenu.value !== 'views') {
+        return;
+    }
+    openMenu.value = null;
+    if (restore && viewsSnapshot) {
+        commitViews(cloneViewsState(viewsSnapshot));
+    }
+    viewsSnapshot = null;
+    if (returnFocus) {
+        viewsTrigger.value?.focus();
+    }
+}
+
+function closeExportMenu(returnFocus: boolean): void {
+    if (openMenu.value !== 'export') {
+        return;
+    }
+    openMenu.value = null;
+    if (returnFocus) {
+        exportTrigger.value?.focus();
+    }
+}
+
+function openViewsMenu(): void {
+    closeExportMenu(false);
+    if (columnsOpen.value) {
+        closeColumnsPanel(false, false);
+    }
+    viewsSnapshot = cloneViewsState(viewsState.value);
+    openMenu.value = 'views';
+    void nextTick(() => {
+        const items = menuItems(viewsMenu.value);
+        const activeIndex = items.findIndex((item) => item.getAttribute('aria-checked') === 'true');
+        focusMenuItem(viewsMenu.value, activeIndex >= 0 ? activeIndex : 0);
+    });
+}
+
+function openExportMenu(): void {
+    closeViewsMenu(false, false);
+    if (columnsOpen.value) {
+        closeColumnsPanel(false, false);
+    }
+    openMenu.value = 'export';
+    void nextTick(() => focusMenuItem(exportMenu.value, 0));
+}
+
+function closeColumnsPanel(restore: boolean, returnFocus: boolean): void {
+    if (!columnsOpen.value) {
+        return;
+    }
+    columnsOpen.value = false;
+    if (restore && columnsSnapshot) {
+        commitViews(cloneViewsState(columnsSnapshot));
+    }
+    columnsSnapshot = null;
+    if (returnFocus) {
+        columnsTrigger.value?.focus();
+    }
+}
+
+function openColumnsPanel(): void {
+    closeViewsMenu(false, false);
+    closeExportMenu(false);
+    columnsSnapshot = cloneViewsState(viewsState.value);
+    customNameInput.value = viewsState.value.custom.name;
+    columnsOpen.value = true;
+    void nextTick(() => {
+        const first = columnsPanel.value?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+        first?.focus();
+    });
+}
+
+function toggleViewsMenu(): void {
+    if (viewsOpen.value) {
+        closeViewsMenu(true, true);
+    } else {
+        openViewsMenu();
+    }
+}
+
+function toggleExportMenu(): void {
+    if (exportOpen.value) {
+        closeExportMenu(true);
+    } else {
+        openExportMenu();
+    }
+}
+
+function toggleColumnsPanel(): void {
+    if (columnsOpen.value) {
+        closeColumnsPanel(true, true);
+    } else {
+        openColumnsPanel();
+    }
+}
+
+function restoreFocusAfterDismiss(root: HTMLElement | null, trigger: HTMLButtonElement | null): void {
+    const active = document.activeElement;
+    if (!active || active === document.body || !document.contains(active) || (root && root.contains(active))) {
+        trigger?.focus();
+    }
+}
+
+function onDocumentClick(event: MouseEvent): void {
+    const target = event.target as Node | null;
+    if (viewsOpen.value && viewsRoot.value && target && !viewsRoot.value.contains(target)) {
+        closeViewsMenu(true, false);
+        restoreFocusAfterDismiss(viewsRoot.value, viewsTrigger.value);
+    }
+    if (exportOpen.value && exportRoot.value && target && !exportRoot.value.contains(target)) {
+        closeExportMenu(false);
+    }
+    if (columnsOpen.value && columnsRoot.value && target && !columnsRoot.value.contains(target)) {
+        closeColumnsPanel(true, false);
+        restoreFocusAfterDismiss(columnsRoot.value, columnsTrigger.value);
+    }
+}
+
+function handleMenuNavigation(event: KeyboardEvent, container: HTMLElement | null, close: () => void): boolean {
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+        return true;
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+        const items = menuItems(container);
+        if (items.length === 0) {
+            return false;
+        }
+        event.preventDefault();
+        const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+        let nextIndex = currentIndex;
+        if (event.key === 'ArrowDown') {
+            nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
+        } else if (event.key === 'ArrowUp') {
+            nextIndex = currentIndex <= 0 ? items.length - 1 : currentIndex - 1;
+        } else if (event.key === 'Home') {
+            nextIndex = 0;
+        } else {
+            nextIndex = items.length - 1;
+        }
+        items[nextIndex].focus();
+        return true;
+    }
+    return false;
+}
+
+function onViewsKeydown(event: KeyboardEvent): void {
+    if (!viewsOpen.value) {
+        return;
+    }
+    handleMenuNavigation(event, viewsMenu.value, () => closeViewsMenu(true, true));
+}
+
+function onExportKeydown(event: KeyboardEvent): void {
+    if (!exportOpen.value) {
+        return;
+    }
+    handleMenuNavigation(event, exportMenu.value, () => closeExportMenu(true));
+}
+
+function onColumnsKeydown(event: KeyboardEvent): void {
+    if (!columnsOpen.value) {
+        return;
+    }
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeColumnsPanel(true, true);
+        return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (!target || !target.matches('input[type="checkbox"]')) {
+        return;
+    }
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        const input = target as HTMLInputElement;
+        const key = input.dataset.column as DeviceColumnKey | undefined;
+        if (key) {
+            if (!input.checked || !isLastVisibleIdentifier(key)) {
+                toggleColumn(key, !input.checked);
+            }
+        }
+        return;
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+        const boxes = Array.from(columnsPanel.value?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') || []);
+        const currentIndex = boxes.indexOf(target as HTMLInputElement);
+        if (currentIndex === -1) {
+            return;
+        }
+        event.preventDefault();
+        const forward = event.key === 'ArrowDown' || event.key === 'ArrowRight';
+        const nextIndex = forward
+            ? (currentIndex + 1) % boxes.length
+            : (currentIndex - 1 + boxes.length) % boxes.length;
+        boxes[nextIndex].focus();
+    }
+}
+
+function selectView(viewId: DeviceViewId): void {
+    if (viewId === 'family' && !family) {
+        return;
+    }
+    if (viewId === viewsState.value.activeView) {
+        closeViewsMenu(false, true);
+        return;
+    }
+    const apply = (): void => {
+        commitViews(applyDeviceView(viewsState.value, viewId, family));
+        closeViewsMenu(false, false);
+        void nextTick(() => viewsTrigger.value?.focus());
+    };
+    if (dirty.value) {
+        void ctx.dialogService.confirm({
+            titleKey: 'ADMINCONSOLE.DEVICES_LIST.VIEWS.DISCARD_CONFIRM.TITLE',
+            textKey: 'ADMINCONSOLE.DEVICES_LIST.VIEWS.DISCARD_CONFIRM.TEXT',
+            okKey: 'ADMINCONSOLE.DEVICES_LIST.VIEWS.DISCARD_CONFIRM.OK',
+            cancelKey: 'ADMINCONSOLE.DEVICES_LIST.VIEWS.DISCARD_CONFIRM.CANCEL',
+            danger: true
+        }).then(() => {
+            apply();
+        }).catch(() => {
+            closeViewsMenu(true, true);
+        });
+        return;
+    }
+    apply();
+}
+
+function onSaveCurrentSelection(): void {
+    const next = saveCustomView(viewsState.value, viewsState.value.custom.name);
+    commitViews(next);
+    closeViewsMenu(false, true);
+    announce(i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.SAVED', { name: customDisplayName(next.custom.name) }));
+}
+
+function saveCustomFromPanel(): void {
+    const name = normalizeCustomViewName(customNameInput.value);
+    customNameInput.value = name;
+    const next = saveCustomView(viewsState.value, name);
+    commitViews(next);
+    closeColumnsPanel(false, true);
+    announce(i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.SAVED', { name: customDisplayName(next.custom.name) }));
+}
+
+function discardColumnsDraft(): void {
+    commitViews(discardDeviceDraft(viewsState.value));
+    columnsSnapshot = cloneViewsState(viewsState.value);
+}
+
 function restoreDefaultColumns(): void {
-    columns.value = { ...DEFAULT_COLUMNS };
-    saveColumns();
+    const next = resetDeviceViews();
+    commitViews(next);
+    customNameInput.value = next.custom.name;
+    closeColumnsPanel(false, true);
+    announce(i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.RESET_DONE'));
 }
 
 const SORT_KEYS: DeviceListSortKey[] = [
@@ -436,6 +714,11 @@ function exportFormat(format: 'csv' | 'tsv' | 'xlsx'): Promise<void> {
         });
 }
 
+function onExport(format: 'csv' | 'tsv' | 'xlsx'): void {
+    closeExportMenu(true);
+    void exportFormat(format);
+}
+
 function onChangeEnabled(device: DeviceData): void {
     const attemptedEnabled = device.enabled === true;
     ctx.device.update(device.id, device).catch((error) => {
@@ -490,6 +773,7 @@ function goToCurrentDevice(): void {
 }
 
 onMounted(async () => {
+    document.addEventListener('click', onDocumentClick);
     ctx.ssl.getStatus(true).then((response) => {
         sslEnabled.value = response.data === true;
     }).catch(() => undefined);
@@ -516,6 +800,10 @@ onMounted(async () => {
         }
     }
 });
+
+onBeforeUnmount(() => {
+    document.removeEventListener('click', onDocumentClick);
+});
 </script>
 
 <template>
@@ -528,18 +816,127 @@ onMounted(async () => {
                 {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.ACTION.REFRESH') }}
             </button>
         </div>
-        <div class="settings-action-bar">
-            <div class="settings-action-bar-left">
+        <div class="settings-action-bar settings-devices-toolbar">
+            <div class="settings-action-bar-left settings-devices-toolbar-left">
                 <template v-if="!editMode">
-                    <button type="button" class="eb-button eb-button-secondary" @click="reloadTable">
-                        {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.ACTION.REFRESH') }}
-                    </button>
-                    <span class="settings-devices-export">
-                        <span class="settings-muted">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.EXPORT.LABEL') }}</span>
-                        <button type="button" class="eb-button eb-button-flat settings-devices-export-button" :disabled="exporting" @click="exportFormat('csv')">CSV</button>
-                        <button type="button" class="eb-button eb-button-flat settings-devices-export-button" :disabled="exporting" @click="exportFormat('tsv')">TSV</button>
-                        <button type="button" class="eb-button eb-button-flat settings-devices-export-button" :disabled="exporting" @click="exportFormat('xlsx')">XLSX</button>
-                    </span>
+                    <div ref="viewsRoot" class="settings-devices-disclosure" @keydown="onViewsKeydown">
+                        <button
+                            ref="viewsTrigger"
+                            type="button"
+                            class="eb-button eb-button-secondary settings-devices-views-trigger"
+                            aria-haspopup="menu"
+                            :aria-expanded="viewsOpen"
+                            :aria-controls="viewsOpen ? 'device-views-menu' : undefined"
+                            :disabled="loading || exporting"
+                            @click="toggleViewsMenu"
+                        >
+                            <span>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.LABEL') }}: {{ activeViewLabel }}</span>
+                            <span v-if="dirty" class="settings-devices-dirty-dot" aria-hidden="true">•</span>
+                            <span v-if="dirty" class="sr-only">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.UNSAVED') }}</span>
+                            <span class="settings-devices-caret" aria-hidden="true">▾</span>
+                        </button>
+                        <div
+                            v-if="viewsOpen"
+                            id="device-views-menu"
+                            ref="viewsMenu"
+                            class="settings-devices-panel settings-devices-views-menu"
+                            role="menu"
+                            :aria-label="i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.MENU_LABEL')"
+                        >
+                            <button
+                                v-for="(view, index) in availableViews"
+                                :key="view.id"
+                                type="button"
+                                role="menuitemradio"
+                                :aria-checked="viewsState.activeView === view.id ? 'true' : 'false'"
+                                :tabindex="index === 0 ? 0 : -1"
+                                class="settings-devices-menu-item"
+                                :class="{ 'is-active': viewsState.activeView === view.id }"
+                                @click="selectView(view.id)"
+                            >
+                                <span class="settings-devices-radio" aria-hidden="true">{{ viewsState.activeView === view.id ? '●' : '○' }}</span>
+                                <span class="settings-devices-menu-label">{{ viewLabel(view) }}</span>
+                                <span v-if="view.id === 'custom' && dirty" class="settings-devices-dirty-flag">• {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.UNSAVED') }}</span>
+                            </button>
+                            <div class="settings-devices-menu-separator" role="separator"></div>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                tabindex="-1"
+                                class="settings-devices-menu-item settings-devices-save-current"
+                                @click="onSaveCurrentSelection"
+                            >
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.SAVE_CURRENT') }}
+                            </button>
+                        </div>
+                    </div>
+                    <div ref="columnsRoot" class="settings-devices-disclosure" @keydown="onColumnsKeydown">
+                        <button
+                            ref="columnsTrigger"
+                            type="button"
+                            class="eb-button eb-button-secondary settings-devices-columns-trigger"
+                            :aria-expanded="columnsOpen"
+                            :aria-controls="columnsOpen ? 'device-columns-panel' : undefined"
+                            :disabled="loading || exporting"
+                            @click="toggleColumnsPanel"
+                        >
+                            <span>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.COLUMNS_BUTTON') }}</span>
+                            <span v-if="dirty" class="settings-devices-dirty-dot" aria-hidden="true">•</span>
+                            <span v-if="dirty" class="sr-only">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.UNSAVED') }}</span>
+                            <span class="settings-devices-caret" aria-hidden="true">▾</span>
+                        </button>
+                        <div
+                            v-if="columnsOpen"
+                            id="device-columns-panel"
+                            ref="columnsPanel"
+                            class="settings-devices-panel settings-devices-columns"
+                            role="group"
+                            :aria-label="i18n.t('ADMINCONSOLE.DEVICES_LIST.COLUMNS.LABEL')"
+                        >
+                            <label
+                                v-for="definition in COLUMN_DEFINITIONS"
+                                :key="definition.key"
+                                class="settings-checkbox settings-devices-column-option"
+                                :class="{ 'is-disabled': isLastVisibleIdentifier(definition.key) }"
+                            >
+                                <input
+                                    type="checkbox"
+                                    :checked="columns[definition.key]"
+                                    :aria-disabled="isLastVisibleIdentifier(definition.key) ? 'true' : 'false'"
+                                    :title="isLastVisibleIdentifier(definition.key) ? i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.IDENTIFIER_HINT') : undefined"
+                                    :data-column="definition.key"
+                                    @change="onColumnChange(definition.key, $event)"
+                                >
+                                <span>{{ i18n.t(definition.labelKey) }}</span>
+                            </label>
+                            <div class="settings-devices-save-row">
+                                <label class="settings-devices-view-name-label" for="device-view-name">
+                                    {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.VIEW_NAME_LABEL') }}
+                                </label>
+                                <input
+                                    id="device-view-name"
+                                    v-model="customNameInput"
+                                    class="settings-input settings-devices-view-name"
+                                    type="text"
+                                    autocomplete="off"
+                                    :maxlength="MAX_VIEW_NAME_LENGTH"
+                                    :placeholder="i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.VIEW_NAME_PLACEHOLDER')"
+                                    @keydown.enter.prevent="saveCustomFromPanel"
+                                >
+                            </div>
+                            <div class="settings-devices-panel-actions">
+                                <button type="button" class="eb-button eb-button-primary settings-devices-save-view" @click="saveCustomFromPanel">
+                                    {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.SAVE_VIEW') }}
+                                </button>
+                                <button type="button" class="eb-button eb-button-secondary settings-devices-discard-view" @click="discardColumnsDraft">
+                                    {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.VIEWS.DISCARD') }}
+                                </button>
+                                <button type="button" class="eb-button eb-button-flat settings-devices-columns-reset" @click="restoreDefaultColumns">
+                                    {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.COLUMNS.RESTORE_DEFAULTS') }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </template>
                 <template v-else>
                     <button type="button" class="eb-button eb-button-danger-outline" :disabled="selectedDeletable.length === 0" @click="deleteSelected">
@@ -548,30 +945,64 @@ onMounted(async () => {
                 </template>
                 <span v-if="loading" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
             </div>
-            <div class="settings-action-bar-search">
+            <div class="settings-action-bar-search settings-devices-search">
                 <label class="sr-only" for="device-search">{{ i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL') }}</label>
                 <input id="device-search" v-model="searchTerm" class="settings-input settings-input-search" type="search"
                        :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')">
             </div>
-            <button type="button" class="eb-button eb-button-flat" @click="toggleEditMode">
-                {{ i18n.t(editMode ? 'ADMINCONSOLE.TABLE.ACTION.CANCEL' : 'ADMINCONSOLE.TABLE.ACTION.EDIT') }}
-            </button>
-        </div>
-        <div class="settings-devices-columns" role="group" :aria-label="i18n.t('ADMINCONSOLE.DEVICES_LIST.COLUMNS.LABEL')">
-            <label v-for="definition in COLUMN_DEFINITIONS" :key="definition.key" class="settings-checkbox settings-devices-column-option">
-                <input
-                    type="checkbox"
-                    :checked="columns[definition.key]"
-                    :aria-disabled="isLastVisibleIdentifier(definition.key)"
-                    :data-column="definition.key"
-                    @change="onColumnChange(definition.key, $event)"
+            <div class="settings-action-bar-left settings-devices-toolbar-right">
+                <div ref="exportRoot" class="settings-devices-disclosure" @keydown="onExportKeydown">
+                    <button
+                        ref="exportTrigger"
+                        type="button"
+                        class="eb-button eb-button-secondary settings-devices-export-trigger"
+                        aria-haspopup="menu"
+                        :aria-expanded="exportOpen"
+                        :aria-controls="exportOpen ? 'device-export-menu' : undefined"
+                        :disabled="exporting"
+                        @click="toggleExportMenu"
+                    >
+                        <span>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.EXPORT.BUTTON') }}</span>
+                        <span class="settings-devices-caret" aria-hidden="true">▾</span>
+                    </button>
+                    <div
+                        v-if="exportOpen"
+                        id="device-export-menu"
+                        ref="exportMenu"
+                        class="settings-devices-panel settings-devices-export-menu"
+                        role="menu"
+                        :aria-label="i18n.t('ADMINCONSOLE.DEVICES_LIST.EXPORT.MENU_LABEL')"
+                    >
+                        <p class="settings-devices-export-note">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.EXPORT.ALL_HINT') }}</p>
+                        <button
+                            v-for="(format, index) in EXPORT_FORMATS"
+                            :key="format"
+                            type="button"
+                            role="menuitem"
+                            :tabindex="index === 0 ? 0 : -1"
+                            class="settings-devices-menu-item settings-devices-export-button"
+                            :title="i18n.t('ADMINCONSOLE.DEVICES_LIST.EXPORT.' + format.toUpperCase())"
+                            :disabled="exporting"
+                            @click="onExport(format)"
+                        >
+                            {{ format.toUpperCase() }}
+                        </button>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    class="eb-button eb-button-secondary settings-devices-refresh-button"
+                    :disabled="loading || exporting"
+                    @click="reloadTable"
                 >
-                <span>{{ i18n.t(definition.labelKey) }}</span>
-            </label>
-            <button type="button" class="eb-button eb-button-flat settings-devices-columns-reset" @click="restoreDefaultColumns">
-                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.COLUMNS.RESTORE_DEFAULTS') }}
-            </button>
+                    {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.ACTION.REFRESH') }}
+                </button>
+                <button type="button" class="eb-button eb-button-flat settings-devices-edit-button" :disabled="exporting" @click="toggleEditMode">
+                    {{ i18n.t(editMode ? 'ADMINCONSOLE.TABLE.ACTION.CANCEL' : 'ADMINCONSOLE.TABLE.ACTION.EDIT') }}
+                </button>
+            </div>
         </div>
+        <p class="sr-only settings-devices-status" role="status" aria-live="polite">{{ statusMessage }}</p>
         <div class="settings-table-scroll">
             <table class="settings-table settings-devices-table">
                 <thead>
@@ -730,23 +1161,229 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.settings-devices-columns {
-    display: flex;
+.settings-devices-toolbar {
+    align-items: flex-start;
+    gap: 8px 12px;
+}
+.settings-devices-toolbar-left,
+.settings-devices-toolbar-right {
     flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 14px;
-    margin-block: 8px 12px;
+    gap: 8px;
 }
-.settings-devices-column-option {
-    margin: 0;
+.settings-devices-toolbar-right {
+    margin-inline-start: auto;
 }
-.settings-devices-export {
+.settings-devices-search {
+    flex: 1 1 180px;
+    max-width: 360px;
+    min-width: 140px;
+}
+.settings-devices-disclosure {
+    position: relative;
+}
+.settings-devices-toolbar .eb-button {
     display: inline-flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
 }
-.settings-devices-columns-reset {
+.settings-devices-toolbar .eb-button:focus-visible,
+.settings-devices-panel button:focus-visible,
+.settings-devices-panel input:focus-visible {
+    outline: 2px solid var(--eb-focus-ring, #b54300);
+    outline-offset: 2px;
+}
+.settings-devices-caret {
+    font-size: 0.75em;
+    line-height: 1;
+}
+.settings-devices-dirty-dot {
+    color: var(--settings-orange, #b54300);
+    font-weight: 700;
+}
+.settings-devices-panel {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 40;
+    box-sizing: border-box;
+    width: min(320px, calc(100vw - 24px));
+    max-height: min(70dvh, 520px);
+    overflow-y: auto;
+    padding: 8px;
+    border: 1px solid var(--settings-border, rgba(0, 0, 0, 0.14));
+    border-radius: 6px;
+    background: var(--settings-surface, #ffffff);
+    color: var(--eb-text-primary, #1f2328);
+    box-shadow: var(--eb-shadow-md, 0 6px 18px rgba(0, 0, 0, 0.18));
+}
+.settings-devices-views-menu {
+    width: min(280px, calc(100vw - 24px));
+}
+.settings-devices-export-menu {
+    left: auto;
+    right: 0;
+    width: min(250px, calc(100vw - 24px));
+}
+.settings-devices-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.92rem;
+    text-align: left;
+    cursor: pointer;
+}
+.settings-devices-menu-item:hover,
+.settings-devices-menu-item:focus-visible {
+    background: var(--eb-bg-hover, #e8edf3);
+}
+.settings-devices-menu-item.is-active {
+    background: var(--eb-accent-soft, #fff1e7);
+    font-weight: 600;
+}
+.settings-devices-menu-item:disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+.settings-devices-radio {
+    flex: 0 0 auto;
+    width: 1em;
+    color: var(--settings-orange, #b54300);
+    font-size: 0.85em;
+}
+.settings-devices-menu-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.settings-devices-dirty-flag {
     margin-inline-start: auto;
+    padding-inline-start: 8px;
+    color: var(--settings-orange, #b54300);
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.settings-devices-menu-separator {
+    height: 1px;
+    margin: 6px 4px;
+    background: var(--settings-border, rgba(0, 0, 0, 0.14));
+}
+.settings-devices-save-current {
+    color: var(--settings-orange, #b54300);
+    font-weight: 600;
+}
+.settings-devices-export-note {
+    margin: 0 0 6px;
+    padding: 4px 8px 8px;
+    border-bottom: 1px solid var(--settings-border, rgba(0, 0, 0, 0.14));
+    color: var(--eb-text-secondary, #57606a);
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+.settings-devices-columns {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.settings-devices-column-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    margin: 0;
+    padding: 2px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.settings-devices-column-option:hover {
+    background: var(--eb-bg-hover, #e8edf3);
+}
+.settings-devices-column-option.is-disabled {
+    cursor: not-allowed;
+}
+.settings-devices-column-option input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--settings-orange, #b54300);
+}
+.settings-devices-save-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--settings-border, rgba(0, 0, 0, 0.14));
+}
+.settings-devices-view-name-label {
+    color: var(--eb-text-secondary, #57606a);
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+.settings-devices-view-name {
+    min-height: 36px;
+    width: 100%;
+}
+.settings-devices-panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.settings-devices-panel-actions .eb-button {
+    flex: 1 1 auto;
+    justify-content: center;
+}
+.settings-devices-columns-reset {
+    flex-basis: 100%;
+}
+@media (max-width: 599px) {
+    .settings-devices-toolbar {
+        position: relative;
+        gap: 8px;
+    }
+    .settings-devices-disclosure {
+        position: static;
+    }
+    .settings-devices-search {
+        order: 3;
+        flex: 1 1 100%;
+        max-width: none;
+        min-width: 0;
+    }
+    .settings-devices-toolbar-left {
+        order: 1;
+    }
+    .settings-devices-toolbar-right {
+        order: 2;
+    }
+    .settings-devices-panel {
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        width: auto;
+        max-width: none;
+    }
+    .settings-devices-toolbar .eb-button {
+        min-height: 44px;
+    }
+    .settings-devices-menu-item,
+    .settings-devices-column-option {
+        min-height: 44px;
+    }
+    .settings-devices-column-option input {
+        width: 20px;
+        height: 20px;
+    }
+    .settings-devices-view-name {
+        min-height: 44px;
+    }
 }
 </style>
