@@ -1,0 +1,280 @@
+package org.eblocker.server.http.service;
+
+import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.network.NetworkStateMachine;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class WireGuardPeerServiceTest {
+
+    private static final String PRIVATE_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    private static final String PUBLIC_KEY = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=";
+    private static final String PRESHARED_KEY = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=";
+
+    private DataSource dataSource;
+    private WireGuardPeerSyncService peerSyncService;
+    private NetworkStateMachine networkStateMachine;
+    private Path fakeWg;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        dataSource = Mockito.mock(DataSource.class);
+        peerSyncService = Mockito.mock(WireGuardPeerSyncService.class);
+        networkStateMachine = Mockito.mock(NetworkStateMachine.class);
+        fakeWg = createFakeWg(false);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(Collections.emptyList());
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        Files.deleteIfExists(fakeWg);
+    }
+
+    @Test
+    void createPeerAllocatesAddressGeneratesKeysPersistsAndSyncs() throws Exception {
+        Mockito.when(dataSource.nextId(WireGuardPeer.class)).thenReturn(7);
+        Mockito.when(dataSource.save(Mockito.any(WireGuardPeer.class), Mockito.eq(7)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        WireGuardPeer peer = service(fakeWg).createPeer(" Phone ");
+
+        assertEquals(7, peer.getId());
+        assertEquals("Phone", peer.getName());
+        assertEquals("10.13.13.2/32", peer.getAllowedIp());
+        assertEquals(PRIVATE_KEY, peer.getPrivateKey());
+        assertEquals(PUBLIC_KEY, peer.getPublicKey());
+        assertEquals(PRESHARED_KEY, peer.getPresharedKey());
+        assertFalse(peer.isAllowLanAccess());
+
+        Mockito.verify(dataSource).save(peer, 7);
+        ArgumentCaptor<List<WireGuardPeer>> captor = ArgumentCaptor.forClass(List.class);
+        Mockito.verify(peerSyncService).synchronize(captor.capture());
+        assertEquals(List.of(peer), captor.getValue());
+        Mockito.verify(networkStateMachine).updateFirewall();
+    }
+
+    @Test
+    void createPeerAllocatesFirstFreeAddress() throws Exception {
+        WireGuardPeer first = peer(1, "10.13.13.2/32");
+        WireGuardPeer gapAfter = peer(2, "10.13.13.4/32");
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(first, gapAfter));
+        Mockito.when(dataSource.nextId(WireGuardPeer.class)).thenReturn(3);
+        Mockito.when(dataSource.save(Mockito.any(WireGuardPeer.class), Mockito.eq(3)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        WireGuardPeer created = service(fakeWg).createPeer("Tablet");
+        assertEquals("10.13.13.3/32", created.getAllowedIp());
+    }
+
+    @Test
+    void createPeerValidatesNameAndAddressExhaustion() {
+        WireGuardPeerService service = service(fakeWg);
+        assertThrows(IllegalArgumentException.class, () -> service.createPeer(null));
+        assertThrows(IllegalArgumentException.class, () -> service.createPeer("  "));
+        assertThrows(IllegalArgumentException.class, () -> service.createPeer("x".repeat(65)));
+        assertThrows(IllegalArgumentException.class, () -> service.createPeer("bad\nname"));
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine);
+
+        List<WireGuardPeer> full = new ArrayList<>();
+        for (int i = 2; i <= 254; i++) {
+            full.add(peer(i, "10.13.13." + i + "/32"));
+        }
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(full);
+        assertThrows(IllegalStateException.class, () -> service.createPeer("Full"));
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(), Mockito.anyInt());
+    }
+
+    @Test
+    void keyGenerationFailureDoesNotPersistOrSync() throws Exception {
+        Path failingWg = createFakeWg(true);
+        try {
+            IllegalStateException exception = assertThrows(IllegalStateException.class,
+                    () -> service(failingWg).createPeer("Phone"));
+            assertTrue(exception.getMessage().contains("exit code 9"));
+            Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(), Mockito.anyInt());
+            Mockito.verifyNoInteractions(peerSyncService, networkStateMachine);
+        } finally {
+            Files.deleteIfExists(failingWg);
+        }
+    }
+
+    @Test
+    void failedCreateSyncRollsBackPersistedAndRuntimeState() throws Exception {
+        WireGuardPeer existing = peer(1, "10.13.13.2/32");
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(existing));
+        Mockito.when(dataSource.nextId(WireGuardPeer.class)).thenReturn(2);
+        Mockito.when(dataSource.save(Mockito.any(WireGuardPeer.class), Mockito.eq(2)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        Mockito.doThrow(new IllegalStateException("sync failed"))
+                .doNothing().when(peerSyncService).synchronize(Mockito.anyList());
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service(fakeWg).createPeer("Phone"));
+        assertTrue(exception.getMessage().contains("rollback was attempted"));
+        Mockito.verify(dataSource).delete(WireGuardPeer.class, 2);
+        Mockito.verify(peerSyncService, Mockito.times(2)).synchronize(Mockito.anyList());
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+    }
+
+    @Test
+    void saveFailureDoesNotSyncOrRollback() throws Exception {
+        Mockito.when(dataSource.nextId(WireGuardPeer.class)).thenReturn(2);
+        Mockito.when(dataSource.save(Mockito.any(WireGuardPeer.class), Mockito.eq(2))).thenReturn(null);
+        assertThrows(IllegalStateException.class, () -> service(fakeWg).createPeer("Phone"));
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine);
+    }
+
+    @Test
+    void deletePeerRevokesRuntimeBeforePersistentDeleteAndRefreshesFirewall() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing, (WireGuardPeer) null);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(existing));
+
+        assertTrue(service(fakeWg).deletePeer(7));
+
+        InOrder order = Mockito.inOrder(peerSyncService, dataSource, networkStateMachine);
+        order.verify(peerSyncService).synchronize(Collections.emptyList());
+        order.verify(dataSource).delete(WireGuardPeer.class, 7);
+        order.verify(dataSource).get(WireGuardPeer.class, 7);
+        order.verify(networkStateMachine).updateFirewall();
+    }
+
+    @Test
+    void missingPeerDeleteReturnsFalse() {
+        Mockito.when(dataSource.get(WireGuardPeer.class, 404)).thenReturn(null);
+        assertFalse(service(fakeWg).deletePeer(404));
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine);
+    }
+
+    @Test
+    void failedPersistentDeleteRestoresRuntimePeerSet() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(existing));
+        Mockito.doThrow(new IllegalStateException("redis delete failed"))
+                .when(dataSource).delete(WireGuardPeer.class, 7);
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service(fakeWg).deletePeer(7));
+        assertTrue(exception.getMessage().contains("runtime rollback was attempted"));
+        Mockito.verify(peerSyncService, Mockito.times(2)).synchronize(Mockito.anyList());
+    }
+
+    @Test
+    void setLanAccessPersistsThenRefreshesFirewall() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.save(existing, 7)).thenReturn(existing);
+
+        assertTrue(service(fakeWg).setLanAccess(7, true));
+        assertTrue(existing.isAllowLanAccess());
+
+        InOrder order = Mockito.inOrder(dataSource, networkStateMachine);
+        order.verify(dataSource).save(existing, 7);
+        order.verify(networkStateMachine).updateFirewall();
+        Mockito.verifyNoInteractions(peerSyncService);
+    }
+
+    @Test
+    void setLanAccessIdempotentPersistedPolicyOnlyRefreshesFirewall() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        existing.setAllowLanAccess(true);
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+
+        assertTrue(service(fakeWg).setLanAccess(7, true));
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(), Mockito.anyInt());
+        Mockito.verify(networkStateMachine).updateFirewall();
+    }
+
+    @Test
+    void setLanAccessMissingPeerReturnsFalse() {
+        Mockito.when(dataSource.get(WireGuardPeer.class, 404)).thenReturn(null);
+        assertFalse(service(fakeWg).setLanAccess(404, true));
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine);
+    }
+
+    @Test
+    void failedFirewallRefreshRollsBackLanAccessPolicy() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.save(existing, 7)).thenReturn(existing);
+        Mockito.doThrow(new IllegalStateException("firewall failed"))
+                .doNothing().when(networkStateMachine).updateFirewall();
+
+        assertThrows(IllegalStateException.class, () -> service(fakeWg).setLanAccess(7, true));
+        assertFalse(existing.isAllowLanAccess());
+        Mockito.verify(dataSource, Mockito.times(2)).save(existing, 7);
+        Mockito.verify(networkStateMachine, Mockito.times(2)).updateFirewall();
+    }
+
+    @Test
+    void reconcileUsesDataSourceAsSourceOfTruthAndWipeClearsSequence() {
+        List<WireGuardPeer> peers = List.of(peer(1, "10.13.13.2/32"), peer(2, "10.13.13.3/32"));
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(peers);
+        WireGuardPeerService service = service(fakeWg);
+        service.reconcilePeers();
+        Mockito.verify(peerSyncService).synchronize(peers);
+
+        service.deleteAllPeers();
+        Mockito.verify(dataSource).deleteAll(WireGuardPeer.class);
+        Mockito.verify(dataSource).setIdSequence(WireGuardPeer.class, 0);
+    }
+
+    private WireGuardPeerService service(Path wg) {
+        return new WireGuardPeerService(dataSource, peerSyncService, networkStateMachine, wg.toString());
+    }
+
+    private WireGuardPeer peer(int id, String allowedIp) {
+        WireGuardPeer peer = new WireGuardPeer();
+        peer.setId(id);
+        peer.setName("Peer " + id);
+        peer.setAllowedIp(allowedIp);
+        peer.setPrivateKey(PRIVATE_KEY);
+        peer.setPublicKey(PUBLIC_KEY);
+        peer.setPresharedKey(PRESHARED_KEY);
+        return peer;
+    }
+
+    private Path createFakeWg(boolean fail) throws IOException {
+        Path script = Files.createTempFile("fake-wg-", ".sh");
+        String body;
+        if (fail) {
+            body = "#!/bin/sh\necho fake failure >&2\nexit 9\n";
+        } else {
+            body = "#!/bin/sh\ncase \"$1\" in\n"
+                    + "  genkey) printf '" + PRIVATE_KEY + "\\n' ;;\n"
+                    + "  pubkey) cat >/dev/null; printf '" + PUBLIC_KEY + "\\n' ;;\n"
+                    + "  genpsk) printf '" + PRESHARED_KEY + "\\n' ;;\n"
+                    + "  *) exit 2 ;;\nesac\n";
+        }
+        Files.write(script, body.getBytes(StandardCharsets.UTF_8));
+        try {
+            Files.setPosixFilePermissions(script, Set.of(PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
+        } catch (UnsupportedOperationException e) {
+            assertTrue(script.toFile().setExecutable(true));
+        }
+        return script;
+    }
+}

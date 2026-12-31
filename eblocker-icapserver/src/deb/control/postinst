@@ -112,6 +112,10 @@ if [ "$1" = configure ]; then
 
     ensure_key_permissions
 
+    # WireGuard (developer experiment): root-only configuration directory
+    # writable by the helper inside the service sandbox.
+    install -d -m 700 -o root -g root /etc/wireguard
+
     # Generate per-install keystore/truststore secrets and rekey existing JKS files idempotently.
     # Runtime has no legacy password fallback; if migration cannot complete, services refuse to
     # start with an actionable error instead of using shared passwords. Keep package configure

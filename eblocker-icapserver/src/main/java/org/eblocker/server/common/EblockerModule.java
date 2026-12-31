@@ -151,6 +151,7 @@ import org.eblocker.server.http.controller.TransactionRecorderController;
 import org.eblocker.server.http.controller.UpdateController;
 import org.eblocker.server.http.controller.UserAgentController;
 import org.eblocker.server.http.controller.UserController;
+import org.eblocker.server.http.controller.WireGuardServerController;
 import org.eblocker.server.http.controller.wrapper.ControllerWrapperFactory;
 import org.eblocker.server.http.security.DashboardAuthorizationProcessor;
 import org.eblocker.server.http.server.EblockerHttpsServer;
@@ -177,6 +178,7 @@ import org.eblocker.server.http.service.RestoreFromBackupService;
 import org.eblocker.server.http.service.ShutdownExecutorService;
 import org.eblocker.server.http.service.SystemStatusService;
 import org.eblocker.server.http.service.UserService;
+import org.eblocker.server.http.service.WireGuardServerService;
 import org.eblocker.server.icap.filter.FilterManager;
 import org.eblocker.server.icap.filter.bpjm.BpjmFilterService;
 import org.eblocker.server.icap.resources.ResourceHandler;
@@ -310,6 +312,7 @@ public class EblockerModule extends BaseModule {
         bind(TorExitNodeCountries.class);
         bind(TrafficAccounter.class);
         bind(UserService.class);
+        bind(WireGuardServerService.class);
 
         install(new FactoryModuleBuilder().build(OpenVpnChannelFactory.class));
         install(new FactoryModuleBuilder().build(OpenVpnClientFactory.class));
@@ -551,6 +554,12 @@ public class EblockerModule extends BaseModule {
     @Singleton
     public DeveloperController developerController() {
         return ControllerWrapperFactory.wrap(DeveloperController.class);
+    }
+
+    @Provides
+    @Singleton
+    public WireGuardServerController wireGuardServerController() {
+        return ControllerWrapperFactory.wrap(WireGuardServerController.class);
     }
 
     @Provides

@@ -25,6 +25,7 @@ import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.data.NetworkIp6Configuration;
 import org.eblocker.server.common.data.NetworkStateId;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
 import org.eblocker.server.common.util.Ip6Utils;
 import org.eblocker.server.http.service.DeviceService;
@@ -33,6 +34,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -221,13 +223,36 @@ public abstract class NetworkServicesBase implements NetworkServices {
         arpSpooferFuture = null;
     }
 
-    protected abstract void enableFirewall(Set<Device> allDevices, Collection<OpenVpnClientState> vpnClients, boolean masquerade, boolean enableSSL, boolean enableEblockerDns, boolean enableEblockerMobile, boolean enableMalwareSet);
+    protected abstract boolean enableFirewall(Set<Device> allDevices,
+                                              Collection<OpenVpnClientState> vpnClients,
+                                              Collection<WireGuardPeer> wireGuardPeers,
+                                              boolean masquerade,
+                                              boolean enableSSL,
+                                              boolean enableEblockerDns,
+                                              boolean enableEblockerMobile,
+                                              boolean enableWireGuardServer,
+                                              boolean enableMalwareSet);
+
+    protected boolean enableFirewall(Set<Device> allDevices, Collection<OpenVpnClientState> vpnClients,
+                                     boolean masquerade, boolean enableSSL, boolean enableEblockerDns,
+                                     boolean enableEblockerMobile, boolean enableMalwareSet) {
+        return enableFirewall(allDevices, vpnClients, Collections.emptyList(), masquerade, enableSSL,
+                enableEblockerDns, enableEblockerMobile, false, enableMalwareSet);
+    }
 
     @Override
-    public void enableFirewall(boolean masquerade, boolean enableSSL, boolean enableEblockerMobile, boolean enableMalwareSet) {
+    public boolean enableFirewall(boolean masquerade, boolean enableSSL, boolean enableEblockerMobile, boolean enableMalwareSet) {
+        return enableFirewall(masquerade, enableSSL, enableEblockerMobile, false, enableMalwareSet);
+    }
+
+    @Override
+    public boolean enableFirewall(boolean masquerade, boolean enableSSL, boolean enableEblockerMobile,
+                                  boolean enableWireGuardServer, boolean enableMalwareSet) {
         Set<Device> allDevices = getDevices();
         Collection<OpenVpnClientState> vpnClients = dataSource.getAll(OpenVpnClientState.class);
-        enableFirewall(allDevices, vpnClients, masquerade, enableSSL, eblockerDnsServer.isEnabled(), enableEblockerMobile, enableMalwareSet);
+        Collection<WireGuardPeer> wireGuardPeers = dataSource.getAll(WireGuardPeer.class);
+        return enableFirewall(allDevices, vpnClients, wireGuardPeers, masquerade, enableSSL,
+                eblockerDnsServer.isEnabled(), enableEblockerMobile, enableWireGuardServer, enableMalwareSet);
     }
 
     public boolean healDevice(Device device) {

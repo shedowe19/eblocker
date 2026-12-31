@@ -497,6 +497,106 @@ clients must re-trust the new CA) and clear certificate cache (existing
   64 KB output cap.
 * System status summary: uptime, load, memory, disk and interfaces/routes.
 
+### WireGuard (developer experiment, Phase 1 Lite backend)
+
+Phase 1 provides the **server Lite** backend only: developer-gated,
+IPv4-only (`wg0` `10.13.13.1/24`, UDP/51820), full-tunnel client profiles
+(`AllowedIPs = 0.0.0.0/0`), no DNS directive, no IPv6 tunnel and no provider
+mode. The Developer page's WireGuard tab/Vue UI is a follow-up PR; the
+backend/API contract below is complete and documented for that UI.
+
+* **Mode and persistence:** experiment mode (`AUS` default, `LITE`; `FULL`
+  is rejected fail-closed with 409 `mode_full_not_supported` in Phase 1) is
+  stored atomically in `/opt/eblocker-icap/developer/wireguard-experiment.json`
+  (`0600`, directory `0700`, removed by factory reset/teardown). Peers and
+  endpoint live in the DataSource; peer private/preshared keys use
+  `@JsonEncrypt`. Server keys/config live root-only in `/etc/wireguard/`.
+* **Gating and teardown:** every route below requires admin-console auth and
+  active Developer Mode (`403 adminconsole.developer.error.inactive`
+  otherwise). Developer Mode active state is re-checked inside the service
+  lock before any transition/reset, so a concurrent deactivation wipe cannot
+  be followed by a new LITE start. In mode `AUS`, endpoint (GET/PUT), peers
+  (GET/POST/DELETE), LAN access, client-config and qrcode are **not served**:
+  they return `409 adminconsole.developer.error.wireguardModeInactive` and
+  never call the helper, generate keys/files or mutate persisted state;
+  `status`, `preflight`, `mode`, `reset` remain available, and routing stays
+  `404` unless mode is `FULL` (unreachable in Phase 1). Boot without an
+  active token, Developer Mode deactivation, factory reset and backup restore
+  (until #94) stop `wg0` and wipe mode file, peers, endpoint and
+  `/etc/wireguard/wg0.{conf,key,pub,ip6}`; backup restore does this after
+  password verification and before providers run. OpenVPN Mobile active
+  blocks `AUS → LITE` with `409` and check results (`openvpn_server_active`);
+  active VPN Connect profiles only warn. Firewall apply results now propagate
+  from `FirewallConfigurationBase`/`NetworkServicesUnix` through
+  `NetworkStateMachine.updateFirewall()`; a failed apply aborts/rolls back a
+  LITE transition (and rolls back AUS only to a previously running state).
+  Start/disable failures return HTTP 500 with safe locale keys
+  (`adminconsole.developer.error.wireguardEnableFailed` / `...DisableFailed`)
+  instead of unwrapping to internal cause text.
+* **API under `/api/adminconsole/developer/wireguard`:**
+  * `GET /status` → `mode`, `enabled`, `runtime` (`iface`, `service`, `wg`,
+    `peers`, `error`, `moduleAvailable`, `toolsAvailable`, secret-free
+    `peerTelemetry`), `serverPublicKey`, `peerCount`, `lastError`, `ipv6`
+    (`available`, `featureEnabled`, `globalAddressPresent`,
+    `forwardingEnabled`, `natAvailable`, `prefix`, `dnsPushed:false`,
+    `routingApi:false`, `leakWarning`) and `capabilities`
+    (`routingApi:false`, `ipv6Tunnel:false`, `dnsPush:false`, `phase:1`).
+  * `GET /preflight?targetMode=LITE` → `WireGuardPreflightReport`
+    (`targetMode`, `currentMode`, `passed`, `blocked`, `warnings`,
+    `requiresConfirmation`, `checks[]` with `id`, `status`
+    `PASS|WARN|FAIL`, `messageKey`
+    `adminconsole.developer.wireguard.check.<id>`, `value`).
+  * `PUT /mode` `{mode:"AUS"|"LITE", confirmWarnings?:boolean}` → status view
+    on success; `409` body is the preflight report with `error`
+    (`openvpn_server_active`, `mode_full_not_supported`,
+    `warnings_require_confirmation`, `preflight_failed`,
+    `endpoint_invalid`). Warnings (e.g. IPv6-active Lite leak warning,
+    missing endpoint, active VPN Connect) require `confirmWarnings=true`.
+  * `GET/PUT /endpoint` (`{type,host}`: `FIXED_IP`, `DYN_DNS`,
+    `EBLOCKER_DYN_DNS`; IPv4 literal or bare DNS name; port fixed 51820;
+    IPv6 endpoints rejected in Lite; endpoint save failure returns 500
+    `adminconsole.developer.error.wireguardEndpointSaveFailed`). Requires
+    `LITE` (or later `FULL`), otherwise `409 wireguardModeInactive`.
+  * `GET /peers`, `POST /peers` `{name}` (201), `DELETE /peers/{id}`,
+    `PUT /peers/{id}/lan-access` (boolean body) → secret-free peer views;
+    all require `LITE`/`FULL`, otherwise `409 wireguardModeInactive` with no
+    key/file generation.
+  * `GET /peers/{id}/client-config` and `/qrcode` (PNG) contain the peer
+    private key; both require `LITE`/`FULL` (409 `wireguardModeInactive` in
+    `AUS`) and set `Cache-Control: no-store` (and `Pragma: no-cache`).
+  * `PUT /peers/{id}/routing` is registered for the Full seam but returns
+    `404 wireguardRoutingUnavailable` while mode != `FULL`.
+  * `POST /reset` wipes mode/peers/endpoint/keys/conf and refreshes firewall
+    (confirmed in UI).
+  * Error message keys added to DE/EN `ADMINCONSOLE.DEVELOPER.ERROR` and
+    check labels to `ADMINCONSOLE.DEVELOPER.WIREGUARD.CHECK.*`.
+* **Preflight checks / IPv6 facts:** `developer_mode`, `mode_supported`,
+  `openvpn_server`, `wireguard_helper`, `wireguard_module`,
+  `wireguard_tools`, `ipv4_default_route`, `wireguard_config_dir`,
+  `stale_wireguard_interface`, `endpoint`, `dns`, `vpn_connect`,
+  `ipv6_feature`, `ipv6_global_address`, `ipv6_forwarding`, `ipv6_nat`,
+  `ipv6_lite_leak`. IPv6 checks are read-only facts; on IPv6-active networks
+  `ipv6_lite_leak` is `WARN` (client IPv6 is not tunneled in Lite).
+* **Helper/packaging/firewall:** root helper
+  `/opt/eblocker-icap/scripts/wireguard-server-control` (`init|start|stop|
+  restart|apply-peers|export-private-key|import-private-key|
+  clear-private-key|public-key|status-json`) runs via `script_wrapper`; it
+  validates owner-`icapd` regular transfer files (link count 1, size cap,
+  line whitelist for peers), writes `/etc/wireguard/wg0.*` 0700/0600, never
+  logs keys and fails `start` if `wg0`/`wg-quick@wg0.service` does not come
+  up. `wireguard-tools` is a package dependency; `icapserver.service` adds
+  `/etc/wireguard` to `ReadWritePaths` and postinst creates it `0700`.
+  IPv4 firewall adds UDP/51820 INPUT allow, NAT44 for `10.13.13.0/24`
+  independent of global masquerade, per-peer RFC1918/link-local allow rules
+  only for valid canonical `10.13.13.2-254/32` peers with `allowLanAccess`,
+  and reject otherwise; `wg0` has no IPv6 rules in Lite.
+* **Phase 1 exclusions / seams:** no Vue UI (follow-up), no per-peer routing
+  editor/API behavior (`FULL`, Phase 2a), no IPv6 tunnel/NAT66/DNS push
+  (Phase 2b), no outgoing provider (Phase 3), no #94 backup provider (save
+  seam only: helper export/import commands + restore teardown), no Device/
+  User authorization schema (Phase 4). Live handshake/tunnel verification is
+  a separate VM106 QA step; see the Phase 1 evidence report.
+
 ## Security model and limits
 
 * **Default posture unchanged and re-enforced every boot:**

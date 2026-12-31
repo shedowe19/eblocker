@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 431
+**Keys:** 433
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -395,6 +395,8 @@ generation time.
 | `openvpn.server.client.unix-template` | `/opt/eblocker-icap/conf/openvpn-server-client.unix-template.conf` |  |
 | `openvpn.server.client.windows-template` | `/opt/eblocker-icap/conf/openvpn-server-client.windows-template.conf` |  |
 | `openvpn.server.client.macos-template` | `/opt/eblocker-icap/conf/openvpn-server-client.macos-template.conf` |  |
+| `wireguard.command` | `/usr/bin/wg` |  |
+| `wireguard.server.command` | `wireguard-server-control` |  |
 | `openvpn.server.port` | `1194` |  |
 | `openvpn.server.portforwarding.duration.connectiontest` | `60` |  |
 | `openvpn.server.portforwarding.duration.initial` | `60` |  |

@@ -209,7 +209,7 @@ public class NetworkStateMachineTest {
         // When a device is put on/removed from the whitelist
         initializeToLocalDhcpState();
         machine.deviceStateChanged();
-        verify(services).enableFirewall(true, enableSSL, false, false);
+        verify(services).enableFirewall(true, enableSSL, false, false, false);
         NetworkConfiguration cfg = defaultLocalDhcpConfiguration();
         verify(services).configureDhcpServer(cfg);
     }
@@ -219,7 +219,7 @@ public class NetworkStateMachineTest {
         // When a device is put on/removed from the whitelist
         initializeToExternalDhcpState();
         machine.deviceStateChanged();
-        verify(services).enableFirewall(true, enableSSL, false, false);
+        verify(services).enableFirewall(true, enableSSL, false, false, false);
         NetworkConfiguration cfg = defaultExternalDhcpConfiguration();
         verify(services, never()).configureDhcpServer(cfg);
         verify(dnsServer, never()).setDnsCustomResolver();
@@ -234,7 +234,7 @@ public class NetworkStateMachineTest {
 
         machine.deviceStateChanged(disabledDevice);
 
-        verify(services).enableFirewall(false, enableSSL, false, false);
+        verify(services).enableFirewall(false, enableSSL, false, false, false);
         verify(services).healDevice(disabledDevice);
         verify(services, never()).deprecateIp6(disabledDevice);
     }
@@ -248,7 +248,7 @@ public class NetworkStateMachineTest {
 
         machine.deviceStateChanged(disabledDevice);
 
-        verify(services).enableFirewall(true, enableSSL, false, false);
+        verify(services).enableFirewall(true, enableSSL, false, false, false);
         verify(services).configureDhcpServer(defaultLocalDhcpConfiguration());
         verify(services).deprecateIp6(disabledDevice);
         verify(services, never()).healDevice(disabledDevice);
@@ -263,7 +263,7 @@ public class NetworkStateMachineTest {
 
         machine.deviceStateChanged(disabledDevice);
 
-        verify(services).enableFirewall(true, enableSSL, false, false);
+        verify(services).enableFirewall(true, enableSSL, false, false, false);
         verify(services).deprecateIp6(disabledDevice);
         verify(services, never()).healDevice(disabledDevice);
     }
@@ -279,6 +279,26 @@ public class NetworkStateMachineTest {
 
         verify(services, never()).healDevice(enabledDevice);
         verify(services, never()).deprecateIp6(enabledDevice);
+    }
+
+    @Test
+    public void wireGuardServerStateIsPassedToFirewall() {
+        initializeToLocalDhcpState();
+        when(dataSource.getWireGuardServerState()).thenReturn(true);
+        machine.deviceStateChanged();
+        verify(services).enableFirewall(true, enableSSL, false, true, false);
+    }
+
+    @Test
+    public void updateFirewallThrowsWhenFirewallApplyFails() {
+        when(dataSource.getCurrentNetworkState()).thenReturn(NetworkStateId.PLUG_AND_PLAY);
+        when(services.enableFirewall(Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(false);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, machine::updateFirewall);
+
+        when(services.enableFirewall(Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true);
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(machine::updateFirewall);
     }
 
     private NetworkConfiguration defaultExternalDhcpConfiguration() {

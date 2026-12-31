@@ -186,6 +186,25 @@ public class ConfigurationBackupServiceTest {
     }
 
     @Test
+    public void testImportInvokesWireGuardRestoreTeardownHookButVerifyDoesNot() throws IOException {
+        WireGuardServerService wireGuardServerService = Mockito.mock(WireGuardServerService.class);
+        java.util.concurrent.atomic.AtomicInteger teardownCalls = new java.util.concurrent.atomic.AtomicInteger();
+        Mockito.doAnswer(invocation -> {
+            teardownCalls.incrementAndGet();
+            return null;
+        }).when(wireGuardServerService).wipeForRestore();
+        service.setWireGuardRestoreTeardown(wireGuardServerService);
+
+        byte[] backup = exportBackup(password);
+        service.verifyConfiguration(new ByteArrayInputStream(backup), password);
+        assertEquals(0, teardownCalls.get());
+
+        service.importConfiguration(new ByteArrayInputStream(backup), password);
+        assertEquals(1, teardownCalls.get());
+        Mockito.verify(wireGuardServerService).wipeForRestore();
+    }
+
+    @Test
     public void testImportPropagatesSessionInvalidationFromProvider() throws IOException {
         Mockito.when(generalSettingsBP.isSessionInvalidated()).thenReturn(true);
         byte[] backup = exportBackup(password);
