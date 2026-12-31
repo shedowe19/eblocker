@@ -95,7 +95,7 @@ export const helpTopics: HelpTopic[] = [
                         'Parental controls combine user profiles, blacklists and whitelists with access contingents for online time.',
                         'HTTPS support enables URL-precise filtering and the HTTPS Shield when the eBlocker root certificate is trusted on the devices.',
                         'Tor or a VPN connection can hide your public IP address; eBlocker Mobile provides secure access to your home network while you are on the move.',
-                        'Encrypted backups, updates, diagnostics, events and the Doctor help you operate eBlockerOS reliably.'
+                        'Password-protected backups, updates, diagnostics, events and the Doctor help you operate eBlockerOS reliably.'
                     ]
                 },
                 {
@@ -120,7 +120,7 @@ export const helpTopics: HelpTopic[] = [
                         'Der Jugendschutz verbindet Nutzerprofile, Blacklists und Whitelists mit Zugangskontingenten für die Online-Zeit.',
                         'Die HTTPS-Unterstützung ermöglicht URL-genaue Filter und den HTTPS-Shield, wenn das eBlocker-Stammzertifikat auf den Geräten vertrauenswürdig ist.',
                         'Tor oder ein VPN können deine öffentliche IP-Adresse verbergen; eBlocker Mobile ermöglicht unterwegs einen sicheren Zugriff auf dein Heimnetz.',
-                        'Verschlüsselte Backups, Updates, Diagnose, Ereignisse und der Doctor helfen dir beim zuverlässigen Betrieb von eBlockerOS.'
+                        'Passwortgeschützte Backups, Updates, Diagnose, Ereignisse und der Doctor helfen dir beim zuverlässigen Betrieb von eBlockerOS.'
                     ]
                 },
                 {
@@ -666,15 +666,15 @@ export const helpTopics: HelpTopic[] = [
             de: 'Backup und Wiederherstellung'
         },
         summary: {
-            en: 'Create a complete encrypted backup of your configuration and restore it via file or USB – including what is covered, which password is needed and how versions differ.',
-            de: 'Erstelle ein vollständiges verschlüsseltes Backup deiner Konfiguration und stelle es per Datei oder USB wieder her – mit Umfang, Passwort und Versionsunterschieden.'
+            en: 'Create a complete backup of your configuration and restore it via file or USB – including what is covered, which password is needed and how versions differ.',
+            de: 'Erstelle ein vollständiges Backup deiner Konfiguration und stelle es per Datei oder USB wieder her – mit Umfang, Passwort und Versionsunterschieden.'
         },
         sections: {
             en: [
                 {
                     heading: 'Creating a backup',
                     paragraphs: [
-                        'Under System > Backup you can save your configuration as an encrypted backup file (extension .eblcfg) in two ways: download it to your computer or write it directly to a USB flash drive. Every backup created today uses format v7 and always contains the complete configuration – there is no selection of individual areas.',
+                        'Under System > Backup you can save your configuration as a backup file (extension .eblcfg) in two ways: download it to your computer or write it directly to a USB flash drive. Every backup created today uses format v7 and always contains the complete configuration – there is no selection of individual areas.',
                         'Exporting needs a new backup password (up to 50 characters, entered twice). Keep it safe: it cannot be recovered and the backup cannot be restored without it.',
                         'If the export shows warnings, individual data was not saved (for example a local-only licence, missing cloud registration or a VPN profile that could not be exported).'
                     ]
@@ -686,11 +686,11 @@ export const helpTopics: HelpTopic[] = [
                     ],
                     bullets: [
                         'HTTPS: eBlocker root certificate and renewal CA, HTTPS on/off state and trusted apps and websites (modified app modules with their enabled states).',
-                        'Users and devices: users and profiles including PINs, device list and device settings, dashboard layout, custom domain filters and custom parental-control lists.',
+                        'Users and devices: users and profiles including PINs, device list and device settings (including saved IP addresses, online status and last-seen timestamps), dashboard layout, custom domain filters and custom parental-control lists.',
                         'Blockers: blocker settings, user-defined blockers, custom element-hiding rules, HTTPS Shield settings and the encrypted VirusTotal API key.',
                         'DNS and network: DNS firewall status, DNS resolvers, local DNS records and local DNS zones; network configuration including IPv6 router advertisements and IPv6 privacy extensions.',
                         'Anonymization and remote access: Tor exit countries, eBlocker Mobile (OpenVPN server including keys and state) and VPN client profiles including files and assigned devices.',
-                        'System and licence: language, time zone and regional settings, device scan interval, automatic enabling of new devices, Squid warning setting, product information, encrypted admin password hash and encrypted registration/licence data if a cloud registration exists.'
+                        'System and licence: language, time zone and regional settings, device scan interval, automatic enabling of new devices, Squid warning setting, product information, encrypted admin password hash and registration/licence data if a cloud registration exists.'
                     ]
                 },
                 {
@@ -701,40 +701,39 @@ export const helpTopics: HelpTopic[] = [
                     bullets: [
                         'Central domain rules (under Devices) are not yet included in backups.',
                         'A local licence entitlement is provided by the device itself and is not transferred by a backup.',
-                        'Runtime data such as events, logs, diagnostic reports, statistics, recordings, DNS cache contents, downloaded filter-list caches and the online status of devices.',
-                        'Device IP addresses are not restored; devices are discovered again in the network after the restore.',
+                        'Runtime data such as events, logs, diagnostic reports, statistics, recordings, DNS cache contents and downloaded filter-list caches.',
                         'If you skip key and secret restoration during import, HTTPS, OpenVPN and licence keys, the VirusTotal API key and the admin password from the backup are not applied.'
                     ]
                 },
                 {
                     heading: 'Backup password, certificates and keys',
                     paragraphs: [
-                        'The backup password protects the whole archive (v7: AES-256-GCM for encrypted values and HMAC-SHA256 authentication) and also encrypts the certificates and private keys it contains: the HTTPS CA, eBlocker Mobile OpenVPN keys, VPN client profiles, licence credentials, the admin password hash and the VirusTotal API key. There is no separate certificate password in the current format, and the backup password is not the administrator password.',
+                        'For format v7 the backup password authenticates the whole archive with HMAC-SHA256, and selected secret values are encrypted with AES-256-GCM. The file itself is not fully encrypted: users, devices, DNS, network and most other configuration data are readable as plaintext JSON inside the .eblcfg archive. Encrypted values include the HTTPS CA and renewal CA, eBlocker Mobile OpenVPN keys and shared secret, VPN client login passwords and external VPN profile files, the registration keystore password, the admin password hash and the VirusTotal API key. VPN client source configurations and inline profile contents are currently stored unencrypted in the backup (known limitation). There is no separate certificate password in the current format, and the backup password is not the administrator password.',
                         'For formats v6 and v7 the password is mandatory for every restore – even if you uncheck "Restore keys and secrets" and leave keys untouched. Older backups only need a password if their key material is to be restored.'
                     ]
                 },
                 {
                     heading: 'File and USB backup paths',
                     bullets: [
-                        'File download: System > Backup > Save settings. Enter a new backup password and download the .eblcfg file. Store file and password separately from the eBlocker.',
-                        'USB stick: System > Backup > Save settings to USB stick. Plug in a USB stick formatted with FAT32 (vfat) or exFAT, wait until it is detected, enter the new backup password and start. The backup is written as eblocker-config.eblcfg to the root of the stick (an existing file of that name is overwritten) and the stick is unmounted. Remove it only after the prompt.',
+                        'File download: System > Backup > "Save Settings...". Enter a new backup password and download the .eblcfg file. Store file and password separately from the eBlocker.',
+                        'USB stick: System > Backup > "Save settings to USB flash drive...". Plug in a USB stick formatted with FAT32 (vfat) or exFAT, wait until it is detected, enter the new backup password and start. The backup is written as eblocker-config.eblcfg to the root of the stick (an existing file of that name is overwritten) and the stick is unmounted. Remove it only after the prompt.',
                         'To migrate to a fresh installation: write a new eBlockerOS SD card (for example with Raspberry Pi Imager), power off the old eBlocker, insert the new card and the USB stick, connect network and power, and open the settings on eblocker.box. The backup must contain a readable network configuration; otherwise it is ignored at boot.'
                     ]
                 },
                 {
                     heading: 'Restoring settings',
                     paragraphs: [
-                        'From file: System > Backup > Restore settings. Select the .eblcfg file, leave "Restore keys and secrets" checked (default) or uncheck it to leave keys and secrets untouched, enter the backup password and click Check. Review the warnings, then Import. A reboot is required to apply the restored settings.',
-                        'From USB stick at boot: On a fresh installation with eblocker-config.eblcfg on the stick, the restore assistant opens after boot. Check keys, enter the backup password, check the backup, import it, and remove the USB stick when prompted (the stick is unmounted). The reboot button becomes available after removal.',
-                        'When keys and secrets are restored, the restored admin password takes effect immediately: if the backup contains an admin password hash, it is restored; if the backup was created without an admin password, the current admin password is removed. In both cases you are logged out and must log in again. Network changes can disconnect the current session; device IP addresses are assigned again by the network.',
-                        'Warnings after checking or importing list data that was not restored. If keys were skipped or a licence is local-only, those parts remain unchanged on the device.'
+                        'From file: System > Backup > "Restore Settings...". Select the .eblcfg file, leave "Restore keys and secrets" checked (default) or uncheck it to leave keys and secrets untouched, enter the backup password and click "Verify". Review the warnings, then click "Import". A reboot is required to apply the restored settings.',
+                        'From USB stick at boot: On a fresh installation with eblocker-config.eblcfg on the stick, the restore assistant opens after boot. Choose whether keys and secrets should be restored, enter the backup password and click "Verify". After verification, click "Import", then remove the USB stick when prompted. The reboot button becomes available once the stick has been removed (the boot restore does not unmount it automatically).',
+                        'When keys and secrets are restored, the restored admin password takes effect immediately: if the backup contains an admin password hash, it is restored; if the backup was created without an admin password, the current admin password is removed. In both cases you are logged out and must log in again. Network changes can disconnect the current session. Device records including their saved IP addresses are part of the backup, but saved IP addresses are not applied on restore: devices are discovered again and receive their addresses from the network.',
+                        'Warnings after verifying or importing list data that was not restored. If keys were skipped, those parts remain unchanged on the device.'
                     ]
                 },
                 {
                     heading: 'Supported backup versions',
                     bullets: [
                         'v7 (current): created by this version; encrypted values with AES-256-GCM, whole archive authenticated with HMAC-SHA256; password always required.',
-                        'v6: can still be checked and restored; password always required; encrypted values use the older encryption method.',
+                        'v6: can still be verified and restored; password always required; encrypted values use the older encryption method.',
                         'v1–v5 (legacy): old unauthenticated format. The UI shows a warning and only continues after you explicitly confirm that you trust the file. Scope depends on the version: v1 apps only, v2 plus devices, v3 plus Tor, v4 plus HTTPS keys, v5 full scope. Restoring keys from v4/v5 requires the correct backup password.',
                         'Other or unknown versions, corrupted files and files with failed integrity check are rejected before any settings are changed.'
                     ]
@@ -742,7 +741,7 @@ export const helpTopics: HelpTopic[] = [
                 {
                     heading: 'Factory reset',
                     paragraphs: [
-                        'A factory reset under System > Reset requires a current, complete v7 export. Create a backup first, select that exact file on the reset page and enter its backup password. The configuration must not change after the export and the verification is only valid for a short time; cancelling or changing the file invalidates it. Export warnings other than the local-licence-only notice block the reset.',
+                        'A factory reset under System > Reset (page heading "Factory Reset") requires a current, complete v7 export. Create a backup first, select that exact file on the reset page and enter its backup password. The configuration must not change after the export and the verification is only valid for a short time; cancelling or changing the file invalidates it. Export warnings other than the local-licence-only notice block the reset.',
                         'The reset deletes all settings, keys, registration and licence activation (a local licence is provisioned again by the device). Keep the backup file and password to restore your configuration afterwards via file or USB at boot.'
                     ]
                 }
@@ -751,7 +750,7 @@ export const helpTopics: HelpTopic[] = [
                 {
                     heading: 'Backup erstellen',
                     paragraphs: [
-                        'Unter „System“ > „Backup“ kannst du deine Konfiguration als verschlüsselte Sicherungsdatei (Endung .eblcfg) auf zwei Wegen speichern: als Datei auf deinen Computer herunterladen oder direkt auf einen USB-Stick schreiben. Jede heute erstellte Sicherung hat das Format v7 und enthält immer die vollständige Konfiguration – eine Auswahl einzelner Bereiche gibt es nicht.',
+                        'Unter „System“ > „Backup“ kannst du deine Konfiguration als Sicherungsdatei (Endung .eblcfg) auf zwei Wegen speichern: als Datei auf deinen Computer herunterladen oder direkt auf einen USB-Stick schreiben. Jede heute erstellte Sicherung hat das Format v7 und enthält immer die vollständige Konfiguration – eine Auswahl einzelner Bereiche gibt es nicht.',
                         'Für den Export brauchst du ein neues Passwort der Sicherungsdatei (bis zu 50 Zeichen, zweimal eingeben). Bewahre es sicher auf: Es kann nicht zurückgesetzt werden, und ohne es lässt sich die Sicherung nicht wiederherstellen.',
                         'Zeigt der Export Warnungen an, wurden einzelne Daten nicht gespeichert (zum Beispiel eine reine Lokallizenz, eine fehlende Cloud-Registrierung oder ein VPN-Profil, das nicht exportiert werden konnte).'
                     ]
@@ -763,11 +762,11 @@ export const helpTopics: HelpTopic[] = [
                     ],
                     bullets: [
                         'HTTPS: eBlocker-Stammzertifikat und Erneuerungs-CA, HTTPS-Status sowie vertrauenswürdige Apps und Websites (geänderte App-Module mit ihren Aktivierungszuständen).',
-                        'Benutzer und Geräte: Benutzer und Profile inklusive PINs, Geräteliste und Geräteeinstellungen, Dashboard-Aufteilung, eigene Domain-Filter und eigene Jugendschutz-Listen.',
+                        'Benutzer und Geräte: Benutzer und Profile inklusive PINs, Geräteliste und Geräteeinstellungen (inklusive gespeicherter IP-Adressen, Online-Status und Last-Seen-Zeitstempeln), Dashboard-Aufteilung, eigene Domain-Filter und eigene Jugendschutz-Listen.',
                         'Blocker: Blocker-Einstellungen, selbst angelegte Blocker, eigene Element-Ausblendregeln, HTTPS-Shield-Einstellungen und der verschlüsselte VirusTotal-API-Key.',
                         'DNS und Netzwerk: DNS-Firewall-Status, DNS-Resolver, lokale DNS-Einträge und lokale DNS-Zonen; Netzwerkkonfiguration inklusive IPv6-Router-Ankündigungen und IPv6-Privatsphäre-Erweiterungen.',
                         'Anonymisierung und Fernzugriff: Tor-Ausgangsländer, eBlocker Mobile (OpenVPN-Server inklusive Schlüssel und Status) sowie VPN-Client-Profile inklusive Dateien und zugeordneter Geräte.',
-                        'System und Lizenz: Sprache, Zeitzone und Regionseinstellungen, Geräte-Scan-Intervall, automatisches Aktivieren neuer Geräte, Squid-Warnung, Produktinformationen, verschlüsselter Admin-Passwort-Hash und verschlüsselte Registrierungs- bzw. Lizenzdaten, sofern eine Cloud-Registrierung besteht.'
+                        'System und Lizenz: Sprache, Zeitzone und Regionseinstellungen, Geräte-Scan-Intervall, automatisches Aktivieren neuer Geräte, Squid-Warnung, Produktinformationen, verschlüsselter Admin-Passwort-Hash und Registrierungs- bzw. Lizenzdaten, sofern eine Cloud-Registrierung besteht.'
                     ]
                 },
                 {
@@ -778,15 +777,14 @@ export const helpTopics: HelpTopic[] = [
                     bullets: [
                         'Zentrale Domain-Regeln (unter „Geräte“) sind noch nicht in Sicherungen enthalten.',
                         'Eine lokale Lizenzberechtigung wird vom Gerät selbst bereitgestellt und nicht durch eine Sicherung übertragen.',
-                        'Laufzeitdaten wie Ereignisse, Protokolle, Diagnoseberichte, Statistiken, Aufzeichnungen, DNS-Cache-Inhalte, heruntergeladene Filterlisten-Caches und der Online-Status von Geräten.',
-                        'Geräte-IP-Adressen werden nicht wiederhergestellt; Geräte werden nach der Wiederherstellung im Netzwerk neu erkannt.',
+                        'Laufzeitdaten wie Ereignisse, Protokolle, Diagnoseberichte, Statistiken, Aufzeichnungen, DNS-Cache-Inhalte und heruntergeladene Filterlisten-Caches.',
                         'Wenn du bei der Wiederherstellung Schlüssel und Geheimnisse überspringst, werden HTTPS-, OpenVPN- und Lizenzschlüssel, der VirusTotal-API-Key und das Admin-Passwort aus der Sicherung nicht übernommen.'
                     ]
                 },
                 {
                     heading: 'Passwort der Sicherungsdatei, Zertifikate und Schlüssel',
                     paragraphs: [
-                        'Das Passwort der Sicherungsdatei schützt das gesamte Archiv (v7: AES-256-GCM für verschlüsselte Werte und HMAC-SHA256 zur Authentifizierung) und verschlüsselt auch die enthaltenen Zertifikate und privaten Schlüssel: die HTTPS-CA, die OpenVPN-Schlüssel von eBlocker Mobile, VPN-Client-Profile, Lizenzzugangsdaten, den Admin-Passwort-Hash und den VirusTotal-API-Key. Ein separates Zertifikatspasswort gibt es im aktuellen Format nicht; das Passwort der Sicherungsdatei ist auch nicht das Administratorpasswort.',
+                        'Für das Format v7 authentifiziert das Passwort der Sicherungsdatei das gesamte Archiv mit HMAC-SHA256; ausgewählte Geheimnisse werden mit AES-256-GCM verschlüsselt. Die Datei selbst ist nicht vollständig verschlüsselt: Benutzer, Geräte, DNS, Netzwerk und die meisten anderen Einstellungen liegen als Klartext-JSON im .eblcfg-Archiv. Verschlüsselt sind die HTTPS-CA und Erneuerungs-CA, die OpenVPN-Schlüssel und das Shared Secret von eBlocker Mobile, die Anmelde-Passwörter und externen Profildateien der VPN-Clients, das Keystore-Passwort der Registrierung, der Admin-Passwort-Hash und der VirusTotal-API-Key. Die Quellkonfiguration und Inline-Inhalte von VPN-Client-Profilen werden derzeit unverschlüsselt in der Sicherung abgelegt (bekannte Einschränkung). Ein separates Zertifikatspasswort gibt es im aktuellen Format nicht; das Passwort der Sicherungsdatei ist auch nicht das Administratorpasswort.',
                         'In den Formaten v6 und v7 ist das Passwort bei jeder Wiederherstellung Pflicht – auch wenn du „Schlüssel und Geheimnisse wiederherstellen“ abwählst und die Schlüssel unangetastet bleiben. Ältere Sicherungen benötigen nur dann ein Passwort, wenn ihre Schlüssel wiederhergestellt werden sollen.'
                     ]
                 },
@@ -802,9 +800,9 @@ export const helpTopics: HelpTopic[] = [
                     heading: 'Einstellungen wiederherstellen',
                     paragraphs: [
                         'Aus Datei: „System“ > „Backup“ > „Einstellungen wiederherstellen...“. Wähle die .eblcfg-Datei, lasse „Schlüssel und Geheimnisse wiederherstellen“ angehakt (Standard) oder wähle es ab, um Schlüssel und Geheimnisse unangetastet zu lassen, gib das Passwort der Sicherungsdatei ein und klicke auf „Prüfen“. Prüfe die Warnungen und klicke dann auf „Importieren“. Damit die Einstellungen wirksam werden, ist ein Neustart erforderlich.',
-                        'Vom USB-Stick beim Start: Auf einer frischen Installation mit eblocker-config.eblcfg auf dem Stick öffnet sich nach dem Start der Wiederherstellungsassistent. Prüfe die Schlüssel-Option, gib das Passwort der Sicherungsdatei ein, prüfe die Sicherung, importiere sie und entferne den USB-Stick, sobald du dazu aufgefordert wirst (der Stick wird ausgehängt). Danach wird die Schaltfläche für den Neustart verfügbar.',
-                        'Wenn Schlüssel und Geheimnisse wiederhergestellt werden, gilt das wiederhergestellte Admin-Passwort sofort: Enthält die Sicherung einen Admin-Passwort-Hash, wird dieser wiederhergestellt; wurde die Sicherung ohne Admin-Passwort erstellt, wird das aktuelle Admin-Passwort entfernt. In beiden Fällen wirst du abgemeldet und musst dich neu anmelden. Netzwerkänderungen können die aktuelle Sitzung trennen; Geräte-IP-Adressen werden vom Netzwerk neu vergeben.',
-                        'Warnungen nach dem Prüfen oder Importieren listen Daten auf, die nicht wiederhergestellt wurden. Wurden Schlüssel übersprungen oder ist die Lizenz nur lokal, bleiben diese Teile auf dem Gerät unverändert.'
+                        'Vom USB-Stick beim Start: Auf einer frischen Installation mit eblocker-config.eblcfg auf dem Stick öffnet sich nach dem Start der Wiederherstellungsassistent. Lege fest, ob Schlüssel und Geheimnisse wiederhergestellt werden sollen, gib das Passwort der Sicherungsdatei ein und klicke auf „Prüfen“. Nach der Prüfung klicke auf „Importieren“ und entferne den USB-Stick, sobald du dazu aufgefordert wirst. Die Schaltfläche für den Neustart wird verfügbar, sobald der Stick entfernt wurde (die Wiederherstellung beim Start hängt den Stick nicht automatisch aus).',
+                        'Wenn Schlüssel und Geheimnisse wiederhergestellt werden, gilt das wiederhergestellte Admin-Passwort sofort: Enthält die Sicherung einen Admin-Passwort-Hash, wird dieser wiederhergestellt; wurde die Sicherung ohne Admin-Passwort erstellt, wird das aktuelle Admin-Passwort entfernt. In beiden Fällen wirst du abgemeldet und musst dich neu anmelden. Netzwerkänderungen können die aktuelle Sitzung trennen. Gerätedatensätze inklusive gespeicherter IP-Adressen sind Teil der Sicherung; die gespeicherten IP-Adressen werden bei der Wiederherstellung aber nicht übernommen: Geräte werden neu im Netzwerk erkannt und erhalten ihre Adressen vom Netzwerk.',
+                        'Warnungen nach dem Prüfen oder Importieren listen Daten auf, die nicht wiederhergestellt wurden. Wurden Schlüssel übersprungen, bleiben diese Teile auf dem Gerät unverändert.'
                     ]
                 },
                 {
@@ -819,7 +817,7 @@ export const helpTopics: HelpTopic[] = [
                 {
                     heading: 'Werkseinstellungen',
                     paragraphs: [
-                        'Für das Zurücksetzen auf Werkseinstellungen unter „System“ > „Werkseinstellungen“ ist ein aktueller, vollständiger Export im Format v7 erforderlich. Erstelle zuerst eine Sicherung, wähle genau diese Datei auf der Seite zum Zurücksetzen aus und gib ihr Passwort ein. Die Konfiguration darf sich nach dem Export nicht ändern, und die Prüfung ist nur kurzzeitig gültig; Abbrechen oder ein Dateiwechsel macht sie ungültig. Export-Warnungen außer dem Hinweis auf eine reine Lokallizenz verhindern das Zurücksetzen.',
+                        'Für das Zurücksetzen auf Werkseinstellungen unter „System“ > „Zurücksetzen“ (Seitenüberschrift „Werkseinstellungen“) ist ein aktueller, vollständiger Export im Format v7 erforderlich. Erstelle zuerst eine Sicherung, wähle genau diese Datei auf der Seite zum Zurücksetzen aus und gib ihr Passwort ein. Die Konfiguration darf sich nach dem Export nicht ändern, und die Prüfung ist nur kurzzeitig gültig; Abbrechen oder ein Dateiwechsel macht sie ungültig. Export-Warnungen außer dem Hinweis auf eine reine Lokallizenz verhindern das Zurücksetzen.',
                         'Das Zurücksetzen löscht alle Einstellungen, Schlüssel, Registrierung und Lizenzaktivierung (eine lokale Lizenz wird vom Gerät neu bereitgestellt). Bewahre Sicherungsdatei und Passwort auf, um deine Konfiguration danach per Datei oder USB-Stick beim Start wiederherzustellen.'
                     ]
                 }

@@ -79,11 +79,11 @@ describe('Inline help center', () => {
         const expected = {
             en: {
                 headings: ['Creating a backup', 'What is included', 'What is not included', 'Backup password, certificates and keys', 'File and USB backup paths', 'Restoring settings', 'Supported backup versions', 'Factory reset'],
-                text: ['v7', 'v6', 'v1–v5', '.eblcfg', 'FAT32', 'eblocker-config.eblcfg', 'no separate certificate password', 'restore keys', 'central domain rules', 'local licence entitlement', 'device ip addresses', 'admin password', 'reboot', 'USB stick', 'AES-256-GCM', 'HMAC-SHA256']
+                text: ['v7', 'v6', 'v1–v5', '.eblcfg', 'FAT32', 'eblocker-config.eblcfg', 'no separate certificate password', 'restore keys', 'central domain rules', 'local licence entitlement', 'online status', 'saved ip addresses are not applied on restore', 'admin password', 'reboot', 'USB stick', 'AES-256-GCM', 'HMAC-SHA256', 'not fully encrypted', 'plaintext json', 'source configurations and inline profile contents are currently stored unencrypted', 'click "verify"', '"save settings..."', '"save settings to usb flash drive..."']
             },
             de: {
                 headings: ['Backup erstellen', 'Was enthalten ist', 'Was nicht enthalten ist', 'Passwort der Sicherungsdatei, Zertifikate und Schlüssel', 'Sicherungswege: Datei und USB-Stick', 'Einstellungen wiederherstellen', 'Unterstützte Sicherungsversionen', 'Werkseinstellungen'],
-                text: ['v7', 'v6', 'v1–v5', '.eblcfg', 'FAT32', 'eblocker-config.eblcfg', 'separates zertifikatspasswort', 'schlüssel und geheimnisse', 'zentrale domain-regeln', 'lokale lizenzberechtigung', 'geräte-ip-adressen', 'admin-passwort', 'neustart', 'usb-stick', 'aes-256-gcm', 'hmac-sha256']
+                text: ['v7', 'v6', 'v1–v5', '.eblcfg', 'FAT32', 'eblocker-config.eblcfg', 'separates zertifikatspasswort', 'schlüssel und geheimnisse', 'zentrale domain-regeln', 'lokale lizenzberechtigung', 'online-status', 'gespeicherten ip-adressen werden bei der wiederherstellung aber nicht übernommen', 'admin-passwort', 'neustart', 'usb-stick', 'aes-256-gcm', 'hmac-sha256', 'nicht vollständig verschlüsselt', 'klartext-json', 'quellkonfiguration und inline-inhalte von vpn-client-profilen werden derzeit unverschlüsselt', '„prüfen“', '„einstellungen sichern...“', '„einstellungen auf usb-stick sichern...“']
             }
         } as const;
         for (const language of ['en', 'de'] as const) {
@@ -97,6 +97,33 @@ describe('Inline help center', () => {
             for (const needle of expected[language].text) {
                 expect(text).toContain(needle.toLocaleLowerCase(language));
             }
+            const sectionText = (heading: string) => {
+                const section = sections.find((item) => item.heading === heading)!;
+                return [section.heading, ...(section.paragraphs || []), ...(section.bullets || [])].join(' ').toLocaleLowerCase(language);
+            };
+            if (language === 'en') {
+                const excluded = sectionText('What is not included');
+                expect(excluded).not.toContain('online status');
+                expect(excluded).not.toContain('ip addresses');
+                expect(sectionText('What is included')).toContain('saved ip addresses, online status');
+                const restore = sectionText('Restoring settings');
+                expect(restore).toContain('click "verify"');
+                expect(restore).toContain('saved ip addresses are not applied on restore');
+                expect(restore).not.toContain('the stick is unmounted');
+                expect(sectionText('Factory reset')).toContain('system > reset');
+                expect(sectionText('Backup password, certificates and keys')).toContain('not fully encrypted');
+            } else {
+                const excluded = sectionText('Was nicht enthalten ist');
+                expect(excluded).not.toContain('online-status');
+                expect(excluded).not.toContain('ip-adressen');
+                expect(sectionText('Was enthalten ist')).toContain('gespeicherter ip-adressen, online-status');
+                const restore = sectionText('Einstellungen wiederherstellen');
+                expect(restore).toContain('„prüfen“');
+                expect(restore).toContain('gespeicherten ip-adressen werden bei der wiederherstellung aber nicht übernommen');
+                expect(restore).not.toContain('der stick wird ausgehängt');
+                expect(sectionText('Werkseinstellungen')).toContain('„system“ > „zurücksetzen“');
+                expect(sectionText('Passwort der Sicherungsdatei, Zertifikate und Schlüssel')).toContain('nicht vollständig verschlüsselt');
+            }
         }
     });
 
@@ -107,8 +134,10 @@ describe('Inline help center', () => {
             expect(overview.P2).toBeTruthy();
             expect(overview.P3).toBeTruthy();
             expect(overview.P1).not.toMatch(/vertrauenswürdigen Apps und Websites|personal, trustworthy apps and websites/i);
+            expect(overview.P1).not.toMatch(/verschlüsselten Datei|encrypted file/i);
             expect(overview.P1).toMatch(/vollständige eBlocker-Konfiguration|complete eBlocker configuration/);
             expect(overview.P2).toMatch(/Zertifikatspasswort|certificate password/i);
+            expect(overview.P2).toMatch(/unverschlüsselt|unencrypted/i);
             expect(overview.P3).toMatch(/Format v7|format v7/i);
         }
         expect(helpContent['system/configBackup/help-backup.template.html'].keys).toEqual([

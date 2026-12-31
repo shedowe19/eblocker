@@ -4770,8 +4770,8 @@
             },
             "BACKUP": {
                 "OVERVIEW": {
-                    "P1": "Hier kannst du deine vollständige eBlocker-Konfiguration in einer verschlüsselten Datei (.eblcfg) sichern – einschließlich HTTPS-Zertifikaten und Schlüsseln, Benutzern, Geräten, Blockern, DNS- und Netzwerkeinstellungen – und später wiederherstellen.",
-                    "P2": "Du kannst die Sicherungsdatei herunterladen oder auf einem USB-Stick speichern. Eine Sicherung umfasst immer den vollständigen Umfang und benötigt ein neues Passwort für die Sicherungsdatei, das auch die enthaltenen Zertifikate und Schlüssel schützt; ein separates Zertifikatspasswort gibt es nicht. Bewahre das Passwort sicher auf, es kann nicht zurückgesetzt werden.",
+                    "P1": "Hier kannst du deine vollständige eBlocker-Konfiguration in einer passwortgeschützten Sicherungsdatei (.eblcfg) sichern – einschließlich HTTPS-Zertifikaten und Schlüsseln, Benutzern, Geräten, Blockern, DNS- und Netzwerkeinstellungen – und später wiederherstellen.",
+                    "P2": "Du kannst die Sicherungsdatei herunterladen oder auf einem USB-Stick speichern. Eine Sicherung umfasst immer den vollständigen Umfang und benötigt ein neues Passwort für die Sicherungsdatei, das auch die enthaltenen Zertifikate, Schlüssel und einzelne Geheimnisse verschlüsselt; ein separates Zertifikatspasswort gibt es nicht. Das Archiv ist authentifiziert, die meisten Einstellungen liegen aber unverschlüsselt darin – bewahre die Sicherung daher sicher auf. Das Passwort kann nicht zurückgesetzt werden.",
                     "P3": "Zur Wiederherstellung wählst du die Sicherungsdatei aus, entscheidest ob Schlüssel und Geheimnisse wiederhergestellt werden sollen, prüfst sie und startest danach einen Neustart. Aktuelle Sicherungen haben Format v7, v6-Dateien bleiben lesbar; alte v1–v5-Dateien sind nicht authentifiziert und müssen ausdrücklich bestätigt werden. Das Hilfethema „Backup und Wiederherstellung“ listet alle enthaltenen und ausgelassenen Daten auf.",
                     "TITLE": "Einstellungen Sichern"
                 }

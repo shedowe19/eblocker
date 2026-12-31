@@ -397,7 +397,7 @@
             },
             "FILE_LABEL" : "Selected File",
             "INCLUDE_KEYS" : {
-                "IMPORT" : "Restore keys and secrets (HTTPS, OpenVPN, licence, admin password)",
+                "IMPORT" : "Restore keys and secrets (HTTPS, OpenVPN, license, admin password)",
                 "WARNING_SKIPPED" : "Encrypted keys and secrets will not be restored. The backup password is still required to authenticate the backup."
             },
             "LABEL" : {
@@ -4770,8 +4770,8 @@
             },
             "BACKUP" : {
                 "OVERVIEW" : {
-                    "P1" : "Here you can back up your complete eBlocker configuration in an encrypted file (.eblcfg) – including HTTPS certificates and keys, users, devices, blockers, DNS and network settings – and restore it later.",
-                    "P2" : "You can download the backup file or save it to a USB flash drive. A backup always covers the full scope and requires a new backup password that also protects the included certificates and keys; there is no separate certificate password. Keep the password safe, it cannot be recovered.",
+                    "P1" : "Here you can back up your complete eBlocker configuration in a password-protected backup file (.eblcfg) – including HTTPS certificates and keys, users, devices, blockers, DNS and network settings – and restore it later.",
+                    "P2" : "You can download the backup file or save it to a USB flash drive. A backup always covers the full scope and requires a new backup password that also encrypts the included certificates, keys and selected secrets; there is no separate certificate password. The archive is authenticated, but most settings are stored unencrypted, so keep it safe. The password cannot be recovered.",
                     "P3" : "To restore, select the backup file, choose whether keys and secrets should be restored, verify it and reboot afterwards. Current backups use format v7, v6 files remain readable; old v1–v5 files are not authenticated and need explicit confirmation. The help center topic “Backup and restore” lists all included and excluded data.",
                     "TITLE" : "Save settings"
                 }
