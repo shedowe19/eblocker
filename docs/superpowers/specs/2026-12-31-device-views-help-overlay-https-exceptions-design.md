@@ -751,3 +751,15 @@ land #88 first or fold the identifier change into P1.
   [configuration-reference.md](../../configuration-reference.md),
   [DEVELOPER_MODE.md](../../DEVELOPER_MODE.md) and
   [developer-mode design](2026-12-30-developer-mode-license-service-design.md).
+
+## 12. Maintainer decisions (2026-12-31)
+
+- **Q1 (#87 persistence):** per-browser `localStorage` `views.v2` with migration
+  from `columns.v1`; no backend endpoint.
+- **Q3 (#101 "Einmal testen"):** client-observed — temporary exception, user
+  retries the action in the app, eBlocker observes the next attempt; no active
+  TLS probe from the eBlocker.
+- **Q5 (#101 exact-host store):** new exact-host store for time-limited and
+  per-device HTTPS exceptions; legacy apps / trusted websites stay unchanged
+  and are shown explicitly when selected (no blanket subdomain allow).
+- The remaining questions stay open with the defaults proposed above.
