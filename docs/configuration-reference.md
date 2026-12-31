@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 426
+**Keys:** 427
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -121,6 +121,7 @@ generation time.
 | `kill.process.command` | `kill-process` |  |
 | `ping.process.command` | `ping` |  |
 | `updates.start.command` | `updates-start` |  |
+| `updates.start.automatic.command` | `updates-start-automatic` |  |
 | `updates.running.command` | `updates-running` |  |
 | `updates.downloadStart.command` | `updates-download-start` |  |
 | `updates.downloadRunning.command` | `updates-download-running` |  |

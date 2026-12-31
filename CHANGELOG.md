@@ -20,6 +20,67 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   checked targets visible on the current page, preserving the confirmed-save
   and retry behavior for suggested apps. The tables also show an empty row
   when no entries match.
+- **DNS: resolver statistics in context and mobile server metrics (#85):** the
+  "Open resolver statistics" action on the DNS status page now scrolls to and
+  focuses the existing inline resolver statistics heading (respecting reduced
+  motion) instead of navigating to the server list. The DNS server list keeps
+  all measurements on small screens: response time and reliability are no
+  longer hidden at 390 px, and compact mobile cards replace the table below
+  600 px without horizontal page scrolling.
+- **Parental controls – fragFINN list labelled as search-helper whitelist
+  (#91):** filter list ID 10 (`fragfinn`) and built-in profile 7 no longer
+  claim a curated positive list of ~12,000 child-friendly pages. List name,
+  descriptions, profile name/description, dashboard labels, bundled help and
+  legacy help articles (DE/EN) now state that only the five technical search
+  helper domains (`cse.google.com`, `googleapis.com`, `www.googleapis.com`,
+  `www.google.com`, `duckduckgo.com`) are whitelisted; unknown targets and
+  direct access to other sites stay blocked. IDs, profile binding and the
+  shipped whitelist are unchanged; the unused legacy `FragFinnProvider` feed
+  integration stays unconfigured because the former XML feed returns HTTP 404
+  and no rights-cleared export is available. Added list-config,
+  blocking-service, migration-ID and locale/help consistency tests.
+- **Dashboard – SSL background check without CA (#86):** the HTTPS card
+  only runs the background certificate test when a device and at least one
+  CA certificate with a valid serial number are available, checks the
+  current and renewal CA separately, and never posts `/ssl/test/undefined`.
+  The dashboard SSL status only sets `executeSslBackgroundCheck` when a CA
+  certificate exists, and `POST /ssl/test/{serialNumber}` now rejects
+  missing, empty, `undefined`, malformed or non-positive serial numbers
+  with HTTP 400 instead of 500. Added controller and dashboard/Vitest
+  regression tests for zero, one and two CAs and invalid serial headers.
+- **Updater: automatic updates deferred during sustained traffic (issue #80):**
+  automatic/timer-triggered updates (`updates-start-automatic` marker) now wait
+  for a quiet receive period before installing: 5 s samples from
+  `/proc/net/dev` over non-virtual interfaces (loopback, veth/docker/br-/tun/
+  tap/wg/tailscale/virbr/cni/flannel/kube/podman/dummy/zt excluded), active
+  traffic >= 8 KiB/s (default `EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=8`, 64
+  kbit/s, covering typical 128–192 kbit/s audio streams) resets a 30 s quiet
+  window, bounded to 900 s max wait; counter decrease resets the window and
+  missing counters/empty/list-only plans proceed immediately. Manual UI/API
+  updates use `updates-start` (clear the marker) and install immediately
+  without waiting. Environment settings live in
+  `/etc/default/eblocker-updater` (`EnvironmentFile=-/etc/default/eblocker-updater`):
+  `EBLOCKER_QUIET_UPDATE`, `EBLOCKER_QUIET_UPDATE_MAX_WAIT`,
+  `EBLOCKER_QUIET_UPDATE_WINDOW`, `EBLOCKER_QUIET_UPDATE_INTERVAL`,
+  `EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB`. All env values are bounded to
+  `1..86400` with overflow-safe validation/fallback. `DebianUpdater` captures
+  all `Update:` status lines and install progress lines; the Updating view
+  derives the wait state from the ordered lines: it shows a localized waiting
+  status plus reason only while waiting and restores install progress once a
+  proceed/limit/manual/install line follows (no sticky wait state). A running
+  automatic wait can be preempted by a manual `updates-start` via
+  `/run/eblocker-updater-now` (checked each sample). The automatic marker is
+  consumed before `apt-get update`/plan simulation and cleaned up on failure
+  paths. `/etc/default/eblocker-updater` is shipped as a dpkg conffile so
+  admin edits survive package upgrades. The removal guard logs the full plan
+  on refusal. Tests: deterministic fake-clock `test-quiet-network.sh` (23
+  scenarios incl. parser fixtures, threshold boundaries, rollover,
+  late/missing counters, sleep failure, list/empty plans, manual
+  bypass/preemption, disabled opt-out, overflow env, marker cleanup on
+  failure, 100× repeat) and extended `test-install-eblocker-updates.sh`
+  (incl. jdeb conffile config), both run by `verify.yml` whose package check
+  also verifies the deb `conffiles`; documented in `docs/RUNBOOK.md`,
+  `tests/README.md` and `docs/configuration-reference.md` (427 keys).
 - **Backup/restore and factory-reset follow-ups (PR #77; commits `608afe95`,
   `872d7a89`, `95387612`, `1002630b`, `6f4a8361`, `decb6a9c` and review-fix
   commits):**

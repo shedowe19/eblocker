@@ -3223,8 +3223,8 @@
             "DEFAULT_PROFILE" : {
                 "PARENTAL_CONTROL_DEFAULT_PROFILE_DESCRIPTION" : "This protection profile is automatically assigned to all existing and new devices.",
                 "PARENTAL_CONTROL_DEFAULT_PROFILE_NAME" : "Standard Profile",
-                "PARENTAL_CONTROL_FRAG_FINN_PROFILE_DESCRIPTION" : "This profile allows access to german web sites to be suitable for children as determined by fragFINN e.V.",
-                "PARENTAL_CONTROL_FRAG_FINN_PROFILE_NAME" : "fragFINN protection profile (GERMAN SITES ONLY)",
+                "PARENTAL_CONTROL_FRAG_FINN_PROFILE_DESCRIPTION" : "This profile only allows the five technical search helper domains used by the fragFINN search (cse.google.com, googleapis.com, www.googleapis.com, www.google.com and duckduckgo.com); all other websites are blocked. It does not include a curated positive list of child-friendly websites – pages linked from search results also remain blocked. In addition, daily usage is limited to two hours.",
+                "PARENTAL_CONTROL_FRAG_FINN_PROFILE_NAME" : "fragFINN profile for children up to 12 (search helpers only)",
                 "PARENTAL_CONTROL_FULL_2_PROFILE_DESCRIPTION" : "This profile is used as an example for kids that have access to their own devices (e.g., tablet-child1). Websites with inappropriate content are blocked permanently (e.g., pornography, violence, social networks, games and video portals). Internet access is restricted to 1 hour per day and is only possible between 7AM to 8PM.",
                 "PARENTAL_CONTROL_FULL_2_PROFILE_NAME" : "Example protection profile for kids with maximum usage time per day",
                 "PARENTAL_CONTROL_FULL_PROFILE_DESCRIPTION" : "Full protection without temporal limitation. The device should not be available for free access.",
@@ -3958,7 +3958,9 @@
                 "TITLE" : "Please wait...",
                 "UPDATING_DO_NOT_SHUTDOWN_WARNING" : "Do not disconnect the power supply!",
                 "UPDATING_RUNNING" : "Updates are in progress:",
-                "UPDATING_RUNNING_PROGRESS" : "% completed"
+                "UPDATING_RUNNING_PROGRESS" : "% completed",
+                "WAITING_FOR_QUIET_NETWORK" : "Waiting for a quiet network moment before installing the update.",
+                "WAITING_FOR_QUIET_NETWORK_REASON" : "Active network traffic was detected. Automatic installation continues once the network is quiet, at the latest after the configured maximum wait."
             },
             "TOOLBAR" : {
                 "TITLE" : "eBlocker Update"
