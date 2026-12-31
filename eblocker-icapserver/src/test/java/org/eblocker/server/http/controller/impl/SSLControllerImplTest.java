@@ -401,6 +401,64 @@ public class SSLControllerImplTest {
     }
 
     @Test
+    public void publicDownloadWhileDeviceLearningIsPendingDoesNotChangeAnyDevice() throws Exception {
+        EblockerCa ca = Mockito.mock(EblockerCa.class);
+        when(ca.getCertificate()).thenReturn(unitTestCaCertificateAndKey.getCertificate());
+        when(sslService.getCa()).thenReturn(ca);
+        when(sslService.getRenewalCa()).thenReturn(ca);
+        when(sessionStore.getSession(any())).thenThrow(new SessionStore.UnknownDeviceException());
+        Request request = Mockito.mock(Request.class);
+        Response response = Mockito.mock(Response.class);
+        assertPublicCertificate(controller.getCACertificateByteStream(request, response));
+        assertPublicCertificate(controller.getCACertificateByteStreamForFirefox(request, response));
+        assertPublicCertificate(controller.getRenewalCertificateByteStreamForFirefox(request, response));
+        Mockito.verifyNoInteractions(deviceService, networkStateMachine);
+    }
+
+    private void assertPublicCertificate(io.netty.buffer.ByteBuf bytes) throws Exception {
+        try {
+            String pem = bytes.toString(java.nio.charset.StandardCharsets.US_ASCII);
+            assertFalse(pem.contains("PRIVATE KEY"));
+            assertEquals(unitTestCaCertificateAndKey.getCertificate(),
+                    java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(
+                            new io.netty.buffer.ByteBufInputStream(bytes)));
+        } finally {
+            bytes.release();
+        }
+    }
+
+    @Test
+    public void knownCertificateClientStillGetsDeviceActivation() throws Exception {
+        EblockerCa ca = Mockito.mock(EblockerCa.class);
+        when(ca.getCertificate()).thenReturn(unitTestCaCertificateAndKey.getCertificate());
+        when(sslService.getCa()).thenReturn(ca);
+        Session session = Mockito.mock(Session.class);
+        when(sessionStore.getSession(any())).thenReturn(session);
+        when(session.getDeviceId()).thenReturn("client");
+        Device device = new Device();
+        device.setOperatingUser(5);
+        device.setSslEnabled(false);
+        when(deviceService.getDeviceById("client")).thenReturn(device);
+        UserModule user = Mockito.mock(UserModule.class);
+        when(userService.getUserById(5)).thenReturn(user);
+        when(user.getAssociatedProfileId()).thenReturn(7);
+        when(parentalControlService.getProfile(7)).thenReturn(Mockito.mock(UserProfileModule.class));
+        assertPublicCertificate(controller.getCACertificateByteStream(
+                Mockito.mock(Request.class), Mockito.mock(Response.class)));
+        assertTrue(device.isSslEnabled());
+        Mockito.verify(deviceService).updateDevice(device);
+        Mockito.verify(networkStateMachine).deviceStateChanged(device);
+    }
+
+    @Test
+    public void unexpectedSessionErrorsAreNotIgnored() {
+        when(sslService.getCa()).thenReturn(Mockito.mock(EblockerCa.class));
+        when(sessionStore.getSession(any())).thenThrow(new IllegalStateException());
+        Assertions.assertThrows(IllegalStateException.class, () -> controller.getCACertificateByteStream(
+                Mockito.mock(Request.class), Mockito.mock(Response.class)));
+    }
+
+    @Test
     public void testFirefoxCertificateDownloadWithoutCaReturnsNotFoundInsteadOfServerError() throws IOException {
         when(sslService.getCa()).thenReturn(null);
         Request request = Mockito.mock(Request.class);
