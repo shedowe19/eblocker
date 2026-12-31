@@ -41,7 +41,7 @@ import static org.junit.Assert.assertTrue;
 public class PublicListConfigurationTest {
 
     private static final String HAGEZI_PRO_DOMAINS_URL =
-            "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt";
+            "https://hagezi-mirror.dnsbunker.org/wildcard/pro-onlydomains.txt";
 
     @Test
     public void testParentalControlConfigHasOnlyPublicProviders() throws IOException {
@@ -119,13 +119,13 @@ public class PublicListConfigurationTest {
             assertTrue(properties.getProperty("list." + list + ".filename").endsWith(".txt_src"));
             assertEquals("false", properties.getProperty("list." + list + ".has_checksum"));
         }
-        assertEquals("https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt",
+        assertEquals("https://hagezi-mirror.dnsbunker.org/adblock/pro.txt",
                 properties.getProperty("list.hagezi-pro.url"));
         assertEquals("hagezi-pro.txt_src", properties.getProperty("list.hagezi-pro.filename"));
         assertEquals("0", properties.getProperty("list.hagezi-pro.minimum_bytes_json"));
         assertEquals("3650", properties.getProperty("list.hagezi-pro.max_age_days"));
         assertEquals("false", properties.getProperty("list.hagezi-pro.has_checksum"));
-        assertEquals("https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.mini.txt",
+        assertEquals("https://hagezi-mirror.dnsbunker.org/adblock/tif.mini.txt",
                 properties.getProperty("list.hagezi-tif-mini.url"));
         assertEquals("hagezi-tif-mini.txt_src", properties.getProperty("list.hagezi-tif-mini.filename"));
         assertEquals("0", properties.getProperty("list.hagezi-tif-mini.minimum_bytes_json"));
