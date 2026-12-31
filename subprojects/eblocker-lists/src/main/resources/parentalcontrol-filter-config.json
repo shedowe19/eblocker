@@ -55,7 +55,7 @@
       "providers": [
         {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/gambling/domains"}},
         {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/arjel/domains"}},
-        {"provider": "list", "sourceParameters": {"url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/gambling.mini-onlydomains.txt"}}
+        {"provider": "list", "sourceParameters": {"url": "https://hagezi-mirror.dnsbunker.org/wildcard/gambling.mini-onlydomains.txt"}}
       ]
     }
   },
@@ -123,7 +123,7 @@
       "providers": [
         {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/adult/domains"}},
         {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/mixed_adult/domains"}},
-        {"provider": "list", "sourceParameters": {"url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt"}}
+        {"provider": "list", "sourceParameters": {"url": "https://hagezi-mirror.dnsbunker.org/wildcard/nsfw-onlydomains.txt"}}
       ]
     }
   },
@@ -198,7 +198,7 @@
         {
           "provider": "list",
           "sourceParameters": {
-            "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt"
+            "url": "https://hagezi-mirror.dnsbunker.org/wildcard/pro-onlydomains.txt"
           }
         },
         {
@@ -252,7 +252,7 @@
         {
           "provider": "list",
           "sourceParameters": {
-            "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt"
+            "url": "https://hagezi-mirror.dnsbunker.org/wildcard/pro-onlydomains.txt"
           }
         },
         {
@@ -319,7 +319,7 @@
       "providers": [
         {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/filehosting/domains"}},
         {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/warez/domains"}},
-        {"provider": "list", "sourceParameters": {"url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/anti.piracy-onlydomains.txt"}}
+        {"provider": "list", "sourceParameters": {"url": "https://hagezi-mirror.dnsbunker.org/wildcard/anti.piracy-onlydomains.txt"}}
       ]
     }
   },
@@ -377,7 +377,7 @@
             "fileName": "eblocker-malware.json"
           }
         },
-        {"provider": "list", "sourceParameters": {"url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt"}},
+        {"provider": "list", "sourceParameters": {"url": "https://hagezi-mirror.dnsbunker.org/wildcard/tif.mini-onlydomains.txt"}},
         {"provider": "list", "sourceParameters": {"url": "https://phishing.army/download/phishing_army_blocklist_extended.txt"}},
         {"provider": "hosts", "sourceParameters": {"url": "https://raw.githubusercontent.com/blocklistproject/Lists/main/phishing.txt"}},
         {"provider": "list", "sourceParameters": {"url": "https://raw.githubusercontent.com/Spam404/lists/master/main-blacklist.txt"}},

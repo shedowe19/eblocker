@@ -11,6 +11,16 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Hotfix — HaGeZi list downloads:** switched the two pattern-list URLs
+  (`hagezi-pro`, `hagezi-tif-mini`) in
+  `subprojects/eblocker-lists/src/main/resources/lists.properties` and the
+  five HaGeZi parental-control URLs in
+  `subprojects/eblocker-lists/src/main/resources/parentalcontrol-filter-config.json`
+  from `https://raw.githubusercontent.com/hagezi/dns-blocklists/main/...`
+  (upstream repository unavailable, HTTP 404) to the official HaGeZi mirror
+  `https://hagezi-mirror.dnsbunker.org/...` using the same paths. Updated the
+  `PublicListConfigurationTest` URL assertions accordingly.
+
 ## [4.6.12] - 2026-12-31
 
 - **Developer Mode boot-time guard (PR #62, merge `750bec2c`; feature commit
