@@ -44,11 +44,23 @@ fi
 # Install nameserver configuration (readable by the unprivileged icapd service)
 if test -f $CONF_RESOLV
 then
-    chown root:root $CONF_RESOLV
-    chmod 0644 $CONF_RESOLV
-    mv $CONF_RESOLV /etc/
-    chown root:root /etc/resolv.conf
-    chmod 0644 /etc/resolv.conf
+    # ProtectSystem=strict exposes only the existing file as writable. Replacing
+    # its directory entry fails and leaves a root-owned staging file behind.
+    work=$(mktemp -d /run/eblocker-resolver.XXXXXXXX) || exit 1
+    trap 'rm -f -- "$work/next" "$work/previous"; rmdir -- "$work"' EXIT
+    dd if="$CONF_RESOLV" iflag=nofollow,nonblock bs=4097 count=1 of="$work/next" status=none || exit 1
+    test "$(wc -c < "$work/next")" -le 4096 || exit 1
+    # DnsConfiguration writes one IPv4 resolver per line.
+    awk 'NF != 2 || $1 != "nameserver" || split($2, octet, /[.]/) != 4 { exit 1 }
+         { for (i=1; i<=4; i++) if (octet[i] !~ /^[0-9]+$/ || octet[i] > 255) exit 1 }
+         END { if (!NR) exit 1 }' "$work/next" || exit 1
+    dd if=/etc/resolv.conf iflag=nofollow of="$work/previous" status=none || exit 1
+    if ! dd if="$work/next" of=/etc/resolv.conf oflag=nofollow conv=nocreat,fsync status=none; then
+        dd if="$work/previous" of=/etc/resolv.conf oflag=nofollow conv=nocreat,fsync status=none
+        exit 1
+    fi
+    chmod 0644 /etc/resolv.conf || exit 1
+    rm -f -- "$CONF_RESOLV" || exit 1
 fi
 
 # Sync file systems (before user pulls the plug)
