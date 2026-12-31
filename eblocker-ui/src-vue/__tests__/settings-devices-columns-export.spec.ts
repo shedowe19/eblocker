@@ -99,6 +99,14 @@ describe('Settings device list columns, export and personal firewall recording',
         const table = () => wrapper!.find('.settings-devices-table');
         const headers = () => table().findAll('thead th').map((th) => th.text());
         const toggle = (column: string) => wrapper!.get(`.settings-devices-columns input[data-column="${column}"]`);
+        const storedViews = () => JSON.parse(localStorage.getItem('eblocker.settings.devices.views.v2')!);
+        const openColumns = async () => {
+            if (!wrapper!.find('.settings-devices-columns').exists()) {
+                await wrapper!.get('.settings-devices-columns-trigger').trigger('click');
+                await nextTick();
+            }
+        };
+        await openColumns();
 
         const labels = wrapper!.findAll('.settings-devices-columns label').map((label) => label.text().trim());
         expect(labels).toEqual(expect.arrayContaining([
@@ -120,7 +128,7 @@ describe('Settings device list columns, export and personal firewall recording',
         expect(headers()).not.toContain('IPv6');
         expect(laptop().text()).not.toContain('fec0::50');
         expect(laptop().text()).toContain('192.168.3.50');
-        expect(JSON.parse(localStorage.getItem('eblocker.settings.devices.columns.v1')!)).toMatchObject({ ipv4: true, ipv6: false });
+        expect(storedViews()).toMatchObject({ version: 2, activeView: 'custom', draft: { ipv4: true, ipv6: false } });
 
         // With the name column visible, both IP columns can be hidden.
         expect(toggle('ipv4').attributes('aria-disabled')).toBe('false');
@@ -131,8 +139,8 @@ describe('Settings device list columns, export and personal firewall recording',
         expect(laptop().text()).not.toContain('192.168.3.50');
         expect(laptop().text()).not.toContain('fec0::50');
         expect(laptop().text()).toContain('Laptop');
-        expect(JSON.parse(localStorage.getItem('eblocker.settings.devices.columns.v1')!))
-            .toMatchObject({ name: true, ipv4: false, ipv6: false });
+        expect(storedViews())
+            .toMatchObject({ activeView: 'custom', draft: { name: true, ipv4: false, ipv6: false } });
 
         // The name is now the last remaining identifier and cannot be hidden.
         expect(toggle('name').attributes('aria-disabled')).toBe('true');
@@ -181,6 +189,7 @@ describe('Settings device list columns, export and personal firewall recording',
         wrapper = undefined;
         await start('#!/devices/list');
         expect(wrapper!.findAll('.settings-devices-table thead th').map((th) => th.text())).not.toContain('Hostname');
+        await openColumns();
         expect((wrapper!.get('.settings-devices-columns input[data-column="hostname"]').element as HTMLInputElement).checked).toBe(false);
 
         const restore = wrapper!.findAll('.settings-devices-columns button')
@@ -188,6 +197,7 @@ describe('Settings device list columns, export and personal firewall recording',
         await restore.trigger('click');
         await nextTick();
         expect(wrapper!.findAll('.settings-devices-table thead th').map((th) => th.text())).toContain('Hostname');
+        await openColumns();
         expect((wrapper!.get('.settings-devices-columns input[data-column="hostname"]').element as HTMLInputElement).checked).toBe(true);
     });
 
@@ -209,17 +219,27 @@ describe('Settings device list columns, export and personal firewall recording',
         });
 
         await wrapper!.get('#device-search').setValue('Phone');
+        await wrapper!.get('.settings-devices-columns-trigger').trigger('click');
+        await nextTick();
         await wrapper!.get('.settings-devices-columns input[data-column="hostname"]').setValue(false);
+        await nextTick();
+        await wrapper!.get('.settings-devices-save-view').trigger('click');
         await nextTick();
         expect(wrapper!.find('.settings-devices-table').text()).not.toContain('Laptop');
 
-        const exportButton = (format: string) => wrapper!.findAll('.settings-devices-export-button')
-            .find((button) => button.text().trim() === format)!;
-        await exportButton('CSV').trigger('click');
+        const exportButton = async (format: string) => {
+            if (!wrapper!.find('.settings-devices-export-menu').exists()) {
+                await wrapper!.get('.settings-devices-export-trigger').trigger('click');
+                await nextTick();
+            }
+            return wrapper!.findAll('.settings-devices-export-button')
+                .find((button) => button.text().trim() === format)!;
+        };
+        await (await exportButton('CSV')).trigger('click');
         await settleSettings();
-        await exportButton('TSV').trigger('click');
+        await (await exportButton('TSV')).trigger('click');
         await settleSettings();
-        await exportButton('XLSX').trigger('click');
+        await (await exportButton('XLSX')).trigger('click');
         await settleSettings();
 
         for (const format of ['csv', 'tsv', 'xlsx']) {

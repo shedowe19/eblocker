@@ -736,9 +736,37 @@
             },
             "EXPORT" : {
                 "LABEL" : "Export all devices:",
+                "BUTTON" : "Export",
+                "MENU_LABEL" : "Choose export format",
+                "ALL_HINT" : "All devices are exported – regardless of search, view and columns.",
                 "CSV" : "Export all devices as CSV",
                 "TSV" : "Export all devices as TSV",
                 "XLSX" : "Export all devices as XLSX"
+            },
+            "VIEWS" : {
+                "LABEL" : "Views",
+                "MENU_LABEL" : "Choose view",
+                "COMPACT" : "Compact",
+                "NETWORK" : "Network",
+                "FAMILY" : "Family",
+                "ALL" : "All",
+                "CUSTOM" : "Custom",
+                "UNSAVED" : "Unsaved",
+                "SAVE_CURRENT" : "Save current selection",
+                "COLUMNS_BUTTON" : "Columns",
+                "VIEW_NAME_LABEL" : "View name",
+                "VIEW_NAME_PLACEHOLDER" : "Custom",
+                "SAVE_VIEW" : "Save view",
+                "DISCARD" : "Discard",
+                "IDENTIFIER_HINT" : "At least one identifier must remain visible",
+                "SAVED" : "View “{name}” saved.",
+                "RESET_DONE" : "Default view restored.",
+                "DISCARD_CONFIRM" : {
+                    "TITLE" : "Discard unsaved view?",
+                    "TEXT" : "Your unsaved column changes will be lost.",
+                    "OK" : "Discard",
+                    "CANCEL" : "Cancel"
+                }
             },
             "EXPORT_ERROR" : "Could not export the device list.",
             "DETAILS" : {

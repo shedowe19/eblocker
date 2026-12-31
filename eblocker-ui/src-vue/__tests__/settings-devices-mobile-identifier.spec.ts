@@ -101,7 +101,16 @@ describe('Settings device list identifier constraints and mobile fallback', () =
         return mock;
     }
 
-    const toggle = (column: string) => wrapper!.get(`.settings-devices-columns input[data-column="${column}"]`);
+    const openColumns = async () => {
+        if (!wrapper!.find('.settings-devices-columns').exists()) {
+            await wrapper!.get('.settings-devices-columns-trigger').trigger('click');
+            await nextTick();
+        }
+    };
+    const toggle = async (column: string) => {
+        await openColumns();
+        return wrapper!.get(`.settings-devices-columns input[data-column="${column}"]`);
+    };
     const headerColumns = () => wrapper!.findAll('.settings-devices-table thead th').map((th) => th.attributes('data-column'));
     const rowFor = (name: string) => wrapper!.findAll('.settings-devices-table tbody tr').find((row) => row.text().includes(name))!;
 
@@ -109,55 +118,55 @@ describe('Settings device list identifier constraints and mobile fallback', () =
         await start();
         const nameCell = () => rowFor('Laptop').find('td[data-column="name"]');
 
-        await toggle('ipv4').setValue(false);
-        await toggle('ipv6').setValue(false);
+        await (await toggle('ipv4')).setValue(false);
+        await (await toggle('ipv6')).setValue(false);
         await nextTick();
         expect(headerColumns()).not.toContain('ipv4');
         expect(headerColumns()).not.toContain('ipv6');
         expect(headerColumns()).toContain('name');
         expect(nameCell().text()).toBe('Laptop');
-        expect(JSON.parse(localStorage.getItem('eblocker.settings.devices.columns.v1')!))
+        expect(JSON.parse(localStorage.getItem('eblocker.settings.devices.views.v2')!).draft)
             .toMatchObject({ name: true, ipv4: false, ipv6: false });
 
         // The name is the only remaining identifier, so it cannot be hidden.
-        expect(toggle('name').attributes('aria-disabled')).toBe('true');
-        await toggle('name').setValue(false);
+        expect((await toggle('name')).attributes('aria-disabled')).toBe('true');
+        await (await toggle('name')).setValue(false);
         await nextTick();
-        expect((toggle('name').element as HTMLInputElement).checked).toBe(true);
+        expect(((await toggle('name')).element as HTMLInputElement).checked).toBe(true);
         expect(headerColumns()).toContain('name');
 
         // Both IPs off with the name visible survives a reload (normalizeColumns keeps it).
         await start();
-        expect((toggle('name').element as HTMLInputElement).checked).toBe(true);
-        expect((toggle('ipv4').element as HTMLInputElement).checked).toBe(false);
-        expect((toggle('ipv6').element as HTMLInputElement).checked).toBe(false);
+        expect(((await toggle('name')).element as HTMLInputElement).checked).toBe(true);
+        expect(((await toggle('ipv4')).element as HTMLInputElement).checked).toBe(false);
+        expect(((await toggle('ipv6')).element as HTMLInputElement).checked).toBe(false);
         expect(headerColumns()).toContain('name');
         expect(headerColumns()).not.toContain('ipv4');
         expect(headerColumns()).not.toContain('ipv6');
         expect(rowFor('Laptop').text()).not.toContain('192.168.3.50');
 
         // With the name hidden, IPv4 is the last identifier and stays protected.
-        await toggle('ipv4').setValue(true);
+        await (await toggle('ipv4')).setValue(true);
         await nextTick();
-        await toggle('name').setValue(false);
+        await (await toggle('name')).setValue(false);
         await nextTick();
         expect(headerColumns()).not.toContain('name');
         expect(headerColumns()).toContain('ipv4');
-        expect(toggle('ipv4').attributes('aria-disabled')).toBe('true');
-        await toggle('ipv4').setValue(false);
+        expect((await toggle('ipv4')).attributes('aria-disabled')).toBe('true');
+        await (await toggle('ipv4')).setValue(false);
         await nextTick();
-        expect((toggle('ipv4').element as HTMLInputElement).checked).toBe(true);
+        expect(((await toggle('ipv4')).element as HTMLInputElement).checked).toBe(true);
 
         // Swapping to IPv6 moves the last-identifier protection to IPv6.
-        await toggle('ipv6').setValue(true);
-        await toggle('ipv4').setValue(false);
+        await (await toggle('ipv6')).setValue(true);
+        await (await toggle('ipv4')).setValue(false);
         await nextTick();
         expect(headerColumns()).not.toContain('ipv4');
         expect(headerColumns()).toContain('ipv6');
-        expect(toggle('ipv6').attributes('aria-disabled')).toBe('true');
-        await toggle('ipv6').setValue(false);
+        expect((await toggle('ipv6')).attributes('aria-disabled')).toBe('true');
+        await (await toggle('ipv6')).setValue(false);
         await nextTick();
-        expect((toggle('ipv6').element as HTMLInputElement).checked).toBe(true);
+        expect(((await toggle('ipv6')).element as HTMLInputElement).checked).toBe(true);
     });
 
     it('repairs a stored selection without any identifier by showing the name column', async () => {
@@ -169,8 +178,8 @@ describe('Settings device list identifier constraints and mobile fallback', () =
         expect(headerColumns()).toContain('name');
         expect(headerColumns()).not.toContain('ipv4');
         expect(headerColumns()).not.toContain('ipv6');
-        expect((toggle('name').element as HTMLInputElement).checked).toBe(true);
-        expect(toggle('name').attributes('aria-disabled')).toBe('true');
+        expect(((await toggle('name')).element as HTMLInputElement).checked).toBe(true);
+        expect((await toggle('name')).attributes('aria-disabled')).toBe('true');
         expect(rowFor('Laptop').find('td[data-column="name"]').text()).toBe('Laptop');
     });
 
@@ -186,7 +195,7 @@ describe('Settings device list identifier constraints and mobile fallback', () =
         expect(rowFor('192.168.3.77').find('td[data-column="name"]').text()).toBe('PrinterCo (192.168.3.77)');
         expect(rowFor('aa:bb:cc:dd:ee:04').find('td[data-column="name"]').text()).toBe('aa:bb:cc:dd:ee:04');
 
-        await toggle('name').setValue(false);
+        await (await toggle('name')).setValue(false);
         await nextTick();
 
         expect(wrapper!.find('.settings-devices-table thead th[data-column="name"]').exists()).toBe(false);
@@ -206,7 +215,7 @@ describe('Settings device list identifier constraints and mobile fallback', () =
         ]));
 
         // The fallback selection persists and remains available after a remount.
-        expect(JSON.parse(localStorage.getItem('eblocker.settings.devices.columns.v1')!)).toMatchObject({ name: false });
+        expect(JSON.parse(localStorage.getItem('eblocker.settings.devices.views.v2')!).draft).toMatchObject({ name: false });
         await start();
         expect(wrapper!.findAll('.settings-devices-table td[data-column="mobile-identifier"]')).toHaveLength(5);
         expect(wrapper!.findAll('.settings-devices-table td[data-column="name"]')).toHaveLength(0);

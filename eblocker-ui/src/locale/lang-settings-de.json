@@ -736,9 +736,37 @@
             },
             "EXPORT": {
                 "LABEL": "Alle Geräte exportieren:",
+                "BUTTON": "Export",
+                "MENU_LABEL": "Exportformat wählen",
+                "ALL_HINT": "Alle Geräte werden exportiert – unabhängig von Suche, Ansicht und Spalten.",
                 "CSV": "Alle Geräte als CSV exportieren",
                 "TSV": "Alle Geräte als TSV exportieren",
                 "XLSX": "Alle Geräte als XLSX exportieren"
+            },
+            "VIEWS": {
+                "LABEL": "Ansichten",
+                "MENU_LABEL": "Ansicht wählen",
+                "COMPACT": "Kompakt",
+                "NETWORK": "Netzwerk",
+                "FAMILY": "Familie",
+                "ALL": "Alle",
+                "CUSTOM": "Benutzerdefiniert",
+                "UNSAVED": "Nicht gespeichert",
+                "SAVE_CURRENT": "Aktuelle Auswahl speichern",
+                "COLUMNS_BUTTON": "Spalten",
+                "VIEW_NAME_LABEL": "Name der Ansicht",
+                "VIEW_NAME_PLACEHOLDER": "Benutzerdefiniert",
+                "SAVE_VIEW": "Ansicht speichern",
+                "DISCARD": "Verwerfen",
+                "IDENTIFIER_HINT": "Mindestens eine Kennung muss sichtbar bleiben",
+                "SAVED": "Ansicht „{name}“ gespeichert.",
+                "RESET_DONE": "Standardansicht wiederhergestellt.",
+                "DISCARD_CONFIRM": {
+                    "TITLE": "Ungespeicherte Ansicht verwerfen?",
+                    "TEXT": "Die ungespeicherten Spaltenänderungen gehen verloren.",
+                    "OK": "Verwerfen",
+                    "CANCEL": "Abbrechen"
+                }
             },
             "EXPORT_ERROR": "Die Geräteliste konnte nicht exportiert werden.",
             "DETAILS": {
