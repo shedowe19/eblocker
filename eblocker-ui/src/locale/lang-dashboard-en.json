@@ -546,7 +546,7 @@
             "TOOLTIP" : "Overview of the current internet usage"
         }
     },
-    "PARENTAL_CONTROL_FRAG_FINN_PROFILE_NAME" : "fragFINN protection profile",
+    "PARENTAL_CONTROL_FRAG_FINN_PROFILE_NAME" : "fragFINN profile (search helpers only)",
     "PARENTAL_CONTROL_USER_NAME" : "{{ name }}",
     "PARENTAL_CONTROL": {
         "CARD" : {

@@ -22,8 +22,8 @@ Cookie, DuckDuckGo Tracker Radar, uBlock Origin filters, AdGuard Base/German/
 Annoyances (optimized), uBlock Origin Badware Risks and Privacy, HaGeZi Multi
 PRO and Threat Intelligence Feeds mini (adblock format, eBlocker-ready; pattern
 groups id 3 and id 7), eBlocker CSV rules, parental-control domain filters
-(misc, gambling, gaming, music, porn, social media, video, piracy, fragFINN,
-ads, trackers, top-level bloom filters, malware) with **14 metadata entries**,
+(misc, gambling, gaming, music, porn, social media, video, piracy, fragFINN
+search-helper whitelist, ads, trackers, top-level bloom filters, malware) with **14 metadata entries**,
 malware URLs + IPv4/IPv6 port lists, intermediate CAs, scriptlets, app modules
 and search-engine metadata.
 

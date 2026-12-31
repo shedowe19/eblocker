@@ -28,6 +28,7 @@ import org.eblocker.server.common.data.FilterMode;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.UserModule;
 import org.eblocker.server.common.data.UserProfileModule;
+import org.eblocker.server.common.data.migrations.DefaultEntities;
 import org.eblocker.server.common.data.parentalcontrol.Category;
 import org.eblocker.server.common.data.parentalcontrol.ParentalControlFilterMetaData;
 import org.eblocker.server.common.data.parentalcontrol.QueryTransformation;
@@ -76,6 +77,7 @@ class DomainBlockingServiceTest {
     private SslService sslService;
     private UserService userService;
     private CentralDomainRuleService centralDomainRuleService;
+    private ParentalControlFilterListsService parentalControlFilterListsService;
 
     private DomainBlockingService service;
 
@@ -143,7 +145,7 @@ class DomainBlockingServiceTest {
         when(parentalControlService.getProfile(2)).thenReturn(profiles[2]);
 
         // setup parental control filter lists service
-        ParentalControlFilterListsService parentalControlFilterListsService = Mockito.mock(ParentalControlFilterListsService.class);
+        parentalControlFilterListsService = Mockito.mock(ParentalControlFilterListsService.class);
         when(parentalControlFilterListsService.getParentalControlFilterMetaData()).thenReturn(Arrays.asList(
                 new ParentalControlFilterMetaData(0, null, null, Category.ADS, null, null, null, "domainblacklist/string", null, true, false, null, null, null),
                 new ParentalControlFilterMetaData(1, null, null, Category.TRACKERS, null, null, null, "domainblacklist/string", null, true, false, null, null, null),
@@ -801,6 +803,54 @@ class DomainBlockingServiceTest {
         assertFalse(service.isDomainBlockedByMalwareAdsTrackersFilters("replace.com").isBlocked());
         assertFalse(service.isDomainBlockedByMalwareAdsTrackersFilters("replace2.com").isBlocked());
         assertTrue(service.isDomainBlockedByMalwareAdsTrackersFilters("malware.com").isBlocked());
+    }
+
+    @Test
+    void testFragFinnProfileAllowsOnlySearchHelperWhitelist() {
+        // Built-in profile 7 is a whitelist (default-deny) profile bound only to list 10.
+        UserProfileModule fragFinnProfile = new UserProfileModule(
+                DefaultEntities.PARENTAL_CONTROL_FRAG_FINN_PROFILE_ID, null, null,
+                DefaultEntities.PARENTAL_CONTROL_FRAG_FINN_PROFILE_NAME_KEY,
+                DefaultEntities.PARENTAL_CONTROL_FRAG_FINN_PROFILE_DESCRIPTION_KEY,
+                false, false,
+                Collections.singleton(DefaultEntities.PARENTAL_CONTROL_FILTER_LIST_FRAG_FINN),
+                Collections.emptySet(),
+                UserProfileModule.InternetAccessRestrictionMode.WHITELIST,
+                Collections.emptySet(), null, null, false, null);
+        fragFinnProfile.setBuiltin(true);
+        fragFinnProfile.setControlmodeUrls(true);
+        when(parentalControlService.getProfile(DefaultEntities.PARENTAL_CONTROL_FRAG_FINN_PROFILE_ID)).thenReturn(fragFinnProfile);
+        when(userService.getUserById(7)).thenReturn(createMockUser(7, 7, null, null));
+
+        Device fragFinnDevice = createMockDevice("device:192168003040", 7, List.of("192.168.3.40"), FilterMode.NONE, false);
+        when(deviceService.getDeviceById(fragFinnDevice.getId())).thenReturn(fragFinnDevice);
+        when(deviceService.getDevices(false)).thenReturn(Collections.singletonList(fragFinnDevice));
+
+        // List 10 as generated from eBlocker-fragFINN-whitelist.txt: only the five helper domains as SHA-1 hashes.
+        when(parentalControlFilterListsService.getParentalControlFilterMetaData()).thenReturn(Collections.singletonList(
+                new ParentalControlFilterMetaData(DefaultEntities.PARENTAL_CONTROL_FILTER_LIST_FRAG_FINN, null, null,
+                        Category.PARENTAL_CONTROL, null, null, null, "domainblacklist/hash-sha1", "whitelist", true, false, null, null, null)));
+        when(domainBlacklistService.getFilter(DefaultEntities.PARENTAL_CONTROL_FILTER_LIST_FRAG_FINN)).thenReturn(
+                new CollectionFilter<>(DefaultEntities.PARENTAL_CONTROL_FILTER_LIST_FRAG_FINN, newTreeSet(ByteArrays::compare,
+                        hash("cse.google.com", Hashing.sha1()),
+                        hash("googleapis.com", Hashing.sha1()),
+                        hash("www.googleapis.com", Hashing.sha1()),
+                        hash("www.google.com", Hashing.sha1()),
+                        hash("duckduckgo.com", Hashing.sha1()))));
+
+        service.init();
+
+        // Approved search helpers are reachable.
+        assertFalse(service.isBlocked(fragFinnDevice, "cse.google.com").isBlocked());
+        assertFalse(service.isBlocked(fragFinnDevice, "googleapis.com").isBlocked());
+        assertFalse(service.isBlocked(fragFinnDevice, "www.googleapis.com").isBlocked());
+        assertFalse(service.isBlocked(fragFinnDevice, "www.google.com").isBlocked());
+        assertFalse(service.isBlocked(fragFinnDevice, "duckduckgo.com").isBlocked());
+
+        // Unknown targets and direct access to other sites stay blocked (no curated positive list).
+        assertTrue(service.isBlocked(fragFinnDevice, "example.com").isBlocked());
+        assertTrue(service.isBlocked(fragFinnDevice, "www.blinde-kuh.de").isBlocked());
+        assertTrue(service.isBlocked(fragFinnDevice, "sub.example.com").isBlocked());
     }
 
     private Device createMockDevice(String id, int userId, List<String> ipAddresses, FilterMode filterMode, boolean malwareFilterEnabled) {

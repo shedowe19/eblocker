@@ -42,6 +42,14 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * Legacy provider for the former fragFINN XML list feed. It is currently not
+ * referenced by parentalcontrol-filter-config.json: the old feed URL
+ * ({@code http://api.fragfinn.de/latest.xml}) redirects to HTTPS and returns
+ * HTTP 404, and no rights-cleared export of the curated fragFINN list is
+ * available. Filter list id 10 therefore ships only the local list of
+ * fragFINN search helper domains (see eBlocker-fragFINN-whitelist.txt).
+ */
 public class FragFinnProvider implements BlacklistProvider {
 
     private static final Logger log = LoggerFactory.getLogger(FragFinnProvider.class);

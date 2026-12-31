@@ -275,12 +275,12 @@
     "id": 10,
     "key": "fragfinn",
     "name": {
-      "de": "fragFINN",
-      "en": "fragFINN"
+      "de": "fragFINN-Suchhilfen",
+      "en": "fragFINN search helpers"
     },
     "description": {
-      "de": "fragFINN",
-      "en": "fragFINN"
+      "de": "Technische Suchhilfen für die fragFINN-Suche (cse.google.com, googleapis.com, www.googleapis.com, www.google.com, duckduckgo.com). Keine redaktionell gepflegte Positivliste kindgerechter Webseiten: Als Whitelist in einem Profil erlaubt diese Liste nur diese Suchhilfen, alle anderen Ziele bleiben gesperrt.",
+      "en": "Technical search helper domains for the fragFINN search (cse.google.com, googleapis.com, www.googleapis.com, www.google.com, duckduckgo.com). Not a curated positive list of child-friendly websites: used as a whitelist in a profile, this list only allows these helper domains and blocks all other destinations."
     },
     "category": "PARENTAL_CONTROL",
     "version": "0",

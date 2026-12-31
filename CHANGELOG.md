@@ -11,6 +11,18 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Parental controls – fragFINN list labelled as search-helper whitelist
+  (#91):** filter list ID 10 (`fragfinn`) and built-in profile 7 no longer
+  claim a curated positive list of ~12,000 child-friendly pages. List name,
+  descriptions, profile name/description, dashboard labels, bundled help and
+  legacy help articles (DE/EN) now state that only the five technical search
+  helper domains (`cse.google.com`, `googleapis.com`, `www.googleapis.com`,
+  `www.google.com`, `duckduckgo.com`) are whitelisted; unknown targets and
+  direct access to other sites stay blocked. IDs, profile binding and the
+  shipped whitelist are unchanged; the unused legacy `FragFinnProvider` feed
+  integration stays unconfigured because the former XML feed returns HTTP 404
+  and no rights-cleared export is available. Added list-config,
+  blocking-service, migration-ID and locale/help consistency tests.
 - **Dashboard – SSL background check without CA (#86):** the HTTPS card
   only runs the background certificate test when a device and at least one
   CA certificate with a valid serial number are available, checks the
