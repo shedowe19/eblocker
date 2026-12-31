@@ -58,14 +58,19 @@ public class DecryptingDeserializer extends StdDeserializer implements Resolvabl
             } catch (CryptoException e) {
                 throw new JsonParseException("failed decryption", jsonParser.getCurrentLocation(), e);
             }
-        } else {
+        }
+        if (deserializer != null) {
             return deserializer.deserialize(jsonParser, deserializationContext);
         }
+        // Plaintext legacy value for an annotated non-scalar property: deserialize it normally.
+        return objectMapper.readValue(jsonParser, beanClass);
     }
 
     @Override
     public void resolve(DeserializationContext deserializationContext) throws JsonMappingException {
-        ((ResolvableDeserializer) deserializer).resolve(deserializationContext);
+        if (deserializer instanceof ResolvableDeserializer) {
+            ((ResolvableDeserializer) deserializer).resolve(deserializationContext);
+        }
     }
 
     private EncryptedData deserializeEncryptedData(byte[] encrypted) throws IOException {

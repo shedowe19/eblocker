@@ -200,13 +200,16 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   pre-restore sessions, and a passwordless backup removes the current admin
   password; the USB stick must be removed before reboot and the boot restore
   does not unmount it automatically). Format v7 authenticates the whole
-  archive with HMAC-SHA256 and encrypts only selected secret values with
+  archive with HMAC-SHA256 and encrypts selected secret values with
   AES-256-GCM (HTTPS CA/renewal CA, eBlocker Mobile OpenVPN keys and shared
-  secret, VPN client login passwords and external profile files, registration
-  keystore password, admin password hash, VirusTotal API key); most
-  configuration data and the VPN client `sourceConfig`/inline profile
-  contents are plaintext JSON in the archive (known limitation — treat every
-  backup as sensitive). Explicitly documented as **not** included: central
+  secret, VPN client configuration including source configuration, parsed
+  options and inline profile contents, VPN client login passwords and
+  external profile files, registration keystore password, admin password
+  hash, VirusTotal API key); most other configuration data (users, devices,
+  DNS, network and general settings) remains plaintext JSON in the archive
+  (known limitation — treat every backup as sensitive). Older archives that
+  store the VPN client configuration in plaintext remain readable.
+  Explicitly documented as **not** included: central
   domain rules, the local licence entitlement (provisioned on the device),
   and runtime data (events, logs, diagnostics, statistics, recordings,
   DNS/filter caches). Scope per supported version: v7 current; v6 readable
@@ -1428,7 +1431,7 @@ points:
 | `/etc/eblocker-device.properties` | Device identity/serial/memory info | root, 0644 (shown in diagnostics). |
 | `/etc/openvpn/` keys (`ca.crt`, `eblocker.key`, `ta.key`, `dhcr*.pem`) | VPN server private key/shared secret | root-owned; `ta.key` 0640 `root:icapd` (script requires `icapd` readability for client configs). |
 | `/var/lib/redis/dump.rdb*` | Full configuration DB incl. password hash/PIN hashes, devices, users, VPN profiles | `redis:redis` (0600/0640), directory `/var/lib/redis` restricted; backups `dump.rdb.N` owned by redis group. |
-| `/opt/eblocker-icap/mnt/eblocker-config.eblcfg` | Configuration backup (format v7, password-required HMAC/auth + AES-256-GCM key values and plain settings) | Mounted USB; restrict physical access, remove after restore. |
+| `/opt/eblocker-icap/mnt/eblocker-config.eblcfg` | Configuration backup (format v7, password-required HMAC/auth + AES-256-GCM for certificates, keys, VPN client configuration and selected secrets; remaining settings plain JSON) | Mounted USB; restrict physical access, remove after restore. |
 | `/var/cache/eblocker-icap/*`, `/var/cache/certvalidator/*` | Filter caches, stats, CRL/OCSP caches | Service users (`icapd`, `certvalidatord`), not world-writable. |
 | `/var/log/eblocker/*`, `/var/log/squid/*`, `/var/log/certvalidator/*` | Logs may contain domains, URLs, IPs, usernames | Restrict to service groups (`icapd` in `proxy` and `redis` groups by postinst); packaging sets `/var/log/eblocker` to 0750 `icapd:icapd`. |
 | `/etc/squid/` ACL files, `/opt/eblocker-icap/network/` | Network layout and per-device restrictions/OpenVPN profile names | root/`icapd`, not world-writable. |
