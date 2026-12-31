@@ -11,6 +11,24 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics: report profiles and preview before download (issues #102/#103, P1 UI):**
+  the diagnostics page now defaults to the **Short report** (Kurzbericht)
+  profile on every visit and offers Support and Local detail analysis as
+  native radio cards with included/not-included summaries; the local detail
+  analysis shows a persistent raw-data warning and requires an explicit
+  acknowledgement before generation. Creating a report (`POST
+  /api/adminconsole/diagnostics/report` with `{profile}`) shows a progress
+  state with cancel (`DELETE`) and polls the status until `FINISHED`, then
+  loads the server-redacted preview (`GET .../preview`) with profile/scope,
+  archive size, entry count, timestamp, copyable `manifestSha256`, redaction
+  counts, withheld count, secret-excluded count, a captioned file table
+  (path, size, text status, redactions, withheld reason), plain-text `<pre>`
+  snippets and warnings. Downloads happen only after an explicit confirmation
+  dialog via `GET .../download?jobId=...` (one-time artifact), never
+  automatically; cancelling or leaving the page deletes the job and discards
+  preview data, and a new report always starts with Short report. Profile
+  selection is not persisted and there are no upload or share controls.
+  DE/EN strings added.
 - **Diagnostics report privacy profiles, preview flow and SecretGuard backend
   (issue #102/#103, P1):** diagnostics reports now support three
   scope/anonymization presets (`SHORT` default = `MINIMAL`/`AGGREGATE`,
