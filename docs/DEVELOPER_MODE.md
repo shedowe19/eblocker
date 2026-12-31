@@ -15,14 +15,20 @@ server-side deactivation or lock state.
 
 Developer Mode and the license service were released in eBlockerOS
 **4.6.11** (tag `v4.6.11` → merge `204299e7`, GitHub Release ID `504918617`,
-42 assets, APT sync 505 checks OK) and are included unchanged in **4.6.12**
-(tag `v4.6.12` object `5f4749ae…` → merge `e475fbdb`, GitHub Release ID
-`505019748`, 42 assets, APT sync 505 checks OK; published snapshot) and are
-retained unchanged in the **4.6.13 preparation** on `release/4.6.13`
-(project version `4.6.13`, CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74,
-no new 4.6.13 VM/RPi images) and in the **4.6.14 hotfix preparation** on
-`release/4.6.14` (project version `4.6.14`, PR #78 device export fix, no new
-4.6.14 images); published release is `v4.6.13` (Release ID `505189937`). Final VM106 live
+42 assets, APT sync 505 checks OK), included unchanged in **4.6.12** (tag
+`v4.6.12` object `5f4749ae…` → merge `e475fbdb`, GitHub Release ID
+`505019748`, 42 assets, APT sync 505 checks OK), retained unchanged in the
+**4.6.13 release** (tag `v4.6.13` object `d7849c74…` → merge `1b4644b5`,
+Release ID `505189937`, 42 assets, APT sync 505 checks OK, VM106 61/65 with
+DEFECT-1 device export fixed in 4.6.14; CalimerO76 backlog PRs
+#65/#67/#69/#70/#72/#74, no new 4.6.13 VM/RPi images) and in the **4.6.14
+hotfix release** (tag `v4.6.14` object `55d1fb47…` → merge `f033ec54`,
+Release ID `505269868`, 42 assets, APT sync 505 checks OK, PR #78 device
+export fix, no new 4.6.14 images; published snapshot). The 4.6.13/4.6.14
+releases keep the guard/posture unchanged: both shadow root fields `!`, root
+L, SSH off/port 22 closed, developer inactive/default `serverUrl`, 19/19
+protected routes 403, UI License card inactive/no Developer nav (VM106
+Guard/Posture/License 8/8 in both runs). Final VM106 live
 verification with the published 4.6.11 packages passed **72/72 checks**
 (historical), and with the released 4.6.12 packages passed **63/63 PASS, 0
 FAIL** (Before-Baseline & APT Upgrade/Reboot 13/13: 5 upgrades, 0
@@ -320,10 +326,9 @@ The boot-time guard is part of the 4.6.12 release (PR #62, merge
 `750bec2c`, commit `3548c364`; prep live VM106 verification **33/33 PASS**
 with exact rollback to 4.6.11; final VM106 live verification with released
 4.6.12 packages **63/63 PASS**, including default shadow root fields `!`,
-(retained unchanged in the 4.6.13 and 4.6.14 preparations; no new 4.6.13 or
-4.6.14 images),
 tamper lockdown, fail-closed cases, active positive across reboot and
-deactivation hash removal; evidence
+deactivation hash removal; retained unchanged in 4.6.13 and 4.6.14 releases,
+VM106 Guard/Posture/License 8/8 in both, no new 4.6.13/4.6.14 images; evidence
 `/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`,
 `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md` and
 `/var/lib/eblocker-vm/evidence/4.6.12/vm106-final/REPORT.md`).

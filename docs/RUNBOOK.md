@@ -740,7 +740,7 @@ inspect the stored JSON with `redis-cli GET CentralDomainRulesConfig`:
    weakened), H4 explicit forward proxy 3128 pre-existing intercept behavior,
    F2/F3 backup-import follow-ups.
 
-#### Diagnose Developer Mode and license service (4.6.11, PR #58/#60; historical for 4.6.12/4.6.13)
+#### Diagnose Developer Mode and license service (4.6.11, PR #58/#60; historical for 4.6.12/4.6.13/4.6.14)
 
 1. **License service on the APT host:** `curl -fsS
    http://10.0.17.83:18091/license/healthz` -> `{"status":"ok"}`; external
@@ -827,7 +827,7 @@ inspect the stored JSON with `redis-cli GET CentralDomainRulesConfig`:
    services `NRestarts=0`, 0 App/Journal ERROR; 4 transient Squid journal
    ERROR during regression mode toggling, non-blocking); APT sync 505 checks
    OK, 41/41 byte-identical, attempt 1 in 19 s; no new 4.6.11 images.
-7. **Boot-time guard (4.6.12, released/published snapshot; historical for 4.6.13 preparation, `eblocker-developer-guard.service`):** runs as
+7. **Boot-time guard (4.6.12, released; historical for 4.6.13/4.6.14, `eblocker-developer-guard.service`):** runs as
    root on every boot before `ssh.service`/`ssh.socket`, independent of
    `icapserver` and network. It verifies
    `/opt/eblocker-icap/developer/activation.json` offline with
@@ -896,12 +896,31 @@ inspect the stored JSON with `redis-cli GET CentralDomainRulesConfig`:
    `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
    and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
 
-### 4.6.14 preparation diagnostics (unreleased; published snapshot remains 4.6.13)
+### 4.6.14 final hotfix diagnostics (published snapshot; 2026-12-31)
 
-The 4.6.14 hotfix (PR #78, commit `0878e9ee`, merge `3da3eaf6`) fixes the
+The 4.6.14 hotfix (PR #78, commit `0878e9ee`, merge `3da3eaf6`; prep PR #79
+`e655ffe0`/merge `f033ec54`; annotated tag `v4.6.14` → `f033ec54`) fixes the
 4.6.13 device-export regression (DEFECT-1) and retains all 4.6.13 contents
 (CalimerO76 backlog, README, CoreDNS `0.9-13` with `cachestats`, all 4.6.12
-and older contents).
+and older contents). Released as `v4.6.14` (Release ID `505269868`, 42 assets,
+249,449,142 B, `SHA256SUMS` `cd181d67…ea1b`, `Release packages` run
+`52953828081` success Attempt 1 12m06s, APT sync `v4.6.14` 505 checks OK
+attempt 1 in 19 s). VM106 final live verification **65/65 PASS, 0 FAIL**:
+Before/APT/Reboot 14/14 (5 upgrades; CoreDNS stays `0.9-13`; Corefile
+unchanged `a4bf2a48…eb0c`; dpkg-list SHA `e9ed2a7f…5542`),
+Guard/Posture/License 8/8, DEFECT-1 Export Fix Proof & 4.6.13 Feature Sanity
+15/15 (API CSV 4,537 B / TSV 4,533 B 17×19 / XLSX 4,669 B valid OOXML
+`Devices` sheet; default 200 CSV; `type=pdf`/`format=csv` 400; no auth 401;
+POST 405; search/columns/page leave full 16-device export; real UI CSV/TSV/
+XLSX downloads without errors and full export with active search "OpenClaw";
+DNS cache info + central rules sanity PASS), UI 4.6.14 11/11 (Splash EN+DE 3
+highlights incl. DEFECT-1 hotfix, link `v4.6.14`), Functional Regression 9/9,
+Final 8/8 (final boot `b51eee1f-3275-4db4-bfb5-7b26053d8b4f`, counts
+16/18/8/19/14/7, `/etc/hosts` `5c2f3d2b…0616`, Corefile `a4bf2a48…eb0c`,
+both shadow root fields `!`, `apt list --upgradable` empty, 0 failed units,
+10 core services `NRestarts=0`, 0 App/Journal ERROR, temp/PVE/host routes
+clean; harness notes transparent: dynamic "Last online" cell, unique-ID
+count, first runs preserved).
 
 * **Device list export:** `GET /api/adminconsole/devices/export?type=csv|tsv|xlsx`
   (no `type` / blank defaults to CSV; unknown values return HTTP 400) returns
@@ -917,20 +936,21 @@ and older contents).
 * **4.6.13 context:** released as `v4.6.13` (Release ID `505189937`, tag
   `v4.6.13` object `d7849c74…` → merge `1b4644b5`, workflow `52942846949`
   success 12m15s, 42 assets, SHA256SUMS `52c01c57…5678`, APT sync 505 checks
-  OK); VM106 live verification of 4.6.13 passed **61/65 PASS** with this
-  DEFECT-1 (device export HTTP 400/500), fixed in 4.6.14. No new 4.6.14
-  VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off). Prep checks:
-  Maven 3251 icapserver tests (0 failures/errors, 7 skipped) + 86
-  certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; Go
+  OK attempt 1 in 20 s); VM106 live verification of 4.6.13 passed **61/65
+  PASS** with this DEFECT-1 (device export HTTP 400/500), fixed in 4.6.14.
+  No new 4.6.14 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off).
+  Prep checks: Maven 3251 icapserver tests (0 failures/errors, 7 skipped) +
+  86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; Go
   license-server 129 PASS lines; CoreDNS Go tests 6 packages; CI
   release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
   CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; shellcheck
-  0, config-reference 426 keys, markdown links 0 missing. Evidence:
-  `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
+  0, config-reference 426 keys, markdown 74 files/313 links/0 missing.
+  Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.14/{device-export-fix,prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-### 4.6.13 preparation diagnostics (released as v4.6.13; historical for 4.6.14)
+### 4.6.13 final diagnostics (released as v4.6.13; historical for 4.6.14)
 
-The 4.6.13 preparation bundles the CalimerO76 backlog (PR #65 firewall/DNS/
+The 4.6.13 release bundles the CalimerO76 backlog (PR #65 firewall/DNS/
 device switch, PR #67 backend data quality, PR #69 backup/restore/reset
 security, PR #70 UI features, PR #72 central domain rules, PR #74 UI/table/
 accessibility fixes) and retains all 4.6.12 contents. New diagnostic entry
@@ -967,14 +987,21 @@ points:
   Settings -> Devices -> device -> Personal firewall shows recording data
   (no auto-start; 403 shown separately). Table sorting uses
   `settings/utils/tableSort.ts` (numeric IPv6 sort, full-cell headers).
-* **Prep verification:** Maven 3247 icapserver tests (7 skipped) + 86
+* **Verification:** Maven 3247 icapserver tests (7 skipped) + 86
   certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; Go
   license-server 129 PASS lines; CoreDNS Go tests 6 packages; CI
   release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
   CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; no new
-  4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off); no
-  VM106 live/dev-build verification of 4.6.13 in prep. Evidence:
-  `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+  4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off).
+  Final VM106 live verification **61/65 PASS, 4 FAIL = DEFECT-1 device
+  export** (Before/APT/Reboot 14/14 with 6 upgrades incl. CoreDNS
+  `0.9-12 → 0.9-13`, new Corefile `a4bf2a48…eb0c`, dpkg-list SHA
+  `59a0b727…b5f9`; Guard/Posture/License 8/8; New 4.6.13 Features 11/15:
+  DNS cache info PASS, central rules PASS, device export 4 FAIL; UI 11/11;
+  Functional Regression 9/9; Final 8/8, final boot `a1ec2b86…`, both shadow
+  root fields `!`, 0 failed units, 10 core services `NRestarts=0`, 0
+  App/Journal ERROR). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.13/{prep,coredns-0913,release-apt,vm106-final,docs-final}/REPORT.md`.
 
 ### UI features (device list, personal firewall, DNS cache, events, network, help)
 
