@@ -35,7 +35,26 @@ const REQUIRED_ERROR_KEYS = [
     'CREDENTIALS_REQUIRED',
     'CA_GENERATION_FAILED',
     'CACHE_CLEAR_FAILED',
+    'WIREGUARD_INVALID_MODE',
+    'WIREGUARD_INVALID_ENDPOINT',
+    'WIREGUARD_INVALID_PEER_NAME',
+    'WIREGUARD_PEER_CREATE_FAILED',
+    'WIREGUARD_PEER_DELETE_FAILED',
+    'WIREGUARD_PEER_UPDATE_FAILED',
+    'WIREGUARD_PEER_NOT_FOUND',
+    'WIREGUARD_ROUTING_UNAVAILABLE',
+    'WIREGUARD_CLIENT_CONFIG_UNAVAILABLE',
+    'WIREGUARD_ENABLE_FAILED',
+    'WIREGUARD_DISABLE_FAILED',
+    'WIREGUARD_MODE_INACTIVE',
+    'WIREGUARD_ENDPOINT_SAVE_FAILED',
     'UNKNOWN'
+];
+
+const WIREGUARD_CHECK_KEYS = [
+    'DEVELOPER_MODE', 'MODE_SUPPORTED', 'OPENVPN_SERVER', 'WIREGUARD_HELPER', 'WIREGUARD_MODULE',
+    'WIREGUARD_TOOLS', 'IPV4_DEFAULT_ROUTE', 'WIREGUARD_CONFIG_DIR', 'STALE_WIREGUARD_INTERFACE', 'ENDPOINT',
+    'DNS', 'VPN_CONNECT', 'IPV6_FEATURE', 'IPV6_GLOBAL_ADDRESS', 'IPV6_FORWARDING', 'IPV6_NAT', 'IPV6_LITE_LEAK'
 ];
 
 describe('Developer Mode i18n', () => {
@@ -85,6 +104,14 @@ describe('Developer Mode i18n', () => {
             expect(typeof dev.CARD.DEACTIVATE_CONFIRM.CANCEL).toBe('string');
             expect(typeof dev.PAGE.TITLE).toBe('string');
             expect(typeof dev.PAGE.PLACEHOLDER).toBe('string');
+            expect(dev.TABS.WIREGUARD).toBe('WireGuard');
+            WIREGUARD_CHECK_KEYS.forEach((key) => {
+                expect(typeof dev.WIREGUARD.CHECK[key], 'ADMINCONSOLE.DEVELOPER.WIREGUARD.CHECK.' + key).toBe('string');
+                expect(dev.WIREGUARD.CHECK[key].trim()).not.toBe('');
+            });
+            ['MODE', 'PREFLIGHT', 'ENDPOINT', 'PEERS', 'RESET', 'GATING', 'STATUS', 'ERROR', 'CONFLICT'].forEach((section) => {
+                expect(typeof dev.WIREGUARD[section], 'WIREGUARD.' + section).toBe('object');
+            });
         }
     });
 });

@@ -7,8 +7,9 @@ import DeveloperCertificatesTab from '../developer/DeveloperCertificatesTab.vue'
 import DeveloperLogsTab from '../developer/DeveloperLogsTab.vue';
 import DeveloperServicesTab from '../developer/DeveloperServicesTab.vue';
 import DeveloperToolsTab from '../developer/DeveloperToolsTab.vue';
+import DeveloperWireGuardTab from '../developer/DeveloperWireGuardTab.vue';
 
-const TABS = ['access', 'logs', 'services', 'certificates', 'tools'] as const;
+const TABS = ['access', 'logs', 'services', 'certificates', 'tools', 'wireguard'] as const;
 type DeveloperTab = typeof TABS[number];
 
 const ctx = inject(settingsContextKey)!;
@@ -114,13 +115,22 @@ function onOpenConsole(): void {
                     <DeveloperCertificatesTab />
                 </div>
                 <div
-                    v-else
+                    v-else-if="selectedTab === 'tools'"
                     id="developer-panel-tools"
                     role="tabpanel"
                     aria-labelledby="developer-tab-tools"
                     tabindex="0"
                 >
                     <DeveloperToolsTab />
+                </div>
+                <div
+                    v-else
+                    id="developer-panel-wireguard"
+                    role="tabpanel"
+                    aria-labelledby="developer-tab-wireguard"
+                    tabindex="0"
+                >
+                    <DeveloperWireGuardTab />
                 </div>
             </div>
         </div>
