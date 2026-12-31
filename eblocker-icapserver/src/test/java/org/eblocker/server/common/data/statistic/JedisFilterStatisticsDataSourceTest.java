@@ -167,6 +167,29 @@ public class JedisFilterStatisticsDataSourceTest {
     }
 
     @Test
+    public void getCountersAtDaylightSavingTimeEndKeepsAllRequestsInWindow() {
+        ZoneId berlin = ZoneId.of("Europe/Berlin");
+        Instant begin = ZonedDateTime.of(2024, 10, 27, 2, 30, 0, 0, berlin).toInstant();
+        Instant end = ZonedDateTime.of(2024, 10, 27, 3, 45, 0, 0, berlin).toInstant();
+        IpAddress ip = IpAddress.parse("192.168.1.20");
+        List<StatisticsCounter> counters = new java.util.ArrayList<>();
+        for (int i = 0; i < 58; i++) {
+            counters.add(new StatisticsCounter(begin.plusSeconds(1800 + i * 10L), "dns", ip, "queries", null, 1));
+        }
+        for (int i = 0; i < 4; i++) {
+            counters.add(new StatisticsCounter(begin.plusSeconds(300 + i * 10L), "dns", ip, "queries", null, 1));
+        }
+        filterStatisticsDataSource.incrementCounters(counters);
+
+        List<StatisticsCounter> selected = filterStatisticsDataSource
+                .getCounters("dns", ip, begin, end)
+                .collect(Collectors.toList());
+
+        int total = selected.stream().mapToInt(StatisticsCounter::getValue).sum();
+        Assertions.assertEquals(62, total);
+    }
+
+    @Test
     public void deleteCountersBefore() {
         filterStatisticsDataSource.deleteCountersBefore(ZonedDateTime.of(2018, 4, 10, 9, 5, 0, 0, ZoneId.systemDefault()).toInstant());
 

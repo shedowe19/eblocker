@@ -125,6 +125,38 @@ func TestServeDNS(t *testing.T) {
 	}
 }
 
+func TestServeDNSPreservesFullIPv6Resolver(t *testing.T) {
+	cases := map[string]string{
+		"[2001:db8::1]:53": "2001:db8::1",
+		"2001:db8::1:53":   "2001:db8::1:53",
+		"2001:db8::1":      "2001:db8::1",
+	}
+	for upstream, expected := range cases {
+		mockForward := &MockForward{
+			resolverAddress: upstream,
+			errorsToReturn:  []error{nil},
+		}
+		mockLogger := &MockLogger{}
+		stats := ResolverStats{
+			Next:        mockForward,
+			eventLogger: mockLogger,
+		}
+		ctx := metadata.ContextWithMetadata(context.Background())
+		req := new(dns.Msg)
+		req.SetQuestion("example.com", dns.TypeA)
+		rec := dnstest.NewRecorder(&test.ResponseWriter{})
+		stats.ServeDNS(ctx, rec, req)
+
+		if len(mockLogger.events) != 1 {
+			t.Fatalf("expected one event for %q, got %d", upstream, len(mockLogger.events))
+		}
+		parts := strings.Split(mockLogger.events[0], ",")
+		if len(parts) != 4 || parts[1] != expected {
+			t.Fatalf("expected resolver %q for %q, got %q", expected, upstream, mockLogger.events[0])
+		}
+	}
+}
+
 // MockDB replaces the Redis database.
 type MockDB struct {
 	events []string
@@ -150,7 +182,6 @@ func TestBackgroundLogger(t *testing.T) {
 		time.Sleep(100 * time.Microsecond) // Allow the background goroutine to read the append channel
 	}
 	logger.stop()
-	time.Sleep(100 * time.Microsecond) // Allow the background goroutine to put events in the DB
 	if len(mockDB.events) != 1000 {
 		t.Errorf("Expected 1000 events, but got: %d", len(mockDB.events))
 	}

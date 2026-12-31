@@ -70,8 +70,11 @@ function updateStats(response: TotalStatisticsResponse): void {
         PARENTAL_CONTROL: reasons.PARENTAL_CONTROL || 0,
         TRACKERS: reasons.TRACKERS || 0
     };
-    const blockedQueries = (byReason.ADS || 0) + (byReason.CUSTOM || 0) +
-        (byReason.PARENTAL_CONTROL || 0) + (byReason.TRACKERS || 0);
+    const blockedFromReasons: number = Object.values(reasons).reduce<number>(
+        (sum: number, value: unknown) => sum + (Number(value) || 0), 0);
+    const blockedQueries: number = typeof summary.blockedQueries === 'number'
+        ? summary.blockedQueries
+        : blockedFromReasons;
     const queries = summary.queries || 0;
     displayBin.value = {
         queries,

@@ -19,21 +19,38 @@ package org.eblocker.server.common.data;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZonedDateTime;
 
 public class UsageChangeEvent {
     private LocalDateTime time;
     private boolean active;
+    private Instant instant;
+
+    public UsageChangeEvent(LocalDateTime time, boolean active) {
+        this(time, active, null);
+    }
+
+    public UsageChangeEvent(ZonedDateTime time, boolean active) {
+        this(time.toLocalDateTime(), active, time.toInstant());
+    }
 
     @JsonCreator
     public UsageChangeEvent(@JsonProperty("time") LocalDateTime time,
-                            @JsonProperty("active") boolean active) {
+                            @JsonProperty("active") boolean active,
+                            @JsonProperty("instant") Instant instant) {
         this.time = time;
         this.active = active;
+        this.instant = instant;
     }
 
     public LocalDateTime getTime() {
         return time;
+    }
+
+    public Instant getInstant() {
+        return instant;
     }
 
     public boolean isActive() {

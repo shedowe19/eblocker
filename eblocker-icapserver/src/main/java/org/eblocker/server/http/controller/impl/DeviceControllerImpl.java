@@ -41,6 +41,7 @@ import org.eblocker.server.http.utils.ControllerUtils;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 import org.eblocker.server.http.web.exception.BadRequestException;
+import org.eblocker.server.http.web.exception.ConflictException;
 import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.eblocker.server.http.web.exception.NotFoundException;
 import org.slf4j.Logger;
@@ -102,6 +103,8 @@ public class DeviceControllerImpl implements DeviceController {
 
         if (deviceService.delete(device) != null) {
             networkStateMachine.deviceStateChanged();
+        } else if (deviceService.getDeviceById(deviceId) != null) {
+            throw new ConflictException("error.device.online");
         }
 
         return device;
@@ -131,9 +134,10 @@ public class DeviceControllerImpl implements DeviceController {
             deviceService.setOnlineStatus(device);
 
             if (device.getId().equals(eBlockerId)) {
-                // eBlocker itself should not be in this list. If it is, remove it.
+                // eBlocker itself should not be in this list. Skip it without side effects:
+                // a read operation must never delete a device.
                 // TODO: This is not a good solution. The whole Device/Controller/Service has to be refactored. After refactoring, eBlocker should be a device like all others.
-                deviceService.delete(device);
+                continue;
             } else {
                 result.add(device);
             }

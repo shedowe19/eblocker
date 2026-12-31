@@ -504,6 +504,25 @@ describe('Dashboard advanced cards', () => {
         expect(card.findAll('.legend-values > div').map((el) => el.text())).toEqual(['105', '50', '40', '15']);
     });
 
+    it('uses the total blocked count for the percentage when categories are omitted', async () => {
+        await start({ cards: ['BLOCKER_STATISTICS_TOTAL'] }, (routes) => ({
+            ...routes,
+            'GET /api/filter/totalStats': {
+                body: {
+                    begin: 1765000000,
+                    summary: {
+                        queries: 100,
+                        blockedQueries: 22,
+                        blockedQueriesByReason: { TRACKERS: 10 }
+                    }
+                }
+            }
+        }));
+        const card = wrapper!.find('.dashboard-card-wrapper#BLOCKER_STATISTICS_TOTAL');
+        const values = card.findAll('.stats-value').map((el) => el.text().replace(/\u2008/g, ' '));
+        expect(values).toEqual(['100', '22', '10', '0', '0', '0', '22.0%']);
+    });
+
     it('renders total blocker statistics, top domains tabs and resets statistics', async () => {
         const mock = await start({ cards: ['BLOCKER_STATISTICS_TOTAL'] });
         const card = wrapper!.find('.dashboard-card-wrapper#BLOCKER_STATISTICS_TOTAL');

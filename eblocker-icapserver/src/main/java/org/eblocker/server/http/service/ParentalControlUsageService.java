@@ -38,8 +38,10 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -117,7 +119,7 @@ public class ParentalControlUsageService {
             }
 
             if (events.isEmpty() || !events.peekLast().isActive()) {
-                events.add(new UsageChangeEvent(LocalDateTime.now(clock), true));
+                events.add(new UsageChangeEvent(ZonedDateTime.now(clock), true));
                 saveEvents(id, events);
                 notifyListeners = true;
                 logger.info("internet access for {} enabled by user request", device.getHardwareAddress(false));
@@ -148,7 +150,7 @@ public class ParentalControlUsageService {
 
             UsageChangeEvent event = events.peekLast();
             if (event != null && event.isActive()) {
-                events.add(new UsageChangeEvent(LocalDateTime.now(clock), false));
+                events.add(new UsageChangeEvent(ZonedDateTime.now(clock), false));
                 saveEvents(id, events);
                 accountUsage(user);
                 notifyListeners = true;
@@ -245,7 +247,7 @@ public class ParentalControlUsageService {
 
         if (devices == null) {
             // no active devices known for user - disable usage
-            events.add(new UsageChangeEvent(LocalDateTime.now(clock), false));
+            events.add(new UsageChangeEvent(ZonedDateTime.now(clock), false));
             saveEvents(userId, events);
         }
 
@@ -268,7 +270,7 @@ public class ParentalControlUsageService {
             ZonedDateTime nowZoned = ZonedDateTime.now(clock);
             Duration idle = Duration.between(lastActivity, nowZoned).abs();
             if (idle.compareTo(usageTimeOutAutoOff) >= 1) {
-                events.add(new UsageChangeEvent(lastActivity.toLocalDateTime(), false));
+                events.add(new UsageChangeEvent(lastActivity, false));
                 saveEvents(userId, events);
                 logger.info("internet access for user {} disabled due to inactivity for {} minutes.", userId, idle.toMinutes());
             }
@@ -293,7 +295,7 @@ public class ParentalControlUsageService {
         // disable access if limit has been reached
         boolean allowed = duration.used.compareTo(limit) < 0;
         if (!allowed && active) {
-            events.add(new UsageChangeEvent(now, false));
+            events.add(new UsageChangeEvent(ZonedDateTime.now(clock), false));
             saveEvents(id, events);
             active = false;
         }
@@ -331,9 +333,12 @@ public class ParentalControlUsageService {
             return new UsageDuration();
         }
 
-        removeOldEvents(events, now.toLocalDate());
-        List<Range<LocalDateTime>> intervals = getUsageRanges(events, now);
-        List<Range<LocalDateTime>> minimumIntervals = createMinimumUsageIntervals(intervals);
+        ZoneId zone = clock.getZone();
+        ZonedDateTime startOfDay = now.toLocalDate().atStartOfDay(zone);
+        Instant nowInstant = clock.instant();
+        removeOldEvents(events, startOfDay);
+        List<Range<Instant>> intervals = getUsageRanges(events, nowInstant, startOfDay.toInstant(), zone);
+        List<Range<Instant>> minimumIntervals = createMinimumUsageIntervals(intervals, zone);
 
         UsageDuration usageDuration = new UsageDuration();
         if (!minimumIntervals.isEmpty()) {
@@ -344,9 +349,9 @@ public class ParentalControlUsageService {
             // duration which includes all already finished intervals and
             // actual used minutes of the current one (if active)
             int i = minimumIntervals.size() - 1;
-            Range<LocalDateTime> lastInterval = minimumIntervals.get(i);
-            if (now.isBefore(lastInterval.upperEndpoint())) {
-                minimumIntervals.set(i, Range.closedOpen(lastInterval.lowerEndpoint(), now));
+            Range<Instant> lastInterval = minimumIntervals.get(i);
+            if (nowInstant.isBefore(lastInterval.upperEndpoint())) {
+                minimumIntervals.set(i, Range.closedOpen(lastInterval.lowerEndpoint(), nowInstant));
             }
             usageDuration.used = sumIntervals(minimumIntervals);
         }
@@ -376,46 +381,68 @@ public class ParentalControlUsageService {
     }
 
     /**
-     * Removes all event prior to a given date
+     * Removes all events prior to the start of the current day while preserving a
+     * usage interval running across midnight as a start event at midnight.
      */
-    private void removeOldEvents(Deque<UsageChangeEvent> events, LocalDate today) {
+    private void removeOldEvents(Deque<UsageChangeEvent> events, ZonedDateTime startOfDay) {
+        Instant start = startOfDay.toInstant();
+        boolean activeBeforeToday = false;
         Iterator<UsageChangeEvent> i = events.iterator();
         while (i.hasNext()) {
             UsageChangeEvent event = i.next();
-            if (event.getTime().isBefore(today.atStartOfDay())) {
+            if (eventInstant(event).isBefore(start)) {
+                activeBeforeToday = event.isActive();
                 i.remove();
+            } else {
+                break;
             }
         }
+        if (activeBeforeToday && (events.isEmpty() || !events.peek().isActive())) {
+            events.addFirst(new UsageChangeEvent(startOfDay, true));
+        }
+    }
+
+    private Instant eventInstant(UsageChangeEvent event) {
+        if (event.getInstant() != null) {
+            return event.getInstant();
+        }
+        return event.getTime().atZone(clock.getZone()).toInstant();
     }
 
     /**
      * Converts queue of start/stop events into lists of ranges in which usage has been enabled. If last event is
      * a start event a range ending now will be included.
      */
-    private List<Range<LocalDateTime>> getUsageRanges(Queue<UsageChangeEvent> events, LocalDateTime now) {
+    private List<Range<Instant>> getUsageRanges(Queue<UsageChangeEvent> events, Instant now, Instant startOfDay, ZoneId zone) {
         if (events.isEmpty()) {
             return Collections.emptyList();
         }
 
-        UsageChangeEvent start = null;
-        LocalDateTime startOfDay = now.toLocalDate().atStartOfDay();
-        if (!events.peek().isActive() && startOfDay.isBefore(events.peek().getTime())) {
-            start = new UsageChangeEvent(startOfDay, true);
+        Instant start = null;
+        if (!events.peek().isActive() && startOfDay.isBefore(eventInstant(events.peek()))) {
+            start = startOfDay;
         }
 
-        List<Range<LocalDateTime>> ranges = new ArrayList<>();
+        List<Range<Instant>> ranges = new ArrayList<>();
         Iterator<UsageChangeEvent> i = events.iterator();
         while (i.hasNext()) {
             UsageChangeEvent event = i.next();
+            Instant instant = eventInstant(event);
+            if (instant.isBefore(startOfDay)) {
+                instant = startOfDay;
+            }
             if (!event.isActive()) {
-                ranges.add(Range.closedOpen(start.getTime(), event.getTime())); //NOSONAR: start cannot be null
+                if (start != null && instant.isAfter(start)) {
+                    ranges.add(Range.closedOpen(start, instant));
+                }
                 start = null;
             } else {
-                start = event;
+                start = instant;
             }
         }
         if (start != null) {
-            ranges.add(Range.closedOpen(start.getTime(), now));
+            Instant end = now.isBefore(start) ? start : now;
+            ranges.add(Range.closedOpen(start, end));
         }
 
         return ranges;
@@ -424,20 +451,22 @@ public class ParentalControlUsageService {
     /**
      * Creates intervals confirming to the minimum usage rule based on given intervals.
      */
-    private List<Range<LocalDateTime>> createMinimumUsageIntervals(List<Range<LocalDateTime>> intervals) {
-        List<Range<LocalDateTime>> minimumIntervals = new ArrayList<>(intervals);
+    private List<Range<Instant>> createMinimumUsageIntervals(List<Range<Instant>> intervals, ZoneId zone) {
+        List<Range<Instant>> minimumIntervals = new ArrayList<>(intervals);
         for (int i = 0; i < minimumIntervals.size(); ) {
-            Range<LocalDateTime> current = minimumIntervals.get(i);
-            Range<LocalDateTime> next = i + 1 < minimumIntervals.size() ? minimumIntervals.get(i + 1) : null;
+            Range<Instant> current = minimumIntervals.get(i);
+            Range<Instant> next = i + 1 < minimumIntervals.size() ? minimumIntervals.get(i + 1) : null;
 
             // check if interval is less than minimum usage
-            if (Duration.between(current.lowerEndpoint(), current.upperEndpoint()).compareTo(usageMinimumTime) == -1) {
+            if (Duration.between(current.lowerEndpoint(), current.upperEndpoint()).compareTo(usageMinimumTime) < 0) {
                 // calculate minimum-interval with respect to end-of-day
-                LocalDateTime minimumUsageEndPoint = current.lowerEndpoint().plus(usageMinimumTime);
-                if (!minimumUsageEndPoint.toLocalDate().equals(current.lowerEndpoint().toLocalDate())) {
-                    minimumUsageEndPoint = minimumUsageEndPoint.toLocalDate().atStartOfDay();
+                Instant minimumUsageEndPoint = current.lowerEndpoint().plus(usageMinimumTime);
+                ZonedDateTime lowerLocal = current.lowerEndpoint().atZone(zone);
+                ZonedDateTime minimumEndLocal = minimumUsageEndPoint.atZone(zone);
+                if (!minimumEndLocal.toLocalDate().equals(lowerLocal.toLocalDate())) {
+                    minimumUsageEndPoint = lowerLocal.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant();
                 }
-                Range<LocalDateTime> currentMinimum = Range.closedOpen(current.lowerEndpoint(), minimumUsageEndPoint);
+                Range<Instant> currentMinimum = Range.closedOpen(current.lowerEndpoint(), minimumUsageEndPoint);
 
                 if (next != null && Duration.between(currentMinimum.upperEndpoint(), next.lowerEndpoint()).compareTo(usageMinimumTime) <= 0) {
                     // merge with next interval
@@ -466,12 +495,9 @@ public class ParentalControlUsageService {
         dataSource.save(model, id);
     }
 
-    private Duration sumIntervals(List<Range<LocalDateTime>> intervals) {
+    private Duration sumIntervals(List<Range<Instant>> intervals) {
         return Duration.of(intervals.stream()
-                .map(r -> Duration.between(
-                        r.lowerEndpoint().atZone(clock.getZone()),
-                        r.upperEndpoint().atZone(clock.getZone())))
-                .mapToLong(Duration::toNanos)
+                .mapToLong(r -> Duration.between(r.lowerEndpoint(), r.upperEndpoint()).toNanos())
                 .sum(), ChronoUnit.NANOS);
     }
 

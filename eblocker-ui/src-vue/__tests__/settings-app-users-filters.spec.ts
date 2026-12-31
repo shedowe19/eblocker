@@ -781,6 +781,46 @@ describe('Settings Vue app - users, parental controls and filters', () => {
         expect(wrapper!.find('.settings-analysis-view table').text()).not.toContain('example.com');
     });
 
+    it('keeps the running filter analysis device and limits when a second start is rejected', async () => {
+        const devices = makeDevices();
+        let conflict = false;
+        let recorderInfo: Record<string, any> = {
+            deviceId: 1, timeLimitSeconds: 300, sizeLimitBytes: 104857600,
+            active: false, runningTime: 0, gatheredBytes: 0
+        };
+        const routes = {
+            ...makeSettingsRoutes({ devices }),
+            'GET /api/adminconsole/devices': { body: devices },
+            'GET /api/adminconsole/recorder': () => ({ body: { ...recorderInfo } }),
+            'POST /api/adminconsole/recorder': () => {
+                conflict = true;
+                recorderInfo = {
+                    deviceId: 1, timeLimitSeconds: 300, sizeLimitBytes: 104857600,
+                    active: true, runningTime: 12, gatheredBytes: 42
+                };
+                return { status: 409, statusText: 'Conflict', body: 'error.recorder.active' };
+            },
+            'GET /api/adminconsole/recorder/results': { body: [] },
+            'GET /api/adminconsole/recorder/whatifmode': { body: { mode: false } }
+        };
+        await start('#!/filter/analysis', routes);
+        const selects = () => wrapper!.findAll('.settings-analysis-view select');
+        expect((selects()[0].element as HTMLSelectElement).selectedOptions[0].text).toContain('Laptop');
+        await selects()[0].setValue(devices[1]);
+        await selects()[1].setValue(60);
+        await selects()[2].setValue(10485760);
+        await nextTick();
+        await wrapper!.findAll('.settings-analysis-view button').find((button) => button.text().trim() === 'Record')!.trigger('click');
+        await settleSettings();
+        expect(conflict).toBe(true);
+        const recordButton = wrapper!.findAll('.settings-analysis-view button').find((button) => button.text().trim() === 'Record');
+        expect(recordButton).toBeUndefined();
+        expect(wrapper!.findAll('.settings-analysis-view button').find((button) => button.text().trim() === 'Stop')).toBeDefined();
+        expect((selects()[0].element as HTMLSelectElement).selectedOptions[0].text).toContain('Laptop');
+        expect((selects()[1].element as HTMLSelectElement).value).toBe('300');
+        expect((selects()[2].element as HTMLSelectElement).value).toBe('104857600');
+    });
+
     it('drives manual recording workflow including TrustedApp definition saving', async () => {
         const devices = makeDevices();
         let recording = false;
