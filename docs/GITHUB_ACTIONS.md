@@ -58,7 +58,7 @@ Notes:
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
-  compatibility; `eblocker-coredns` 0.9-12 is a static Go binary (Go >= 1.27.5,
+  compatibility; `eblocker-coredns` 0.9-13 is a static Go binary (Go >= 1.27.5,
   runtime dependencies `unbound`, `unbound-anchor` and `dns-root-data`) and is
   cross-built for `amd64` and `arm64` on the host. The release workflow builds
   amd64 network-tools/squid natively on `ubuntu-latest` and arm64
@@ -271,8 +271,10 @@ PR #72/merge `4bd0e0ca`, 4.6.12 docs finalization PR #71/merge `0a01c286`
 and the main README rewrite PR #73/merge `4401dddc`). It bumps the project
 version to **`4.6.13`** (POMs root/parent/baseconfig/certificate-validator/
 icapserver/ui, UI `package.json`/`package-lock.json`, `eblocker-lists`
-dependency on `eblocker-icapserver:4.6.13`) and prepares the CalimerO76
-backlog contents: firewall/DNS/device-switch fixes (stale responses scoped
+dependency on `eblocker-icapserver:4.6.13`), also bumps `eblocker-coredns`
+`0.9-12` -> `0.9-13` (Debian changelog `cachestats` plugin rebuild; CI
+version fixtures and RPi expected version updated), and prepares the
+CalimerO76 backlog contents: firewall/DNS/device-switch fixes (stale responses scoped
 to current device/request, failed saves isolated with inline errors,
 atomic opposite-rule replacement, DNS cache flush requested/confirmed state
 and error surfacing, local DNS record error isolation, RecordedDomainCounter

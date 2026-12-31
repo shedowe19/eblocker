@@ -122,7 +122,10 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     Redis `dns_cache_stats`; confirmed flush/restart/time-window markers and
     `GET /api/adminconsole/dns/cache/info`; DNS status page shows
     cache/resolver/local-zone info separately with "No data"/"Keine Daten"
-    when no lookups exist. Go tests for `cachestats` and Corefile generation.
+    when no lookups exist. The `eblocker-coredns` package version is bumped
+    from `0.9-12` to `0.9-13` (rebuilt for 4.6.13) so `apt upgrade` from
+    4.6.12 installs the binary containing `cachestats`; Go tests for
+    `cachestats` and Corefile generation.
   - **System -> Events:** default 15 rows, 10/15/25/50/100 page sizes, live
     date/time/message filter across all loaded rows with hit count,
     pagination, removal scope warning, removal checkboxes removed and delete
@@ -259,7 +262,9 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   3247 icapserver tests (0 failures/errors, 7 skipped) + 86
   certificate-validator tests + baseconfig 0; Vitest 760/760 in 60 files;
   typecheck + five SPAs; Go license-server 129 PASS lines + `go vet`;
-  CoreDNS Go tests 6 packages; CI release-assets 7/7, developer-scripts
+  CoreDNS Go tests 6 packages; `eblocker-coredns` package bumped `0.9-12`
+  -> `0.9-13` (rebuilt with `cachestats`; local dpkg build verified); CI
+  release-assets 7/7, developer-scripts
   35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6,
   helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys,
   markdown relative links 0 missing; `git diff --check` clean.

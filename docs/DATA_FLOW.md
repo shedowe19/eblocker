@@ -629,8 +629,9 @@ unless exported via backup/diagnostics.
   Redis key `CentralDomainRulesConfig` and evaluated inside
   `DomainBlockingService`/`CentralDomainRuleOverrideFilter`; preview and
   conflict resolution use existing Redis-backed device/user/custom-filter
-  data. The CoreDNS `cachestats` plugin writes only to the local Redis hash
-  `dns_cache_stats` and serves `GET /api/adminconsole/dns/cache/info`.
+  data. The CoreDNS `cachestats` plugin (package `0.9-13`, bumped from
+  `0.9-12` so upgrades install the rebuilt binary) writes only to the local
+  Redis hash `dns_cache_stats` and serves `GET /api/adminconsole/dns/cache/info`.
 * **Backup/restore/factory reset:** reset verification runs entirely locally
   on the uploaded `.eblcfg` (password, full v7 key and certificate/private-key
   decryption, 11-module completeness, archive digest, configuration

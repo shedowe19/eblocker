@@ -572,7 +572,8 @@ icapserver/ui, `eblocker-ui/package.json`/`package-lock.json`,
 the CalimerO76 backlog content (firewall/DNS/device switch, backend data
 quality, backup/restore/reset security incl. reset gating and REST-01/02/03,
 UI features, central domain rules, UI/table/navigation/a11y fixes) with all
-4.6.12 contents retained. Package baselines unchanged: CoreDNS `0.9-12`,
+4.6.12 contents retained. Package baselines: CoreDNS `0.9-13` (bumped from
+`0.9-12`; rebuilt with the `cachestats` plugin for eBlockerOS 4.6.13),
 OpenSSH `1:10.7p2-1+deb12u0.eblocker1` (14 packages), Squid/-common
 `7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports. DE/EN release notes
 (4 highlights) link `v4.6.13` (`v4.6.12...v4.6.13`) and retain

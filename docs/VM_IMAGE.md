@@ -7,7 +7,8 @@ project version `4.6.13` on `release/4.6.13` based on `origin/main` `c16376ee`
 (CalimerO76 backlog PRs #65/merge `68139679`, #67/merge `5b619518`, #69/merge
 `c425cc9c`, #70/merge `d0fa43ab`, #72/merge `4bd0e0ca`, #74/merge `c16376ee`;
 docs PR #71/merge `0a01c286`; README rewrite PR #73/merge `4401dddc`; all
-4.6.12 contents retained). Prep checks: Maven 3247 icapserver tests (0
+4.6.12 contents retained; `eblocker-coredns` `0.9-12` -> `0.9-13` rebuild
+with `cachestats`). Prep checks: Maven 3247 icapserver tests (0
 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0;
 Vitest 760/760 in 60 files; typecheck + five SPAs; Go license-server 129
 PASS lines/`go vet`; CoreDNS Go tests 6 packages; CI release-assets 7/7,
@@ -1387,7 +1388,9 @@ security incl. reset gating REST-01/02/03, UI features, central domain
 rules, UI/table/navigation/a11y fixes), README rewrite PR #73 and 4.6.12 docs
 finalization PR #71; all 4.6.12 contents retained (boot-time Developer Mode
 guard PR #62/merge `750bec2c`, Developer Mode/license service PR #58/merge
-`2fbe6af4`, license-domain follow-up PR #60/merge `3fd859b0`); no new 4.6.13
+`2fbe6af4`, license-domain follow-up PR #60/merge `3fd859b0`);
+`eblocker-coredns` `0.9-13` rebuild with `cachestats` (bumped from `0.9-12`);
+no new 4.6.13
 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site);
 published snapshot remains `v4.6.12`; no VM106 live/dev-build verification of
 4.6.13 in prep. Prep checks: Maven 3247 icapserver (0 failures/errors, 7
