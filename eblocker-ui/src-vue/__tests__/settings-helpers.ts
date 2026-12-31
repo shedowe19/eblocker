@@ -194,8 +194,14 @@ export function makeSettingsRoutes(options: SettingsRouteOptions = {}): Record<s
         'GET /api/adminconsole/events': { body: [] },
         'GET /api/adminconsole/tasks/log': { body: {} },
         'GET /api/adminconsole/tasks/stats': { body: {} },
-        'GET /api/adminconsole/diagnostics/report': { body: 'NOT_RUNNING' },
-        'POST /api/adminconsole/diagnostics/report': { body: {} },
+        'GET /api/adminconsole/diagnostics/report': {
+            body: { jobId: null, profile: null, state: 'NOT_RUNNING' }
+        },
+        'POST /api/adminconsole/diagnostics/report': {
+            status: 202,
+            body: { jobId: 'job-default', profile: 'SHORT', state: 'RUNNING' }
+        },
+        'DELETE /api/adminconsole/diagnostics/report': { status: 204, body: undefined },
         'GET /api/adminconsole/dns/status': { body: true },
         'PUT /api/adminconsole/dns/status': (request) => ({ body: request.body }),
         'GET /api/adminconsole/dns/config/resolvers': {
