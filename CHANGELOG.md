@@ -42,7 +42,10 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   Redis-error/concurrency tests + `go vet`/`go test`; Java
   `JedisDnsDataSource`/`DnsStatisticsService`/hub window clipping/comparison/
   hit-rate/legacy/error tests and HTTP JSON contract test; docs
-  (`DEVELOPER_MODE`, `RUNBOOK`, CoreDNS plugin README) updated.
+  (`DEVELOPER_MODE`, `RUNBOOK`, CoreDNS plugin README) updated; ten
+  pre-existing diagnostics run tests move their fixed 2027-01-01 fixture
+  clock to 2030-01-01 (test-only) so their 1 h Redis TTL no longer expires
+  against wall-clock time in CI.
 - **QUIC event decision accuracy fix (#99, F-Q1, VM106 live QA):**
   `eblocker-quic-proxy` no longer labels every ICAP REQMOD prepared/modified
   response as `blocked`. A normal allowed HTTP/3 GET fulfilled by
