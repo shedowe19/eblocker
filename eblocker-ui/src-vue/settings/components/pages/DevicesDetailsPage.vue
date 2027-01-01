@@ -3,7 +3,7 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { settingsContextKey } from '../../context';
 import { isIpv4Address } from '../../services/utils';
 import type { DeviceData, UserData, VpnProfile } from '../../types';
@@ -292,6 +292,7 @@ const centralFormError = ref('');
 const centralNotice = ref('');
 const centralLastAppliedRuleId = ref<number | null>(null);
 const centralPrefilledFromHttps = ref(false);
+const centralPrefillSource = ref<'https' | 'decisions' | ''>('');
 const centralHighlightDomain = ref('');
 let centralDeviceId: string | undefined;
 let centralRulesRequestId = 0;
@@ -311,6 +312,7 @@ function initCentralRulesForDevice(entry: DeviceData | undefined): void {
     centralNotice.value = '';
     centralLastAppliedRuleId.value = null;
     centralPrefilledFromHttps.value = false;
+    centralPrefillSource.value = '';
     centralHighlightDomain.value = '';
     centralBusy.value = false;
     centralPreviewRequestId++;
@@ -353,6 +355,14 @@ function applyRoutePrefill(
         centralIncludeSubdomains.value = includeSubdomains;
         centralScope.value = 'DEVICE';
         centralPrefilledFromHttps.value = true;
+        centralPrefillSource.value = prefill.source === 'decisions' || query.source === 'decisions'
+            ? 'decisions'
+            : 'https';
+        centralPreview.value = null;
+        centralPreviewRequest.value = null;
+        centralFormError.value = '';
+        centralNotice.value = '';
+        centralPreviewRequestId++;
     }
     const highlight = typeof param?.highlightDomain === 'string' && param.highlightDomain.length > 0
         ? param.highlightDomain
@@ -376,6 +386,44 @@ function userDisplayName(userId: number | undefined): string {
     }
     return '#' + userId;
 }
+
+const centralPreviewDeviceName = computed(() => {
+    const preview = centralPreview.value;
+    const affectedName = preview && Array.isArray(preview.affectedDevices) && preview.affectedDevices.length > 0
+        ? preview.affectedDevices[0].name
+        : '';
+    return String(affectedName || device.displayName || device.name || deviceHeading.value
+        || (device.id !== undefined && device.id !== null ? device.id : '') || '');
+});
+
+const centralPreviewScopeText = computed(() => {
+    const preview = centralPreview.value;
+    if (!preview) {
+        return '';
+    }
+    if (preview.scope === 'USER') {
+        const userId = preview.userId ?? centralTargetUserId.value;
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.SCOPE.USER') + ' – ' + userDisplayName(userId);
+    }
+    const name = centralPreviewDeviceName.value;
+    return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.SCOPE.DEVICE') + (name ? ' – ' + name : '');
+});
+
+const centralConfirmLabel = computed(() => {
+    const preview = centralPreview.value;
+    if (!preview) {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.BUTTON.CONFIRM');
+    }
+    if (preview.scope === 'USER') {
+        const userId = preview.userId ?? centralTargetUserId.value;
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.BUTTON.CONFIRM_USER', {
+            user: userDisplayName(userId)
+        });
+    }
+    return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.BUTTON.CONFIRM_DEVICE', {
+        device: centralPreviewDeviceName.value || '-'
+    });
+});
 
 async function loadCentralRules(): Promise<void> {
     const requestId = ++centralRulesRequestId;
@@ -419,6 +467,10 @@ async function previewCentralRule(): Promise<void> {
     centralNotice.value = '';
     if (!centralDomain.value || centralDomain.value.trim().length === 0) {
         centralFormError.value = i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ERROR.DOMAIN_REQUIRED');
+        return;
+    }
+    if (centralScope.value === 'USER' && (centralTargetUserId.value === undefined || centralTargetUserId.value === null)) {
+        centralFormError.value = i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ERROR.USER_REQUIRED');
         return;
     }
     const request = buildCentralRuleRequest(false);
@@ -488,6 +540,7 @@ async function confirmCentralRule(): Promise<void> {
         centralDomain.value = '';
         centralIncludeSubdomains.value = false;
         centralPrefilledFromHttps.value = false;
+        centralPrefillSource.value = '';
         centralLastAppliedRuleId.value = saved && saved.rule && typeof saved.rule.id === 'number' ? saved.rule.id : null;
         centralNotice.value = i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.APPLY_SUCCESS', { domain: preview.domain });
         await loadCentralRules();
@@ -1543,6 +1596,34 @@ onMounted(async () => {
     startUpdateAnon();
 });
 
+watch(() => ctx.router?.current?.value, (current) => {
+    if (!current || current.name !== 'devicedetails') {
+        return;
+    }
+    const param = current.params && current.params.param && typeof current.params.param === 'object'
+        ? current.params.param as Record<string, any>
+        : undefined;
+    const query: Record<string, string> = {
+        ...((current.params && current.params.query && typeof current.params.query === 'object')
+            ? current.params.query as Record<string, string> : {}),
+        ...((param && param.query && typeof param.query === 'object')
+            ? param.query as Record<string, string> : {}),
+        ...(current.query || {})
+    };
+    const queryDeviceId = typeof query.deviceId === 'string' ? query.deviceId : '';
+    if (queryDeviceId && String(device.id ?? '') !== queryDeviceId) {
+        return;
+    }
+    const hasRoutePrefill = (param && typeof param.initialTab === 'string')
+        || typeof query.tab === 'string'
+        || typeof query.domain === 'string'
+        || typeof query.highlight === 'string'
+        || (param && typeof param.prefill === 'object' && param.prefill !== null);
+    if (hasRoutePrefill) {
+        applyRoutePrefill(param, query);
+    }
+});
+
 onBeforeUnmount(stopPollers);
 </script>
 
@@ -1872,7 +1953,9 @@ onBeforeUnmount(stopPollers);
                     <p class="settings-muted">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.INTRO') }}</p>
                     <p class="settings-info-text central-rules-precedence">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PRECEDENCE') }}</p>
                     <p v-if="centralPrefilledFromHttps" class="settings-info-text central-rules-prefill-note" role="note">
-                        {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREFILL_FROM_HTTPS') }}
+                        {{ i18n.t(centralPrefillSource === 'decisions'
+                            ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREFILL_FROM_DECISION'
+                            : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREFILL_FROM_HTTPS') }}
                     </p>
                     <div class="settings-field">
                         <label for="central-rule-domain" class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.DOMAIN.LABEL') }}</label>
@@ -1950,6 +2033,10 @@ onBeforeUnmount(stopPollers);
                                 </span>
                             </div>
                             <div class="settings-label-value">
+                                <span class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.SCOPE.LABEL') }}</span>
+                                <span class="settings-value central-rules-preview-scope">{{ centralPreviewScopeText }}</span>
+                            </div>
+                            <div class="settings-label-value">
                                 <span class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.AFFECTED_DEVICES') }}</span>
                                 <span class="settings-value">
                                     <ul class="central-rules-affected">
@@ -1982,8 +2069,9 @@ onBeforeUnmount(stopPollers);
                         <p v-else-if="centralPreview.requiresConfirmation" class="settings-warning-text central-rules-confirm-warning">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.CONFIRM_REQUIRED') }}</p>
                         <div class="settings-inline-actions">
                             <button type="button" class="eb-button eb-button-primary central-rules-confirm"
+                                    :data-confirm-scope="centralPreview.scope"
                                     :disabled="centralBusy || centralPreview.blocked" @click="confirmCentralRule">
-                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.BUTTON.CONFIRM') }}
+                                {{ centralConfirmLabel }}
                             </button>
                             <button type="button" class="eb-button eb-button-flat central-rules-cancel" :disabled="centralBusy" @click="cancelCentralPreview">
                                 {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.BUTTON.CANCEL') }}

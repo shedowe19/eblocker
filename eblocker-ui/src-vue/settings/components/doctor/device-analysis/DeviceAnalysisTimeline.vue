@@ -31,6 +31,7 @@ import {
     sourceReasonLabelKey,
     stageLabelKey
 } from './deviceAnalysisFormat';
+import { openFilterListJump } from '../../../services/ruleJump';
 
 const props = defineProps<{
     timeline: DeviceAnalysisTimelineEntry[];
@@ -314,11 +315,11 @@ function openList(resolution: DeviceAnalysisRuleResolution | null): void {
     if (!listId) {
         return;
     }
-    const router = ctx.router;
-    if (!router || typeof router.goToState !== 'function') {
-        return;
-    }
-    router.goToState('filteroverview', { query: { listId } });
+    const highlight = resolutionRuleId(resolution);
+    openFilterListJump(ctx.router, {
+        listId,
+        ...(highlight ? { highlight } : {})
+    });
 }
 
 function setBefore(event: Event): void {

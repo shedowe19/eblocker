@@ -380,22 +380,23 @@ export function normalizeDecisionResponse(raw: unknown): DecisionResponseDto {
     if (!record) {
         throw new Error('Invalid decision response');
     }
-    const hasKnownField = 'context' in record || 'coverage' in record || 'summary' in record
-        || 'items' in record || 'page' in record;
-    if (!hasKnownField) {
+    const contextRaw = asRecord(record.context);
+    const coverageRaw = asRecord(record.coverage);
+    const summaryRaw = asRecord(record.summary);
+    const pageRaw = asRecord(record.page);
+    if (!contextRaw || !coverageRaw || !summaryRaw || !pageRaw || !Array.isArray(record.items)) {
         throw new Error('Invalid decision response');
     }
-    const contextRaw = asRecord(record.context) || {};
-    const coverageRaw = asRecord(record.coverage) || {};
-    const summaryRaw = asRecord(record.summary) || {};
-    const pageRaw = asRecord(record.page) || {};
-    const sources = (Array.isArray(coverageRaw.sources) ? coverageRaw.sources : [])
+    if (!Array.isArray(coverageRaw.sources) || !Array.isArray(coverageRaw.layers)) {
+        throw new Error('Invalid decision response');
+    }
+    const sources = coverageRaw.sources
         .map(normalizeSource)
         .filter((source): source is DecisionSourceDto => source !== null);
-    const layers = (Array.isArray(coverageRaw.layers) ? coverageRaw.layers : [])
+    const layers = coverageRaw.layers
         .map(normalizeLayerCoverage)
         .filter((layer): layer is DecisionLayerCoverageDto => layer !== null);
-    const items = (Array.isArray(record.items) ? record.items : [])
+    const items = record.items
         .map(normalizeItem)
         .filter((item): item is DecisionItemDto => item !== null);
     const nextCursor = asString(pageRaw.nextCursor);
@@ -461,7 +462,8 @@ export const DECISION_ERROR_PREFIX = 'ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.E
 
 export function decisionErrorKey(error: unknown, mode: DecisionMode): string {
     const backendKey = decisionBackendKey(error).toLowerCase();
-    const status = error instanceof ApiError ? error.status : 0;
+    const apiError = error instanceof ApiError ? error : null;
+    const status = apiError ? apiError.status : -1;
     if (backendKey === 'adminconsole.developer.error.inactive') {
         return 'ADMINCONSOLE.DEVELOPER.STATISTICS.ERROR.INACTIVE';
     }
@@ -494,7 +496,7 @@ export function decisionErrorKey(error: unknown, mode: DecisionMode): string {
     if (status >= 500) {
         return DECISION_ERROR_PREFIX + 'SERVER';
     }
-    if (status === 0) {
+    if (apiError && status === 0) {
         return DECISION_ERROR_PREFIX + 'NETWORK';
     }
     return DECISION_ERROR_PREFIX + 'UNKNOWN';

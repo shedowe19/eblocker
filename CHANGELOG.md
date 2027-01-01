@@ -145,6 +145,37 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   CI now runs `tests/recording/history.sh` and `history_usb_media.sh` plus
   packaging assertions via `tests/ci/test-history-usb.sh`.
 
+- **Personal firewall decision rule jump and scope-confirmed handoff (#97, PR3):**
+  decision rows now offer fixed-route actions derived from the server `jump`
+  descriptor (never raw URLs): `filterList` opens `filteroverview` with
+  `listId`/`highlight`/`q`, where the matching category row is highlighted and
+  scrolled into view and `filterdetails` opens with the search prefilled and
+  the referenced list highlighted (honest missing-list/load-error notices and
+  matching content lines or an explicit no-content-match note); `centralRule`
+  opens the device Rules tab with the domain highlighted; `httpsException`
+  opens the HTTPS exceptions page with the host highlighted; `deviceAnalysis`
+  opens the Doctor device-analysis tool view for the device (or the run view
+  for `runId` descriptors after checking run availability) and disabled states
+  for removed/disabled/not-loaded/lookup-failed/unknown jumps show a visible
+  reason/tooltip. The `#99` device-analysis timeline uses the same shared
+  filter-list jump helper. “In zentrale Liste übernehmen” / “Take over into
+  central list” prefills the existing Rules tab with the target domain and
+  the inverse suggested action (blocked → ALLOW, allowed → BLOCK), both
+  actions and explicit `DEVICE`/`USER` scope selection remain in the existing
+  form; preview now displays the scope explicitly and the confirm button names
+  the concrete device or user (e.g. “Confirm as device rule for …”), still
+  requiring preview + explicit confirmation/`confirmConflict` with no direct
+  write endpoint from the breakdown. PATTERN rows optionally link to the
+  existing HTTPS exact-host exception flow; device names in the all-device
+  statistics view link to the device personal-firewall tab. Also hardens the
+  PR #185 client mapping (rejects malformed payload types, maps non-`ApiError`
+  failures to UNKNOWN instead of NETWORK), extends 44 px touch targets to the
+  new device/statistics controls, gives the decision panel an accessible name
+  and visible focus indicator, and removes hard-coded 24 h/storage-only
+  wording. Adds `filter-overview-deeplink.spec.ts`,
+  `devices-rules-prefill.spec.ts` plus rule-jump/route tests. No new backend
+  endpoints or config keys (reference stays 457).
+
 - **Personal firewall decision breakdown UI (#97, PR2):** shared read-only
   `DecisionBreakdownPanel` shows individual firewall decisions with time,
   target/layer, device, decision, resolved list/rule and honest rule states

@@ -834,7 +834,27 @@ full-recording `partiallyBlocked` counter are untouched.
   `ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.*` and
   `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.*`. Legacy
   `domains`/`windowDomains` blocks remain separately labelled; counts are
-  never mixed. No rule-jump or central-list actions in PR2.
+  never mixed. PR2 rendered the list read-only.
+* **UI (PR3, navigation and scope-confirmed handoff):** decision rows map the
+  server `jump` descriptor to fixed UI routes: `filterList` →
+  `filteroverview?listId=…&highlight=…&q=…` (deep link highlights/scrolls the
+  matching category row; opening `filterdetails` prefills search, highlights
+  the list by id, shows matching content entries or an honest
+  no-content-match/missing-list notice); `centralRule` → device Rules tab
+  with highlight; `httpsException` → HTTPS exceptions page with `host`;
+  `deviceAnalysis` → Doctor device-analysis tool view for the device (or run
+  view for `runId` descriptors after verifying run availability), with
+  disabled label/reason when unavailable. Removed/disabled/not-loaded/
+  lookup-failed/unknown jumps stay disabled with a visible reason and
+  tooltip. The #99 timeline shares the filter-list jump helper.
+  “In zentrale Liste übernehmen” navigates to the existing Rules-tab prefill
+  (`deviceId`, `tab=rules`, `domain`, inverse suggested action,
+  `includeSubdomains=false`); both actions and explicit DEVICE/USER scope
+  selection remain editable, preview displays scope/affected devices/
+  conflicts/protection requirements, the confirm button names the concrete
+  device/user, and `confirmConflict`/preview gating is unchanged. No write
+  endpoint is added from the breakdown. PATTERN rows optionally link to the
+  existing HTTPS exception page (`host` highlight).
 * **Residuals:** rule deep-link pages and scope-confirmed central-list
   handoff (existing Rules-tab prefill/preview flow, PR3),
   TLS/QUIC P4.2 sink rows, local whitelist allow provenance, exact rule

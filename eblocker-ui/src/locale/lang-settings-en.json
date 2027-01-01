@@ -2515,6 +2515,7 @@
                     "INTRO": "Allow or block a domain centrally for this device or for all devices of a user list. You will see all affected devices, counter-rules and protection requirements before you confirm.",
                     "PRECEDENCE": "Precedence: central rules override local allow/block lists (including the operating user's custom lists and URL pattern whitelists) on the affected devices. Malware and parental-control protection remain active and are not bypassed by a central allow rule.",
                     "PREFILL_FROM_HTTPS" : "Prefilled DNS allow from the HTTPS failure page: this changes only domain filtering for this device – TLS inspection stays active. Check the preview and confirm explicitly.",
+                    "PREFILL_FROM_DECISION": "Prefilled from a Personal Firewall decision: choose action and scope, then check the preview and confirm explicitly.",
                     "DOMAIN": {
                         "LABEL": "Domain",
                         "PLACEHOLDER": "example.com"
@@ -2536,6 +2537,8 @@
                     "BUTTON": {
                         "PREVIEW": "Check and preview",
                         "CONFIRM": "Confirm rule",
+                        "CONFIRM_DEVICE": "Confirm as device rule for {{device}}",
+                        "CONFIRM_USER": "Confirm as user rule for {{user}}",
                         "CANCEL": "Cancel",
                         "UNDO": "Undo",
                         "REMOVE": "Remove",
@@ -2591,6 +2594,7 @@
                     },
                     "ERROR": {
                         "DOMAIN_REQUIRED": "Please enter a domain.",
+                        "USER_REQUIRED": "Please select a user for the user-list scope.",
                         "INVALID": "The domain or rule is invalid.",
                         "NOT_FOUND": "The rule or device was not found.",
                         "CONFLICT": "The rule conflicts with an existing rule or requires confirmation. Please check the preview again.",
@@ -5369,6 +5373,16 @@
             "LOCAL_CLEAR_HINT" : "This only clears the displayed table locally. Recorded requests remain on the eBlocker."
         },
         "FILTER_OVERVIEW" : {
+            "DEEPLINK": {
+                "TITLE": "Filter list from decision",
+                "LOADING": "Resolving referenced filter list...",
+                "LOAD_ERROR": "The filter lists could not be loaded to resolve the referenced list.",
+                "MISSING": "The referenced filter list (#{id}) was not found or is not available in the overview.",
+                "MATCHED": "Matched list: {name}",
+                "SEARCH_HINT": "Filter details open with search preselected: {term}",
+                "OPEN_DETAILS": "Open filter details",
+                "NAME_FALLBACK": "List #{id}"
+            },
             "ACTION" : {
                 "RESET_COUNTERS" : "Reset Counters"
             },
@@ -5418,6 +5432,14 @@
             }
         },
         "FILTER_DETAILS" : {
+            "DEEPLINK": {
+                "TITLE": "Filter list from decision",
+                "LIST_FOUND": "Filter list #{id} selected.",
+                "SEARCH_PREFILLED": "Search preselected: {term}",
+                "MISSING": "The referenced filter list (#{id}) was not found in this category.",
+                "CONTENT_MATCHES": "Matching entries in the list content:",
+                "NO_ENTRY_MATCH": "The captured entry \"{term}\" was not found in the list content shown (the list may be indexed or updated externally)."
+            },
             "ELEMENT_HIDING": {
                 "STATUS_ERROR": "Could not save the status.",
                 "EDIT": "Edit",
@@ -6024,10 +6046,10 @@
                     "COVERAGE_START_UNKNOWN": "Recording start for individual decisions not reported",
                     "RECORDING_ON": "Recording on",
                     "RECORDING_OFF_LABEL": "Recording off",
-                    "RETENTION_NOTICE": "Decisions cover only the retention period (24 h); older periods have aggregate values only.",
+                    "RETENTION_NOTICE": "Decisions cover only the retention period; older periods have aggregate values only.",
                     "BEFORE_COVERAGE_NOTE": "Before {time} only aggregate values exist, no individual decisions.",
                     "RECORDING_OFF_RETAINED": "Recording is currently off. Retained decisions are shown until retention expires.",
-                    "DROPPED": "{count} older decisions were dropped because the storage limit was reached.",
+                    "DROPPED": "{count} older decisions were dropped because the recording buffer or storage limit was reached.",
                     "SCAN_TRUNCATED": "Only the newest {count} events were evaluated (scan limit).",
                     "SOURCE_UNAVAILABLE": "The decision source is not available.",
                     "SOURCE_LABEL": "PF decisions",
@@ -6144,7 +6166,28 @@
                     "DRILLDOWN": "Break down",
                     "DRILLDOWN_STATUS": "Break down {status} ({count})",
                     "DRILLDOWN_DOMAIN_ARIA": "Show decisions for {domain}",
-                "SUMMARY_LEGACY_NOTE": "Counts from the full recording; the breakdown opens windowed decisions."
+                "SUMMARY_LEGACY_NOTE": "Counts from the full recording; the breakdown opens windowed decisions.",
+                "ACTION_JUMP": "Jump to rule",
+                "ACTION_OPEN_ANALYSIS": "Open device analysis",
+                "ACTION_ANALYSIS_UNAVAILABLE": "Analysis no longer available",
+                "ACTION_HANDOFF": "Take over into central list",
+                "ACTION_HANDOFF_HINT": "Opens the Rules tab with the domain and suggested action prefilled; nothing is saved until you preview and confirm.",
+                "ACTION_HTTPS_EXCEPTION": "Open HTTPS exception",
+                "JUMP_REASON_LIST_REMOVED": "List no longer exists",
+                "JUMP_REASON_LIST_DISABLED": "List is disabled",
+                "JUMP_REASON_LIST_NOT_LOADED": "List is not loaded",
+                "JUMP_REASON_RULE_REMOVED": "Rule no longer exists",
+                "JUMP_REASON_LOOKUP_FAILED": "Rule lookup failed",
+                "JUMP_REASON_NO_RULE": "No blocking rule triggered",
+                "JUMP_REASON_NOT_VERIFIABLE": "Rule is not individually verifiable",
+                "JUMP_REASON_NOT_VERIFIABLE_INDEXED": "Rule is not individually verifiable (indexed list)",
+                "JUMP_REASON_UNAVAILABLE": "No jump target available",
+                "JUMP_REASON_UNKNOWN": "Unknown jump target",
+                "JUMP_REASON_NO_LIST": "No list reference available",
+                "JUMP_REASON_EXCEPTION_REMOVED": "HTTPS exception is no longer active",
+                "JUMP_REASON_ANALYSIS_UNAVAILABLE": "Analysis or temporary exception is no longer available",
+                "JUMP_REASON_ANALYSIS_CHECKING": "Checking analysis availability...",
+                "JUMP_REASON_DEVICE_MISSING": "Device reference is missing"
                 }
             },
         "PARENTAL_CONTROL" : {

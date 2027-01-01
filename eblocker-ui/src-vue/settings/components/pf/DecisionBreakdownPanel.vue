@@ -16,6 +16,15 @@ import {
     type DecisionValue,
     type DecisionView
 } from '../../services/firewallDecisions';
+import {
+    buildDecisionHandoffNavigation,
+    buildDecisionJumpNavigation,
+    buildDeviceDetailsNavigation,
+    buildHttpsExceptionOpenNavigation,
+    decisionJumpAvailability,
+    executeDecisionNavigation,
+    type DecisionJumpState
+} from '../../services/ruleJump';
 import { isStatisticsAborted } from '../../services/statistics';
 import { formatStatisticsNumber, formatStatisticsTimestamp } from '../../services/statisticsFormat';
 import StatisticsStatusBadge from '../developer/statistics/StatisticsStatusBadge.vue';
@@ -91,6 +100,8 @@ const items = ref<DecisionItemDto[]>([]);
 const loading = ref(true);
 const loadingMore = ref(false);
 const error = ref<string | null>(null);
+const runAvailability = ref<Record<string, boolean>>({});
+const runCheckStarted = new Set<string>();
 
 let retryAction: (() => Promise<void>) | null = null;
 let activeController: AbortController | null = null;
@@ -107,7 +118,7 @@ const summary = computed(() => response.value?.summary || null);
 const page = computed(() => response.value?.page || null);
 const timezone = computed(() => context.value?.timezone || undefined);
 const showDevice = computed(() => props.mode === 'statistics' && !props.deviceId);
-const hasRowActions = computed(() => !!slots['row-actions']);
+const hasExtraRowActions = computed(() => !!slots['row-actions']);
 
 const source = computed<DecisionSourceDto | null>(() => {
     const sources = coverage.value?.sources || [];
@@ -131,6 +142,39 @@ function unwrapResponse(result: DecisionLoaderResult): DecisionResponseDto {
         return result as DecisionResponseDto;
     }
     throw new Error('Invalid decision response');
+}
+
+function ensureRunAvailability(list: DecisionItemDto[]): void {
+    const diagnostics = (ctx as unknown as {
+        diagnosticTools?: { getRun?: (id: string) => Promise<unknown> };
+    }).diagnosticTools;
+    list.forEach((item) => {
+        if (item.jump?.kind !== 'deviceAnalysis' || !item.jump.runId) {
+            return;
+        }
+        const runId = item.jump.runId;
+        if (runCheckStarted.has(runId)) {
+            return;
+        }
+        runCheckStarted.add(runId);
+        if (!diagnostics || typeof diagnostics.getRun !== 'function') {
+            runAvailability.value = { ...runAvailability.value, [runId]: false };
+            return;
+        }
+        diagnostics.getRun(runId).then((result: unknown) => {
+            if (disposed) {
+                return;
+            }
+            const data = result && typeof result === 'object' && 'data' in (result as Record<string, unknown>)
+                ? (result as { data?: unknown }).data
+                : result;
+            runAvailability.value = { ...runAvailability.value, [runId]: !!data };
+        }).catch(() => {
+            if (!disposed) {
+                runAvailability.value = { ...runAvailability.value, [runId]: false };
+            }
+        });
+    });
 }
 
 function currentQuery(cursor?: string): DecisionRequestParams {
@@ -195,6 +239,7 @@ async function runRequest(kind: 'replace' | 'append', cursor?: string): Promise<
             response.value = data;
             items.value = data.items.slice();
         }
+        ensureRunAvailability(items.value);
         error.value = null;
         retryAction = null;
     } catch (err) {
@@ -645,6 +690,70 @@ function ruleStateLabel(item: DecisionItemDto): string {
     }
     return i18n.t(shared + 'RULE_STATE.UNKNOWN', { state: state || '-' });
 }
+
+function deviceAnalysisAvailable(item: DecisionItemDto): boolean | undefined {
+    if (item.jump?.kind !== 'deviceAnalysis' || !item.jump.runId) {
+        return undefined;
+    }
+    const runId = item.jump.runId;
+    return Object.prototype.hasOwnProperty.call(runAvailability.value, runId)
+        ? runAvailability.value[runId]
+        : undefined;
+}
+
+function jumpState(item: DecisionItemDto): DecisionJumpState {
+    return decisionJumpAvailability(item, deviceAnalysisAvailable(item));
+}
+
+function jumpReasonText(item: DecisionItemDto): string {
+    const state = jumpState(item);
+    return state.reasonKey ? i18n.t(state.reasonKey) : '';
+}
+
+function jumpTitle(item: DecisionItemDto): string {
+    const reason = jumpReasonText(item);
+    return reason || i18n.t(jumpState(item).labelKey);
+}
+
+function openJump(item: DecisionItemDto): void {
+    const state = jumpState(item);
+    if (!state.enabled) {
+        return;
+    }
+    executeDecisionNavigation(
+        ctx.router,
+        buildDecisionJumpNavigation(item, deviceAnalysisAvailable(item))
+    );
+}
+
+function canHandoff(item: DecisionItemDto): boolean {
+    return buildDecisionHandoffNavigation(item) !== null;
+}
+
+function handoff(item: DecisionItemDto): void {
+    executeDecisionNavigation(ctx.router, buildDecisionHandoffNavigation(item));
+}
+
+function showHttpsExceptionAction(item: DecisionItemDto): boolean {
+    return item.layer === 'PATTERN'
+        && item.jump?.kind !== 'httpsException'
+        && buildHttpsExceptionOpenNavigation(item.target) !== null;
+}
+
+function openHttpsException(item: DecisionItemDto): void {
+    executeDecisionNavigation(ctx.router, buildHttpsExceptionOpenNavigation(item.target));
+}
+
+function canOpenDevice(item: DecisionItemDto): boolean {
+    return showDevice.value && buildDeviceDetailsNavigation(item.device.id) !== null;
+}
+
+function openDevice(item: DecisionItemDto): void {
+    if (!showDevice.value) {
+        return;
+    }
+    executeDecisionNavigation(ctx.router, buildDeviceDetailsNavigation(item.device.id));
+}
 </script>
 
 <template>
@@ -654,6 +763,7 @@ function ruleStateLabel(item: DecisionItemDto): string {
         :class="'pf-decisions-' + props.mode"
         :data-decisions-panel="props.mode"
         :aria-labelledby="props.showTitle ? titleId : undefined"
+        :aria-label="props.showTitle ? undefined : i18n.t(props.titleKey)"
         :aria-busy="loading || loadingMore ? 'true' : 'false'"
         tabindex="-1"
     >
@@ -866,7 +976,7 @@ function ruleStateLabel(item: DecisionItemDto): string {
                                 <th scope="col">{{ i18n.t(shared + 'COL_DECISION') }}</th>
                                 <th scope="col">{{ i18n.t(shared + 'COL_LIST') }}</th>
                                 <th scope="col">{{ i18n.t(shared + 'COL_RULE') }}</th>
-                                <th v-if="hasRowActions" scope="col">{{ i18n.t(shared + 'COL_ACTIONS') }}</th>
+                                <th scope="col">{{ i18n.t(shared + 'COL_ACTIONS') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -888,7 +998,16 @@ function ruleStateLabel(item: DecisionItemDto): string {
                                     >{{ item.target }}</button>
                                     <span class="pf-decisions-layer-chip" :data-layer="item.layer">{{ layerLabel(item.layer) }}</span>
                                 </td>
-                                <td v-if="showDevice" class="pf-decisions-device">{{ deviceText(item) }}</td>
+                                <td v-if="showDevice" class="pf-decisions-device">
+                                    <button
+                                        v-if="canOpenDevice(item)"
+                                        type="button"
+                                        class="pf-decisions-device-link"
+                                        :title="deviceText(item)"
+                                        @click="openDevice(item)"
+                                    >{{ deviceText(item) }}</button>
+                                    <span v-else>{{ deviceText(item) }}</span>
+                                </td>
                                 <td class="pf-decisions-decision-cell">
                                     <span class="pf-decisions-badge" :class="decisionClass(item)" :data-decision="item.decision">
                                         <span aria-hidden="true">{{ decisionIcon(item.decision) }}</span>
@@ -928,8 +1047,38 @@ function ruleStateLabel(item: DecisionItemDto): string {
                                         :data-rule-state="item.ruleState"
                                     >{{ ruleStateLabel(item) }}</span>
                                 </td>
-                                <td v-if="hasRowActions" class="pf-decisions-actions">
-                                    <slot name="row-actions" :item="item" />
+                                <td class="pf-decisions-actions" :data-decision-actions="item.id">
+                                    <button
+                                        type="button"
+                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-jump-button"
+                                        data-action="jump"
+                                        :data-jump-kind="item.jump?.kind || 'none'"
+                                        :disabled="!jumpState(item).enabled"
+                                        :title="jumpTitle(item)"
+                                        :aria-label="jumpTitle(item)"
+                                        @click="openJump(item)"
+                                    >{{ i18n.t(jumpState(item).labelKey) }}</button>
+                                    <span
+                                        v-if="!jumpState(item).enabled"
+                                        class="pf-decisions-action-reason"
+                                        :data-jump-reason="jumpState(item).reasonKey"
+                                    >{{ jumpReasonText(item) }}</span>
+                                    <button
+                                        v-if="canHandoff(item)"
+                                        type="button"
+                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-handoff-button"
+                                        data-action="handoff"
+                                        :title="i18n.t(shared + 'ACTION_HANDOFF_HINT')"
+                                        @click="handoff(item)"
+                                    >{{ i18n.t(shared + 'ACTION_HANDOFF') }}</button>
+                                    <button
+                                        v-if="showHttpsExceptionAction(item)"
+                                        type="button"
+                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-https-action"
+                                        data-action="https-exception"
+                                        @click="openHttpsException(item)"
+                                    >{{ i18n.t(shared + 'ACTION_HTTPS_EXCEPTION') }}</button>
+                                    <slot v-if="hasExtraRowActions" name="row-actions" :item="item" />
                                 </td>
                             </tr>
                         </tbody>
@@ -963,7 +1112,16 @@ function ruleStateLabel(item: DecisionItemDto): string {
                             </div>
                             <div v-if="showDevice" class="pf-decisions-card-item">
                                 <dt>{{ i18n.t(shared + 'COL_DEVICE') }}</dt>
-                                <dd>{{ deviceText(item) }}</dd>
+                                <dd>
+                                    <button
+                                        v-if="canOpenDevice(item)"
+                                        type="button"
+                                        class="pf-decisions-device-link"
+                                        :title="deviceText(item)"
+                                        @click="openDevice(item)"
+                                    >{{ deviceText(item) }}</button>
+                                    <span v-else>{{ deviceText(item) }}</span>
+                                </dd>
                             </div>
                             <div class="pf-decisions-card-item">
                                 <dt>{{ i18n.t(shared + 'COL_DECISION') }}</dt>
@@ -1013,9 +1171,41 @@ function ruleStateLabel(item: DecisionItemDto): string {
                                     >{{ ruleStateLabel(item) }}</span>
                                 </dd>
                             </div>
-                            <div v-if="hasRowActions" class="pf-decisions-card-item">
+                            <div class="pf-decisions-card-item pf-decisions-card-actions">
                                 <dt>{{ i18n.t(shared + 'COL_ACTIONS') }}</dt>
-                                <dd><slot name="row-actions" :item="item" /></dd>
+                                <dd class="pf-decisions-actions" :data-decision-actions="'card-' + item.id">
+                                    <button
+                                        type="button"
+                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-jump-button"
+                                        data-action="jump"
+                                        :data-jump-kind="item.jump?.kind || 'none'"
+                                        :disabled="!jumpState(item).enabled"
+                                        :title="jumpTitle(item)"
+                                        :aria-label="jumpTitle(item)"
+                                        @click="openJump(item)"
+                                    >{{ i18n.t(jumpState(item).labelKey) }}</button>
+                                    <span
+                                        v-if="!jumpState(item).enabled"
+                                        class="pf-decisions-action-reason"
+                                        :data-jump-reason="jumpState(item).reasonKey"
+                                    >{{ jumpReasonText(item) }}</span>
+                                    <button
+                                        v-if="canHandoff(item)"
+                                        type="button"
+                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-handoff-button"
+                                        data-action="handoff"
+                                        :title="i18n.t(shared + 'ACTION_HANDOFF_HINT')"
+                                        @click="handoff(item)"
+                                    >{{ i18n.t(shared + 'ACTION_HANDOFF') }}</button>
+                                    <button
+                                        v-if="showHttpsExceptionAction(item)"
+                                        type="button"
+                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-https-action"
+                                        data-action="https-exception"
+                                        @click="openHttpsException(item)"
+                                    >{{ i18n.t(shared + 'ACTION_HTTPS_EXCEPTION') }}</button>
+                                    <slot v-if="hasExtraRowActions" name="row-actions" :item="item" />
+                                </dd>
                             </div>
                         </dl>
                     </li>

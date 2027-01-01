@@ -1149,8 +1149,15 @@ latest in-memory ring ≤200 events).
   "Mehr laden", coverage/recording/dropped/scan-truncated/source-unavailable
   notices and honest layer/rule states; legacy aggregate blocks stay
   separately labelled and are not mixed with decision counts. Device
-  details does not fetch decisions while the recording toggle is off. No
-  rule-jump/central-list actions yet (PR3) and no new configuration keys.
+  details does not fetch decisions while the recording toggle is off. PR3
+  adds fixed-route rule jumps (`filteroverview`/`filterdetails` deep links
+  with listId/highlight/search, device Rules-tab highlight, HTTPS exceptions
+  `host` highlight, Doctor device-analysis tool/run view with run
+  availability check, disabled states with reasons) and the
+  “In zentrale Liste übernehmen” handoff into the existing Rules-tab
+  prefill/preview with explicit DEVICE/USER scope and the confirm button
+  naming the concrete device/user; no direct apply endpoint and no new
+  configuration keys.
 * Run limits/config defaults (`configuration.properties`,
   `docs/configuration-reference.md`): `analysis.retention.seconds=604800`,
   `analysis.run.ttlSeconds=3600`, `analysis.run.maxConcurrent=2`,

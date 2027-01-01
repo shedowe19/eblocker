@@ -3,10 +3,11 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { inject, onMounted, ref } from 'vue';
+import { computed, inject, nextTick, onMounted, reactive, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import { BLOCKER_CATEGORY, BLOCKER_TYPE } from '../../services/filters';
-import type { DeviceData } from '../../types';
+import { filterListJumpQuery, readRouteQuery } from '../../services/ruleJump';
+import type { BlockerData, DeviceData } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
 
 const ctx = inject(settingsContextKey)!;
@@ -23,6 +24,141 @@ const numberOfBlockedPatternAds = ref<number | string>('-');
 const numberOfBlockedPatternTrackers = ref<number | string>('-');
 const numberOfBlockedPatternMalwareReqs = ref<number | string>('-');
 const numberOfBlockedPatternContentReqs = ref<number | string>('-');
+
+interface OverviewDeepLink {
+    active: boolean;
+    loading: boolean;
+    listId: string;
+    q: string;
+    highlight: string;
+    term: string;
+    matched: BlockerData | null;
+    row: Record<string, any> | null;
+    missing: boolean;
+    error: boolean;
+}
+
+const deepLink = reactive<OverviewDeepLink>({
+    active: false,
+    loading: false,
+    listId: '',
+    q: '',
+    highlight: '',
+    term: '',
+    matched: null,
+    row: null,
+    missing: false,
+    error: false
+});
+
+const visibleDomainRows = computed(() => {
+    if (deepLink.active && deepLink.row) {
+        return deepLink.row.type === BLOCKER_TYPE.DOMAIN ? [deepLink.row] : [];
+    }
+    return domainTableData.value;
+});
+
+const visiblePatternRows = computed(() => {
+    if (deepLink.active && deepLink.row) {
+        return deepLink.row.type === BLOCKER_TYPE.PATTERN ? [deepLink.row] : [];
+    }
+    return patternTableData.value;
+});
+
+function blockerDisplayName(entry: BlockerData | null | undefined): string {
+    if (!entry) {
+        return '';
+    }
+    const name = entry.name;
+    if (name && typeof name === 'object') {
+        const lang = i18n.locale.value;
+        const localized = name[lang] || name.en
+            || Object.keys(name).map((key) => name[key]).find((value) => typeof value === 'string' && value.length > 0);
+        if (typeof localized === 'string' && localized.length > 0) {
+            return localized;
+        }
+    } else if (typeof name === 'string' && name.length > 0) {
+        return name;
+    }
+    return i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.NAME_FALLBACK', { id: entry.id ?? '' });
+}
+
+function isDeepLinkRow(row: Record<string, any>): boolean {
+    return deepLink.active && !!deepLink.row
+        && row.type === deepLink.row.type && row.category === deepLink.row.category;
+}
+
+function deepLinkQueryForRow(row: Record<string, any> | null | undefined): Record<string, string> | null {
+    if (!deepLink.active || !row || !deepLink.row) {
+        return null;
+    }
+    if (row.type !== deepLink.row.type || row.category !== deepLink.row.category) {
+        return null;
+    }
+    return filterListJumpQuery({
+        listId: deepLink.listId,
+        highlight: deepLink.highlight || deepLink.term,
+        q: deepLink.q || deepLink.term
+    });
+}
+
+function scrollToDeepLinkRow(row: Record<string, any>): void {
+    if (typeof document === 'undefined') {
+        return;
+    }
+    const element = document.querySelector(`[data-filter-row="${row.type}:${row.category}"]`) as HTMLElement | null;
+    if (element && typeof element.scrollIntoView === 'function') {
+        element.scrollIntoView({ block: 'center' });
+    }
+}
+
+async function resolveDeepLink(): Promise<void> {
+    const query = readRouteQuery(ctx.router);
+    const listId = (query.listId || '').trim();
+    if (!listId) {
+        return;
+    }
+    deepLink.active = true;
+    deepLink.loading = true;
+    deepLink.listId = listId;
+    deepLink.q = (query.q || '').trim();
+    deepLink.highlight = (query.highlight || '').trim();
+    deepLink.term = deepLink.highlight || deepLink.q;
+    deepLink.matched = null;
+    deepLink.row = null;
+    deepLink.missing = false;
+    deepLink.error = false;
+    try {
+        const response = await ctx.blockers.getBlockers(true, { params: { includeContent: 'false' } });
+        const list = (Array.isArray(response?.data) ? response.data : [])
+            .find((entry) => String(entry.id) === listId);
+        if (!list) {
+            deepLink.missing = true;
+            return;
+        }
+        const row = [...domainTableData.value, ...patternTableData.value]
+            .find((entry) => String(entry.type) === String(list.type)
+                && String(entry.category) === String(list.category));
+        if (!row) {
+            deepLink.missing = true;
+            return;
+        }
+        deepLink.matched = list;
+        deepLink.row = row;
+        await nextTick();
+        scrollToDeepLinkRow(row);
+    } catch (error) {
+        deepLink.error = true;
+    } finally {
+        deepLink.loading = false;
+    }
+}
+
+function openDeepLinkDetails(): void {
+    if (deepLink.row) {
+        openBlocker(deepLink.row);
+    }
+}
 
 function getDnsStatistics(): void {
     ctx.dnsStatistics.getTotalStatistics('dns').then((response: any) => {
@@ -258,10 +394,15 @@ function statusTitle(row: Record<string, any>): string {
 }
 
 function openBlocker(row: Record<string, any>): void {
-    ctx.router.goToState('filterdetails', {
+    const params: Record<string, any> = {
         entry: row,
         getTableData: () => row.type === BLOCKER_TYPE.PATTERN ? patternTableData.value : domainTableData.value
-    });
+    };
+    const query = deepLinkQueryForRow(row);
+    if (query) {
+        params.query = query;
+    }
+    ctx.router.goToState('filterdetails', params);
 }
 
 onMounted(async () => {
@@ -281,67 +422,120 @@ onMounted(async () => {
     }
     domainTableData.value = buildDomainTable(devices.value);
     patternTableData.value = buildPatternTable(devices.value);
+    await resolveDeepLink();
 });
 </script>
 
 <template>
     <div class="settings-child-view settings-filter-overview">
         <HelpIcon template="app/components/filters/overview/help-filters-status.template.html" />
-        <h3>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.HEADER.DOMAIN') }}</h3>
-        <div class="settings-table-scroll">
-            <table class="settings-table settings-filter-table">
-                <thead>
-                    <tr>
-                        <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.STATUS') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.FILTER_TYPE') }}</th>
-                        <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.DEVICES') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.NUM_BLOCKED') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="row in domainTableData" :key="row.id" class="settings-clickable-row" @click="openBlocker(row)">
-                        <td :title="statusTitle(row)">
-                            <span class="settings-status-dot" :class="{ active: isActive(row), warning: row.needsDns && !dnsEnabled }"></span>
-                        </td>
-                        <td>
-                            {{ i18n.t(row.name) }}
-                            <HelpIcon :template="row.helpTemplate" />
-                        </td>
-                        <td class="hide-sm" :title="deviceNames(row)">
-                            {{ deviceNames(row) || '-' }}
-                        </td>
-                        <td>{{ row.numBlocked() }}</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-        <h3>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.HEADER.PATTERN') }}</h3>
-        <div class="settings-table-scroll">
-            <table class="settings-table settings-filter-table">
-                <thead>
-                    <tr>
-                        <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.STATUS') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.FILTER_TYPE') }}</th>
-                        <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.DEVICES') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.NUM_BLOCKED') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="row in patternTableData" :key="row.id" class="settings-clickable-row" @click="openBlocker(row)">
-                        <td :title="statusTitle(row)">
-                            <span class="settings-status-dot" :class="{ active: isActive(row), warning: row.needsSsl && (!row.sslStatus || row.sslGloballyDisabled) }"></span>
-                        </td>
-                        <td>
-                            {{ i18n.t(row.name) }}
-                            <HelpIcon :template="row.helpTemplate" />
-                        </td>
-                        <td class="hide-sm" :title="deviceNames(row)">
-                            {{ deviceNames(row) || '-' }}
-                        </td>
-                        <td>{{ row.numBlocked() }}</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <section
+            v-if="deepLink.active"
+            class="settings-filter-deeplink"
+            :data-filter-deeplink="deepLink.loading ? 'loading' : (deepLink.error ? 'error' : (deepLink.missing ? 'missing' : 'matched'))"
+            aria-labelledby="filter-overview-deeplink-title"
+        >
+            <h4 id="filter-overview-deeplink-title">{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.TITLE') }}</h4>
+            <p v-if="deepLink.loading" class="settings-info-text" role="status">
+                <span class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+                {{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.LOADING') }}
+            </p>
+            <p v-else-if="deepLink.error" class="settings-field-error" role="alert" data-filter-deeplink-error>
+                {{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.LOAD_ERROR') }}
+            </p>
+            <p v-else-if="deepLink.missing" class="settings-field-error" role="alert" data-filter-deeplink-missing>
+                {{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.MISSING', { id: deepLink.listId }) }}
+            </p>
+            <template v-else-if="deepLink.matched">
+                <p class="settings-info-text" data-filter-deeplink-matched>
+                    {{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.MATCHED', { name: blockerDisplayName(deepLink.matched) }) }}
+                </p>
+                <p v-if="deepLink.term" class="settings-muted" data-filter-deeplink-term>
+                    {{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.SEARCH_HINT', { term: deepLink.term }) }}
+                </p>
+                <button
+                    type="button"
+                    class="eb-button eb-button-primary settings-filter-deeplink-open"
+                    data-filter-deeplink-open
+                    @click="openDeepLinkDetails"
+                >{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.OPEN_DETAILS') }}</button>
+            </template>
+        </section>
+        <template v-if="visibleDomainRows.length > 0">
+            <h3>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.HEADER.DOMAIN') }}</h3>
+            <div class="settings-table-scroll">
+                <table class="settings-table settings-filter-table">
+                    <thead>
+                        <tr>
+                            <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.STATUS') }}</th>
+                            <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.FILTER_TYPE') }}</th>
+                            <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.DEVICES') }}</th>
+                            <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.NUM_BLOCKED') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="row in visibleDomainRows"
+                            :key="row.id"
+                            class="settings-clickable-row"
+                            :class="{ 'ssl-rule-highlight': isDeepLinkRow(row) }"
+                            :data-filter-row="row.type + ':' + row.category"
+                            :data-highlighted="isDeepLinkRow(row) ? 'true' : undefined"
+                            @click="openBlocker(row)"
+                        >
+                            <td :title="statusTitle(row)">
+                                <span class="settings-status-dot" :class="{ active: isActive(row), warning: row.needsDns && !dnsEnabled }"></span>
+                            </td>
+                            <td>
+                                {{ i18n.t(row.name) }}
+                                <HelpIcon :template="row.helpTemplate" />
+                            </td>
+                            <td class="hide-sm" :title="deviceNames(row)">
+                                {{ deviceNames(row) || '-' }}
+                            </td>
+                            <td>{{ row.numBlocked() }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </template>
+        <template v-if="visiblePatternRows.length > 0">
+            <h3>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.HEADER.PATTERN') }}</h3>
+            <div class="settings-table-scroll">
+                <table class="settings-table settings-filter-table">
+                    <thead>
+                        <tr>
+                            <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.STATUS') }}</th>
+                            <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.FILTER_TYPE') }}</th>
+                            <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.DEVICES') }}</th>
+                            <th>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.TABLE.COLUMN.NUM_BLOCKED') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="row in visiblePatternRows"
+                            :key="row.id"
+                            class="settings-clickable-row"
+                            :class="{ 'ssl-rule-highlight': isDeepLinkRow(row) }"
+                            :data-filter-row="row.type + ':' + row.category"
+                            :data-highlighted="isDeepLinkRow(row) ? 'true' : undefined"
+                            @click="openBlocker(row)"
+                        >
+                            <td :title="statusTitle(row)">
+                                <span class="settings-status-dot" :class="{ active: isActive(row), warning: row.needsSsl && (!row.sslStatus || row.sslGloballyDisabled) }"></span>
+                            </td>
+                            <td>
+                                {{ i18n.t(row.name) }}
+                                <HelpIcon :template="row.helpTemplate" />
+                            </td>
+                            <td class="hide-sm" :title="deviceNames(row)">
+                                {{ deviceNames(row) || '-' }}
+                            </td>
+                            <td>{{ row.numBlocked() }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </template>
     </div>
 </template>
