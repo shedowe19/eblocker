@@ -48,6 +48,8 @@ class DoctorRecordingToolRunnersTest {
     private static JedisPool pool;
 
     private MutableClock clock;
+    private Instant recordingStart;
+    private Instant recordingEnd;
     private DiagnosticRunStore store;
     private DiagnosticAuditStore auditStore;
     private DiagnosticRunService runService;
@@ -73,7 +75,7 @@ class DoctorRecordingToolRunnersTest {
         try (Jedis jedis = pool.getResource()) {
             jedis.flushAll();
         }
-        clock = new MutableClock(Instant.parse("2027-01-01T10:00:00Z"));
+        clock = new MutableClock(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
         store = new DiagnosticRunStore(pool, mapper);
         auditStore = new DiagnosticAuditStore(pool, mapper, clock, 200, 86400L);
@@ -102,8 +104,10 @@ class DoctorRecordingToolRunnersTest {
                     clock.instant(), request.getTimeLimit(), request.getSizeLimit());
         });
         DomainRequestRecorder recorder = mock(DomainRequestRecorder.class);
-        when(recorder.getRecordingStart("device-1")).thenReturn(Instant.parse("2027-01-01T09:50:00Z"));
-        when(recorder.getRecordingEnd("device-1")).thenReturn(Instant.parse("2027-01-01T11:50:00Z"));
+        recordingStart = clock.instant().minusSeconds(600);
+        recordingEnd = clock.instant().plusSeconds(6600);
+        when(recorder.getRecordingStart("device-1")).thenReturn(recordingStart);
+        when(recorder.getRecordingEnd("device-1")).thenReturn(recordingEnd);
 
         runService.registerRunner(DiagnosticToolRegistry.MANUAL_RECORDING,
                 new DoctorManualRecordingToolRunner(recordingService, clock, 100));
@@ -217,8 +221,8 @@ class DoctorRecordingToolRunnersTest {
         assertEquals(Boolean.TRUE, run.getResult().get("unbounded"));
         assertEquals(Boolean.TRUE, run.getResult().get("runsUntilDisabled"));
         assertEquals("until_disabled", run.getResult().get("unboundedReason"));
-        assertEquals("2027-01-01T09:50:00Z", run.getResult().get("recordingStart"));
-        assertEquals("2027-01-01T11:50:00Z", run.getResult().get("recordingEnd"));
+        assertEquals(recordingStart.toString(), run.getResult().get("recordingStart"));
+        assertEquals(recordingEnd.toString(), run.getResult().get("recordingEnd"));
 
         DiagnosticRunConflictException conflict = assertThrows(DiagnosticRunConflictException.class,
                 () -> runService.startRun(new DiagnosticRunRequest("PF_DOMAIN_RECORDING", "device-1",

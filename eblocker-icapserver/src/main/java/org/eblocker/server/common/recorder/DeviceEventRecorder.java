@@ -7,6 +7,7 @@ import com.google.inject.name.Named;
 import org.eblocker.server.common.diagnostics.DiagnosticRun;
 import org.eblocker.server.common.diagnostics.DiagnosticRunMarker;
 import org.eblocker.server.common.diagnostics.DiagnosticRunProgress;
+import org.eblocker.server.common.diagnostics.DiagnosticRunState;
 import org.eblocker.server.common.diagnostics.DiagnosticRunStore;
 import org.eblocker.server.common.diagnostics.DiagnosticToolRegistry;
 import org.eblocker.server.common.executor.NamedRunnable;
@@ -45,9 +46,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * on a single worker (coalesced batches, pipelined Redis commands) to
  * {@code analysis:run:{id}:events}.</p>
  *
- * <p>The pre-roll buffer described in the design is reserved for P4.1's real
- * preparing phase; P0.5 starts runs synchronously, so no dead pre-roll buffer
- * is kept here.</p>
+ * <p>While a DEVICE_ANALYSIS run is PENDING/preparing, hooks feed a bounded
+ * per-device in-memory pre-roll ring (2 min / 500 events by default). When the
+ * run transitions to RUNNING the retained candidates are merged into the run
+ * sequence with fresh monotonic {@code seq} values; dropped pre-roll
+ * candidates are accounted separately and carried into total drops.</p>
  */
 @Singleton
 public class DeviceEventRecorder {
@@ -59,6 +62,9 @@ public class DeviceEventRecorder {
     public static final int DEFAULT_PERSISTENCE_QUEUE_CAPACITY = 256;
     public static final int MAX_PERSISTENCE_QUEUE_CAPACITY = 4096;
     public static final long FLUSH_TIMEOUT_MILLIS = 5000L;
+    public static final int DEFAULT_PRE_ROLL_MAX_EVENTS = 500;
+    public static final long DEFAULT_PRE_ROLL_SECONDS = 120L;
+    public static final long MAX_PRE_ROLL_SECONDS = 600L;
 
     public static final List<DeviceEventStage> EXPECTED_STAGES = Collections.unmodifiableList(List.of(
             DeviceEventStage.DNS_QUERY,
@@ -101,11 +107,15 @@ public class DeviceEventRecorder {
     private final int maxEvents;
     private final long maxEventBytes;
     private final int persistenceQueueCapacity;
+    private final int preRollMaxEvents;
+    private final long preRollSeconds;
     private final BlockingQueue<PersistRequest> queue;
     private final Object lock = new Object();
     private final Object writeLock = new Object();
     private final Map<String, RunBuffer> activeRuns = new HashMap<>();
     private final Map<String, String> activeRunByDevice = new ConcurrentHashMap<>();
+    private final Map<String, PreRollBuffer> preRollByDevice = new ConcurrentHashMap<>();
+    private final Map<String, PreRollBuffer> preRollByRun = new HashMap<>();
     private final Map<String, FinishedMeta> finishedRuns = new HashMap<>();
     private final AtomicBoolean running = new AtomicBoolean(true);
     private final AtomicLong persistenceQueueDropped = new AtomicLong();
@@ -122,25 +132,11 @@ public class DeviceEventRecorder {
                                Clock clock,
                                @Named("unlimitedCachePoolExecutor") Executor executor,
                                @Named("analysis.run.maxEvents") int maxEvents,
-                               @Named("analysis.run.maxEventBytes") long maxEventBytes) {
+                               @Named("analysis.run.maxEventBytes") long maxEventBytes,
+                               @Named("analysis.run.preRollMaxEvents") int preRollMaxEvents,
+                               @Named("analysis.run.preRollSeconds") long preRollSeconds) {
         this(store, objectMapper, clock, executor, maxEvents, maxEventBytes,
-                DEFAULT_PERSISTENCE_QUEUE_CAPACITY, true);
-    }
-
-    /**
-     * Backwards-compatible constructor for callers/tests that still pass the
-     * reserved pre-roll configuration keys; they are not used in P0.5.
-     */
-    public DeviceEventRecorder(DiagnosticRunStore store,
-                               ObjectMapper objectMapper,
-                               Clock clock,
-                               Executor executor,
-                               int maxEvents,
-                               long maxEventBytes,
-                               int ignoredPreRollMaxEvents,
-                               long ignoredPreRollSeconds) {
-        this(store, objectMapper, clock, executor, maxEvents, maxEventBytes,
-                DEFAULT_PERSISTENCE_QUEUE_CAPACITY, true);
+                preRollMaxEvents, preRollSeconds, DEFAULT_PERSISTENCE_QUEUE_CAPACITY, true);
     }
 
     /**
@@ -152,10 +148,11 @@ public class DeviceEventRecorder {
                                Executor executor,
                                int maxEvents,
                                long maxEventBytes,
-                               int ignoredPreRollMaxEvents,
-                               long ignoredPreRollSeconds,
+                               int preRollMaxEvents,
+                               long preRollSeconds,
                                int queueCapacity) {
-        this(store, objectMapper, clock, executor, maxEvents, maxEventBytes, queueCapacity, true);
+        this(store, objectMapper, clock, executor, maxEvents, maxEventBytes,
+                preRollMaxEvents, preRollSeconds, queueCapacity, true);
     }
 
     private DeviceEventRecorder(DiagnosticRunStore store,
@@ -164,6 +161,8 @@ public class DeviceEventRecorder {
                                 Executor executor,
                                 int maxEvents,
                                 long maxEventBytes,
+                                int preRollMaxEvents,
+                                long preRollSeconds,
                                 int queueCapacity,
                                 boolean startWorker) {
         this.store = store;
@@ -171,6 +170,8 @@ public class DeviceEventRecorder {
         this.clock = clock;
         this.maxEvents = clampMaxEvents(maxEvents);
         this.maxEventBytes = clampMaxEventBytes(maxEventBytes);
+        this.preRollMaxEvents = clampPreRollMaxEvents(preRollMaxEvents);
+        this.preRollSeconds = clampPreRollSeconds(preRollSeconds);
         this.persistenceQueueCapacity = clampQueueCapacity(queueCapacity);
         this.queue = new ArrayBlockingQueue<>(this.persistenceQueueCapacity);
         if (startWorker && executor != null) {
@@ -198,7 +199,11 @@ public class DeviceEventRecorder {
     }
 
     public Set<String> getActiveDeviceIds() {
-        return Collections.unmodifiableSet(new java.util.HashSet<>(activeRunByDevice.keySet()));
+        Set<String> devices = new java.util.HashSet<>(activeRunByDevice.keySet());
+        synchronized (lock) {
+            devices.addAll(preRollByDevice.keySet());
+        }
+        return Collections.unmodifiableSet(devices);
     }
 
     public Set<DeviceEventStage> getInstrumentedStages() {
@@ -245,6 +250,20 @@ public class DeviceEventRecorder {
         return Math.min(value, MAX_PERSISTENCE_QUEUE_CAPACITY);
     }
 
+    public static int clampPreRollMaxEvents(int value) {
+        if (value <= 0) {
+            return DEFAULT_PRE_ROLL_MAX_EVENTS;
+        }
+        return Math.min(value, MAX_EVENTS_LIMIT);
+    }
+
+    public static long clampPreRollSeconds(long value) {
+        if (value < 0) {
+            return DEFAULT_PRE_ROLL_SECONDS;
+        }
+        return Math.min(value, MAX_PRE_ROLL_SECONDS);
+    }
+
     public int getMaxEvents() {
         return maxEvents;
     }
@@ -255,6 +274,14 @@ public class DeviceEventRecorder {
 
     public int getPersistenceQueueCapacity() {
         return persistenceQueueCapacity;
+    }
+
+    public int getPreRollMaxEvents() {
+        return preRollMaxEvents;
+    }
+
+    public long getPreRollSeconds() {
+        return preRollSeconds;
     }
 
     public long getPersistenceQueueDroppedCount() {
@@ -274,7 +301,7 @@ public class DeviceEventRecorder {
         if (deviceId == null || deviceId.isEmpty()) {
             return false;
         }
-        return activeRunByDevice.containsKey(deviceId);
+        return activeRunByDevice.containsKey(deviceId) || preRollByDevice.containsKey(deviceId);
     }
 
     public boolean isRunActive(String runId) {
@@ -283,13 +310,70 @@ public class DeviceEventRecorder {
         }
         synchronized (lock) {
             RunBuffer buffer = activeRuns.get(runId);
-            return buffer != null && buffer.active;
+            if (buffer != null && buffer.active) {
+                return true;
+            }
+            PreRollBuffer preRoll = preRollByRun.get(runId);
+            return preRoll != null && preRoll.active;
+        }
+    }
+
+    public boolean isPreparingRun(String runId, String deviceId) {
+        if (runId == null || deviceId == null) {
+            return false;
+        }
+        synchronized (lock) {
+            PreRollBuffer preRoll = preRollByRun.get(runId);
+            return preRoll != null && preRoll.active && deviceId.equals(preRoll.deviceId);
         }
     }
 
     /**
-     * Activates capture for a DEVICE_ANALYSIS run. Pre-roll buffering is
-     * reserved for P4.1's preparing phase.
+     * Starts the bounded in-memory pre-roll buffer for a DEVICE_ANALYSIS run
+     * that is still PENDING/preparing. The buffer is released when the run
+     * transitions to RUNNING (retained candidates are merged into the run
+     * sequence) or finishes/expires/restarts/deactivates.
+     */
+    public void onRunPreparing(DiagnosticRun run) {
+        try {
+            if (run == null || run.getId() == null || run.getDeviceId() == null
+                    || !DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+                return;
+            }
+            if (run.getState() != DiagnosticRunState.PENDING) {
+                return;
+            }
+            boolean changed = false;
+            synchronized (lock) {
+                if (activeRunByDevice.containsKey(run.getDeviceId())) {
+                    return;
+                }
+                PreRollBuffer previousByDevice = preRollByDevice.remove(run.getDeviceId());
+                if (previousByDevice != null) {
+                    previousByDevice.active = false;
+                    preRollByRun.remove(previousByDevice.runId, previousByDevice);
+                }
+                PreRollBuffer previousByRun = preRollByRun.remove(run.getId());
+                if (previousByRun != null) {
+                    previousByRun.active = false;
+                    preRollByDevice.remove(previousByRun.deviceId, previousByRun);
+                }
+                PreRollBuffer buffer = new PreRollBuffer(run.getId(), run.getDeviceId());
+                preRollByDevice.put(run.getDeviceId(), buffer);
+                preRollByRun.put(run.getId(), buffer);
+                changed = true;
+            }
+            if (changed) {
+                notifyCaptureStateChanged();
+            }
+        } catch (RuntimeException e) {
+            warnFailure("prepare", e);
+        }
+    }
+
+    /**
+     * Activates capture for a DEVICE_ANALYSIS run and merges any pre-roll
+     * candidates for the same run/device into the run event sequence.
      */
     public void onRunStarted(DiagnosticRun run) {
         try {
@@ -299,12 +383,32 @@ public class DeviceEventRecorder {
             }
             boolean changed = false;
             synchronized (lock) {
+                PreRollBuffer preRoll = preRollByRun.remove(run.getId());
+                if (preRoll != null) {
+                    preRoll.active = false;
+                    preRollByDevice.remove(preRoll.deviceId, preRoll);
+                }
+                PreRollBuffer devicePreRoll = preRollByDevice.remove(run.getDeviceId());
+                if (devicePreRoll != null) {
+                    devicePreRoll.active = false;
+                    preRollByRun.remove(devicePreRoll.runId, devicePreRoll);
+                    if (preRoll == null && run.getId().equals(devicePreRoll.runId)) {
+                        preRoll = devicePreRoll;
+                    }
+                }
                 RunBuffer buffer = new RunBuffer(run.getId(), run.getDeviceId(), run.getExpiresAt());
                 RunBuffer previous = activeRuns.put(run.getId(), buffer);
                 if (previous != null) {
                     previous.active = false;
                 }
                 activeRunByDevice.put(run.getDeviceId(), run.getId());
+                if (preRoll != null && run.getId().equals(preRoll.runId)
+                        && run.getDeviceId().equals(preRoll.deviceId)) {
+                    mergePreRollLocked(buffer, preRoll, run);
+                    if (!buffer.events.isEmpty()) {
+                        scheduleActivePersistLocked(buffer);
+                    }
+                }
                 changed = true;
             }
             if (changed) {
@@ -328,11 +432,23 @@ public class DeviceEventRecorder {
             }
             boolean changed = false;
             synchronized (lock) {
+                PreRollBuffer preRoll = preRollByRun.remove(run.getId());
+                if (preRoll != null) {
+                    preRoll.active = false;
+                    preRollByDevice.remove(preRoll.deviceId, preRoll);
+                    changed = true;
+                }
                 RunBuffer buffer = activeRuns.remove(run.getId());
                 if (buffer != null) {
                     buffer.active = false;
                     activeRunByDevice.remove(buffer.deviceId, run.getId());
+                    if (preRoll != null && run.getId().equals(preRoll.runId)) {
+                        buffer.dropped += preRoll.dropped;
+                        buffer.preRollDropped += preRoll.dropped;
+                    }
                     FinishedMeta meta = new FinishedMeta(buffer.nextSeq, buffer.events.size(), buffer.dropped);
+                    meta.preRollEvents = buffer.preRollEvents;
+                    meta.preRollDropped = buffer.preRollDropped;
                     finishedRuns.put(run.getId(), meta);
                     Instant expiresAt = run.getExpiresAt() != null ? run.getExpiresAt() : buffer.expiresAt;
                     buffer.expiresAt = expiresAt;
@@ -348,6 +464,12 @@ public class DeviceEventRecorder {
                                 Collections.unmodifiableList(snapshot), snapshot.size(), expiresAt));
                     }
                     changed = true;
+                } else if (preRoll != null && run.getId().equals(preRoll.runId)) {
+                    FinishedMeta meta = new FinishedMeta(1, 0, preRoll.dropped);
+                    meta.preRollDropped = preRoll.dropped;
+                    finishedRuns.put(run.getId(), meta);
+                    preRoll.events.clear();
+                    preRoll.bytes = 0;
                 }
             }
             if (changed) {
@@ -371,6 +493,14 @@ public class DeviceEventRecorder {
             boolean changed = false;
             synchronized (writeLock) {
                 synchronized (lock) {
+                    PreRollBuffer preRoll = preRollByRun.remove(runId);
+                    if (preRoll != null) {
+                        preRoll.active = false;
+                        preRollByDevice.remove(preRoll.deviceId, preRoll);
+                        preRoll.events.clear();
+                        preRoll.bytes = 0;
+                        changed = true;
+                    }
                     RunBuffer buffer = activeRuns.remove(runId);
                     if (buffer != null) {
                         buffer.active = false;
@@ -403,14 +533,21 @@ public class DeviceEventRecorder {
                     epoch++;
                     queue.clear();
                     pendingPersistenceTasks = 0;
-                    hadActive = !activeRuns.isEmpty();
+                    hadActive = !activeRuns.isEmpty() || !preRollByDevice.isEmpty();
                     for (RunBuffer buffer : activeRuns.values()) {
                         buffer.active = false;
                         buffer.events.clear();
                         buffer.bytes = 0;
                     }
+                    for (PreRollBuffer preRoll : preRollByDevice.values()) {
+                        preRoll.active = false;
+                        preRoll.events.clear();
+                        preRoll.bytes = 0;
+                    }
                     activeRuns.clear();
                     activeRunByDevice.clear();
+                    preRollByDevice.clear();
+                    preRollByRun.clear();
                     finishedRuns.clear();
                     lock.notifyAll();
                 }
@@ -474,7 +611,37 @@ public class DeviceEventRecorder {
             if (meta != null) {
                 return new DiagnosticRunProgress(meta.events, meta.dropped);
             }
+            PreRollBuffer preRoll = preRollByRun.get(runId);
+            if (preRoll != null && preRoll.active) {
+                return new DiagnosticRunProgress(preRoll.events.size(), preRoll.dropped);
+            }
             return null;
+        }
+    }
+
+    /**
+     * Returns pre-roll event and dropped counts for a run: while preparing the
+     * buffered candidate count/drops, after merge the merged pre-roll event
+     * count and candidate drops (total run drops still include these).
+     */
+    public PreRollStats getPreRollStats(String runId) {
+        if (runId == null) {
+            return new PreRollStats(0, 0);
+        }
+        synchronized (lock) {
+            RunBuffer buffer = activeRuns.get(runId);
+            if (buffer != null) {
+                return new PreRollStats(buffer.preRollEvents, buffer.preRollDropped);
+            }
+            FinishedMeta meta = finishedRuns.get(runId);
+            if (meta != null) {
+                return new PreRollStats(meta.preRollEvents, meta.preRollDropped);
+            }
+            PreRollBuffer preRoll = preRollByRun.get(runId);
+            if (preRoll != null && preRoll.active) {
+                return new PreRollStats(preRoll.events.size(), preRoll.dropped);
+            }
+            return new PreRollStats(0, 0);
         }
     }
 
@@ -649,17 +816,25 @@ public class DeviceEventRecorder {
     private boolean recordRunApiEventForActiveRun(DiagnosticRun run, Instant ts, EventFields fields) {
         synchronized (lock) {
             RunBuffer buffer = activeRuns.get(run.getId());
-            if (buffer == null || !buffer.active) {
-                return false;
-            }
-            long seq = buffer.nextSeq;
-            DeviceEvent event = buildEvent(buffer.runId, run.getDeviceId(), seq, ts, fields);
-            String json = serialize(event);
-            if (!appendToRun(buffer, event, json)) {
+            if (buffer != null && buffer.active) {
+                long seq = buffer.nextSeq;
+                DeviceEvent event = buildEvent(buffer.runId, run.getDeviceId(), seq, ts, fields);
+                String json = serialize(event);
+                if (!appendToRun(buffer, event, json)) {
+                    return true;
+                }
+                scheduleActivePersistLocked(buffer);
                 return true;
             }
-            scheduleActivePersistLocked(buffer);
-            return true;
+            PreRollBuffer preRoll = preRollByRun.get(run.getId());
+            if (preRoll != null && preRoll.active
+                    && run.getDeviceId() != null && run.getDeviceId().equals(preRoll.deviceId)) {
+                DeviceEvent event = buildEvent(preRoll.runId, run.getDeviceId(), 0, ts, fields);
+                String json = serialize(event);
+                appendToPreRollLocked(preRoll, event, json, ts);
+                return true;
+            }
+            return false;
         }
     }
 
@@ -753,10 +928,16 @@ public class DeviceEventRecorder {
                 }
                 dropped = buffer.dropped;
             } else {
-                FinishedMeta meta = finishedRuns.get(run.getId());
-                dropped = meta != null ? meta.dropped
-                        : run.getProgress() != null ? run.getProgress().getDropped() : 0;
-                allEvents = null;
+                PreRollBuffer preRoll = preRollByRun.get(run.getId());
+                if (preRoll != null && preRoll.active) {
+                    allEvents = materializePreRollLocked(preRoll);
+                    dropped = preRoll.dropped;
+                } else {
+                    FinishedMeta meta = finishedRuns.get(run.getId());
+                    dropped = meta != null ? meta.dropped
+                            : run.getProgress() != null ? run.getProgress().getDropped() : 0;
+                    allEvents = null;
+                }
             }
         }
         if (allEvents == null) {
@@ -812,7 +993,12 @@ public class DeviceEventRecorder {
                     allEvents.add(stored.event);
                 }
             } else {
-                allEvents = null;
+                PreRollBuffer preRoll = preRollByRun.get(run.getId());
+                if (preRoll != null && preRoll.active) {
+                    allEvents = materializePreRollLocked(preRoll);
+                } else {
+                    allEvents = null;
+                }
             }
         }
         if (allEvents == null) {
@@ -843,6 +1029,10 @@ public class DeviceEventRecorder {
             FinishedMeta meta = finishedRuns.get(run.getId());
             if (meta != null) {
                 return meta.dropped;
+            }
+            PreRollBuffer preRoll = preRollByRun.get(run.getId());
+            if (preRoll != null && preRoll.active) {
+                return preRoll.dropped;
             }
         }
         return run.getProgress() != null ? run.getProgress().getDropped() : 0;
@@ -963,6 +1153,12 @@ public class DeviceEventRecorder {
                 if (buffer != null && buffer.active && deviceId.equals(buffer.deviceId)) {
                     long updated = (long) buffer.dropped + safeCount;
                     buffer.dropped = updated > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) updated;
+                } else {
+                    PreRollBuffer preRoll = preRollByDevice.get(deviceId);
+                    if (preRoll != null && preRoll.active && deviceId.equals(preRoll.deviceId)) {
+                        long updated = (long) preRoll.dropped + safeCount;
+                        preRoll.dropped = updated > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) updated;
+                    }
                 }
             }
         } catch (RuntimeException e) {
@@ -989,6 +1185,13 @@ public class DeviceEventRecorder {
                         return;
                     }
                     scheduleActivePersistLocked(buffer);
+                    return;
+                }
+                PreRollBuffer preRoll = preRollByDevice.get(deviceId);
+                if (preRoll != null && preRoll.active && deviceId.equals(preRoll.deviceId)) {
+                    DeviceEvent event = buildEvent(preRoll.runId, deviceId, 0, ts, fields);
+                    String json = serialize(event);
+                    appendToPreRollLocked(preRoll, event, json, ts);
                 }
             }
         } catch (RuntimeException e) {
@@ -1028,6 +1231,76 @@ public class DeviceEventRecorder {
         buffer.bytes += bytes;
         buffer.nextSeq = Math.max(buffer.nextSeq, event.getSeq() + 1);
         return true;
+    }
+
+    private void appendToPreRollLocked(PreRollBuffer preRoll, DeviceEvent event, String json, Instant ts) {
+        int bytes = utf8Length(json);
+        if (bytes > maxEventBytes) {
+            preRoll.dropped++;
+            return;
+        }
+        Instant now = now();
+        Instant cutoff = preRollSeconds > 0 ? now.minusSeconds(preRollSeconds) : now;
+        java.util.Iterator<StoredEvent> iterator = preRoll.events.iterator();
+        while (iterator.hasNext()) {
+            StoredEvent kept = iterator.next();
+            if (kept.event.getTs() != null && kept.event.getTs().isBefore(cutoff)) {
+                iterator.remove();
+                preRoll.bytes -= kept.bytes;
+                preRoll.dropped++;
+            }
+        }
+        if (ts != null && ts.isBefore(cutoff)) {
+            preRoll.dropped++;
+            return;
+        }
+        while (!preRoll.events.isEmpty()
+                && (preRoll.events.size() + 1 > preRollMaxEvents || preRoll.bytes + bytes > maxEventBytes)) {
+            StoredEvent removed = preRoll.events.removeFirst();
+            preRoll.bytes -= removed.bytes;
+            preRoll.dropped++;
+        }
+        preRoll.events.addLast(new StoredEvent(event, json, bytes));
+        preRoll.bytes += bytes;
+    }
+
+    private void mergePreRollLocked(RunBuffer buffer, PreRollBuffer preRoll, DiagnosticRun run) {
+        Instant startedAt = run.getStartedAt() != null ? run.getStartedAt() : now();
+        Instant cutoff = preRollSeconds > 0 ? startedAt.minusSeconds(preRollSeconds) : startedAt;
+        buffer.dropped += preRoll.dropped;
+        buffer.preRollDropped += preRoll.dropped;
+        for (StoredEvent stored : preRoll.events) {
+            DeviceEvent draft = stored.event;
+            if (draft.getTs() != null && draft.getTs().isBefore(cutoff)) {
+                buffer.dropped++;
+                buffer.preRollDropped++;
+                continue;
+            }
+            long seq = buffer.nextSeq;
+            DeviceEvent event = copyWithRunAndSeq(draft, buffer.runId, seq);
+            String json = serialize(event);
+            if (appendToRun(buffer, event, json)) {
+                buffer.preRollEvents++;
+            }
+        }
+        preRoll.events.clear();
+        preRoll.bytes = 0;
+    }
+
+    private List<DeviceEvent> materializePreRollLocked(PreRollBuffer preRoll) {
+        List<DeviceEvent> events = new ArrayList<>(preRoll.events.size());
+        long seq = 1;
+        for (StoredEvent stored : preRoll.events) {
+            events.add(copyWithRunAndSeq(stored.event, preRoll.runId, seq++));
+        }
+        return events;
+    }
+
+    private DeviceEvent copyWithRunAndSeq(DeviceEvent event, String runId, long seq) {
+        return new DeviceEvent(event.getV(), seq, event.getTs(), runId, event.getDeviceId(), event.getStage(),
+                event.getDomain(), event.getQtype(), event.getCname(), event.getResolver(), event.getIpVersion(),
+                event.getAnswers(), event.getPort(), event.getTransport(), event.getLatencyMs(),
+                event.getDecision(), event.getRule(), event.getSource(), event.getAvailability());
     }
 
     private void scheduleActivePersistLocked(RunBuffer buffer) {
@@ -1294,6 +1567,8 @@ public class DeviceEventRecorder {
         long nextSeq = 1;
         long persistedSeq;
         int dropped;
+        int preRollEvents;
+        int preRollDropped;
         boolean active = true;
         boolean persistScheduled;
 
@@ -1348,12 +1623,46 @@ public class DeviceEventRecorder {
         long nextSeq;
         int events;
         int dropped;
+        int preRollEvents;
+        int preRollDropped;
 
         FinishedMeta(long nextSeq, int events, int dropped) {
             this.nextSeq = nextSeq;
             this.events = events;
             this.dropped = dropped;
         }
+    }
+
+    private static final class PreRollBuffer {
+        final String runId;
+        final String deviceId;
+        final Deque<StoredEvent> events = new ArrayDeque<>();
+        long bytes;
+        int dropped;
+        boolean active = true;
+
+        PreRollBuffer(String runId, String deviceId) {
+            this.runId = runId;
+            this.deviceId = deviceId;
+        }
+    }
+
+    /**
+     * Honest pre-roll accounting: events merged from the pre-roll buffer (or
+     * currently buffered while preparing) and pre-roll candidates dropped by
+     * the time/event/byte caps or sink drops while preparing.
+     */
+    public static final class PreRollStats {
+        private final int events;
+        private final int dropped;
+
+        public PreRollStats(int events, int dropped) {
+            this.events = events;
+            this.dropped = dropped;
+        }
+
+        public int getEvents() { return events; }
+        public int getDropped() { return dropped; }
     }
 
     private static final class FlushedState {

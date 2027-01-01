@@ -24,8 +24,9 @@ import java.util.concurrent.Executors;
 
 /**
  * Registers the P2 (#98) Doctor tool runners and the P3 (#92) TOR_PROBE
- * runner with {@link DiagnosticRunService}. DEVICE_ANALYSIS (#99) stays a P0
- * placeholder run; no runner is registered for it.
+ * runner with {@link DiagnosticRunService}. DEVICE_ANALYSIS (#99) registers
+ * its own {@link DeviceAnalysisService} runner, which provides the two-phase
+ * preparing/pre-roll start.
  */
 @Singleton
 @SubSystemService(value = SubSystem.EVENT_LISTENER, initPriority = 10, allowUninitializedCalls = true)

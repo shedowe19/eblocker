@@ -11,6 +11,43 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Device analysis preparing phase and 2 min / 500-event pre-roll buffer
+  (#99, P4.1 gap):** `DEVICE_ANALYSIS` now starts two-phase when its runner
+  supports preparation (production `DeviceAnalysisService`): the run is
+  created `PENDING` with additive `createdAt` and `startedAt:null`, device
+  capture/pre-roll is armed, and the run transitions to `RUNNING` (setting
+  `startedAt`) only when async capture preparation completes via
+  `PreparableDiagnosticToolRunner.PreparationControl.complete()`. Requested
+  durations (`300|600|900|1800` s) and 409 conflict semantics are unchanged;
+  preparing counts against the requested duration (`endsAt = createdAt +
+  duration`, total active time ≤30 min) and is bounded by
+  `min(duration, analysis.run.preRollSeconds)`, failing the run with
+  `error.timeout` on expiry or the supplied error key on preparation
+  failure. While `PENDING`, hooks/local sinks for the device (and markers
+  added during preparing) append metadata-only candidates into a bounded
+  in-memory per-device pre-roll ring (`analysis.run.preRollSeconds` default
+  120 s, `analysis.run.preRollMaxEvents` default 500, event byte cap; oldest
+  evicted, time-window/oversize/sink drops counted honestly in
+  `preRollDropped`, never persisted before merge). On `PENDING → RUNNING`
+  retained candidates merge into the run event sequence with monotonic
+  `seq`/`runId` and preserved timestamps (`ts < startedAt` allowed inside
+  the pre-roll window), then obey the normal 5,000-event/2 MiB ring and
+  async Redis persistence caps; schema v1/no-content allowlist unchanged.
+  Timeline/summary/comparison/export include merged pre-roll events;
+  retroactive markers inside `startedAt - preRollSeconds` align with them
+  (comparison windows use the pre-roll floor) while outside markers still
+  return 400 `invalidMarker`. Descriptor/summary/result expose
+  `preRollSupported:true`, `preRollReason:null`; summary/result add
+  `preRollEventCount`/`preRollDropped` (summary/result also expose seconds/
+  max) and progress reports buffered candidates while preparing. Pre-roll
+  state is discarded on cancel, fail, timeout, delete, Developer Mode
+  deactivation and restart recovery (`INTERRUPTED`) without persisting
+  candidates for runs that never reached `RUNNING`. No new config keys
+  (reference stays 455; pre-roll comments updated) or Redis keys. Tests:
+  recorder ring/cap/2-min window/per-device isolation/cleanup, service-level
+  PENDING→RUNNING merge with pre-roll events and markers, timeouts/failures/
+  cancel/delete/deactivation/restart, marker alignment in timeline/summary/
+  comparison, HTTP PENDING pre-roll flow, descriptor/summary/result fields.
 - **QUIC event decision accuracy fix (#99, F-Q1, VM106 live QA):**
   `eblocker-quic-proxy` no longer labels every ICAP REQMOD prepared/modified
   response as `blocked`. A normal allowed HTTP/3 GET fulfilled by

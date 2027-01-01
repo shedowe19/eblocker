@@ -183,8 +183,8 @@ public class DiagnosticToolRegistry {
         deviceAnalysis.setParamFields(List.of("durationSeconds"));
         deviceAnalysis.setPreRollSeconds(120L);
         deviceAnalysis.setPreRollMaxEvents(500);
-        deviceAnalysis.setPreRollSupported(false);
-        deviceAnalysis.setPreRollReason("sync_start_no_preparing_phase");
+        deviceAnalysis.setPreRollSupported(true);
+        deviceAnalysis.setPreRollReason(null);
         deviceAnalysis.setPrivacyNoteKey(KEY_PREFIX + "deviceAnalysis.privacyNote");
         deviceAnalysis.setNotRecordedNoteKey(KEY_PREFIX + "deviceAnalysis.notRecordedNote");
         deviceAnalysis.setVisibilityNoteKey(KEY_PREFIX + "deviceAnalysis.visibilityNote");

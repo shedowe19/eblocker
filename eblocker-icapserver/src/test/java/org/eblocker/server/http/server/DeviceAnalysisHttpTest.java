@@ -94,6 +94,7 @@ class DeviceAnalysisHttpTest {
     private FilterManager filterManager;
     private DomainBlacklistService domainBlacklistService;
     private DeviceEventRecorder eventRecorder;
+    private ControllableExecutor preparationExecutor;
     private ExecutorService recorderExecutor;
     private EblockerHttpsServer server;
     private WebServer.BoundConnector connector;
@@ -154,9 +155,10 @@ class DeviceAnalysisHttpTest {
         temporaryExceptionService = new TemporaryExceptionService(clock);
         filterManager = mock(FilterManager.class);
         domainBlacklistService = mock(DomainBlacklistService.class);
+        preparationExecutor = new ControllableExecutor();
         deviceAnalysisService = new DeviceAnalysisService(runService, store, eventRecorder, temporaryExceptionService,
                 deviceService, filterManager, domainBlacklistService, new DiagnosticRunAuditLog(), auditStore, clock,
-                mapper, 500);
+                mapper, 500, preparationExecutor);
         DiagnosticToolsController controller = new DiagnosticToolsControllerImpl(
                 modeService, registry, runService, deviceAnalysisService);
 
@@ -322,8 +324,8 @@ class DeviceAnalysisHttpTest {
                 descriptor.path("privacyNoteKey").asText());
         assertEquals("adminconsole.diagnostics.tools.deviceAnalysis.notRecordedNote",
                 descriptor.path("notRecordedNoteKey").asText());
-        assertFalse(descriptor.path("preRollSupported").asBoolean());
-        assertEquals("sync_start_no_preparing_phase", descriptor.path("preRollReason").asText());
+        assertTrue(descriptor.path("preRollSupported").asBoolean());
+        assertTrue(descriptor.path("preRollReason").isMissingNode() || descriptor.path("preRollReason").isNull());
         assertTrue(descriptor.path("exceptionSupported").asBoolean());
 
         assertEquals(400, send("POST", BASE + "/runs",
@@ -428,6 +430,48 @@ class DeviceAnalysisHttpTest {
             }
         }
         throw new AssertionError("missing source " + stage);
+    }
+
+    @Test
+    void preparingRunReturnsPendingCapturesPreRollOverHttpAndMergesOnRunning() throws Exception {
+        preparationExecutor.hold(true);
+        HttpResult start = send("POST", BASE + "/runs",
+                "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\"}", TOKEN);
+        assertEquals(200, start.status(), start.body());
+        JsonNode startedJson = mapper.readTree(start.body());
+        String runId = startedJson.path("id").asText();
+        assertEquals("PENDING", startedJson.path("state").asText());
+        assertTrue(startedJson.path("startedAt").isNull() || startedJson.path("startedAt").isMissingNode());
+        assertFalse(startedJson.path("endsAt").asText().isEmpty());
+        assertEquals(1, preparationExecutor.queuedCount());
+
+        clock.advanceSeconds(2);
+        eventRecorder.recordDnsQuery("device-1", "preroll-http.example", "A", "request-handler");
+        HttpResult pendingEvents = send("GET", BASE + "/runs/" + runId + "/events", null, TOKEN);
+        assertEquals(200, pendingEvents.status(), pendingEvents.body());
+        assertEquals(1, mapper.readTree(pendingEvents.body()).path("events").size());
+
+        clock.advanceSeconds(2);
+        Instant startedAt = clock.instant();
+        preparationExecutor.runAll();
+        JsonNode runningJson = mapper.readTree(send("GET", BASE + "/runs/" + runId, null, TOKEN).body());
+        assertEquals("RUNNING", runningJson.path("state").asText());
+        assertEquals(startedAt.toString(), runningJson.path("startedAt").asText());
+        HttpResult events = send("GET", BASE + "/runs/" + runId + "/events", null, TOKEN);
+        assertEquals(200, events.status(), events.body());
+        JsonNode eventJson = mapper.readTree(events.body()).path("events").get(0);
+        assertEquals(1, eventJson.path("seq").asInt());
+        assertEquals("preroll-http.example", eventJson.path("domain").asText());
+        assertTrue(Instant.parse(eventJson.path("ts").asText()).isBefore(startedAt));
+
+        HttpResult summary = send("GET", BASE + "/runs/" + runId + "/summary", null, TOKEN);
+        assertEquals(200, summary.status(), summary.body());
+        JsonNode summaryJson = mapper.readTree(summary.body());
+        assertTrue(summaryJson.path("preRollSupported").asBoolean());
+        assertTrue(summaryJson.path("preRollReason").isNull() || summaryJson.path("preRollReason").isMissingNode());
+        assertEquals(1, summaryJson.path("preRollEventCount").asInt());
+        assertEquals(0, summaryJson.path("preRollDropped").asInt());
+        assertEquals(1, summaryJson.path("eventCount").asInt());
     }
 
     @Test
@@ -745,6 +789,34 @@ class DeviceAnalysisHttpTest {
         @Override
         public Instant instant() {
             return instant;
+        }
+    }
+
+    private static final class ControllableExecutor implements java.util.concurrent.Executor {
+        private boolean hold;
+        private final List<Runnable> queue = new java.util.ArrayList<>();
+
+        void hold(boolean hold) {
+            this.hold = hold;
+        }
+
+        int queuedCount() {
+            return queue.size();
+        }
+
+        void runAll() {
+            while (!queue.isEmpty()) {
+                queue.remove(0).run();
+            }
+        }
+
+        @Override
+        public void execute(Runnable command) {
+            if (hold) {
+                queue.add(command);
+            } else {
+                command.run();
+            }
         }
     }
 }

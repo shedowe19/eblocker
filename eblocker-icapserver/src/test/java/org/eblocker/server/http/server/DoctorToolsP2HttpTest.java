@@ -123,7 +123,7 @@ class DoctorToolsP2HttpTest {
         try (Jedis jedis = pool.getResource()) {
             jedis.flushAll();
         }
-        clock = new MutableClock(Instant.parse("2027-01-01T10:00:00Z"));
+        clock = new MutableClock(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
         developerModeActive = new AtomicBoolean(true);
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
         // Build real run service and runners.

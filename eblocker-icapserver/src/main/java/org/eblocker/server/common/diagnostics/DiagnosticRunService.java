@@ -128,6 +128,7 @@ public class DiagnosticRunService {
     private final SecureRandom secureRandom = new SecureRandom();
     private final Object lock = new Object();
     private final Map<String, DiagnosticToolRunner> runners = new ConcurrentHashMap<>();
+    private final Map<String, PreparingState> preparingRuns = new HashMap<>();
     private volatile DeviceAnalysisHook deviceAnalysisHook;
     private boolean initialized;
     private boolean scheduled;
@@ -433,6 +434,7 @@ public class DiagnosticRunService {
             run.setTool(toolId);
             run.setState(DiagnosticRunState.PENDING);
             run.setDeviceId(deviceId);
+            run.setCreatedAt(now);
             run.setStartedAt(now);
             run.setEndsAt(now.plusSeconds(effectiveDuration));
             run.setMaxDuration(descriptor.getMaxDurationSeconds());
@@ -441,13 +443,47 @@ public class DiagnosticRunService {
             run.setOrigin(origin);
             run.setExpiresAt(run.getEndsAt().plusSeconds(runTtlSeconds));
             enrichRunLocked(run);
+            DiagnosticToolRunner runner = runners.get(toolId);
+            PreparableDiagnosticToolRunner preparableRunner =
+                    DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(toolId)
+                            && runner instanceof PreparableDiagnosticToolRunner
+                            ? (PreparableDiagnosticToolRunner) runner : null;
+            if (preparableRunner != null) {
+                run.setStartedAt(null);
+                store.save(run);
+                if (eventRecorder != null) {
+                    eventRecorder.onRunPreparing(run);
+                }
+                Map<String, Object> preparationParams = new LinkedHashMap<>(validatedParams);
+                PreparingState preparing = new PreparingState(preparationParams);
+                preparingRuns.put(run.getId(), preparing);
+                auditLog.started(run, auditActor);
+                recordAudit("START", run, auditActor);
+                PreparableDiagnosticToolRunner.PreparationControl control =
+                        new PreparationControlImpl(run.getId(), auditActor);
+                try {
+                    preparableRunner.onPrepare(run,
+                            Collections.unmodifiableMap(new LinkedHashMap<>(validatedParams)), control);
+                } catch (RuntimeException e) {
+                    failPreparingLocked(run.getId(), ERROR_FAILED, auditActor);
+                    throw e;
+                }
+                if (run.getState() == DiagnosticRunState.RUNNING) {
+                    applyProgress(run);
+                    enrichRunLocked(run);
+                    store.save(run);
+                    return run;
+                }
+                DiagnosticRun persisted = store.find(run.getId()).orElse(run);
+                syncProgressLocked(persisted);
+                return persisted;
+            }
             transition(run, DiagnosticRunState.RUNNING);
 
             store.save(run);
             if (eventRecorder != null && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(toolId)) {
                 eventRecorder.onRunStarted(run);
             }
-            DiagnosticToolRunner runner = runners.get(toolId);
             if (runner != null) {
                 try {
                     if (runner instanceof DiagnosticToolRunnerV2) {
@@ -486,18 +522,168 @@ public class DiagnosticRunService {
         }
     }
 
-    private void markFailedLocked(DiagnosticRun run) {
+    private long preparingTimeoutSeconds(long effectiveDuration) {
+        long boundedPreRoll = Math.max(1L, preRollSeconds);
+        return Math.max(1L, Math.min(effectiveDuration, boundedPreRoll));
+    }
+
+    private Instant preparingDeadline(DiagnosticRun run) {
+        if (run == null) {
+            return null;
+        }
+        Instant base = run.getCreatedAt() != null ? run.getCreatedAt() : run.getStartedAt();
+        if (base == null || run.getEndsAt() == null) {
+            return null;
+        }
+        long duration = Math.max(1L, java.time.Duration.between(base, run.getEndsAt()).getSeconds());
+        return base.plusSeconds(preparingTimeoutSeconds(duration));
+    }
+
+    private boolean preparingTimedOut(DiagnosticRun run, Instant now) {
+        Instant deadline = preparingDeadline(run);
+        return deadline != null && !now.isBefore(deadline);
+    }
+
+    private void clearPreparingLocked(String runId) {
+        PreparingState state = preparingRuns.remove(runId);
+        if (state != null) {
+            state.settled = true;
+        }
+    }
+
+    private void completePreparingRunLocked(String runId, Map<String, Object> params,
+                                            DiagnosticActor actor) {
+        DiagnosticRun run = store.find(runId).orElse(null);
+        if (run == null || run.getState() != DiagnosticRunState.PENDING) {
+            return;
+        }
         Instant now = clock.instant();
+        if (run.getEndsAt() != null && !now.isBefore(run.getEndsAt())) {
+            clearPreparingLocked(runId);
+            expireRunLocked(run, now);
+            return;
+        }
+        if (preparingTimedOut(run, now)) {
+            failPreparingRunLocked(run, ERROR_TIMEOUT, now, actor);
+            return;
+        }
+        run.setStartedAt(now);
+        transition(run, DiagnosticRunState.RUNNING);
+        if (eventRecorder != null && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+            eventRecorder.onRunStarted(run);
+        }
+        DiagnosticToolRunner runner = runners.get(run.getTool());
+        if (runner != null) {
+            Map<String, Object> safeParams = params != null
+                    ? Collections.unmodifiableMap(new LinkedHashMap<>(params)) : Collections.emptyMap();
+            try {
+                if (runner instanceof DiagnosticToolRunnerV2) {
+                    ((DiagnosticToolRunnerV2) runner).onStartWithParams(run, safeParams);
+                } else {
+                    runner.onStart(run);
+                }
+            } catch (RuntimeException e) {
+                log.warn("Diagnostic tool runner failed to start run {}", run.getId());
+                DiagnosticActor failedActor = actor != null ? actor : DiagnosticActor.system();
+                markFailedLocked(run);
+                auditLog.failed(run, failedActor);
+                recordAudit("FAILED", run, failedActor);
+                return;
+            }
+            if (run.getResult() != null) {
+                run.setResultAvailable(true);
+            }
+        }
+        applyProgress(run);
+        enrichRunLocked(run);
+        store.save(run);
+    }
+
+    private void failPreparingLocked(String runId, String errorKey, DiagnosticActor actor) {
+        PreparingState state = preparingRuns.remove(runId);
+        if (state != null) {
+            state.settled = true;
+        }
+        DiagnosticRun run = store.find(runId).orElse(null);
+        if (run == null || run.getState() != DiagnosticRunState.PENDING) {
+            return;
+        }
+        failPreparingRunLocked(run, errorKey, clock.instant(), actor);
+    }
+
+    private void failPreparingRunLocked(DiagnosticRun run, String errorKey, Instant now, DiagnosticActor actor) {
+        clearPreparingLocked(run.getId());
+        markFailedLocked(run, errorKey != null ? errorKey : ERROR_FAILED);
+        DiagnosticActor failedActor = actor != null ? actor : DiagnosticActor.system();
+        auditLog.failed(run, failedActor);
+        recordAudit("FAILED", run, failedActor);
+    }
+
+    private final class PreparationControlImpl implements PreparableDiagnosticToolRunner.PreparationControl {
+        private final String runId;
+        private final DiagnosticActor actor;
+
+        private PreparationControlImpl(String runId, DiagnosticActor actor) {
+            this.runId = runId;
+            this.actor = actor;
+        }
+
+        @Override
+        public void complete() {
+            synchronized (lock) {
+                PreparingState state = preparingRuns.get(runId);
+                if (state == null || state.settled) {
+                    return;
+                }
+                state.settled = true;
+                preparingRuns.remove(runId);
+                completePreparingRunLocked(runId, state.params, actor);
+            }
+        }
+
+        @Override
+        public void fail(String errorKey) {
+            synchronized (lock) {
+                PreparingState state = preparingRuns.get(runId);
+                if (state == null || state.settled) {
+                    return;
+                }
+                state.settled = true;
+                preparingRuns.remove(runId);
+                DiagnosticRun run = store.find(runId).orElse(null);
+                if (run != null && run.getState() == DiagnosticRunState.PENDING) {
+                    failPreparingRunLocked(run, errorKey, clock.instant(), actor);
+                }
+            }
+        }
+    }
+
+    private void markFailedLocked(DiagnosticRun run) {
+        markFailedLocked(run, ERROR_FAILED);
+    }
+
+    private void markFailedLocked(DiagnosticRun run, String errorKey) {
+        Instant now = clock.instant();
+        clearPreparingLocked(run.getId());
         run.setState(DiagnosticRunState.FAILED);
         run.setFinishedAt(now);
         run.setExpiresAt(now.plusSeconds(runTtlSeconds));
-        run.setError(ERROR_FAILED);
+        run.setError(errorKey != null ? errorKey : ERROR_FAILED);
         notifyRunFinishing(run, DiagnosticRunState.FAILED, now);
         if (eventRecorder != null) {
             eventRecorder.onRunFinished(run);
         }
         applyProgress(run);
         store.save(run);
+    }
+
+    private static final class PreparingState {
+        final Map<String, Object> params;
+        boolean settled;
+
+        PreparingState(Map<String, Object> params) {
+            this.params = params;
+        }
     }
 
     public DiagnosticRun getRun(String id) {
@@ -603,6 +789,7 @@ public class DiagnosticRunService {
             if (!run.getState().isActive()) {
                 throw new ConflictException(ERROR_INVALID_STATE);
             }
+            clearPreparingLocked(run.getId());
             transition(run, DiagnosticRunState.CANCELLED);
             run.setFinishedAt(now);
             run.setExpiresAt(now.plusSeconds(runTtlSeconds));
@@ -768,6 +955,9 @@ public class DiagnosticRunService {
         if (run.getState() == DiagnosticRunState.PENDING) {
             transition(run, DiagnosticRunState.RUNNING);
         }
+        if (next != null && next.isTerminal()) {
+            clearPreparingLocked(run.getId());
+        }
         transition(run, next);
     }
 
@@ -926,8 +1116,9 @@ public class DiagnosticRunService {
             run = loadForAccessLocked(id, now);
             DiagnosticMarkerRequest markerRequest = request != null ? request : new DiagnosticMarkerRequest();
             long preRoll = DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool()) ? preRollSeconds : 0L;
-            Instant startedAt = run.getStartedAt() != null ? run.getStartedAt() : now;
-            Instant earliest = startedAt.minusSeconds(preRoll);
+            Instant anchor = run.getStartedAt() != null ? run.getStartedAt()
+                    : run.getCreatedAt() != null ? run.getCreatedAt() : now;
+            Instant earliest = anchor.minusSeconds(preRoll);
             Instant latest;
             if (run.getState().isActive()) {
                 latest = now;
@@ -1002,6 +1193,7 @@ public class DiagnosticRunService {
             if (run.getState() != null && run.getState().isActive()) {
                 // Deleting an active device analysis performs a proper cancel/cleanup first
                 // (stops capture, ends exception, invokes runner cancel) before removal.
+                clearPreparingLocked(run.getId());
                 transition(run, DiagnosticRunState.CANCELLED);
                 run.setFinishedAt(now);
                 run.setExpiresAt(now.plusSeconds(runTtlSeconds));
@@ -1204,6 +1396,7 @@ public class DiagnosticRunService {
     public void recoverInterruptedRuns() {
         synchronized (lock) {
             Instant now = clock.instant();
+            preparingRuns.clear();
             if (eventRecorder != null) {
                 eventRecorder.clearAll();
             }
@@ -1241,6 +1434,7 @@ public class DiagnosticRunService {
     public void onDeveloperModeDeactivated() {
         synchronized (lock) {
             Instant now = clock.instant();
+            preparingRuns.clear();
             List<DiagnosticRun> all = store.findAll();
             for (DiagnosticRun run : all) {
                 if (run.getState() != null && run.getState().isActive()) {
@@ -1267,6 +1461,7 @@ public class DiagnosticRunService {
 
     public void clearAllRuns() {
         synchronized (lock) {
+            preparingRuns.clear();
             if (eventRecorder != null) {
                 eventRecorder.clearAll();
             }
@@ -1520,7 +1715,9 @@ public class DiagnosticRunService {
 
     private DiagnosticRun loadForAccessLocked(String id, Instant now) {
         DiagnosticRun run = loadOrThrow(id, now);
-        if (run.getState().isActive() && run.getEndsAt() != null && !now.isBefore(run.getEndsAt())) {
+        if (run.getState() == DiagnosticRunState.PENDING && preparingTimedOut(run, now)) {
+            failPreparingRunLocked(run, ERROR_TIMEOUT, now, DiagnosticActor.system());
+        } else if (run.getState().isActive() && run.getEndsAt() != null && !now.isBefore(run.getEndsAt())) {
             expireRunLocked(run, now);
         }
         assertToolAllowed(run);
@@ -1576,6 +1773,10 @@ public class DiagnosticRunService {
 
     private void expireDueLocked(Instant now) {
         for (DiagnosticRun run : store.findAll()) {
+            if (run.getState() == DiagnosticRunState.PENDING && preparingTimedOut(run, now)) {
+                failPreparingRunLocked(run, ERROR_TIMEOUT, now, DiagnosticActor.system());
+                continue;
+            }
             if (run.getState() != null && run.getState().isActive()
                     && run.getEndsAt() != null && !now.isBefore(run.getEndsAt())) {
                 expireRunLocked(run, now);
@@ -1585,6 +1786,7 @@ public class DiagnosticRunService {
 
     private void expireRunLocked(DiagnosticRun run, Instant now) {
         Instant endsAt = run.getEndsAt() != null && run.getEndsAt().isBefore(now) ? run.getEndsAt() : now;
+        clearPreparingLocked(run.getId());
         transition(run, DiagnosticRunState.EXPIRED);
         run.setFinishedAt(endsAt);
         run.setExpiresAt(endsAt.plusSeconds(runTtlSeconds));
@@ -1652,6 +1854,9 @@ public class DiagnosticRunService {
     }
 
     private void notifyRunRemoved(String runId) {
+        if (runId != null) {
+            clearPreparingLocked(runId);
+        }
         if (eventRecorder != null && runId != null) {
             eventRecorder.onRunRemoved(runId);
         }
@@ -1780,7 +1985,9 @@ public class DiagnosticRunService {
                 || next == DiagnosticRunState.EXPIRED
                 || next == DiagnosticRunState.INTERRUPTED))
                 || (current == DiagnosticRunState.PENDING && (next == DiagnosticRunState.CANCELLED
-                || next == DiagnosticRunState.INTERRUPTED));
+                || next == DiagnosticRunState.INTERRUPTED
+                || next == DiagnosticRunState.EXPIRED
+                || next == DiagnosticRunState.FAILED));
         if (!valid) {
             throw new ConflictException(ERROR_INVALID_STATE);
         }
