@@ -20,6 +20,7 @@ import {
 } from '../settings/services/update';
 import { AdminApiClient } from '../settings/services/AdminApi';
 import { DialogController, DialogService } from '../settings/dialog';
+import { REBOOT_REQUEST_CONFIRMATION_TIMEOUT_MS } from '../settings/useRebootAction';
 import { formatLocaleDate } from '../settings/services/utils';
 import UpdatePage from '../settings/components/pages/UpdatePage.vue';
 import UpdatingView from '../settings/components/pages/UpdatingView.vue';
@@ -56,6 +57,7 @@ function baseStatus(overrides: Record<string, unknown> = {}): Record<string, unk
 function mountUpdatePage(options: {
     status?: Record<string, unknown>;
     getStatus?: ReturnType<typeof vi.fn>;
+    checkForUpdates?: ReturnType<typeof vi.fn>;
     setStatus?: ReturnType<typeof vi.fn>;
     openRebootNowConfirm?: ReturnType<typeof vi.fn>;
     openUpdateStartConfirm?: ReturnType<typeof vi.fn>;
@@ -63,6 +65,7 @@ function mountUpdatePage(options: {
 } = {}) {
     const status = options.status || baseStatus();
     const getStatus = options.getStatus || vi.fn(async () => ({ data: { ...status } }));
+    const checkForUpdates = options.checkForUpdates || vi.fn(async () => ({}));
     const setStatus = options.setStatus || vi.fn(async () => ({ data: { updating: true } }));
     const openRebootNowConfirm = options.openRebootNowConfirm || vi.fn(async () => true);
     const openUpdateStartConfirm = options.openUpdateStartConfirm || vi.fn(async () => true);
@@ -86,6 +89,7 @@ function mountUpdatePage(options: {
         },
         update: {
             getStatus,
+            checkForUpdates,
             setAutoUpdateConfig,
             setAutoUpdateStatus,
             setStatus,
@@ -101,6 +105,7 @@ function mountUpdatePage(options: {
         wrapper,
         i18n,
         getStatus,
+        checkForUpdates,
         setStatus,
         setAutoUpdateStatus,
         setAutoUpdateConfig,
@@ -114,6 +119,7 @@ function mountUpdatingView(options: {
     updatingStatus?: Record<string, unknown> | undefined;
     getUpdatingStatus?: ReturnType<typeof vi.fn>;
     getStatusPromise?: ReturnType<typeof vi.fn>;
+    getStatus?: ReturnType<typeof vi.fn>;
     setStatus?: ReturnType<typeof vi.fn>;
     openRebootNowConfirm?: ReturnType<typeof vi.fn>;
 } = {}) {
@@ -137,6 +143,7 @@ function mountUpdatingView(options: {
         },
         update: {
             getUpdatingStatus,
+            getStatus: options.getStatus,
             setStatus
         }
     } as unknown as SettingsContext & Record<string, any>;
@@ -144,7 +151,23 @@ function mountUpdatingView(options: {
         attachTo: document.body,
         global: { provide: { [settingsContextKey]: ctx } }
     });
-    return { ctx, wrapper, i18n, getStatusPromise, getUpdatingStatus, setStatus, openRebootNowConfirm };
+    return { ctx, wrapper, i18n, getStatusPromise, getUpdatingStatus, getStatus: options.getStatus, setStatus, openRebootNowConfirm };
+}
+
+function statusMapper() {
+    const i18n = createI18n(settingsMessages, 'en');
+    const service = new UpdateService(new AdminApiClient(() => 'jwt', vi.fn()), i18n);
+    return vi.fn((response: any) => service.getUpdatingStatus(response));
+}
+
+function deferred<T>() {
+    let resolve: ((value: T) => void) | undefined;
+    let reject: ((reason?: unknown) => void) | undefined;
+    const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise, resolve: resolve!, reject: reject! };
 }
 
 describe('Reboot and drain status helpers', () => {
@@ -582,6 +605,119 @@ describe('UpdatePage pending reboot banner', () => {
         expect(banner.text()).not.toContain('ADMINCONSOLE.');
         wrapper.unmount();
     });
+
+    it('blocks and explains reboot requests during check, download, recovery or local check preparation', async () => {
+        for (const flag of ['checking', 'downloading', 'recovering']) {
+            const { wrapper, openRebootNowConfirm, setStatus } = mountUpdatePage({
+                status: baseStatus({
+                    rebootPending: true,
+                    rebootReason: 'package-requested',
+                    drainState: 'waiting',
+                    [flag]: true
+                })
+            });
+            await settle();
+            const button = wrapper.get('.settings-reboot-actions button');
+            expect(button.attributes('disabled'), flag).toBeDefined();
+            expect(button.text()).toContain('Reboot now');
+            expect(wrapper.get('.settings-reboot-blocked').text())
+                .toBe('The restart request is unavailable while an update check, download or recovery is in progress.');
+            await button.trigger('click');
+            await settle();
+            expect(openRebootNowConfirm, flag).not.toHaveBeenCalled();
+            expect(setStatus, flag).not.toHaveBeenCalled();
+            wrapper.unmount();
+        }
+
+        const check = deferred<Record<string, unknown>>();
+        const prep = mountUpdatePage({
+            status: baseStatus({
+                rebootPending: true,
+                rebootReason: 'package-requested',
+                drainState: 'waiting',
+                updatesAvailable: false
+            }),
+            checkForUpdates: vi.fn(() => check.promise)
+        });
+        await settle();
+        const checkButton = prep.wrapper.findAll('.settings-update-actions button')
+            .find((candidate) => candidate.text().includes('Check now'));
+        expect(checkButton).toBeDefined();
+        await checkButton!.trigger('click');
+        await settle();
+        expect(prep.wrapper.get('.settings-reboot-actions button').attributes('disabled')).toBeDefined();
+        expect(prep.wrapper.get('.settings-reboot-blocked').text())
+            .toContain('The restart request is unavailable while an update check, download or recovery is in progress.');
+        await prep.wrapper.get('.settings-reboot-actions button').trigger('click');
+        await settle();
+        expect(prep.openRebootNowConfirm).not.toHaveBeenCalled();
+        expect(prep.setStatus).not.toHaveBeenCalled();
+        check.resolve({});
+        await settle();
+        prep.wrapper.unmount();
+    });
+
+    it('clears an unconfirmed restart request after a bounded wait and allows retry', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(FIXED_NOW));
+        const status = baseStatus({ rebootPending: true, rebootReason: 'package-requested', drainState: 'waiting' });
+        const getStatus = vi.fn(async () => ({ data: { ...status } }));
+        const setStatus = vi.fn(async () => ({ data: { updating: true } }));
+        const openRebootNowConfirm = vi.fn(async () => true);
+        const { wrapper } = mountUpdatePage({ status, getStatus, setStatus, openRebootNowConfirm });
+        await settle();
+        await wrapper.get('.settings-reboot-actions button').trigger('click');
+        await settle();
+        expect(setStatus).toHaveBeenCalledTimes(1);
+        expect(wrapper.get('.settings-reboot-actions button').attributes('disabled')).toBeDefined();
+        expect(wrapper.get('.settings-reboot-actions button').text()).toContain('Restart requested…');
+        expect(getStatus.mock.calls.length).toBeGreaterThanOrEqual(2);
+
+        await vi.advanceTimersByTimeAsync(REBOOT_REQUEST_CONFIRMATION_TIMEOUT_MS);
+        await settle();
+        expect(wrapper.get('.settings-reboot-actions button').attributes('disabled')).toBeUndefined();
+        expect(wrapper.get('.settings-reboot-actions button').text()).toContain('Reboot now');
+        expect(wrapper.get('.settings-reboot-actions [role="alert"]').text())
+            .toBe('The appliance did not confirm the restart request. Please try again.');
+
+        await wrapper.get('.settings-reboot-actions button').trigger('click');
+        await settle();
+        expect(openRebootNowConfirm).toHaveBeenCalledTimes(2);
+        expect(setStatus).toHaveBeenCalledTimes(2);
+        expect(wrapper.find('.settings-reboot-actions [role="alert"]').exists()).toBe(false);
+        expect(wrapper.get('.settings-reboot-actions button').text()).toContain('Restart requested…');
+        wrapper.unmount();
+    });
+
+    it('skips overlapping reboot polls while a refresh is in flight and applies the fresh response', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(FIXED_NOW));
+        const status = baseStatus({ rebootPending: true, rebootReason: 'package-requested', drainState: 'waiting' });
+        let resolvePoll: ((value: unknown) => void) | undefined;
+        let call = 0;
+        const getStatus = vi.fn(() => {
+            call++;
+            if (call === 1) {
+                return Promise.resolve({ data: { ...status } });
+            }
+            return new Promise((resolve) => { resolvePoll = resolve; });
+        });
+        const { wrapper } = mountUpdatePage({ status, getStatus });
+        await settle();
+        expect(getStatus).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(5000);
+        await settle();
+        expect(getStatus).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(5000);
+        await settle();
+        expect(getStatus).toHaveBeenCalledTimes(2);
+        expect(wrapper.get('.settings-reboot-drain').text())
+            .toBe('Waiting for a quiet network window before restarting the eBlocker.');
+        resolvePoll?.({ data: { ...status, drainState: 'draining' } });
+        await settle();
+        expect(wrapper.get('.settings-reboot-drain').text()).toBe('Draining active connections before the restart…');
+        wrapper.unmount();
+    });
 });
 
 describe('UpdatingView reboot pending and drain states', () => {
@@ -852,6 +988,343 @@ describe('UpdatingView reboot pending and drain states', () => {
         expect(draining.openRebootNowConfirm).not.toHaveBeenCalled();
         expect(draining.setStatus).not.toHaveBeenCalled();
         draining.wrapper.unmount();
+    });
+
+    it('polls updates/status live and shows drain transitions despite a frozen systemstatus cache', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(FIXED_NOW));
+        const frozen = {
+            progress: 0,
+            waitingForQuietNetwork: false,
+            updateablePackages: ['a'],
+            updateProgress: [],
+            rebootPending: true,
+            rebootReason: 'package-requested',
+            rebootScheduledAt: '',
+            drainState: 'waiting'
+        };
+        const getStatusPromise = vi.fn(async () => ({ executionState: 'RUNNING', updatingStatus: frozen }));
+        const getUpdatingStatus = statusMapper();
+        const makeLive = (drainState: string) => ({
+            ...baseStatus({ updateablePackages: ['a'], updateProgress: [] }),
+            rebootPending: true,
+            rebootReason: 'package-requested,linux-image-amd64',
+            rebootScheduledAt: SCHEDULED_ISO,
+            drainState
+        });
+        let live: Record<string, unknown> = makeLive('waiting');
+        const getStatus = vi.fn(async () => ({ data: { ...live } }));
+        const { wrapper, ctx, i18n } = mountUpdatingView({
+            updatingStatus: frozen,
+            getStatusPromise,
+            getUpdatingStatus,
+            getStatus
+        });
+        await settle();
+
+        expect(getStatus).toHaveBeenCalledTimes(1);
+        expect(wrapper.get('.settings-update-reboot').text()).toContain('Kernel update');
+        expect(wrapper.get('.settings-update-reboot').text()).toContain('Latest restart: ' +
+            formatLocaleDate(SCHEDULED_ISO, 'ADMINCONSOLE.UPDATE.DATE_TIME_FORMAT', i18n));
+        expect(wrapper.get('.settings-updating-status').text())
+            .toBe('Waiting for a quiet network window before restarting the eBlocker.');
+
+        live = makeLive('draining');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(wrapper.get('.settings-updating-status').text())
+            .toBe('Waiting for a quiet network window before restarting the eBlocker.');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(getStatus).toHaveBeenCalledTimes(2);
+        expect(wrapper.get('.settings-updating-status').text()).toBe('Draining active connections before the restart…');
+        expect(wrapper.text()).toContain('long-running streams may still be interrupted');
+
+        live = makeLive('restarting');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(wrapper.get('.settings-updating-status').text()).toBe('Draining active connections before the restart…');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(wrapper.get('.settings-updating-status').text()).toBe('Restarting eBlocker services…');
+
+        live = makeLive('rebooting');
+        await vi.advanceTimersByTimeAsync(2000);
+        await settle();
+        expect(wrapper.get('.settings-updating-status').text()).toBe('The eBlocker is restarting now.');
+        expect(wrapper.get('.settings-update-reboot-actions button').attributes('disabled')).toBeDefined();
+
+        live = {
+            ...baseStatus({ updateablePackages: ['a'], updateProgress: [] }),
+            rebootPending: false,
+            drainState: 'idle'
+        };
+        await vi.advanceTimersByTimeAsync(2000);
+        await settle();
+        expect(wrapper.find('.settings-update-reboot').exists()).toBe(false);
+        expect(wrapper.get('.settings-updating-status').text()).toContain('Updates are in progress:');
+        await vi.advanceTimersByTimeAsync(3000);
+        await settle();
+        expect(ctx.router.goToState).toHaveBeenCalledWith('standby');
+        wrapper.unmount();
+    });
+
+    it('refreshes live status immediately after Reboot now and ignores stale overlapping responses', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(FIXED_NOW));
+        const frozen = {
+            progress: 0,
+            waitingForQuietNetwork: false,
+            updateablePackages: ['a'],
+            updateProgress: [],
+            rebootPending: true,
+            rebootReason: 'package-requested',
+            rebootScheduledAt: '',
+            drainState: 'waiting'
+        };
+        const getStatusPromise = vi.fn(async () => ({ executionState: 'RUNNING', updatingStatus: frozen }));
+        const getUpdatingStatus = statusMapper();
+        const liveBase = (drainState: string) => ({
+            ...baseStatus({ updateablePackages: ['a'], updateProgress: [] }),
+            rebootPending: true,
+            rebootReason: 'package-requested',
+            rebootScheduledAt: SCHEDULED_ISO,
+            drainState
+        });
+        const initial = deferred<{ data: Record<string, unknown> }>();
+        const stalePoll = deferred<{ data: Record<string, unknown> }>();
+        const freshAfterPost = deferred<{ data: Record<string, unknown> }>();
+        const responses = [initial, stalePoll, freshAfterPost];
+        let index = 0;
+        const getStatus = vi.fn(() => {
+            const response = responses[Math.min(index, responses.length - 1)];
+            index++;
+            return response.promise;
+        });
+        const setStatus = vi.fn(async () => ({ data: { updating: true } }));
+        const openRebootNowConfirm = vi.fn(async () => true);
+        const { wrapper } = mountUpdatingView({
+            updatingStatus: frozen,
+            getStatusPromise,
+            getUpdatingStatus,
+            getStatus,
+            setStatus,
+            openRebootNowConfirm
+        });
+        await settle();
+        expect(getStatus).toHaveBeenCalledTimes(1);
+        initial.resolve({ data: liveBase('waiting') });
+        await settle();
+        expect(wrapper.get('.settings-updating-status').text())
+            .toBe('Waiting for a quiet network window before restarting the eBlocker.');
+
+        await vi.advanceTimersByTimeAsync(2000);
+        await settle();
+        expect(getStatus).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(2000);
+        await settle();
+        expect(getStatus).toHaveBeenCalledTimes(2);
+
+        await wrapper.get('.settings-update-reboot-actions button').trigger('click');
+        await settle();
+        expect(openRebootNowConfirm).toHaveBeenCalledTimes(1);
+        expect(setStatus).toHaveBeenCalledTimes(1);
+        expect(getStatus).toHaveBeenCalledTimes(3);
+        freshAfterPost.resolve({ data: liveBase('draining') });
+        await settle();
+        expect(wrapper.get('.settings-updating-status').text()).toBe('Draining active connections before the restart…');
+        expect(wrapper.get('.settings-update-reboot-actions button').text()).toContain('Restart in progress…');
+        expect(wrapper.get('.settings-update-reboot-actions button').attributes('disabled')).toBeDefined();
+
+        stalePoll.resolve({ data: liveBase('waiting') });
+        await settle();
+        expect(wrapper.get('.settings-updating-status').text()).toBe('Draining active connections before the restart…');
+
+        await vi.advanceTimersByTimeAsync(REBOOT_REQUEST_CONFIRMATION_TIMEOUT_MS + 1000);
+        await settle();
+        expect(wrapper.find('.settings-update-reboot-actions [role="alert"]').exists()).toBe(false);
+        expect(wrapper.get('.settings-update-reboot-actions button').text()).toContain('Restart in progress…');
+        wrapper.unmount();
+    });
+
+    it('blocks reboot action during check, download or recovery and recovers from unconfirmed requests', async () => {
+        for (const flag of ['checking', 'downloading', 'recovering']) {
+            const live = {
+                ...baseStatus({ updateablePackages: ['a'], updateProgress: [] }),
+                rebootPending: true,
+                rebootReason: 'package-requested',
+                drainState: 'waiting',
+                [flag]: true
+            };
+            const getStatus = vi.fn(async () => ({ data: { ...live } }));
+            const getUpdatingStatus = statusMapper();
+            const { wrapper, openRebootNowConfirm, setStatus } = mountUpdatingView({
+                updatingStatus: live,
+                getStatusPromise: vi.fn(async () => ({ executionState: 'UPDATING', updatingStatus: live })),
+                getUpdatingStatus,
+                getStatus
+            });
+            await settle();
+            const button = wrapper.get('.settings-update-reboot-actions button');
+            expect(button.attributes('disabled'), flag).toBeDefined();
+            expect(wrapper.get('.settings-reboot-blocked').text())
+                .toBe('The restart request is unavailable while an update check, download or recovery is in progress.');
+            await button.trigger('click');
+            await settle();
+            expect(openRebootNowConfirm, flag).not.toHaveBeenCalled();
+            expect(setStatus, flag).not.toHaveBeenCalled();
+            wrapper.unmount();
+        }
+
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(FIXED_NOW));
+        const live = {
+            ...baseStatus({ updateablePackages: ['a'], updateProgress: [] }),
+            rebootPending: true,
+            rebootReason: 'package-requested',
+            drainState: 'waiting'
+        };
+        const getStatus = vi.fn(async () => ({ data: { ...live } }));
+        const setStatus = vi.fn(async () => ({ data: { updating: true } }));
+        const openRebootNowConfirm = vi.fn(async () => true);
+        const getUpdatingStatus = statusMapper();
+        const { wrapper } = mountUpdatingView({
+            updatingStatus: live,
+            getStatusPromise: vi.fn(async () => ({ executionState: 'RUNNING', updatingStatus: live })),
+            getUpdatingStatus,
+            getStatus,
+            setStatus,
+            openRebootNowConfirm
+        });
+        await settle();
+        await wrapper.get('.settings-update-reboot-actions button').trigger('click');
+        await settle();
+        expect(getStatus.mock.calls.length).toBeGreaterThanOrEqual(2);
+        expect(wrapper.get('.settings-update-reboot-actions button').text()).toContain('Restart requested…');
+        await vi.advanceTimersByTimeAsync(REBOOT_REQUEST_CONFIRMATION_TIMEOUT_MS);
+        await settle();
+        expect(wrapper.get('.settings-update-reboot-actions button').attributes('disabled')).toBeUndefined();
+        expect(wrapper.get('.settings-update-reboot-actions button').text()).toContain('Reboot now');
+        expect(wrapper.get('.settings-update-reboot-actions [role="alert"]').text())
+            .toBe('The appliance did not confirm the restart request. Please try again.');
+        await wrapper.get('.settings-update-reboot-actions button').trigger('click');
+        await settle();
+        expect(openRebootNowConfirm).toHaveBeenCalledTimes(2);
+        expect(setStatus).toHaveBeenCalledTimes(2);
+        expect(wrapper.find('.settings-update-reboot-actions [role="alert"]').exists()).toBe(false);
+        wrapper.unmount();
+    });
+
+    it('clears a pending restart request when refreshed status reports a blocking task', async () => {
+        const liveWaiting = {
+            ...baseStatus({ updateablePackages: ['a'], updateProgress: [] }),
+            rebootPending: true,
+            rebootReason: 'package-requested',
+            drainState: 'waiting'
+        };
+        let current: Record<string, unknown> = liveWaiting;
+        const getStatus = vi.fn(async () => ({ data: { ...current } }));
+        const setStatus = vi.fn(async () => {
+            current = { ...liveWaiting, checking: true };
+            return { data: { updating: true } };
+        });
+        const openRebootNowConfirm = vi.fn(async () => true);
+        const getUpdatingStatus = statusMapper();
+        const { wrapper } = mountUpdatingView({
+            updatingStatus: liveWaiting,
+            getStatusPromise: vi.fn(async () => ({ executionState: 'UPDATING', updatingStatus: liveWaiting })),
+            getUpdatingStatus,
+            getStatus,
+            setStatus,
+            openRebootNowConfirm
+        });
+        await settle();
+        await wrapper.get('.settings-update-reboot-actions button').trigger('click');
+        await settle();
+        expect(wrapper.get('.settings-update-reboot-actions [role="alert"]').text())
+            .toBe('The appliance did not confirm the restart request. Please try again.');
+        expect(wrapper.get('.settings-update-reboot-actions button').attributes('disabled')).toBeDefined();
+        expect(wrapper.get('.settings-update-reboot-actions button').text()).toContain('Reboot now');
+        expect(wrapper.get('.settings-reboot-blocked').text())
+            .toBe('The restart request is unavailable while an update check, download or recovery is in progress.');
+        wrapper.unmount();
+    });
+
+    it('ignores older overlapping systemstatus responses', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(FIXED_NOW));
+        const queue: Array<ReturnType<typeof deferred<any>>> = [];
+        let calls = 0;
+        const getStatusPromise = vi.fn(() => {
+            calls++;
+            if (calls === 1) {
+                return Promise.resolve({ executionState: 'UPDATING' });
+            }
+            const next = deferred<any>();
+            queue.push(next);
+            return next.promise;
+        });
+        const getUpdatingStatus = vi.fn(() => ({
+            progress: 40,
+            waitingForQuietNetwork: false,
+            updateablePackages: ['a'],
+            updateProgress: []
+        }));
+        const { wrapper, ctx } = mountUpdatingView({ getStatusPromise, getUpdatingStatus });
+        await settle();
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(calls).toBe(3);
+        queue[1].resolve({ executionState: 'RUNNING' });
+        await settle();
+        queue[0].resolve({ executionState: 'RUNNING' });
+        await settle();
+
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        queue[2].resolve({ executionState: 'RUNNING' });
+        await settle();
+        expect(ctx.router.goToState).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        queue[3].resolve({ executionState: 'RUNNING' });
+        await settle();
+        expect(ctx.router.goToState).toHaveBeenCalledWith('standby');
+        wrapper.unmount();
+    });
+
+    it('stops update and system status polling on unmount', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(FIXED_NOW));
+        const live = {
+            ...baseStatus({ updateablePackages: ['a'], updateProgress: [] }),
+            rebootPending: true,
+            rebootReason: 'package-requested',
+            drainState: 'waiting'
+        };
+        const getStatus = vi.fn(async () => ({ data: { ...live } }));
+        const getStatusPromise = vi.fn(async () => ({ executionState: 'UPDATING', updatingStatus: live }));
+        const getUpdatingStatus = statusMapper();
+        const { wrapper } = mountUpdatingView({
+            updatingStatus: live,
+            getStatusPromise,
+            getUpdatingStatus,
+            getStatus
+        });
+        await settle();
+        await vi.advanceTimersByTimeAsync(2000);
+        await settle();
+        const statusCalls = getStatus.mock.calls.length;
+        const systemCalls = getStatusPromise.mock.calls.length;
+        expect(statusCalls).toBeGreaterThanOrEqual(2);
+        wrapper.unmount();
+        await vi.advanceTimersByTimeAsync(6000);
+        await settle();
+        expect(getStatus.mock.calls.length).toBe(statusCalls);
+        expect(getStatusPromise.mock.calls.length).toBe(systemCalls);
     });
 
     it('renders German UpdatingView reboot and drain strings without raw keys', async () => {

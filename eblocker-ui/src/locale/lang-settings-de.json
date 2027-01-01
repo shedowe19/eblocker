@@ -7225,6 +7225,8 @@
                 "ACTION_IN_PROGRESS": "Neustart läuft…",
                 "ACTION_HINT": "Überspringt die verbleibende Wartezeit auf ein ruhiges Netzwerk und startet den eBlocker sofort neu. Aktive Streams und Verbindungen können unterbrochen werden.",
                 "ACTION_ERROR": "Der Neustart konnte nicht angefordert werden. Bitte versuche es erneut.",
+                "ACTION_NOT_CONFIRMED": "Der eBlocker hat die Neustartanforderung nicht bestätigt. Bitte versuche es erneut.",
+                "ACTION_BLOCKED": "Die Neustartanforderung ist nicht verfügbar, während eine Aktualisierungsprüfung, ein Download oder eine Wiederherstellung läuft.",
                 "UPDATE_DISABLED_AUTO": "Automatische Aktualisierungen pausieren, bis der ausstehende Neustart abgeschlossen ist.",
                 "UPDATE_DISABLED_MANUAL": "Aktualisierungen können erst nach Abschluss des ausstehenden Neustarts gestartet werden.",
                 "REASON_LABEL": "Grund:",

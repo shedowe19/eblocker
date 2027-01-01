@@ -28,9 +28,15 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   reboot `updates-start` only signals/starts the reboot gate, never apt/dpkg)
   with pending/disabled state, error + retry and no double-trigger. Existing
   quiet-network settings and “Install now” behavior are preserved when no
-  reboot is pending. Adds DE/EN strings, Vitest component/service tests,
-  browser checks at 1280 (EN) and 390 (DE), and RUNBOOK/DEVELOPER_MODE notes;
-  no backend/Java changes.
+  reboot is pending. `UpdatingView` polls `GET
+  /api/adminconsole/updates/status` every 2 s while mounted and refreshes
+  immediately after a reboot request so live `drainState`/`rebootPending`
+  state is not frozen by the `/systemstatus` cache once the updater stops;
+  overlapping poll responses are sequence-guarded, the reboot action is
+  disabled with an explanation during checking/downloading/recovering, and an
+  unconfirmed request clears to a retryable error after 20 s. Adds DE/EN
+  strings, Vitest component/service tests, browser checks at 1280 (EN) and
+  390 (DE), and RUNBOOK/DEVELOPER_MODE notes; no backend/Java changes.
 
 - **Updater: PR #184 review/security hardening (issue #80, part 3 follow-up):**
   fixed Maven resource filtering corrupting `${file}` in packaged

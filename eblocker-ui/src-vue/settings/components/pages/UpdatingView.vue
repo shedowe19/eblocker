@@ -13,8 +13,10 @@ import {
     getRebootReasonEntries,
     type DrainState
 } from '../../services/update';
+import { useRebootAction } from '../../useRebootAction';
 
 const ctx = inject(settingsContextKey)!;
+const UPDATE_STATUS_POLL_INTERVAL_MS = 2000;
 const i18n = ctx.i18n;
 const systemStatus = ref<Record<string, any>>({});
 const updatingStatus = ref<Record<string, any> | undefined>(undefined);
@@ -23,11 +25,13 @@ const exeState = ref('');
 const immediatePending = ref(false);
 const immediateError = ref('');
 const nowMs = ref(Date.now());
-const rebootActionInFlight = ref(false);
-const rebootRequested = ref(false);
-const rebootActionError = ref('');
 let counter = 0;
 let inter: ReturnType<typeof setInterval> | undefined;
+let updateStatusInterval: ReturnType<typeof setInterval> | undefined;
+let systemPollSeq = 0;
+let updateStatusSeq = 0;
+let updateStatusInFlight = false;
+let hasLiveUpdateStatus = false;
 const TIMEOUT_STABLE_STATE = 2;
 const isCheckingStatus = computed(() => ctx.system.isScanningForStatus());
 const canShowProgress = computed(() => {
@@ -45,9 +49,8 @@ const rebootReason = computed(() => typeof updatingStatus.value?.rebootReason ==
 const drainState = computed<DrainState>(() => getDrainState(updatingStatus.value));
 const drainStateKey = computed(() => drainStateI18nKey(drainState.value, rebootPending.value));
 const drainDrainingHelp = computed(() => drainState.value === 'draining');
-const rebootInProgress = computed(() => drainState.value === 'draining' || drainState.value === 'restarting' ||
-    drainState.value === 'rebooting');
-const rebootBusy = computed(() => rebootActionInFlight.value || rebootRequested.value || rebootInProgress.value);
+const rebootBlocked = computed(() => updatingStatus.value?.checking === true ||
+    updatingStatus.value?.downloading === true || updatingStatus.value?.recovering === true);
 const showQuietNetworkAction = computed(() => waitingForQuietNetwork.value && !rebootPending.value && !drainStateKey.value);
 const mainStatusKey = computed(() => {
     if (drainStateKey.value) {
@@ -69,36 +72,11 @@ const rebootScheduledDisplay = computed(() => rebootScheduledAt.value
     ? formatLocaleDate(rebootScheduledAt.value, 'ADMINCONSOLE.UPDATE.DATE_TIME_FORMAT', i18n)
     : '');
 const rebootCountdown = computed(() => formatRebootCountdown(rebootScheduledAt.value, nowMs.value, i18n));
-const rebootActionLabel = computed(() => {
-    if (rebootActionInFlight.value) {
-        return i18n.t('ADMINCONSOLE.UPDATE.REBOOT.ACTION_PENDING');
-    }
-    if (rebootInProgress.value) {
-        return i18n.t('ADMINCONSOLE.UPDATE.REBOOT.ACTION_IN_PROGRESS');
-    }
-    if (rebootRequested.value) {
-        return i18n.t('ADMINCONSOLE.UPDATE.REBOOT.ACTION_REQUESTED');
-    }
-    return i18n.t('ADMINCONSOLE.UPDATE.REBOOT.REBOOT_NOW');
-});
 
 watch(waitingForQuietNetwork, (waiting) => {
     immediateError.value = '';
     if (!waiting) {
         immediatePending.value = false;
-    }
-});
-
-watch(rebootPending, (pending) => {
-    if (!pending) {
-        rebootRequested.value = false;
-        rebootActionError.value = '';
-    }
-});
-
-watch(rebootInProgress, (active, wasActive) => {
-    if (wasActive && !active && !rebootActionInFlight.value) {
-        rebootRequested.value = false;
     }
 });
 
@@ -119,45 +97,74 @@ async function installImmediately(): Promise<void> {
     }
 }
 
-function requestRebootNow(): void {
-    if (rebootBusy.value) {
+async function refreshUpdateStatus(force = false): Promise<void> {
+    const update = ctx.update;
+    if (!update || typeof update.getStatus !== 'function') {
         return;
     }
-    const dialogService = ctx.dialogService;
-    if (!dialogService || typeof dialogService.openRebootNowConfirm !== 'function') {
+    if (updateStatusInFlight && !force) {
         return;
     }
-    dialogService.openRebootNowConfirm().then(() => {
-        void submitRebootNow();
-    }).catch(() => undefined);
+    const seq = ++updateStatusSeq;
+    updateStatusInFlight = true;
+    try {
+        const response = await update.getStatus();
+        if (seq !== updateStatusSeq) {
+            return;
+        }
+        const data = response && response.data;
+        if (!data || typeof data !== 'object') {
+            return;
+        }
+        const view = update.getUpdatingStatus({ updatingStatus: data }) as Record<string, any> | undefined;
+        if (!view) {
+            return;
+        }
+        updatingStatus.value = view;
+        hasLiveUpdateStatus = true;
+        noUpdate.value = typeof view.progress !== 'number';
+    } catch (e) {
+        // Keep the last known status while the appliance is updating or restarting.
+    } finally {
+        if (seq === updateStatusSeq) {
+            updateStatusInFlight = false;
+        }
+    }
 }
 
-async function submitRebootNow(): Promise<void> {
-    if (rebootActionInFlight.value || rebootRequested.value || rebootInProgress.value) {
-        return;
-    }
-    rebootActionInFlight.value = true;
-    rebootActionError.value = '';
-    try {
-        const response = await ctx.update.setStatus({ updating: true });
-        if (!response || !response.data) {
-            throw new Error('Reboot request was not accepted');
+const {
+    inFlight: rebootActionInFlight,
+    error: rebootActionError,
+    busy: rebootBusy,
+    label: rebootActionLabel,
+    requestNow: requestRebootNow
+} = useRebootAction({
+    i18n,
+    pending: rebootPending,
+    drainState,
+    blocked: rebootBlocked,
+    confirm: () => {
+        const dialogService = ctx.dialogService;
+        if (!dialogService || typeof dialogService.openRebootNowConfirm !== 'function') {
+            return Promise.reject(new Error('dialog unavailable'));
         }
-        rebootRequested.value = true;
-    } catch (e) {
-        rebootActionError.value = i18n.t('ADMINCONSOLE.UPDATE.REBOOT.ACTION_ERROR');
-    } finally {
-        rebootActionInFlight.value = false;
-    }
-}
+        return dialogService.openRebootNowConfirm();
+    },
+    request: () => ctx.update.setStatus({ updating: true }),
+    refresh: () => refreshUpdateStatus(true)
+});
 
 function poll(): void {
+    const seq = ++systemPollSeq;
     ctx.system.getStatusPromise().then((response: any) => {
+        if (seq !== systemPollSeq) {
+            return;
+        }
         systemStatus.value = response || {};
-        noUpdate.value = false;
-        updatingStatus.value = ctx.update.getUpdatingStatus(response) as Record<string, any> | undefined;
-        if (!updatingStatus.value || typeof updatingStatus.value.progress !== 'number') {
-            noUpdate.value = true;
+        if (!hasLiveUpdateStatus) {
+            const systemView = ctx.update.getUpdatingStatus(response) as Record<string, any> | undefined;
+            updatingStatus.value = systemView;
+            noUpdate.value = !systemView || typeof systemView.progress !== 'number';
         }
         nowMs.value = Date.now();
         exeState.value = response && response.executionState ? String(response.executionState) : '';
@@ -181,10 +188,18 @@ function stopPolling(): void {
         clearInterval(inter);
         inter = undefined;
     }
+    if (updateStatusInterval !== undefined) {
+        clearInterval(updateStatusInterval);
+        updateStatusInterval = undefined;
+    }
 }
 
 onMounted(() => {
     inter = setInterval(poll, 1000);
+    updateStatusInterval = setInterval(() => {
+        void refreshUpdateStatus();
+    }, UPDATE_STATUS_POLL_INTERVAL_MS);
+    void refreshUpdateStatus(true);
     poll();
 });
 
@@ -239,7 +254,8 @@ onBeforeUnmount(stopPolling);
                         <span v-if="rebootActionInFlight" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
                         {{ rebootActionLabel }}
                     </button>
-                    <p id="updating-reboot-action-hint" class="settings-update-immediate-hint">{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.ACTION_HINT') }}</p>
+                    <p v-if="rebootBlocked" id="updating-reboot-action-hint" class="settings-update-immediate-hint settings-reboot-blocked" role="status">{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.ACTION_BLOCKED') }}</p>
+                    <p v-else id="updating-reboot-action-hint" class="settings-update-immediate-hint">{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.ACTION_HINT') }}</p>
                     <p v-if="rebootActionError" class="settings-field-error" role="alert">{{ rebootActionError }}</p>
                 </div>
             </section>

@@ -7225,6 +7225,8 @@
                 "ACTION_IN_PROGRESS" : "Restart in progress…",
                 "ACTION_HINT" : "Skips the remaining quiet-network wait and restarts the eBlocker immediately. Active streams and connections may be interrupted.",
                 "ACTION_ERROR" : "The restart could not be requested. Please try again.",
+                "ACTION_NOT_CONFIRMED" : "The appliance did not confirm the restart request. Please try again.",
+                "ACTION_BLOCKED" : "The restart request is unavailable while an update check, download or recovery is in progress.",
                 "UPDATE_DISABLED_AUTO" : "Automatic updates are paused until the pending restart is complete.",
                 "UPDATE_DISABLED_MANUAL" : "Updates cannot be started until the pending restart is complete.",
                 "REASON_LABEL" : "Reason:",
