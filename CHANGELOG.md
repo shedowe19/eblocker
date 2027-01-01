@@ -11,6 +11,20 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Tor probe watchdog ownership guard (#92 follow-up):** fixed the stale
+  watchdog race after a SIGKILLed helper: helper commands serialize on a
+  0600 `/run/eblocker-tor-probe.lock` (fd closed in the watchdog and probe
+  child process tree) and bump a 0600 `/run/eblocker-tor-probe.owner` runtime
+  generation on `setup`/`probe`/`teardown`; watchdog cleanup only runs when
+  it can acquire the command lock non-blockingly and its probe generation
+  still matches, so a stale watchdog exits without killing/deleting a freshly
+  started holder/veth/route/state while dead-probe residue (including stale
+  out files) is still cleaned when no newer helper owns the runtime. Adds
+  root smoke `tests/ci/test-tor-probe-watchdog.sh` (new setup+probe survives
+  the 1 s window, new setup without active probe survives, stale residue
+  cleanup) and packaging assertions; no config keys/UI/API changes (reference
+  stays 457).
+
 - **PR #178 review follow-ups (QA fixes):** reserved loopback port `12347`
   parity across CoreDNS `localzones`, UI local-DNS validator and
   ARCHITECTURE docs (Go/UI tests assert `127.0.0.1:12347` rejected); helper

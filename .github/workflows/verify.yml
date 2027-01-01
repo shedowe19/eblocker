@@ -130,6 +130,10 @@ jobs:
           bash tests/ci/test-developer-scripts.sh
           bash tests/ci/test-apply-network-configuration.sh
 
+      - name: Test tor-probe helper watchdog ownership
+        shell: bash
+        run: sudo bash tests/ci/test-tor-probe-watchdog.sh
+
       - name: Test updater scripts
         shell: bash
         run: |

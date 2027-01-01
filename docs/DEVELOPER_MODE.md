@@ -1344,9 +1344,13 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   Endpoint literals are resolved and the icapd allowlist is written before
   `SETCONF DisableNetwork=1`/helper use. The probe watchdog/parent-death path
   also kills the holder and removes veth/netns/state/pid file (and a failed
-  PID-file write stops the just-started holder); startup/teardown reconcile
-  stale artifacts. Dependencies: `iproute2`, `python3` and util-linux
-  (`unshare`, `nsenter`, `setsid`).
+  PID-file write stops the just-started holder); its cleanup only runs after
+  acquiring the helper command lock `/run/eblocker-tor-probe.lock` (0600)
+  non-blockingly and matching the runtime generation in
+  `/run/eblocker-tor-probe.owner`, so a stale watchdog from a SIGKILLed probe
+  cannot kill/delete a newly started holder/veth/state. Startup/teardown
+  reconcile stale artifacts. Dependencies: `iproute2`, `python3` and
+  util-linux (`unshare`, `nsenter`, `setsid`).
   `TorDeviceLeakProbeService` builds the four device rows; helper setup is
   triggered lazily inside the developer-gated `TOR_PROBE` (status before
   first successful setup reports the capability false with the honest
@@ -1376,7 +1380,9 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   `source_neighbor_conflict` fail closed honestly), keeps the temporary host
   `/32`/`/128` route window minimal, and cleans routes/neighbors/state via
   EXIT/INT/TERM/HUP traps plus a watchdog process (`/run/eblocker-tor-probe.state`
-  token check) so SIGKILL/restart cleans stale state. Status/`TOR_PROBE`
+  token check, guarded by `/run/eblocker-tor-probe.lock` ownership and the
+  `/run/eblocker-tor-probe.owner` generation so stale watchdogs leave newer
+  runtimes untouched) so SIGKILL/restart cleans stale state. Status/`TOR_PROBE`
   capabilities flip only from real readiness, and `probes_host_scope_only`
   is omitted once device-bound probes are ready; result adds
   `strictAbort.deviceBoundLeakProbe`, `ipv6Unsupported` and rows with
