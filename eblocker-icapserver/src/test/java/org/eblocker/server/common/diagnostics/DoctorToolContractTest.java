@@ -138,6 +138,8 @@ class DoctorToolContractTest {
         DiagnosticToolDescriptor analysis = registry.find("DEVICE_ANALYSIS").orElseThrow();
         assertEquals("available", analysis.getAvailability());
         assertNull(analysis.getAvailabilityReason());
+        assertEquals(List.of("dns", "pattern", "https", "pf"), analysis.getExceptionLayers());
+        assertTrue(analysis.getExceptionDeferredLayers().isEmpty());
     }
 
     @Test

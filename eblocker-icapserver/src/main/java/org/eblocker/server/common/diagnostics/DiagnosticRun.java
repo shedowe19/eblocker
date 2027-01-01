@@ -14,6 +14,9 @@ public class DiagnosticRun {
     private String deviceId;
 
     @JsonFormat(shape = JsonFormat.Shape.STRING)
+    private Instant createdAt;
+
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant startedAt;
 
     @JsonFormat(shape = JsonFormat.Shape.STRING)
@@ -84,6 +87,14 @@ public class DiagnosticRun {
 
     public void setDeviceId(String deviceId) {
         this.deviceId = deviceId;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
     }
 
     public Instant getStartedAt() {

@@ -36,6 +36,8 @@ public class DeviceAnalysisSummary {
     private String preRollReason;
     private long preRollSeconds;
     private int preRollMaxEvents;
+    private int preRollEventCount;
+    private int preRollDropped;
 
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant generatedAt;
@@ -85,6 +87,10 @@ public class DeviceAnalysisSummary {
     public void setPreRollSeconds(long preRollSeconds) { this.preRollSeconds = preRollSeconds; }
     public int getPreRollMaxEvents() { return preRollMaxEvents; }
     public void setPreRollMaxEvents(int preRollMaxEvents) { this.preRollMaxEvents = preRollMaxEvents; }
+    public int getPreRollEventCount() { return preRollEventCount; }
+    public void setPreRollEventCount(int preRollEventCount) { this.preRollEventCount = preRollEventCount; }
+    public int getPreRollDropped() { return preRollDropped; }
+    public void setPreRollDropped(int preRollDropped) { this.preRollDropped = preRollDropped; }
     public Instant getGeneratedAt() { return generatedAt; }
     public void setGeneratedAt(Instant generatedAt) { this.generatedAt = generatedAt; }
     public Instant getExpiresAt() { return expiresAt; }

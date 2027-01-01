@@ -475,9 +475,28 @@ timeline/exceptions) follows in P1–P4.
   `DOCTOR_DIAGNOSIS`, `DIAGNOSTICS_REPORT`, `MANUAL_RECORDING`,
   `PF_DOMAIN_RECORDING` and `SSL_ERROR_RECORDING` have real execution/state
   backing with results; since P3 (see below, #92) `TOR_PROBE` is real too.
-  `DEVICE_ANALYSIS` (#99) remains an explicit placeholder run
-  (`DEVICE_ANALYSIS` still activates the bounded P0.5 metadata recorder
-  described below).
+  `DEVICE_ANALYSIS` (#99) is a real tool run in the P4 section below (pre-
+  roll capture/preparing included). For `DEVICE_ANALYSIS` the start is
+  two-phase when its runner implements `PreparableDiagnosticToolRunner`
+  (production `DeviceAnalysisService`): the run is created `PENDING` with
+  additive `createdAt`, device capture/pre-roll is armed, and the run becomes
+  `RUNNING` only when the runner completes capture preparation via
+  `PreparationControl.complete()` (asynchronously on an executor in
+  production). `startedAt` is set at the `RUNNING` transition,
+  `endsAt = createdAt + requested duration` (preparing counts against the
+  requested 5/10/15/30 min duration, total active time ≤30 min; while
+  `PENDING`, `startedAt` is null), and the preparing phase is bounded by
+  `min(requested duration, analysis.run.preRollSeconds)`; preparation
+  failure or timeout marks `FAILED` (`adminconsole.diagnostics.error.runFailed`
+  or `...error.timeout`) and releases pre-roll state. `endRun` on a `PENDING`
+  run is accepted (`COMPLETED`, honest empty result: `startedAt:null`,
+  `eventCount:0`, `preRollEventCount:0`, honest `preRollDropped`), cancels
+  the preparing handoff and releases pre-roll so a late preparation callback
+  is a no-op (`cancelRun` remains `CANCELLED`). Preparing is the short async
+  capture-arming handoff (typically only milliseconds in production;
+  deterministic tests/runners can hold it), not a guaranteed 2-minute capture
+  before start. Runs without a preparable runner keep the synchronous
+  `PENDING → RUNNING` start.
 * **Markers and audit:** `POST /runs/{id}/markers` `{at?,label?}` and
   `GET /runs/{id}/markers` return `{run,markers}`; markers are stored in
   Redis `analysis:run:{id}:markers` (≤ `analysis.run.maxMarkers`, default
@@ -622,11 +641,17 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   events; never silent: `progress {events,dropped}` is updated, the events
   response carries `dropped` and the `SYSTEM` availability marker reports
   `availability: dropped` with `count`. Oversized individual events are
-  dropped without being persisted. The design's pre-roll buffer (2 min/500
-  events) is **reserved for P4.1's real preparing phase** and is not
-  implemented in P0.5 (P0 starts runs synchronously; no dead pre-roll code or
-  pre-start events; `preRollSeconds` still bounds retroactive marker
-  timestamps, `preRollMaxEvents` remains a reserved config key).
+  dropped without being persisted. While a `DEVICE_ANALYSIS` run is
+  `PENDING`/preparing, hooks and local sinks feed a bounded in-memory
+  per-device pre-roll ring (`analysis.run.preRollSeconds` default 120 s and
+  `analysis.run.preRollMaxEvents` default 500 events; oldest evicted, time
+  window enforced, `preRollDropped` accounted honestly, oversized events
+  dropped, never persisted while preparing). On `PENDING → RUNNING` the
+  retained candidates are merged into the run event sequence with fresh
+  monotonic `seq` values and preserved timestamps (events before `startedAt`
+  inside the pre-roll window are allowed), then the normal run ring/byte caps
+  and async persistence apply. Pre-roll state is released on cancel, fail,
+  timeout, deactivation, delete and restart (see P4 section below).
 * **Events endpoint:** `GET /api/adminconsole/diagnostic-tools/runs/{id}/events`
   (registered before the static catch-all; admin JWT + per-tool gating like
   other run endpoints) accepts only `afterSeq` (digits ≥0, exclusive), `stage`
@@ -669,16 +694,16 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   `GET /runs/{id}/comparison`, `POST /runs/{id}/exceptions`,
   `DELETE /runs/{id}/exceptions/{exceptionId}`, statistics hub UI/endpoints
   (backend implemented below; Vue hub shell remaining), device-analysis
-  timeline/exception UI (#99), #97 UI drill-down and #96 DNS comparison, the
-  P4.1 preparing-phase pre-roll event buffer. The P4.2 TLS-forwarder/QUIC-proxy
-  event sinks are implemented (see P4.2 section). The P1 statistics hub backend endpoints are implemented as
+  timeline/exception UI (#99), #97 UI drill-down and #96 DNS comparison.
+  The P4.1 preparing phase/pre-roll buffer and P4.2 TLS-forwarder/QUIC-proxy
+  event sinks are implemented (see the P4/P4.2 sections below). The P1 statistics hub backend endpoints are implemented as
   described below; P2 Doctor active tools (real execution/state backing for
   the #98 inventory except #92/#99) is implemented in the P2 section; P3
   Tor-Doktor backend (#92: Tor status read model, control client, GeoIP,
   disturbance ring, TOR_PROBE and reserved `POST /doctor/tools/tor-probe`
   alias) is implemented in the P3 section below; `DEVICE_ANALYSIS` (#99)
-  remains a placeholder. The Vue hub shell, Doctor Tor UI and #96/#97
-  extensions follow.
+  is implemented in the P4 section below. The Vue hub shell, Doctor Tor UI
+  and #96/#97 extensions follow.
 
 ### P2 Doctor active tools backend (issue #98)
 
@@ -769,12 +794,12 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   active run id; other tools stay event-free. Descriptor carries start
   confirmation metadata (`privacyNoteKey`, `notRecordedNoteKey`,
   `visibilityNoteKey`, `retentionNoteKey`, `allowedDurationsSeconds`,
-  `preRollSeconds:120`, `preRollMaxEvents:500`, `preRollSupported:false`,
-  `preRollReason:"sync_start_no_preparing_phase"`, `exceptionSupported`,
+  `preRollSeconds:120`, `preRollMaxEvents:500`, `preRollSupported:true`,
+  `preRollReason:null` (omitted/null when supported), `exceptionSupported`,
   `exceptionDurationsSeconds:[60,300,600,900,1800]`,
   `exceptionDefaultDurationSeconds:300`, `exceptionMaxDurationSeconds:1800`,
-  `exceptionLayers:["dns","pattern","https"]`,
-  `exceptionDeferredLayers:["pf"]`) and run responses expose `resultLinks`
+  `exceptionLayers:["dns","pattern","https","pf"]`,
+  `exceptionDeferredLayers:[]`) and run responses expose `resultLinks`
   for timeline/summary/comparison/events/markers/download/exceptions.
 * **Capture:** events flow through the existing P0.5 `DeviceEventRecorder`
   hooks for the run's device only; P0.5's `EXCEPTION` stage is now
@@ -793,14 +818,48 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   `no_data`. No content fields, URL paths/queries, headers, cookies, bodies,
   TLS payloads or client IP are recorded; the event schema allowlist is
   unchanged.
-* **Pre-roll honest limitation:** the design's 2 min / 500 event pre-roll
-  buffer while "preparing" is **not implemented** in P4.1 because F3 starts
-  runs synchronously (`PENDING → RUNNING → onRunStarted`) with no observable
-  preparing phase; no dead/unreachable buffer code is kept. Retroactive
-  markers still accept `analysis.run.preRollSeconds` (120 s) before
-  `startedAt`; the limitation is returned in the descriptor and in
-  `summary.preRoll*`/`run.result.preRoll*`. A real preparing phase/pre-roll
-  buffer remains a documented follow-up.
+* **Preparing phase and pre-roll buffer:** `DEVICE_ANALYSIS` starts in
+  `PENDING` with `createdAt = request time` and `startedAt = null`; the
+  service arms the device event recorder for pre-roll capture and invokes
+  the runner's async `onPrepare` (`DeviceAnalysisService` completes on the
+  configured executor after capture readiness is confirmed). The run
+  transitions to `RUNNING` only on `PreparationControl.complete()`, setting
+  `startedAt = now` and merging pre-roll candidates. Requested duration is
+  unchanged (`300|600|900|1800` s) and **preparing counts against it**:
+  `endsAt = createdAt + requested duration` (total active time ≤30 min);
+  preparing is bounded by `min(requested duration, preRollSeconds)` and
+  fails the run with `adminconsole.diagnostics.error.timeout` (state
+  `FAILED`) if capture preparation does not complete in time; explicit
+  preparation failure marks `FAILED` with the supplied error key.
+  While preparing, hooks/local sinks for the device append candidate events
+  (including run-API markers added during preparing) into a bounded
+  in-memory per-device ring honoring `analysis.run.preRollSeconds` (time
+  window, default 120 s, cap 600; values <= 0 use default 120) and
+  `analysis.run.preRollMaxEvents` (default 500) plus the event byte cap;
+  oldest candidates are evicted and counted in `preRollDropped` (never
+  silent), and nothing is persisted until merge. The ring is a bounded
+  retention window over events actually captured while PENDING, not a
+  guaranteed pre-start capture period (production preparing is normally only
+  the async executor handoff, typically milliseconds). On merge, events get
+  monotonic `seq` starting at 1 and the run id with original timestamps
+  preserved (`ts < startedAt` is allowed inside the pre-roll window), then
+  pass through the normal run ring/persistence caps. Retroactive markers can
+  reach back up to `preRollSeconds` over whatever captured events exist
+  (there is no claim of guaranteed pre-start events).
+  `progress {events,dropped}` reports buffered candidates while preparing
+  and merged events after; `dropped` includes pre-roll candidate drops.
+  Timeline/summary/comparison/export read the merged pre-roll events.
+  Descriptor exposes `preRollSupported:true`, `preRollReason:null`,
+  `preRollSeconds`/`preRollMaxEvents`; `summary` adds `preRollEventCount`
+  and `preRollDropped`; `run.result` (on finish) exposes
+  `preRollSupported:true`, `preRollReason:null`, `preRollSeconds`,
+  `preRollMaxEvents`, `preRollEventCount`, `preRollDropped` (eventCount 0
+  when a run is ended/cancelled/failed/timed out before `RUNNING`). Pre-roll
+  state is released on end/cancel/fail/timeout/delete, Developer Mode
+  deactivation and restart recovery (`INTERRUPTED`), without persisting
+  candidate events for a run that never reached `RUNNING`; `POST
+  /runs/{id}/end` on a PENDING run returns `COMPLETED` (empty/truncated
+  result) and ignores any late async preparation completion.
 * **Markers:** existing `POST /runs/{id}/markers` adds `PLAYBACK_MARKER`
   events (no label in event/audit). New endpoints rename or remove markers
   retroactively while the run is retained
@@ -866,10 +925,24 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   malware/BPJM filters, which are intentionally not overridden). It never
   edits lists, profiles, rules or whitelists and leaves no persistent
   change; only exception metadata lives in run metadata under the run TTL.
-  **PF packet-filter override is deferred** (`exceptionDeferredLayers:
-  ["pf"]`) because no runtime in-process decision hook exists without
-  reconfiguring firewall state; P4.2 TLS-forwarder/QUIC events are metadata
-  observations only and do not add a new override layer. The override expires lazily on the decision
+  **PF (Personal Firewall) is covered by the same hooks**
+  (`exceptionLayers:["dns","pattern","https","pf"]`,
+  `exceptionDeferredLayers:[]`): eBlocker's PF domain blocking/recording has
+  no kernel per-domain packet-filter rule; it is served by
+  `DomainBlockingService.isBlocked` (CoreDNS `domainfilter`, Squid external
+  ACL helper, access-denied handler) and `TemporaryExceptionProcessor`
+  (pattern, SSL-bumped HTTPS and QUIC-via-ICAP policy decisions), and PF
+  recording reflects the allowed decision during the exception. Scope remains
+  one exact normalized target on the run's device only (no subdomains,
+  CNAME-target expansion or IP allowlist); no firewall rules, ipsets, lists,
+  profiles or whitelists are changed. The Squid external ACL helper cache
+  (`ttl=10 negative_ttl=10`, `squid.static`) and blocked DNS TTL (10 s,
+  `domainfilter`) can add up to ~10 s activation/expiry latency. Malware
+  URL/pattern lists, BPJM, parental-control access restrictions, HTTPS Shield
+  content/download protection, provider QUIC block, Tor/private routing and
+  strict Tor outage rules (#92) are not overridden. P4.2 TLS-forwarder/QUIC
+  events are metadata observations only and do not add a new override layer.
+  The override expires lazily on the decision
   path, via the scheduler maintenance pass, and immediately on run
   end/cancel/expire/interrupt, icapserver restart (run `INTERRUPTED`,
   exception ended with `endReason:"restart"`), Developer Mode deactivation
@@ -881,9 +954,12 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
 * **Before/after comparison (`GET /runs/{id}/comparison?split=auto|
   exception|marker&beforeSeconds=60`):** strict query validation
   (`beforeSeconds` 1..300); splits at exception activation (preferred) or
-  the reference marker; compares before window (default 60 s before, clamped
-  to run start) with the during window (exception lifetime clamped to run
-  end/now, or 60 s after a marker). Metric groups: decisions
+  the reference marker; compares before window (default 60 s before) with
+  the during window (exception lifetime clamped to run end/now, or 60 s after
+  a marker). Windows use the run analysis start
+  `startedAt - preRollSeconds` (pre-roll floor) so merged pre-roll events
+  before/after a retroactive marker inside the pre-roll window are included;
+  windows still never start after they end or extend past run end/now. Metric groups: decisions
   (total/blocked/allowed + deltas), DNS answers, IPv4 and IPv6, TCP
   connections, TLS (`handshakes`) and QUIC (`connections`) outcome counts
   from P4.2 sink events when instrumented or present, otherwise
@@ -915,10 +991,10 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   Two configuration keys were added for the P4.2 local sink
   (`analysis.eventSink.socketPath`, `analysis.eventSink.statePath`; reference
   is now **455 keys**) and no new Redis keys; `analysis.run.preRollSeconds`/
-  `preRollMaxEvents` comments were updated to reflect the honest pre-roll
-  limitation.
-* **Deferred:** Vue Device Analysis UI; P4.1 preparing-phase/pre-roll buffer;
-  PF packet-filter exception override; export opt-in in diagnostics reports
+  `preRollMaxEvents` comments describe the active preparing pre-roll buffer
+  and marker window (no key count change).
+* **Deferred:** Vue Device Analysis UI (follow-up showing pre-roll metadata);
+  export opt-in in diagnostics reports
   (explicitly excluded). `DNS_CNAME` remains honestly `not_instrumented` (no
   per-query CNAME/resolver source without packet capture). `TOR` events come
   from the merged P3 Tor-Doktor probe hook; general background Tor routing
