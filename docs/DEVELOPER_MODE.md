@@ -1357,6 +1357,89 @@ The backend for the SSL-failure decision rows is enabled without UI changes
 - API details/response examples for the follow-up Vue PR are in the PR
   evidence `api-contract.md`.
 
+### HTTPS suggested exceptions UI (#101 P4–P7)
+
+The Vue settings UI consumes the backend above without further backend
+changes:
+
+- **Communication Failures (`#!/https/fails`):** recording switch, both
+  tables, bulk edit and "Delete all recordings" stay. Domain rows are
+  expandable decision rows (exact host/IP badge, structured devices with
+  HTTPS/error-recording flags, mapped reason hint with raw errors toggle,
+  frequency/first/last in the 7-day window, relative+absolute last
+  occurrence, `existingRules` chips for exact/legacy apps/trusted
+  websites/central and local DNS allows, effect summary). App rows keep
+  their columns and add the same structured metadata, per-row "App
+  vertrauen" with undo, "Details" and hide. Bulk selection stays
+  page-limited.
+- **Actions:** "Einmal testen" dialog (5/10/15 min default 10, suggestion
+  device scope preselected plus explicit "Alle Geräte", live
+  `POST /ssl/exceptions/preview` effect/warnings, per-device scope blocked
+  when a selected device has no known IP, copy states the admin must retry
+  the app), temporary create/stop/undo with visual countdown and
+  `aria-live` announcements only for start, one minute left and expiry,
+  new-failure hint when `lastOccurrence > createdAt` (the backend
+  `activeTest` DTO has no `createdAt`; the UI enriches it from
+  `overview.tempExceptions`, so if that overview fetch fails the countdown
+  still works from `expiresAt` while the new-failure/keep hints are hidden);
+  "Dauerhaft erlauben" with exact-host dialog (optional label, preview
+  warnings), existing/new app and trusted website legacy dialogs behind an
+  explicit subdomain-coverage warning (Squid leading-dot behavior); the same
+  confirmation (listing all selected domains and preview warnings) gates the
+  bulk "New trusted app (legacy, includes subdomains)" / "Add to existing
+  trusted app (legacy, includes subdomains)" / "Add to trusted websites
+  (legacy, includes subdomains)" actions, which are labelled as legacy
+  module actions instead of exact HTTPS exceptions; "DNS-Freigabe…"
+  deep link; hide/unhide via `POST /ssl/suggestions/dismiss` and
+  `DELETE ?key=` with a "Hidden suggestions (N)" section; "Regel öffnen"
+  deep links to the owning rule (`sslexceptions` with `?host=`,
+  `trustedappsdetails` with highlighted domain, or device Rules tab with
+  highlight); undo toast "Saved"/"Undo" (~8 s, `role=status`, no focus
+  steal) plus persistent panel undo.
+- **HTTPS exceptions tab (`#!/https/exceptions`, state `sslexceptions`):**
+  lists active temporary exceptions (scope/devices, expiry, remaining time,
+  stop & revoke), permanent exact exceptions (label, scope, delete with
+  confirmation) and the last 50 audit entries (24 h undo window, disabled
+  for undone/expired/`RECORDING_DISABLED`), with undo, localized
+  `UNDO_CONFLICT` message + reload, distinct "Not undoable (recording
+  disabled)" state, loading/empty/offline/error+retry.
+- **State/reconciliation:** new exception/dismiss/undo mutations await the
+  backend and reconcile from fresh `GET /ssl/exceptions` and
+  `GET /ssl/errors` reads with request-generation guards so stale in-flight
+  responses are ignored. Clearing recordings and toggling recording both bump
+  the suggestion epoch before resetting local suggestions, so an in-flight
+  `/ssl/errors` response cannot resurrect cleared or post-toggle rows.
+  "Delete all recordings" resets suggestions locally (no `/ssl/errors`
+  reload), reloads `GET /ssl/exceptions`, and leaves exceptions, dismissals
+  and audit intact; recording-off reloads the overview after the backend
+  revokes temporary tests. The 204 dismiss/undismiss and DELETE temp/exact
+  responses carry no audit id; derived undo is only attached when the
+  post-mutation overview refresh succeeded and contains a newly added
+  matching audit entry (captured against pre-action audit ids), never from a
+  stale overview and never an older same-target entry. Legacy app trust and
+  legacy dialogs have no server audit endpoint: legacy dialogs refresh
+  suggestions/overview after success without undo; app trust updates the row
+  from the successful `PUT /trustedapps/enable` response (not optimistic),
+  its inverse-toggle undo is available only while the toast is shown (~8 s)
+  and revalidates the current app state before acting, showing the
+  `APP_UNDO_CONFLICT` refresh message if another admin changed it. No
+  optimistic row state.
+- **DNS deep link contract:** `DevicesDetailsPage` accepts
+  `initialTab: 'rules'` and `prefill: {domain, action, includeSubdomains,
+  deviceId}` in route params and the URL query
+  `#!/devices/details?deviceId=…&tab=rules&domain=…&action=ALLOW&includeSubdomains=false`;
+  the rule is prefilled but never auto-applied — preview and confirm are
+  still required; the prefill note resets after applying the rule or
+  switching devices. `router.goToState`/`buildHashForState` forward extra
+  query parameters while keeping existing routes unchanged.
+- **Wording/help:** persistent callout distinguishes HTTPS exception (ends
+  TLS inspection for the exact host only, no subdomain/DNS effect) from
+  DNS allow (domain filter only, TLS inspection stays); bulk legacy actions
+  are labelled as legacy trusted-app/trusted-website actions (exact HTTPS
+  exception remains the recommended per-row action); audit rows show
+  "Not undoable (recording disabled)" for `RECORDING_DISABLED`; HTTPS help
+  topic and inline help text updated.
+
 ## Security model and limits
 
 * **Default posture unchanged and re-enforced every boot:**

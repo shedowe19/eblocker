@@ -48,6 +48,7 @@ const ROUTE_CASES: RouteCase[] = [
     { name: 'ssl/status', hash: '#!/https', expectedHash: '#!/https/status', selector: '.settings-ssl-view', toolbarTitle: 'HTTPS' },
     { name: 'ssl/certificate', hash: '#!/https/certificate', expectedHash: '#!/https/certificate', selector: '.settings-ssl-view', toolbarTitle: 'HTTPS' },
     { name: 'ssl/fails', hash: '#!/https/fails', expectedHash: '#!/https/fails', selector: '.settings-ssl-fails', toolbarTitle: 'HTTPS' },
+    { name: 'ssl/exceptions', hash: '#!/https/exceptions', expectedHash: '#!/https/exceptions', selector: '.settings-ssl-exceptions', toolbarTitle: 'HTTPS' },
     { name: 'ssl/trustedapps', hash: '#!/https/trustedapps', expectedHash: '#!/https/trustedapps', selector: '.settings-trusted-apps', toolbarTitle: 'HTTPS' },
     { name: 'ssl/trusteddomains', hash: '#!/https/trusteddomains', expectedHash: '#!/https/trusteddomains', selector: '.settings-trusted-domains', toolbarTitle: 'HTTPS' },
     { name: 'ssl/manualrecording', hash: '#!/https/manualrecording', expectedHash: '#!/https/manualrecording', selector: '.settings-manual-recording', toolbarTitle: 'HTTPS' },

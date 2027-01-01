@@ -1786,6 +1786,7 @@
                     "HEADING": "Zentrale Domain-Regeln",
                     "INTRO": "Erlaube oder blockiere eine Domain zentral für dieses Gerät oder für alle Geräte einer Nutzerliste. Vor der Bestätigung werden alle betroffenen Geräte, Gegenregeln und Schutzvorgaben angezeigt.",
                     "PRECEDENCE": "Vorrang: Zentrale Regeln überstimmen lokale Erlaubnis-/Blockierlisten (einschließlich der benutzerdefinierten Listen des Anwenders und URL-Muster-Whitelists) auf den betroffenen Geräten. Malware- und Jugendschutz bleiben aktiv und werden durch eine zentrale Erlaubnis nicht umgangen.",
+                    "PREFILL_FROM_HTTPS" : "DNS-Freigabe von der HTTPS-Fehlerseite vorbelegt: Dies ändert nur die Domainfilterung für dieses Gerät – die TLS-Prüfung bleibt aktiv. Prüfe die Vorschau und bestätige ausdrücklich.",
                     "DOMAIN": {
                         "LABEL": "Domain",
                         "PLACEHOLDER": "example.com"
@@ -4594,63 +4595,339 @@
             "RENEWAL_VNA": "Gültig bis",
             "RENEWAL_VNB": "Erzeugt am"
         },
-        "SSL_FAILS": {
-            "ACTION": {
-                "ADD_DOMAINS_EXISTING_APP": "Zu App hinzufügen",
-                "ADD_DOMAINS_TO_WHITELIST": "Zur Ausnahmeliste hinzufügen",
-                "CLEAR_ERRORS": "Alle Aufzeichnungen löschen",
-                "MARK_TRUSTED": "App vertrauen",
-                "NEW_APP_DEFINITION": "Neue App anlegen"
+        "SSL_FAILS" : {
+            "ACTION" : {
+                "ADD_DOMAINS_EXISTING_APP" : "Zu bestehender vertrauenswürdiger App (bisher, inkl. Subdomains)",
+                "ADD_DOMAINS_TO_WHITELIST" : "Zu vertrauenswürdigen Websites (bisher, inkl. Subdomains)",
+                "CLEAR_ERRORS" : "Alle Aufzeichnungen löschen",
+                "MARK_TRUSTED" : "App vertrauen",
+                "NEW_APP_DEFINITION" : "Neue vertrauenswürdige App (bisher, inkl. Subdomains)",
+                "ACTIONS" : "Aktionen",
+                "ACTIONS_FOR" : "Aktionen für {{host}}",
+                "ALLOW_PERMANENT" : "Dauerhaft erlauben",
+                "DETAILS" : "Details",
+                "DNS_ALLOW" : "DNS-Freigabe…",
+                "EXACT" : "Nur genaue Domain (empfohlen)",
+                "EXISTING_APP" : "Zu bestehender App",
+                "HIDE" : "Ausblenden",
+                "MORE" : "Mehr",
+                "NEW_APP" : "Neue App",
+                "OPEN_RULE" : "Regel öffnen",
+                "REFRESH" : "Aktualisieren",
+                "RETRY" : "Erneut versuchen",
+                "STOP_AND_REVOKE" : "Beenden & widerrufen",
+                "TEST_ONCE" : "Einmal testen",
+                "TEST_ONCE_MINUTES" : "Einmal testen ({{minutes}} Min.)",
+                "TRUST_APP" : "App vertrauen",
+                "TRUSTED_WEBSITE" : "Vertrauenswürdige Website (bisheriges Verhalten)",
+                "UNHIDE" : "Einblenden"
             },
-            "RECORDING_DESCRIPTION": "In seltenen Fällen kann es vorkommen, dass manche Apps oder Websites nicht korrekt funktionieren, wenn der eBlocker die verschlüsselte Kommunikation analysiert.<br />Um diese Probleme erkennen und lösen zu können, kann der eBlocker die dazugehörigen HTTPS-Verbindungen analysieren.<br />Diese Analysen sind hilfreich, um Ausnahmen für die betroffenen Apps und Websites festzulegen.<br />HTTPS-Verbindungsfehler können ein Hinweis darauf sein, dass einzelne Apps oder Websites nicht korrekt funktionieren, solange der eBlocker deren verschlüsselte Kommunikation überwacht.<br />",
-            "RECORDING_RECORDED": "Dein eBlocker hat HTTPS-Verbindungsfehler analysiert. Falls du den beteiligten Websites vertraust, kannst du die entsprechenden Apps als vertrauenswürdig markieren oder die Websites einzeln in die Liste der vertrauenswürdigen Websites aufnehmen. Dein eBlocker wird die verschlüsselte Kommunikation mit vertrauenswürdigen Websites nicht überwachen.",
-            "RECORDING_TITLE": "Analyse von Verbindungsfehlern",
-            "SWITCH": {
-                "RECORDING_DISABLED": "Analyse von HTTPS-Fehlern deaktiviert",
-                "RECORDING_ENABLED": "Analyse von HTTPS-Fehlern aktiviert"
+            "RECORDING_DESCRIPTION" : "In seltenen Fällen kann es vorkommen, dass manche Apps oder Websites nicht korrekt funktionieren, wenn der eBlocker die verschlüsselte Kommunikation analysiert.<br />Um diese Probleme erkennen und lösen zu können, kann der eBlocker die dazugehörigen HTTPS-Verbindungen analysieren.<br />Diese Analysen sind hilfreich, um Ausnahmen für die betroffenen Apps und Websites festzulegen.<br />HTTPS-Verbindungsfehler können ein Hinweis darauf sein, dass einzelne Apps oder Websites nicht korrekt funktionieren, solange der eBlocker deren verschlüsselte Kommunikation überwacht.<br />",
+            "RECORDING_RECORDED" : "Dein eBlocker hat HTTPS-Verbindungsfehler aufgezeichnet. Für jeden Vorschlag kannst du eine HTTPS-Ausnahme für genau diese Domain testen, dauerhaft erlauben oder ausblenden. Bisherige Apps und vertrauenswürdige Websites gelten weiterhin für Subdomains; DNS-Sperren benötigen eine separate DNS-Freigabe.",
+            "RECORDING_TITLE" : "Analyse von Verbindungsfehlern",
+            "SWITCH" : {
+                "RECORDING_DISABLED" : "Analyse von HTTPS-Fehlern deaktiviert",
+                "RECORDING_ENABLED" : "Analyse von HTTPS-Fehlern aktiviert"
             },
-            "DATE_TIME_FORMAT": "D. MMM YYYY HH:mm",
-            "DESCRIPTION_NO_ERRORS": "Bisher keine HTTPS-Verbindungsfehler aufgezeichnet.",
-            "DESCRIPTION_RECORDED": "Dein eBlocker hat die folgenden HTTPS-Verbindungsfehler aufgezeichnet.",
-            "DOMAIN_CHOOSE_ACTION": "Aktion auswählen...",
-            "PAGINATION": {
-                "PAGE_SIZE": "Einträge pro Seite",
-                "PREV": "Zurück",
-                "NEXT": "Weiter",
-                "RANGE": "{{ start }}\u2013{{ end }} von {{ count }}"
+            "DATE_TIME_FORMAT" : "D. MMM YYYY HH:mm",
+            "DESCRIPTION_NO_ERRORS" : "Bisher keine HTTPS-Verbindungsfehler aufgezeichnet.",
+            "DESCRIPTION_RECORDED" : "Dein eBlocker hat die folgenden HTTPS-Verbindungsfehler aufgezeichnet.",
+            "DOMAIN_CHOOSE_ACTION" : "Aktion auswählen...",
+            "PAGINATION" : {
+                "PAGE_SIZE" : "Einträge pro Seite",
+                "PREV" : "Zurück",
+                "NEXT" : "Weiter",
+                "RANGE" : "{{ start }}–{{ end }} von {{ count }}"
             },
-            "LABEL": "HTTPS-Verbindungsfehler",
-            "TABLE_APP": {
-                "COLUMN": {
-                    "APP": "App",
-                    "DEVICES": "Geräte",
-                    "DOMAINS": "Domains",
-                    "LAST_SEEN": "Zuletzt aufgezeichnet",
-                    "TRUSTED": "App wird vertraut"
+            "LABEL" : "HTTPS-Verbindungsfehler",
+            "TABLE_APP" : {
+                "COLUMN" : {
+                    "APP" : "App",
+                    "DEVICES" : "Geräte",
+                    "DOMAINS" : "Domains",
+                    "LAST_SEEN" : "Zuletzt aufgezeichnet",
+                    "TRUSTED" : "App wird vertraut"
                 }
             },
-            "TABLE_DOMAIN": {
-                "ADDED_TO_APP": "Zu App \"{{module}}\" hinzugefügt",
-                "COLUMN": {
-                    "ACTION": "Aktion",
-                    "DEVICES": "Geräte",
-                    "DOMAIN": "Domain",
-                    "LAST_SEEN": "Zuletzt aufgezeichnet"
+            "TABLE_DOMAIN" : {
+                "ADDED_TO_APP" : "Zu App \"{{module}}\" hinzugefügt",
+                "COLUMN" : {
+                    "ACTION" : "Aktion",
+                    "DEVICES" : "Geräte",
+                    "DOMAIN" : "Domain",
+                    "LAST_SEEN" : "Zuletzt aufgezeichnet"
                 },
-                "NO_ACTION": "-",
-                "WHITELIST_ENABLED": "Ausnahme hinzugefügt"
+                "NO_ACTION" : "-",
+                "WHITELIST_ENABLED" : "Vertrauenswürdige Website (bisher)"
             },
-            "TITLE": "HTTPS-Verbindungsfehler",
-            "TITLE_APP_SUGGESTIONS": "Mögliche vertrauenswürdige Apps",
-            "TITLE_DOMAIN_SUGGESTIONS": "Vorgeschlagene Ausnahmen",
-            "TOOLTIP": {
-                "APP_DISABLED": "App wird nicht vertraut",
-                "APP_ENABLED": "App wird vertraut",
-                "DOMAIN_APP": "Zu App hinzugefügt.",
-                "DOMAIN_NO_ACTION": "Keine Aktion ausgeführt.",
-                "DOMAIN_WHITELIST": "Ausnahme hinzugefügt"
+            "TITLE" : "HTTPS-Verbindungsfehler",
+            "TITLE_APP_SUGGESTIONS" : "Mögliche vertrauenswürdige Apps",
+            "TITLE_DOMAIN_SUGGESTIONS" : "Vorgeschlagene Ausnahmen",
+            "TOOLTIP" : {
+                "APP_DISABLED" : "App wird nicht vertraut",
+                "APP_ENABLED" : "App wird vertraut",
+                "DOMAIN_APP" : "Zu App hinzugefügt.",
+                "DOMAIN_NO_ACTION" : "Keine Aktion ausgeführt.",
+                "DOMAIN_WHITELIST" : "Vertrauenswürdige Website (bisher)"
             },
-            "NOTIFICATION": {"ERROR_SAVE_RECORDING": "Einstellung für die HTTPS-Fehleraufzeichnung konnte nicht gespeichert werden."}
+            "NOTIFICATION" : {
+                "ERROR_SAVE_RECORDING" : "Einstellung für die HTTPS-Fehleraufzeichnung konnte nicht gespeichert werden.",
+                "ERROR_CLEAR_ERRORS" : "Die Aufzeichnungen konnten nicht gelöscht werden."
+            },
+            "DESCRIPTION_HIDDEN_ONLY" : "Alle aufgezeichneten HTTPS-Fehler sind derzeit ausgeblendet. Zeige einen Vorschlag unten wieder ein, um darauf zu reagieren.",
+            "CALLOUT" : {
+                "TITLE" : "HTTPS-Ausnahme vs. DNS-Freigabe",
+                "HTTPS_VS_DNS" : "Eine HTTPS-Ausnahme beendet nur die TLS-Prüfung für genau diese Domain. Sie hebt keine DNS- oder Filter-Sperre auf – dafür ist eine DNS-Freigabe nötig. Umgekehrt behebt eine DNS-Freigabe keine Zertifikatswarnung."
+            },
+            "BADGE" : {
+                "EXACT" : "exakt",
+                "IP" : "IP"
+            },
+            "COLUMN" : {
+                "REASON" : "Grund",
+                "FREQUENCY" : "Häufigkeit",
+                "EXISTING_RULE" : "Bestehende Regel"
+            },
+            "REASON" : {
+                "CERT_ERROR" : "Zertifikatswarnung (z. B. selbstsigniert, nicht vertrauenswürdige CA oder Domain-Abweichung)",
+                "TLS_RESET" : "TLS-Verbindung zurückgesetzt (oft App-Pinning)",
+                "OTHER" : "Sonstiger HTTPS-Fehler",
+                "UNKNOWN" : "Unbekannter Fehler"
+            },
+            "FREQUENCY" : {
+                "RATE" : "{{count}}× in {{days}} Tagen",
+                "FIRST" : "Erster: {{first}}",
+                "WINDOW" : "{count, select, 1{1 Fehlschlag in {{days}} Tagen (erstmals {{first}}, zuletzt {{last}})} other{{count} Fehlschläge in {{days}} Tagen (erstmals {{first}}, zuletzt {{last}})}}"
+            },
+            "DEVICE" : {
+                "HTTPS_LABEL" : "HTTPS-Prüfung",
+                "RECORDING_LABEL" : "Fehleraufzeichnung",
+                "SSL_OFF_COUNT" : "{count, select, 1{HTTPS-Prüfung auf 1 Gerät aus} other{HTTPS-Prüfung auf {count} Geräten aus}}",
+                "RECORDING_OFF_COUNT" : "{count, select, 1{Aufzeichnung auf 1 Gerät aus} other{Aufzeichnung auf {count} Geräten aus}}"
+            },
+            "FLAG" : {
+                "ON" : "an",
+                "OFF" : "aus",
+                "UNKNOWN" : "unbekannt"
+            },
+            "RULE" : {
+                "CHIP" : "{{type}}: {{name}}",
+                "NONE" : "Keine",
+                "TYPE" : {
+                    "HTTPS_EXACT" : "HTTPS-Ausnahme (exakt)",
+                    "HTTPS_TRUSTED_WEBSITE" : "Vertrauenswürdige Website (bisher)",
+                    "HTTPS_APP" : "Vertrauenswürdige App (bisher)",
+                    "DNS_CENTRAL_ALLOW" : "Zentrale DNS-Freigabe",
+                    "DNS_LOCAL_ALLOW" : "Lokale DNS-Freigabe",
+                    "UNKNOWN" : "Regel"
+                }
+            },
+            "ROW" : {
+                "EXPAND" : "Details für {{host}} anzeigen",
+                "COLLAPSE" : "Details für {{host}} ausblenden"
+            },
+            "DETAIL" : {
+                "DOMAIN_EXACT" : "Exakte Domain",
+                "NO_SUBDOMAINS" : "Keine Subdomains",
+                "DEVICES" : "Geräte",
+                "REASON" : "Grund",
+                "RAW_ERRORS_SHOW" : "Rohfehlermeldungen anzeigen",
+                "RAW_ERRORS_HIDE" : "Rohfehlermeldungen ausblenden",
+                "FREQUENCY" : "Häufigkeit",
+                "LAST_OCCURRENCE" : "Zuletzt aufgetreten",
+                "EXISTING_RULE" : "Bestehende Regel",
+                "EFFECT" : "Wirkung"
+            },
+            "EFFECT" : {
+                "SUMMARY" : "Die TLS-Prüfung wird nur für exakt {{host}} auf {{devices}} übersprungen; DNS-, Filter-, Kinder- und Malwareschutz bleiben aktiv; keine Subdomains."
+            },
+            "ACTIVE_TEST" : {
+                "HEADING" : "Temporärer Test aktiv",
+                "META" : "Geltungsbereich: {{scope}}",
+                "NEW_FAILURES" : "Weitere Fehlschläge während des Tests – ggf. anderer Host oder Subdomain.",
+                "KEEP_HINT" : "Keine neuen Fehlschläge im Testzeitraum – ggf. lohnt sich eine dauerhafte Ausnahme."
+            },
+            "COUNTDOWN" : {
+                "STARTED" : "Test-Ausnahme für {{host}} für {{minutes}} Minuten gestartet.",
+                "ONE_MINUTE" : "Noch eine Minute für die Test-Ausnahme für {{host}}.",
+                "EXPIRED" : "Die Test-Ausnahme für {{host}} ist abgelaufen.",
+                "DONE" : "Abgelaufen"
+            },
+            "TEST" : {
+                "DIALOG_ARIA" : "HTTPS-Ausnahme einmal testen",
+                "TITLE" : "{{host}} einmal testen",
+                "COPY_RETRY" : "eBlocker kann die TLS-Verbindung der App nicht selbst erneut aufbauen. Starte den Test und starte die App auf dem ausgewählten Gerät während des Zeitfensters erneut.",
+                "DURATION_LEGEND" : "Dauer",
+                "DURATION_MINUTES" : "{{minutes}} Min.",
+                "SCOPE_LEGEND" : "Gerätebereich",
+                "SCOPE_AFFECTED_DEVICES" : "Nur betroffene Geräte: {{devices}}",
+                "SCOPE_ALL_DEVICES" : "Alle Geräte",
+                "SCOPE_ALL_HINT" : "„Alle Geräte“ ist eine ausdrückliche Wahl und betrifft jedes Gerät, auch Geräte ohne aufgezeichnete Fehler.",
+                "NO_DEVICE_SELECTED" : "Kein Gerät ausgewählt",
+                "PREVIEW_LOADING" : "Wirkung und Warnungen werden geprüft…",
+                "EFFECT_HEADING" : "Wirkung",
+                "EFFECT_SUMMARY" : "Die TLS-Prüfung wird für exakt {{host}} auf {{scope}} für {{minutes}} Minuten deaktiviert; keine Subdomains.",
+                "EFFECT_STAYS" : "DNS-, Filter-, Kinder- und Malwareschutz bleiben aktiv. Andere Hosts und Subdomains sind nicht betroffen.",
+                "SERVER_DETAILS" : "Serverdetail",
+                "BLOCKED" : "Diese Aktion ist durch den aktuellen Stand blockiert.",
+                "WARNINGS_HEADING" : "Warnungen",
+                "EXISTING_TEMP_CONFLICT" : "Für diese Domain ist bereits ein Test aktiv. Beende ihn zuerst oder warte, bis er abläuft.",
+                "PER_DEVICE_NO_IP_BLOCKED" : "Mindestens ein ausgewähltes Gerät hat keine bekannte IP-Adresse, daher kann ein gerätebezogener Test nicht greifen. Wähle ausdrücklich „Alle Geräte“, um fortzufahren.",
+                "IP_DISABLED" : "Temporäre Tests sind nur für Hostnamen verfügbar, nicht für IP-Adressen. Verwende stattdessen eine dauerhafte genaue Ausnahme.",
+                "ACTIVE_HINT" : "Für diese Domain ist bereits ein Test aktiv.",
+                "ACTION" : {
+                    "START" : "Test starten ({{minutes}} Min.)",
+                    "CANCEL" : "Abbrechen"
+                }
+            },
+            "EXACT" : {
+                "DIALOG_ARIA" : "Genaue HTTPS-Ausnahme erlauben",
+                "TITLE" : "HTTPS-Ausnahme für {{host}} erlauben",
+                "COPY_EXACT" : "Legt eine dauerhafte HTTPS-Ausnahme für genau diesen Host auf allen Geräten an. Keine Subdomains; DNS- und Filterregeln bleiben aktiv.",
+                "LABEL_OPTIONAL" : "Bezeichnung (optional)",
+                "LABEL_PLACEHOLDER" : "z. B. Banking-App",
+                "EFFECT_SUMMARY" : "Die TLS-Prüfung wird für exakt {{host}} auf allen Geräten dauerhaft deaktiviert; keine Subdomains.",
+                "EXISTING_CONFLICT" : "Für diesen Host besteht bereits eine dauerhafte genaue HTTPS-Ausnahme.",
+                "AFFECTED_DEVICES" : "Betroffene Geräte",
+                "ACTION" : {
+                    "CANCEL" : "Abbrechen",
+                    "CONFIRM" : "Ausnahme erlauben"
+                }
+            },
+            "WARNING" : {
+                "HTTPS_INSPECTION_DISABLED" : "Die HTTPS-Prüfung ist global deaktiviert. Die Ausnahme wird gespeichert, hat aber erst Wirkung, wenn die HTTPS-Prüfung aktiviert ist.",
+                "LEGACY_SUBDOMAIN_RULE" : "Eine aktive bisherige App oder vertrauenswürdige Website deckt diesen Host und seine Subdomains bereits über die Punkt-Semantik von Squid ab. Die neue genaue Ausnahme gilt nur für exakt diesen Host.",
+                "HTTPS_TLS_INSPECTION_UNCHANGED" : "Die HTTPS-Prüfung bleibt aktiv. Diese DNS-Freigabe behebt keine Zertifikatswarnungen.",
+                "DEVICE_NO_IP" : "{{device}} hat keine bekannte IP-Adresse; eine gerätebezogene temporäre Ausnahme kann nicht greifen.",
+                "DEVICE_DISABLED" : "{{device}}: eBlocker ist für dieses Gerät deaktiviert.",
+                "DEVICE_PAUSED" : "{{device}}: eBlocker ist für dieses Gerät pausiert.",
+                "HTTPS_NOT_ENABLED" : "{{device}}: HTTPS-Prüfung ist deaktiviert; Domain-Blocking wirkt, URL-Muster-Blocking ist aber nicht vollständig wirksam.",
+                "MALWARE_PARENTAL_UNCHANGED" : "Malware- und Kinder-Schutz bleiben aktiv.",
+                "CENTRAL_OVERRIDES_LOCAL" : "Zentrale Regeln haben Vorrang vor lokalen Allow-/Block-Listen."
+            },
+            "LEGACY_WARN" : {
+                "TITLE" : "Bisherige Ausnahme gilt für Subdomains",
+                "TEXT" : "Apps und vertrauenswürdige Websites sind bisherige Ausnahmen: Squid speichert sie mit führendem Punkt, daher gelten sie für {{host}} und alle Subdomains. Die empfohlene genaue HTTPS-Ausnahme gilt nur für {{host}}.",
+                "PREVIEW_WARNINGS" : "Vorschau-Warnungen: {{warnings}}",
+                "CONTINUE" : "Weiter",
+                "CANCEL" : "Abbrechen",
+                "BULK_TEXT" : "Vertrauenswürdige Apps und vertrauenswürdige Websites sind bisherige Ausnahmen: Squid speichert sie mit führendem Punkt, daher gelten sie für {{domains}} und alle Subdomains. Die empfohlene genaue HTTPS-Ausnahme gilt nur für einen exakten Host; verwende dafür die Aktion „Nur genaue Domain (empfohlen)“ pro Zeile."
+            },
+            "HIDDEN" : {
+                "TITLE" : "Ausgeblendete Vorschläge ({{count}})",
+                "INTRO" : "Ausgeblendete Vorschläge ändern keine Filter- oder TLS-Einstellung. Neue Fehlschläge für denselben Host lassen sie wieder erscheinen.",
+                "KIND_DOMAIN" : "Domain",
+                "KIND_APP" : "App"
+            },
+            "TOAST" : {
+                "SAVED" : "Gespeichert",
+                "UNDO" : "Rückgängig"
+            },
+            "NOTICE" : {
+                "APP_TRUSTED" : "App „{{app}}“ wird jetzt vertraut (bisheriges Verhalten, gilt für Subdomains).",
+                "CLEARED_ERRORS" : "Aufgezeichnete Fehler wurden gelöscht. HTTPS-Ausnahmen, ausgeblendete Vorschläge und das Protokoll bleiben erhalten.",
+                "EXACT_CREATED" : "Dauerhafte genaue HTTPS-Ausnahme für {{host}} gespeichert.",
+                "EXACT_DELETED" : "Dauerhafte genaue HTTPS-Ausnahme für {{host}} gelöscht.",
+                "HIDDEN" : "Vorschlag {{target}} ausgeblendet.",
+                "LEGACY_SAVED" : "Bisherige Ausnahme für {{host}} gespeichert. Sie gilt für Subdomains.",
+                "RECORDING_DISABLED_REVOKES_TESTS" : "Aufzeichnung deaktiviert. Aktive temporäre Test-Ausnahmen wurden vom Backend widerrufen.",
+                "TEMP_REVOKED" : "Temporärer Test für {{host}} beendet und widerrufen.",
+                "TEST_STARTED" : "Temporärer Test für {{host}} gestartet ({{minutes}} Min.). Starte die App jetzt auf dem ausgewählten Gerät erneut.",
+                "UNDONE" : "Änderung rückgängig gemacht.",
+                "UNHIDDEN" : "Vorschlag {{target}} wieder eingeblendet."
+            },
+            "ERROR" : {
+                "ARTIFACT_FAILED" : "Die Ausnahme konnte nicht in die Squid-Konfiguration geschrieben werden. Es wurde nichts geändert; bitte erneut versuchen.",
+                "BODY_TOO_LARGE" : "Die Anfrage ist zu groß.",
+                "CONFLICT" : "Die Änderung steht im Konflikt mit dem aktuellen Stand. Die Ansicht wurde aktualisiert.",
+                "DELETE_FAILED" : "Die HTTPS-Ausnahme konnte nicht gelöscht werden.",
+                "DEVICE_NOT_FOUND" : "Das ausgewählte Gerät wurde nicht gefunden.",
+                "DEVICE_REQUIRED" : "Wähle mindestens ein Gerät oder ausdrücklich „Alle Geräte“.",
+                "DISMISS_FAILED" : "Der Vorschlag konnte nicht ausgeblendet oder eingeblendet werden.",
+                "EXACT_FAILED" : "Die dauerhafte genaue HTTPS-Ausnahme konnte nicht gespeichert werden.",
+                "INVALID_HOST" : "Der Hostname ist ungültig.",
+                "INVALID_INPUT" : "Die Eingabe ist ungültig.",
+                "INVALID_KEY" : "Der Vorschlags-Schlüssel ist ungültig.",
+                "IP_EXACT_ONLY" : "IP-Adressen können nur für dauerhafte genaue Ausnahmen verwendet werden.",
+                "LABEL_TOO_LONG" : "Die Bezeichnung ist länger als 60 Zeichen.",
+                "LOAD_EXCEPTIONS_FAILED" : "HTTPS-Ausnahmen und aktive Tests konnten nicht geladen werden.",
+                "LOAD_FAILED" : "HTTPS-Vorschläge konnten nicht geladen werden.",
+                "NOT_FOUND" : "Der Eintrag wurde nicht gefunden oder wurde bereits entfernt.",
+                "OFFLINE" : "Der eBlocker war nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
+                "PREVIEW" : "Die Wirkungsvorschau konnte nicht geladen werden.",
+                "REVOKE_FAILED" : "Die temporäre Test-Ausnahme konnte nicht widerrufen werden.",
+                "SAVE_FAILED" : "Die Änderung konnte nicht gespeichert werden.",
+                "SERVER_ERROR" : "Der Server meldete einen Fehler.",
+                "SERVICE_UNAVAILABLE" : "Der Dienst für HTTPS-Ausnahmen ist nicht verfügbar.",
+                "TEMP_EXPIRED" : "Die temporäre Test-Ausnahme ist bereits abgelaufen.",
+                "TEMP_HOST_LIMIT" : "Zu viele verschiedene Hosts haben temporäre Test-Ausnahmen (Grenze 64).",
+                "TEMP_LIMIT" : "Zu viele temporäre Test-Ausnahmen sind aktiv (Grenze 20).",
+                "TEST_FAILED" : "Die temporäre Test-Ausnahme konnte nicht angelegt werden.",
+                "UNDO_CONFLICT" : "Diese Änderung kann nicht mehr rückgängig gemacht werden, weil sich das Ziel geändert hat oder das 24-Stunden-Fenster abgelaufen ist. Die Ansicht wurde aktualisiert.",
+                "UNDO_FAILED" : "Die Änderung konnte nicht rückgängig gemacht werden.",
+                "APP_UNDO_CONFLICT" : "Der App-Status hat sich inzwischen geändert, daher ist Rückgängig nicht mehr möglich. Die Ansicht wurde aktualisiert."
+            },
+            "AUDIT" : {
+                "ACTION" : {
+                    "TEMP_CREATE" : "Temporärer Test angelegt",
+                    "TEMP_REVOKE" : "Temporärer Test widerrufen",
+                    "EXACT_CREATE" : "Genaue HTTPS-Ausnahme angelegt",
+                    "EXACT_DELETE" : "Genaue HTTPS-Ausnahme gelöscht",
+                    "DISMISS" : "Vorschlag ausgeblendet",
+                    "UNDISMISS" : "Vorschlag wieder eingeblendet",
+                    "RECORDING_DISABLED" : "Aufzeichnung deaktiviert – Test widerrufen",
+                    "UNKNOWN" : "Änderung"
+                }
+            },
+            "DNS" : {
+                "IP_DISABLED" : "DNS-Freigabe-Regeln sind nur für Hostnamen verfügbar, nicht für IP-Adressen."
+            },
+            "CLEAR_ERRORS_HINT" : "Nur aufgezeichnete Fehler werden gelöscht. Aktive HTTPS-Ausnahmen, ausgeblendete Vorschläge und das Protokoll bleiben erhalten.",
+            "EXCEPTIONS" : {
+                "ACTION_DELETE" : "Löschen",
+                "ALL_DEVICES" : "Alle Geräte",
+                "AUDIT_EMPTY" : "Noch keine Protokolleinträge.",
+                "AUDIT_HEADING" : "Letzte Änderungen (max. 50, Widerrufsfenster 24 Std.)",
+                "AUDIT_INTRO" : "Jede Änderung wird vor dem Rückgängigmachen serverseitig geprüft. Hat sich das Ziel inzwischen geändert, wird das Rückgängigmachen abgelehnt.",
+                "AUDIT_STATE_EXPIRED" : "Widerrufsfenster abgelaufen",
+                "AUDIT_STATE_UNDOABLE" : "Widerrufbar",
+                "AUDIT_STATE_UNDONE" : "Rückgängig gemacht",
+                "COLUMN" : {
+                    "HOST" : "Host",
+                    "LABEL" : "Bezeichnung",
+                    "SCOPE" : "Geltungsbereich",
+                    "CREATED" : "Erstellt",
+                    "EXPIRES" : "Läuft ab",
+                    "REMAINING" : "Verbleibend",
+                    "STATE" : "Status",
+                    "ACTIONS" : "Aktionen",
+                    "TIME" : "Zeit",
+                    "ACTION" : "Aktion",
+                    "TARGET" : "Ziel"
+                },
+                "DELETE_CONFIRM" : {
+                    "TITLE" : "HTTPS-Ausnahme löschen?",
+                    "TEXT" : "Dauerhafte genaue HTTPS-Ausnahme für {{host}} entfernen? Du kannst dies 24 Stunden lang rückgängig machen.",
+                    "OK" : "Löschen",
+                    "CANCEL" : "Abbrechen"
+                },
+                "EMPTY" : "Noch keine HTTPS-Ausnahmen oder Testfenster. Lege eine auf der Seite „HTTPS-Verbindungsfehler“ an.",
+                "EXACT_EMPTY" : "Keine dauerhaften genauen Ausnahmen.",
+                "EXACT_HEADING" : "Dauerhafte genaue Ausnahmen",
+                "EXACT_INTRO" : "Überspringt die TLS-Prüfung nur für exakt diese Hosts auf allen Geräten. Keine Subdomains; DNS- und Filterregeln bleiben aktiv.",
+                "EXPIRED_NOTICE" : "Eine temporäre Test-Ausnahme ist abgelaufen und wurde aus den ACLs entfernt.",
+                "LOADING" : "HTTPS-Ausnahmen werden geladen…",
+                "REMAINING_EXPIRED" : "Abgelaufen",
+                "SCOPE_ALL_EXACT" : "Alle Geräte, exakter Host",
+                "STATE_ACTIVE" : "Aktiv",
+                "TEMP_EMPTY" : "Keine aktiven temporären Test-Ausnahmen.",
+                "TEMP_HEADING" : "Aktive temporäre Test-Ausnahmen",
+                "TEMP_INTRO" : "Temporäre Ausnahmen für exakte Hosts laufen serverseitig automatisch ab; du kannst sie vorzeitig beenden. Die App muss weiterhin auf dem Gerät erneut gestartet werden.",
+                "AUDIT_STATE_NOT_UNDOABLE" : "Nicht widerrufbar (Aufzeichnung deaktiviert)"
+            }
+        },
+        "SSL_EXCEPTIONS" : {
+            "LABEL" : "HTTPS-Ausnahmen"
         },
         "SSL_STATUS": {
             "ACTION": {
@@ -5727,7 +6004,7 @@
             },
             "FAILS": {
                 "OVERVIEW": {
-                    "P1": "Hier kannst du mit einem einfachen Werkzeug den Datenstrom einzelner Anwendungen untersuchen und gegebenenfalls Ausnahmen erstellen, falls eine App bzw. eine Webseite bei aktivierter HTTPS-Unterstützung nicht korrekt funktioniert. Die aufgezeichneten HTTPS-Verbindungsfehler helfen dir dabei festzustellen, welche Apps betroffen sind und welche Domains-/IP-Adressen als Ausnahmen für die jeweilige App definiert werden sollten.",
+                    "P1": "Hier kannst du mit einem einfachen Werkzeug den Datenstrom einzelner Anwendungen untersuchen und gegebenenfalls Ausnahmen erstellen, falls eine App bzw. eine Webseite bei aktivierter HTTPS-Unterstützung nicht korrekt funktioniert. Die aufgezeichneten HTTPS-Verbindungsfehler helfen dir dabei festzustellen, welche Apps betroffen sind und welche Domains-/IP-Adressen als Ausnahmen für die jeweilige App definiert werden sollten. Für einen einzelnen Host bevorzugst du eine genaue HTTPS-Ausnahme (temporärer Test oder dauerhaft) und nutzt eine DNS-Freigabe nur, wenn DNS- oder Filterlisten den Host blockieren; TLS-Prüfung und Filterregeln sind verschieden.",
                     "TITLE": "HTTPS-Verbindungsfehler"
                 }
             },

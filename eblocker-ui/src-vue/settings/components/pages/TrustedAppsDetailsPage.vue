@@ -14,6 +14,7 @@ const editMode = ref(false);
 const searchTerm = ref('');
 const loading = ref(false);
 const resetting = ref(false);
+const highlightDomain = ref('');
 
 const editable = computed(() => app.builtin !== true);
 const domainRows = computed(() => {
@@ -29,6 +30,19 @@ const isShareable = computed(() => typeof app.localizedDescription === 'string' 
 
 function goBack(): void {
     ctx.router.goToState('trustedapps');
+}
+
+function isDomainHighlighted(domainIp: string): boolean {
+    const highlight = highlightDomain.value.trim().toLowerCase();
+    if (!highlight) {
+        return false;
+    }
+    const value = String(domainIp || '').trim().toLowerCase();
+    if (!value) {
+        return false;
+    }
+    const normalizedValue = value.startsWith('.') ? value.substring(1) : value;
+    return normalizedValue === highlight || highlight.endsWith('.' + normalizedValue);
 }
 
 function updateData(response: { data?: TrustedAppModule } | TrustedAppModule): void {
@@ -160,12 +174,20 @@ function openFeedback(): void {
 }
 
 onMounted(() => {
-    const param = ctx.router.current.value.params.param as Record<string, any> | undefined;
+    const current = ctx.router.current.value;
+    const param = current.params.param as Record<string, any> | undefined;
+    const query = (current.params.query && typeof current.params.query === 'object')
+        ? current.params.query as Record<string, string>
+        : (current.query || {});
     if (!param || !param.entry || typeof param.entry !== 'object') {
         goBack();
         return;
     }
     Object.assign(app, JSON.parse(JSON.stringify(param.entry)));
+    const highlight = (param && typeof param.highlight === 'string' && param.highlight.length > 0)
+        ? param.highlight
+        : (query && typeof query.highlight === 'string' ? query.highlight : '');
+    highlightDomain.value = highlight;
 });
 </script>
 
@@ -257,7 +279,12 @@ onMounted(() => {
                         <tr v-if="domainRows.length === 0">
                             <td :colspan="editMode ? 2 : 1" class="settings-empty">{{ i18n.t('ADMINCONSOLE.TRUSTED_APPS.DETAILS.LABEL_MODULE_EMPTY') }}</td>
                         </tr>
-                        <tr v-for="row in domainRows" :key="row.id">
+                        <tr
+                            v-for="row in domainRows"
+                            :key="row.id"
+                            :class="{ 'ssl-rule-highlight': isDomainHighlighted(row.domainIp) }"
+                            :data-highlighted="isDomainHighlighted(row.domainIp) ? 'true' : undefined"
+                        >
                             <td v-if="editMode" class="settings-col-check">
                                 <input v-model="row._checked" type="checkbox" :aria-label="row.domainIp">
                             </td>

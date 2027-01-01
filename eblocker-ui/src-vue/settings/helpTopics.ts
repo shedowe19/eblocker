@@ -474,7 +474,7 @@ export const helpTopics: HelpTopic[] = [
                 {
                     heading: 'Trusted apps and domains',
                     paragraphs: [
-                        'Some apps reject intercepted connections even with a trusted certificate, for example banking apps or certificate-pinned services. Trusted apps and trusted domains exclude such destinations from HTTPS inspection. Add only the apps and domains you really need, and prefer a specific domain over a broad exception.'
+                        'Some apps reject intercepted connections even with a trusted certificate, for example banking apps or certificate-pinned services. Trusted apps and trusted domains exclude such destinations from HTTPS inspection and still cover subdomains. On the Communication Failures page, prefer an exact HTTPS exception for one host: you can test it temporarily per device or allow it permanently for the exact host only. Hide suggestions you do not need instead of changing filters. A DNS allow rule is separate: it lifts DNS or filter blocks for a domain but does not fix certificate warnings, and TLS inspection stays active. The HTTPS exceptions tab lists active temporary and permanent exact exceptions with their audit log and undo.'
                     ]
                 },
                 {
@@ -500,7 +500,7 @@ export const helpTopics: HelpTopic[] = [
                 {
                     heading: 'Vertrauenswürdige Apps und Domains',
                     paragraphs: [
-                        'Manche Apps lehnen abgefangene Verbindungen auch mit vertrauenswürdigem Zertifikat ab, zum Beispiel Banking-Apps oder Dienste mit Zertifikats-Pinning. Vertrauenswürdige Apps und vertrauenswürdige Domains nehmen solche Ziele von der HTTPS-Prüfung aus. Trage nur ein, was du wirklich brauchst, und bevorzuge eine konkrete Domain gegenüber einer breiten Ausnahme.'
+                        'Manche Apps lehnen abgefangene Verbindungen auch mit vertrauenswürdigem Zertifikat ab, zum Beispiel Banking-Apps oder Dienste mit Zertifikats-Pinning. Vertrauenswürdige Apps und vertrauenswürdige Domains nehmen solche Ziele von der HTTPS-Prüfung aus und gelten weiterhin für Subdomains. Bevorzuge auf der Seite „HTTPS-Verbindungsfehler“ eine genaue HTTPS-Ausnahme für einen Host: Du kannst sie temporär pro Gerät testen oder dauerhaft nur für exakt diesen Host erlauben. Blende nicht benötigte Vorschläge aus, statt Filter zu ändern. Eine DNS-Freigabe ist etwas anderes: Sie hebt DNS- oder Filter-Sperren für eine Domain auf, behebt aber keine Zertifikatswarnungen, und die TLS-Prüfung bleibt aktiv. Der Tab „HTTPS-Ausnahmen“ listet aktive temporäre und dauerhafte genaue Ausnahmen mit Protokoll und Rückgängig-Funktion.'
                     ]
                 },
                 {

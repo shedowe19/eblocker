@@ -149,6 +149,7 @@ describe('Help context mapping', () => {
             sslstatus: 'https',
             sslcertificate: 'https',
             sslfails: 'https',
+            sslexceptions: 'https',
             manualrecording: 'https',
             httpsShield: 'https',
             trustedapps: 'trusted',

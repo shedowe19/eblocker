@@ -31,6 +31,8 @@ import PromptDialog from './dialogs/PromptDialog.vue';
 import RegistrationResetDialog from './dialogs/RegistrationResetDialog.vue';
 import SetPinDialog from './dialogs/SetPinDialog.vue';
 import SetUpdateTimeDialog from './dialogs/SetUpdateTimeDialog.vue';
+import SslExactDialog from './dialogs/SslExactDialog.vue';
+import SslTestOnceDialog from './dialogs/SslTestOnceDialog.vue';
 import SslWizardDialog from './dialogs/SslWizardDialog.vue';
 import TasksConfigDialog from './dialogs/TasksConfigDialog.vue';
 import TorActivationDialog from './dialogs/TorActivationDialog.vue';
@@ -77,6 +79,8 @@ const dialogComponents: Record<string, Component> = {
     dnsRecord: DnsRecordDialog,
     torCountries: TorCountriesDialog,
     sslWizard: SslWizardDialog,
+    sslTestOnce: SslTestOnceDialog,
+    sslExact: SslExactDialog,
     domainIpRange: DomainIpRangeDialog,
     analysisDetails: AnalysisDetailsDialog,
     networkMode: NetworkModeDialog,
