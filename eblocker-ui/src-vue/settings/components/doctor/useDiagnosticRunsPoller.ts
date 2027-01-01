@@ -8,6 +8,7 @@ import {
 
 export interface DiagnosticRunsPollerOptions {
     intervalMs?: number;
+    retryMaxIntervalMs?: number;
     limit?: number;
     activeOnly?: boolean;
     hideWhenDocumentHidden?: boolean;
@@ -24,6 +25,7 @@ export interface DiagnosticRunsPoller {
     start(): void;
     stop(): void;
     isPolling(): boolean;
+    isRetrying(): boolean;
     seed(runs: { active?: DiagnosticRun[]; recent?: DiagnosticRun[] }): void;
 }
 
@@ -37,6 +39,7 @@ export function useDiagnosticRunsPoller(
     options: DiagnosticRunsPollerOptions = {}
 ): DiagnosticRunsPoller {
     const intervalMs = options.intervalMs ?? DIAGNOSTIC_POLL_INTERVAL_MS;
+    const retryMaxIntervalMs = Math.max(intervalMs, options.retryMaxIntervalMs ?? 30000);
     const limit = options.limit ?? 20;
     const activeOnly = options.activeOnly === true;
     const hideWhenDocumentHidden = options.hideWhenDocumentHidden !== false;
@@ -48,6 +51,8 @@ export function useDiagnosticRunsPoller(
     const error = ref<string | null>(null);
 
     let timer: ReturnType<typeof setInterval> | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let retryDelay = intervalMs;
     let disposed = false;
     let started = false;
     let inFlight = false;
@@ -67,12 +72,37 @@ export function useDiagnosticRunsPoller(
         }
     }
 
+    function clearRetry(): void {
+        if (retryTimer !== undefined) {
+            clearTimeout(retryTimer);
+            retryTimer = undefined;
+        }
+    }
+
+    /*
+     * Bounded exponential backoff retry when a refresh fails before any active
+     * run is known (initial load failure or visibility resume failure with an
+     * empty active list). Never schedules tighter than intervalMs.
+     */
+    function scheduleRetry(): void {
+        if (disposed || !started || documentHidden() || retryTimer !== undefined) {
+            return;
+        }
+        const delay = retryDelay;
+        retryDelay = Math.min(retryMaxIntervalMs, Math.max(intervalMs, retryDelay * 2));
+        retryTimer = setTimeout(() => {
+            retryTimer = undefined;
+            void refresh();
+        }, delay);
+    }
+
     function schedule(): void {
         if (disposed || !started || documentHidden()) {
             clearTimer();
             return;
         }
         if (active.value.length > 0) {
+            clearRetry();
             if (timer === undefined) {
                 timer = setInterval(() => {
                     void refresh();
@@ -113,6 +143,9 @@ export function useDiagnosticRunsPoller(
         recent.value = Array.isArray(runs.recent) ? runs.recent : [];
         lastActiveStates = rememberStates();
         loaded.value = true;
+        error.value = null;
+        retryDelay = intervalMs;
+        clearRetry();
         schedule();
     }
 
@@ -146,6 +179,8 @@ export function useDiagnosticRunsPoller(
             }
             error.value = null;
             loaded.value = true;
+            retryDelay = intervalMs;
+            clearRetry();
             notifyCompleted(previousStates);
             lastActiveStates = rememberStates();
             schedule();
@@ -155,6 +190,14 @@ export function useDiagnosticRunsPoller(
             }
             if (!isDiagnosticAbortedError(err)) {
                 error.value = 'ADMINCONSOLE.DIAGNOSTICS.RUNS.LOAD_ERROR';
+                if (!documentHidden()) {
+                    if (active.value.length > 0) {
+                        // Re-arm the interval if it was cleared (e.g. hidden -> visible failure).
+                        schedule();
+                    } else {
+                        scheduleRetry();
+                    }
+                }
             }
         } finally {
             if (seq === requestSeq) {
@@ -187,8 +230,10 @@ export function useDiagnosticRunsPoller(
         }
         if (documentHidden()) {
             clearTimer();
+            clearRetry();
             return;
         }
+        retryDelay = intervalMs;
         void refresh();
     }
 
@@ -210,6 +255,7 @@ export function useDiagnosticRunsPoller(
         disposed = true;
         started = false;
         clearTimer();
+        clearRetry();
         if (visibilityBound && typeof document !== 'undefined') {
             document.removeEventListener('visibilitychange', onVisibilityChange);
             visibilityBound = false;
@@ -226,6 +272,7 @@ export function useDiagnosticRunsPoller(
         start,
         stop,
         isPolling: () => timer !== undefined,
+        isRetrying: () => retryTimer !== undefined,
         seed
     };
 }

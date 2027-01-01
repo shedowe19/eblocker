@@ -790,6 +790,23 @@ onBeforeUnmount(() => {
             </button>
         </div>
 
+        <div
+            v-if="runsError && activeView !== 'runs'"
+            class="settings-warning-banner doctor-runs-error"
+            role="alert"
+            data-doctor-runs-error
+        >
+            <p class="settings-field-error">{{ i18n.t(runsError) }}</p>
+            <button
+                type="button"
+                class="eb-button eb-button-secondary"
+                data-doctor-runs-retry
+                @click="poller.refresh()"
+            >
+                {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RETRY') }}
+            </button>
+        </div>
+
         <div class="sr-only" role="status" aria-live="polite" data-doctor-live-region>
             <template v-if="activeRuns.length > 0">
                 {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.HEADER.ACTIVE_RUNS_LIVE', { count: activeRuns.length }) }}

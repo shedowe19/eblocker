@@ -2,7 +2,7 @@
 import { computed, inject, ref, watch } from 'vue';
 import { settingsContextKey } from '../../context';
 import type { AnalysisContext } from '../../services/analysisContext';
-import { relativeCurrentRoute, isSafeReturnTo } from '../../services/analysisContext';
+import { relativeCurrentRoute, isSafeReturnTo, sanitizeDoctorOriginUrl } from '../../services/analysisContext';
 import {
     DIAGNOSTIC_DNS_QUERY_TYPES,
     DIAGNOSTIC_REPORT_PROFILES,
@@ -270,10 +270,13 @@ function openDialog(): void {
 
 function originUrl(): string | undefined {
     if (props.returnTo && isSafeReturnTo(props.returnTo)) {
-        return props.returnTo;
+        const sanitized = sanitizeDoctorOriginUrl(props.returnTo);
+        if (sanitized) {
+            return sanitized;
+        }
     }
     const relative = relativeCurrentRoute();
-    return isSafeReturnTo(relative) ? relative : undefined;
+    return isSafeReturnTo(relative) ? sanitizeDoctorOriginUrl(relative) : undefined;
 }
 
 async function confirmStart(): Promise<void> {

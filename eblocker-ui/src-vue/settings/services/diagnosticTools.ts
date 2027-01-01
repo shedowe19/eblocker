@@ -397,7 +397,10 @@ const BACKEND_ERROR_SUFFIX: Record<string, string> = {
     'adminconsole.diagnostics.error.invalidcontext': 'INVALID_CONTEXT',
     'adminconsole.diagnostics.error.rangeunavailable': 'RANGE_UNAVAILABLE',
     'adminconsole.diagnostics.error.bodytoolarge': 'BODY_TOO_LARGE',
-    'adminconsole.diagnostics.abortunavailable': 'ABORT_UNAVAILABLE'
+    'adminconsole.diagnostics.abortunavailable': 'ABORT_UNAVAILABLE',
+    'error.token.none': 'SESSION_EXPIRED',
+    'error.token.invalid': 'SESSION_EXPIRED',
+    'error.token.invalidcontext': 'SESSION_EXPIRED'
 };
 
 export function diagnosticBackendKey(error: unknown): string {
@@ -460,6 +463,9 @@ export function diagnosticErrorKey(error: unknown): string {
         }
         if (error.status === 0) {
             return DIAGNOSTIC_ERROR_PREFIX + 'NETWORK';
+        }
+        if (error.status === 401) {
+            return DIAGNOSTIC_ERROR_PREFIX + 'SESSION_EXPIRED';
         }
         if (error.status === 403) {
             const backend = diagnosticBackendKey(error);

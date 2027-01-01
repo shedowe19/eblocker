@@ -3,6 +3,7 @@ import { computed, inject, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import {
     diagnosticBackendErrorKeyToUi,
+    diagnosticErrorKey,
     diagnosticPlaceholderReasonKey,
     diagnosticRemainingSeconds,
     diagnosticRunStateKey,
@@ -42,6 +43,10 @@ const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
 const locale = computed(() => (i18n.locale.value === 'de' ? 'de' : 'en'));
 const downloadError = ref('');
+const linkError = ref('');
+const linkLoading = ref<string | null>(null);
+const linkOutput = ref<{ kind: string; label: string; text: string } | null>(null);
+const MAX_RESULT_LINK_CHARS = 64 * 1024;
 
 const isActive = computed(() => isDiagnosticActiveState(props.run.state));
 const result = computed<Record<string, unknown>>(() => (props.run.result && typeof props.run.result === 'object'
@@ -267,7 +272,48 @@ const isReport = computed(() => props.run.resultType === 'REPORT_ARTIFACT'
     || typeof result.value.jobId === 'string' && typeof result.value.profile === 'string');
 const reportLinks = computed(() => props.run.resultLinks || {});
 const reportJobId = computed(() => (typeof result.value.jobId === 'string' ? result.value.jobId : ''));
-const canDownloadReport = computed(() => !!((reportLinks.value.download || reportJobId.value)));
+
+/*
+ * Result links are protected admin-console API paths (Bearer JWT in memory
+ * only). They are never navigated to as raw anchors; the UI fetches them
+ * through the authenticated API client and renders the bounded response.
+ */
+function safeApiPath(value: unknown): string | null {
+    if (typeof value !== 'string') {
+        return null;
+    }
+    const trimmed = value.trim();
+    if (!trimmed.startsWith('/api/') || trimmed.startsWith('//')) {
+        return null;
+    }
+    if (trimmed.length > 2048 || /[\u0000-\u0020\u007f]/.test(trimmed) || trimmed.includes('..')) {
+        return null;
+    }
+    return trimmed;
+}
+
+const reportStatusPath = computed(() => safeApiPath(reportLinks.value.status));
+const reportPreviewPath = computed(() => safeApiPath(reportLinks.value.preview));
+const recordingStatusPath = computed(() => safeApiPath(reportLinks.value.status));
+const recordingResultPath = computed(() => safeApiPath(reportLinks.value.result));
+const reportDownloadPath = computed(() => safeApiPath(reportLinks.value.download));
+const canDownloadReport = computed(() => !!reportDownloadPath.value
+    || (result.value.downloadAvailable === true && !!reportJobId.value));
+
+const REPORT_STATE_KEYS: Record<string, string> = {
+    RUNNING: 'ADMINCONSOLE.DIAGNOSTICS.RUNS.REPORT_STATE_RUNNING',
+    FINISHED: 'ADMINCONSOLE.DIAGNOSTICS.RUNS.REPORT_STATE_FINISHED',
+    FAILED: 'ADMINCONSOLE.DIAGNOSTICS.RUNS.REPORT_STATE_FAILED',
+    CANCELLED: 'ADMINCONSOLE.DIAGNOSTICS.RUNS.REPORT_STATE_CANCELLED',
+    EXPIRED: 'ADMINCONSOLE.DIAGNOSTICS.RUNS.REPORT_STATE_EXPIRED',
+    UNAVAILABLE: 'ADMINCONSOLE.DIAGNOSTICS.RUNS.REPORT_STATE_UNAVAILABLE'
+};
+
+function reportStateLabel(state: unknown): string {
+    const normalized = typeof state === 'string' ? state.trim().toUpperCase() : '';
+    const key = REPORT_STATE_KEYS[normalized];
+    return key && i18n.has(key) ? i18n.t(key) : String(state ?? '');
+}
 
 async function downloadReport(): Promise<void> {
     downloadError.value = '';
@@ -279,24 +325,62 @@ async function downloadReport(): Promise<void> {
             await diagnostics.downloadReport(reportJobId.value);
             return;
         } catch (error) {
-            downloadError.value = 'ADMINCONSOLE.DIAGNOSTICS.ERRORS.NETWORK';
+            downloadError.value = diagnosticErrorKey(error);
             return;
         }
     }
     const fileDownload = (ctx as unknown as {
         fileDownload?: { download?: (url: string, filename?: string) => Promise<string> };
     }).fileDownload;
-    if (fileDownload && typeof fileDownload.download === 'function' && reportLinks.value.download) {
+    if (fileDownload && typeof fileDownload.download === 'function' && reportDownloadPath.value) {
         try {
-            await fileDownload.download(reportLinks.value.download, 'eblocker-diagnostics-report.zip');
+            await fileDownload.download(reportDownloadPath.value, 'eblocker-diagnostics-report.zip');
             return;
         } catch (error) {
-            downloadError.value = 'ADMINCONSOLE.DIAGNOSTICS.ERRORS.NETWORK';
+            downloadError.value = diagnosticErrorKey(error);
             return;
         }
     }
-    if (typeof window !== 'undefined' && reportLinks.value.download) {
-        window.location.href = reportLinks.value.download;
+    downloadError.value = 'ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_DOWNLOAD_UNAVAILABLE';
+}
+
+async function openResultLink(kind: string, labelKey: string, path: string | null): Promise<void> {
+    if (!path || linkLoading.value) {
+        return;
+    }
+    linkError.value = '';
+    linkOutput.value = null;
+    const api = (ctx as unknown as {
+        api?: { get?: <T>(url: string, config?: { timeoutMs?: number }) => Promise<{ data?: T }> };
+    }).api;
+    if (!api || typeof api.get !== 'function') {
+        linkError.value = 'ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_LINK_UNAVAILABLE';
+        return;
+    }
+    linkLoading.value = kind;
+    try {
+        const response = await api.get<unknown>(path, { timeoutMs: 15000 });
+        const data = response ? response.data : null;
+        let text: string;
+        if (typeof data === 'string') {
+            text = data;
+        } else if (data === null || data === undefined) {
+            text = '';
+        } else {
+            try {
+                text = JSON.stringify(data, null, 2);
+            } catch (e) {
+                text = String(data);
+            }
+        }
+        if (text.length > MAX_RESULT_LINK_CHARS) {
+            text = text.slice(0, MAX_RESULT_LINK_CHARS);
+        }
+        linkOutput.value = { kind, label: i18n.t(labelKey), text };
+    } catch (error) {
+        linkError.value = diagnosticErrorKey(error);
+    } finally {
+        linkLoading.value = null;
     }
 }
 
@@ -384,7 +468,8 @@ const genericJson = computed(() => {
 
 function openManualRecording(): void {
     if (ctx.router && typeof ctx.router.goToState === 'function') {
-        ctx.router.goToState('manualRecording');
+        // Registered state name in states.ts (exact-match lookup): 'manualrecording'.
+        ctx.router.goToState('manualrecording');
     }
 }
 
@@ -645,7 +730,7 @@ const resultVisible = computed(() => {
                     </div>
                     <div v-if="result.state" class="doctor-run-dl-row">
                         <dt>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_REPORT_STATE') }}</dt>
-                        <dd data-run-report-state>{{ String(result.state) }}</dd>
+                        <dd data-run-report-state>{{ reportStateLabel(result.state) }}</dd>
                     </div>
                     <div v-if="result.jobId" class="doctor-run-dl-row">
                         <dt>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_REPORT_JOB') }}</dt>
@@ -660,35 +745,40 @@ const resultVisible = computed(() => {
                 </dl>
                 <p v-if="result.reportError" class="settings-field-error" role="alert">{{ String(result.reportError) }}</p>
                 <div class="settings-inline-actions doctor-run-links">
-                    <a
-                        v-if="reportLinks.status"
-                        class="settings-orange-link"
-                        :href="reportLinks.status"
-                        target="_blank"
-                        rel="noopener noreferrer"
+                    <button
+                        v-if="reportStatusPath"
+                        type="button"
+                        class="settings-orange-link doctor-run-link-button"
+                        :disabled="linkLoading === 'report-status'"
                         data-run-link-status
+                        @click="openResultLink('report-status', 'ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_STATUS', reportStatusPath)"
                     >
-                        {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_STATUS') }}
-                    </a>
-                    <a
-                        v-if="reportLinks.preview"
-                        class="settings-orange-link"
-                        :href="reportLinks.preview"
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        {{ linkLoading === 'report-status'
+                            ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_LINK_LOADING')
+                            : i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_STATUS') }}
+                    </button>
+                    <button
+                        v-if="reportPreviewPath"
+                        type="button"
+                        class="settings-orange-link doctor-run-link-button"
+                        :disabled="linkLoading === 'report-preview'"
                         data-run-link-preview
+                        @click="openResultLink('report-preview', 'ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_PREVIEW', reportPreviewPath)"
                     >
-                        {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_PREVIEW') }}
-                    </a>
-                    <a
-                        v-if="canDownloadReport && reportLinks.download"
+                        {{ linkLoading === 'report-preview'
+                            ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_LINK_LOADING')
+                            : i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_PREVIEW') }}
+                    </button>
+                    <button
+                        v-if="canDownloadReport"
+                        type="button"
                         class="eb-button eb-button-primary"
-                        :href="reportLinks.download"
+                        :disabled="linkLoading !== null"
                         data-run-download
-                        @click.prevent="downloadReport"
+                        @click="downloadReport"
                     >
                         {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_DOWNLOAD') }}
-                    </a>
+                    </button>
                 </div>
                 <p v-if="downloadError" class="settings-field-error" role="alert" data-run-download-error>{{ i18n.t(downloadError) }}</p>
             </template>
@@ -701,26 +791,30 @@ const resultVisible = computed(() => {
                     </div>
                 </dl>
                 <div class="settings-inline-actions doctor-run-links">
-                    <a
-                        v-if="reportLinks.status"
-                        class="settings-orange-link"
-                        :href="reportLinks.status"
-                        target="_blank"
-                        rel="noopener noreferrer"
+                    <button
+                        v-if="recordingStatusPath"
+                        type="button"
+                        class="settings-orange-link doctor-run-link-button"
+                        :disabled="linkLoading === 'recording-status'"
                         data-run-link-status
+                        @click="openResultLink('recording-status', 'ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_STATUS', recordingStatusPath)"
                     >
-                        {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_STATUS') }}
-                    </a>
-                    <a
-                        v-if="reportLinks.result"
-                        class="settings-orange-link"
-                        :href="reportLinks.result"
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        {{ linkLoading === 'recording-status'
+                            ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_LINK_LOADING')
+                            : i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_STATUS') }}
+                    </button>
+                    <button
+                        v-if="recordingResultPath"
+                        type="button"
+                        class="settings-orange-link doctor-run-link-button"
+                        :disabled="linkLoading === 'recording-result'"
                         data-run-link-result
+                        @click="openResultLink('recording-result', 'ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_OPEN_LINK', recordingResultPath)"
                     >
-                        {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_OPEN_LINK') }}
-                    </a>
+                        {{ linkLoading === 'recording-result'
+                            ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_LINK_LOADING')
+                            : i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_OPEN_LINK') }}
+                    </button>
                     <button
                         v-if="props.run.tool === 'MANUAL_RECORDING'"
                         type="button"
@@ -758,6 +852,12 @@ const resultVisible = computed(() => {
             <p v-else-if="hasResult" class="settings-info-text" data-run-result-empty>
                 {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_NONE') }}
             </p>
+
+            <p v-if="linkError" class="settings-field-error" role="alert" data-run-link-error>{{ i18n.t(linkError) }}</p>
+            <div v-if="linkOutput" class="doctor-run-link-output" data-run-link-output>
+                <h6>{{ linkOutput.label }}</h6>
+                <pre class="doctor-run-output" tabindex="0" role="log">{{ linkOutput.text || i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_NO_OUTPUT') }}</pre>
+            </div>
         </section>
 
         <p v-if="props.run.error && props.run.state !== 'FAILED' && props.run.state !== 'INTERRUPTED'" class="settings-field-error" role="alert">

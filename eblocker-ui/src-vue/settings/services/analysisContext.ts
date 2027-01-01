@@ -757,6 +757,111 @@ export function returnToHashTarget(value: unknown): string | null {
     return null;
 }
 
+export const DOCTOR_ORIGIN_QUERY_KEYS = [
+    'tab',
+    'view',
+    'tool',
+    'subtab',
+    'returnTo',
+    'origin',
+    'preset',
+    'from',
+    'to',
+    'compare',
+    'unit',
+    'deviceId',
+    'markerAt',
+    'markerLabel'
+] as const;
+
+const ORIGIN_QUERY_KEY_SET = new Set<string>(DOCTOR_ORIGIN_QUERY_KEYS);
+const MAX_ORIGIN_URL_LENGTH = 2048;
+const MAX_ORIGIN_RETURN_TO_DEPTH = 4;
+
+function decodeOriginPart(value: string): string | null {
+    try {
+        return decodeURIComponent(value.replace(/\+/g, ' '));
+    } catch (e) {
+        return null;
+    }
+}
+
+function isValidOriginContextValue(key: string, value: string): boolean {
+    switch (key) {
+        case 'tab':
+        case 'view':
+        case 'tool':
+        case 'subtab':
+        case 'origin':
+            return value.length <= 200 && /^[A-Za-z0-9._:\/-]*$/.test(value);
+        case 'preset':
+            return isAnalysisPreset(value);
+        case 'compare':
+            return isAnalysisCompare(value);
+        case 'unit':
+            return isAnalysisUnit(value);
+        case 'deviceId':
+            return value === '' || value === 'all' || isValidDeviceId(value);
+        case 'from':
+        case 'to':
+        case 'markerAt':
+            return isTimestamp(value);
+        case 'markerLabel':
+            return value.length <= MAX_LABEL_LENGTH && !/[\u0000-\u001f\u007f]/.test(value);
+        default:
+            return false;
+    }
+}
+
+/*
+ * Normalises a relative origin/returnTo URL to the backend origin query
+ * allowlist (DiagnosticRunService.validateOriginQuery). Statistics pages keep
+ * unknown query keys in their own URL; those keys are dropped here so a run
+ * start never fails with invalidOrigin. Nested returnTo values are sanitised
+ * recursively with a bounded depth.
+ */
+export function sanitizeDoctorOriginUrl(value: unknown, depth: number = 0): string | undefined {
+    if (!isSafeReturnTo(value) || depth > MAX_ORIGIN_RETURN_TO_DEPTH) {
+        return undefined;
+    }
+    const trimmed = value.trim();
+    const queryIndex = trimmed.indexOf('?');
+    if (queryIndex === -1) {
+        return trimmed.length <= MAX_ORIGIN_URL_LENGTH ? trimmed : undefined;
+    }
+    const base = trimmed.slice(0, queryIndex);
+    const rawQuery = trimmed.slice(queryIndex + 1);
+    const seen = new Set<string>();
+    const pairs: string[] = [];
+    rawQuery.split('&').forEach((rawPair) => {
+        if (!rawPair) {
+            return;
+        }
+        const equals = rawPair.indexOf('=');
+        const rawKey = equals === -1 ? rawPair : rawPair.slice(0, equals);
+        const rawValue = equals === -1 ? '' : rawPair.slice(equals + 1);
+        const key = decodeOriginPart(rawKey);
+        const decodedValue = decodeOriginPart(rawValue);
+        if (key === null || decodedValue === null || !ORIGIN_QUERY_KEY_SET.has(key) || seen.has(key)) {
+            return;
+        }
+        let normalizedValue = decodedValue;
+        if (key === 'returnTo') {
+            const nested = sanitizeDoctorOriginUrl(decodedValue, depth + 1);
+            if (!nested) {
+                return;
+            }
+            normalizedValue = nested;
+        } else if (!isValidOriginContextValue(key, decodedValue)) {
+            return;
+        }
+        seen.add(key);
+        pairs.push(encodeURIComponent(key) + '=' + encodeURIComponent(normalizedValue));
+    });
+    const result = base + (pairs.length > 0 ? '?' + pairs.join('&') : '');
+    return result.length <= MAX_ORIGIN_URL_LENGTH ? result : undefined;
+}
+
 export function openInDoctor(tool: string, context: AnalysisContext, options: OpenInDoctorOptions = {}): string {
     if (typeof tool !== 'string' || tool.trim().length === 0) {
         throw new Error('tool must not be empty');

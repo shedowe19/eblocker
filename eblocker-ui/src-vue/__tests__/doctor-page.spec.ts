@@ -4,6 +4,9 @@ import { reactive, ref } from 'vue';
 import DoctorPage from '../settings/components/pages/DoctorPage.vue';
 import { settingsContextKey, type SettingsContext } from '../settings/context';
 import { AdminApiClient } from '../settings/services/AdminApi';
+import { NavigationController } from '../settings/router';
+import { getStateByName } from '../settings/states';
+import { ApiError } from '../shared/api/http';
 import { DiagnosticToolsService, formatDiagnosticTime } from '../settings/services/diagnosticTools';
 import { createI18n } from '../shared/i18n';
 import { settingsMessages } from '../shared/i18n/locales';
@@ -87,6 +90,8 @@ interface BackendState {
     lastCancelId: string | null;
     lastReturnId: string | null;
     runsCalls: number;
+    failRuns: number;
+    linkFailure: { path: string; status: number; body: unknown } | null;
     startHandler: MockHandler | null;
     endHandler: MockHandler | null;
     cancelHandler: MockHandler | null;
@@ -103,6 +108,8 @@ function createHarnessBackend(overrides: Partial<BackendState> = {}) {
         lastCancelId: null,
         lastReturnId: null,
         runsCalls: 0,
+        failRuns: 0,
+        linkFailure: null,
         startHandler: null,
         endHandler: null,
         cancelHandler: null,
@@ -134,8 +141,15 @@ function createHarnessBackend(overrides: Partial<BackendState> = {}) {
         if (path === '/api/adminconsole/diagnostic-tools/tools' && method === 'GET') {
             return { body: state.tools };
         }
+        if (state.linkFailure && path === state.linkFailure.path) {
+            return { status: state.linkFailure.status, body: state.linkFailure.body };
+        }
         if (path === '/api/adminconsole/diagnostic-tools/runs' && method === 'GET') {
             state.runsCalls += 1;
+            if (state.failRuns > 0) {
+                state.failRuns -= 1;
+                return { status: 500, body: 'adminconsole.diagnostics.error.runFailed' };
+            }
             if (request.url.includes('active=true')) {
                 return { body: { active: state.active, recent: [] } };
             }
@@ -187,6 +201,18 @@ function createHarnessBackend(overrides: Partial<BackendState> = {}) {
             const existing = findRun(id) || makeRun('PING', { id, state: 'COMPLETED' });
             return { body: existing };
         }
+        if (path === '/api/adminconsole/diagnostics/report' && method === 'GET') {
+            return { body: { jobId: 'job-9', profile: 'SHORT', state: 'FINISHED', downloadAvailable: true } };
+        }
+        if (path === '/api/adminconsole/diagnostics/preview' && method === 'GET') {
+            return { body: { jobId: 'job-9', profile: 'SHORT', fileCount: 1, sizeBytes: 1234, manifest: { sections: [] } } };
+        }
+        if (path === '/api/adminconsole/recording/status' && method === 'GET') {
+            return { body: 'recording stopped' };
+        }
+        if (path === '/api/adminconsole/recording/result' && method === 'GET') {
+            return { body: { domains: ['example.org'] } };
+        }
         if (path === '/api/adminconsole/ssl/errors/recording' && method === 'GET') {
             return { body: { enabled: state.sslEnabled } };
         }
@@ -206,6 +232,7 @@ interface MountOptions {
     backendOverrides?: Partial<BackendState>;
     location?: string;
     diagnosticsDownload?: ReturnType<typeof vi.fn>;
+    router?: any;
 }
 
 function mountDoctor(options: MountOptions = {}) {
@@ -216,7 +243,7 @@ function mountDoctor(options: MountOptions = {}) {
     const api = new AdminApiClient(() => 'admin-jwt', mock.fetchFn);
     const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     const i18n = createI18n(settingsMessages, options.language || 'en');
-    const router = {
+    const router = options.router || {
         current: ref({ name: 'doctor', params: {}, query: {} }),
         goToState: vi.fn()
     };
@@ -432,7 +459,14 @@ describe('DoctorPage start forms, validation and confirmation', () => {
         expect(body.deviceId).toBe('device:1');
         expect(body.params).toEqual({ preset: '1h', compare: 'previous', unit: 'auto', host: 'example.org' });
         expect(body.origin.view).toBe('doctor:tools');
-        expect(body.origin.url).toBe(returnTo);
+        const originQuery = new URLSearchParams(String(body.origin.url).split('?')[1]);
+        expect(originQuery.get('tab')).toBe('statistics');
+        expect(originQuery.get('view')).toBe('dns');
+        expect(originQuery.get('preset')).toBe('1h');
+        expect(originQuery.get('compare')).toBe('previous');
+        expect(originQuery.get('unit')).toBe('auto');
+        expect(originQuery.get('deviceId')).toBe('device:1');
+        expect(String(body.origin.url)).toMatch(/^\/settings\/#!\/developer\?/);
         expect(wrapper.find('[data-tool-card="PING"] [data-tool-started-notice]').exists()).toBe(true);
         expect(mounted.notifications.info).toHaveBeenCalledWith(
             'ADMINCONSOLE.DIAGNOSTICS.RUNS.NOTIFICATION_STARTED',
@@ -694,6 +728,19 @@ describe('DoctorPage active runs, polling, countdown and stopping', () => {
         expect(mounted.backend.state.recent.some((run) => run.id === 'run-b')).toBe(true);
     });
 
+    it('surfaces a runs load error outside the runs view and retries successfully', async () => {
+        const mounted = mountDoctor({ query: '?view=tools', backendOverrides: { failRuns: 1 } });
+        wrapper = mounted.wrapper;
+        await flush();
+        expect(mounted.backend.state.runsCalls).toBe(1);
+        const notice = wrapper.get('[data-doctor-runs-error]');
+        expect(notice.text()).toContain('Runs could not be loaded.');
+        await wrapper.get('[data-doctor-runs-retry]').trigger('click');
+        await flush();
+        expect(wrapper.find('[data-doctor-runs-error]').exists()).toBe(false);
+        expect(mounted.backend.state.runsCalls).toBe(2);
+    });
+
     it('shows action errors on failed end/cancel and handles single active without stop-all', async () => {
         const ping = makeRun('PING', { id: 'run-ping', state: 'RUNNING' });
         const mounted = mountDoctor({ query: '?view=runs', backendOverrides: { active: [ping] } });
@@ -768,19 +815,139 @@ describe('DoctorPage banners and result rendering', () => {
         expect(manualDetail.find('[data-run-banner="ADMINCONSOLE.DIAGNOSTICS.RUNS.BANNER_SUPERSEDED"]').exists()).toBe(true);
         expect(manualDetail.find('[data-run-banner="ADMINCONSOLE.DIAGNOSTICS.RUNS.BANNER_STILL_ENABLED"]').exists()).toBe(true);
         expect(manualDetail.text()).toContain('size limit');
-        expect(manualDetail.get('[data-run-link-status]').attributes('href')).toBe('/api/adminconsole/recording/status');
-        expect(manualDetail.get('[data-run-link-result]').attributes('href')).toBe('/api/adminconsole/recording/result');
+        expect(manualDetail.findAll('a[href^="/api/"]').length).toBe(0);
+        expect(manualDetail.get('[data-run-link-status]').element.tagName).toBe('BUTTON');
+        expect(manualDetail.get('[data-run-link-result]').element.tagName).toBe('BUTTON');
+        await manualDetail.get('[data-run-link-status]').trigger('click');
+        await flush();
+        const manualStatusRequests = mounted.mock.find('GET', '/api/adminconsole/recording/status');
+        expect(manualStatusRequests).toHaveLength(1);
+        expect(manualStatusRequests[0].headers.get('Authorization')).toBe('Bearer admin-jwt');
+        expect(manualDetail.get('[data-run-link-output]').text()).toContain('recording stopped');
+        await manualDetail.get('[data-run-link-result]').trigger('click');
+        await flush();
+        const manualResultRequests = mounted.mock.find('GET', '/api/adminconsole/recording/result');
+        expect(manualResultRequests).toHaveLength(1);
+        expect(manualResultRequests[0].headers.get('Authorization')).toBe('Bearer admin-jwt');
+        expect(manualDetail.get('[data-run-link-output]').text()).toContain('example.org');
 
         await wrapper.get('[data-recent-toggle="run-report"]').trigger('click');
         await flush(10);
         const reportDetail = wrapper.get('.doctor-recent-detail [data-run-id="run-report"]');
-        expect(reportDetail.get('[data-run-report-state]').text()).toBe('FINISHED');
-        expect(reportDetail.get('[data-run-link-status]').attributes('href')).toBe('/api/adminconsole/diagnostics/report');
-        expect(reportDetail.get('[data-run-link-preview]').attributes('href')).toBe('/api/adminconsole/diagnostics/preview');
-        expect(reportDetail.get('[data-run-download]').attributes('href')).toBe('/api/adminconsole/diagnostics/download?jobId=job-9');
+        expect(reportDetail.get('[data-run-report-state]').text()).toBe('Finished');
+        expect(reportDetail.findAll('a[href^="/api/"]').length).toBe(0);
+        expect(reportDetail.get('[data-run-link-status]').element.tagName).toBe('BUTTON');
+        expect(reportDetail.get('[data-run-link-preview]').element.tagName).toBe('BUTTON');
+        await reportDetail.get('[data-run-link-status]').trigger('click');
+        await flush();
+        const reportStatusRequests = mounted.mock.find('GET', '/api/adminconsole/diagnostics/report');
+        expect(reportStatusRequests).toHaveLength(1);
+        expect(reportStatusRequests[0].headers.get('Authorization')).toBe('Bearer admin-jwt');
+        expect(reportDetail.get('[data-run-link-output]').text()).toContain('FINISHED');
+        await reportDetail.get('[data-run-link-preview]').trigger('click');
+        await flush();
+        const reportPreviewRequests = mounted.mock.find('GET', '/api/adminconsole/diagnostics/preview');
+        expect(reportPreviewRequests).toHaveLength(1);
+        expect(reportPreviewRequests[0].headers.get('Authorization')).toBe('Bearer admin-jwt');
+        expect(reportDetail.get('[data-run-link-output]').text()).toContain('fileCount');
+        expect(reportDetail.get('[data-run-download]').element.tagName).toBe('BUTTON');
+        expect(reportDetail.get('[data-run-download]').attributes('href')).toBeUndefined();
         await reportDetail.get('[data-run-download]').trigger('click');
         await flush(10);
         expect(download).toHaveBeenCalledWith('job-9');
+    });
+
+    it('handles 401/error responses for authenticated result links and downloads without raw navigation', async () => {
+        const recent = [
+            makeRun('MANUAL_RECORDING', {
+                id: 'run-manual', state: 'COMPLETED', deviceId: 'device:1',
+                finishedAt: '2027-01-01T10:02:00Z', expiresAt: '2027-01-01T11:02:00Z',
+                resultAvailable: true,
+                result: { state: 'stopped', recordingActive: false, deviceId: 'device:1', stopReason: 'end' },
+                resultLinks: { status: '/api/adminconsole/recording/status', result: '/api/adminconsole/recording/result' }
+            }),
+            makeRun('DIAGNOSTICS_REPORT', {
+                id: 'run-report', state: 'COMPLETED',
+                finishedAt: '2027-01-01T10:03:00Z', expiresAt: '2027-01-01T11:03:00Z',
+                resultAvailable: true,
+                result: { jobId: 'job-9', profile: 'SHORT', state: 'FAILED', downloadAvailable: false },
+                resultLinks: {
+                    status: '/api/adminconsole/diagnostics/report',
+                    preview: '/api/adminconsole/diagnostics/preview'
+                }
+            })
+        ];
+        const download = vi.fn(async () => {
+            throw new ApiError(401, 'Unauthorized', 'error.token.none');
+        });
+        const mounted = mountDoctor({ query: '?view=runs', backendOverrides: { recent }, diagnosticsDownload: download });
+        wrapper = mounted.wrapper;
+        await flush();
+
+        await wrapper.get('[data-recent-toggle="run-manual"]').trigger('click');
+        await flush(10);
+        mounted.backend.state.linkFailure = { path: '/api/adminconsole/recording/status', status: 401, body: 'error.token.none' };
+        const manualDetail = wrapper.get('.doctor-recent-detail [data-run-id="run-manual"]');
+        await manualDetail.get('[data-run-link-status]').trigger('click');
+        await flush();
+        expect(manualDetail.get('[data-run-link-error]').text()).toBe('Your session has expired. Please sign in again.');
+        expect(manualDetail.find('[data-run-link-output]').exists()).toBe(false);
+        expect(window.location.pathname + window.location.hash).toBe('/settings/#!/doctor?view=runs');
+        // Result link works again after the failure clears.
+        mounted.backend.state.linkFailure = null;
+        await manualDetail.get('[data-run-link-result]').trigger('click');
+        await flush();
+        expect(manualDetail.find('[data-run-link-error]').exists()).toBe(false);
+        expect(manualDetail.get('[data-run-link-output]').text()).toContain('example.org');
+
+        await wrapper.get('[data-recent-toggle="run-report"]').trigger('click');
+        await flush(10);
+        const reportDetail = wrapper.get('.doctor-recent-detail [data-run-id="run-report"]');
+        expect(reportDetail.get('[data-run-report-state]').text()).toBe('Failed');
+        // No download button when downloadAvailable is false and no download link exists.
+        expect(reportDetail.find('[data-run-download]').exists()).toBe(false);
+    });
+
+    it('shows translated download errors for 401 and when no authenticated download path is available', async () => {
+        const recent = [
+            makeRun('DIAGNOSTICS_REPORT', {
+                id: 'run-report', state: 'COMPLETED',
+                finishedAt: '2027-01-01T10:03:00Z', expiresAt: '2027-01-01T11:03:00Z',
+                resultAvailable: true,
+                result: { jobId: 'job-9', profile: 'SHORT', state: 'FINISHED', downloadAvailable: true },
+                resultLinks: {
+                    status: '/api/adminconsole/diagnostics/report',
+                    preview: '/api/adminconsole/diagnostics/preview',
+                    download: '/api/adminconsole/diagnostics/download?jobId=job-9'
+                }
+            })
+        ];
+        const download = vi.fn(async () => {
+            throw new ApiError(401, 'Unauthorized', 'error.token.none');
+        });
+        const mounted = mountDoctor({ query: '?view=runs', backendOverrides: { recent }, diagnosticsDownload: download });
+        wrapper = mounted.wrapper;
+        await flush();
+        await wrapper.get('[data-recent-toggle="run-report"]').trigger('click');
+        await flush(10);
+        let detail = wrapper.get('.doctor-recent-detail [data-run-id="run-report"]');
+        await detail.get('[data-run-download]').trigger('click');
+        await flush();
+        expect(detail.get('[data-run-download-error]').text()).toBe('Your session has expired. Please sign in again.');
+        expect(window.location.pathname + window.location.hash).toBe('/settings/#!/doctor?view=runs');
+        wrapper.unmount();
+
+        const noService = mountDoctor({ query: '?view=runs', backendOverrides: { recent } });
+        wrapper = noService.wrapper;
+        await flush();
+        await wrapper.get('[data-recent-toggle="run-report"]').trigger('click');
+        await flush(10);
+        detail = wrapper.get('.doctor-recent-detail [data-run-id="run-report"]');
+        await detail.get('[data-run-download]').trigger('click');
+        await flush();
+        expect(detail.get('[data-run-download-error]').text()).toBe('Download is not available.');
+        expect(window.location.pathname + window.location.hash).toBe('/settings/#!/doctor?view=runs');
+        expect(noService.mock.requests.some((r) => r.url.startsWith('/api/adminconsole/diagnostics/download'))).toBe(false);
     });
 
     it('renders system info, diagnosis results and abort-unavailable DNS output', async () => {
@@ -887,6 +1054,94 @@ describe('DoctorPage returnTo, origin and fallbacks', () => {
         await flush();
         expect(mounted.backend.state.lastReturnId).toBe('run-origin');
         expect(window.location.hash).toBe('#!/developer?tab=statistics&view=firewall&preset=6h&compare=none&unit=hour&deviceId=device:2');
+    });
+
+    it('sanitizes retained statistics query keys out of the run origin while restoring the full returnTo', async () => {
+        const nested = '/settings/#!/developer?tab=statistics&view=firewall&preset=1h&metric=old';
+        const priorWithUnknown = '/settings/#!/developer?tab=statistics&view=devices&preset=1h&compare=previous&unit=auto&deviceId=device:1&metric=future&keep=1&returnTo=' + encodeURIComponent(nested);
+        const mounted = mountDoctor({
+            query: '?view=tools&tool=PING&preset=1h&deviceId=device:1&returnTo=' + encodeURIComponent(priorWithUnknown)
+        });
+        wrapper = mounted.wrapper;
+        await flush();
+        await wrapper.get('[data-tool-host-input="PING"]').setValue('example.org');
+        await wrapper.get('[data-tool-start="PING"]').trigger('click');
+        await flush(10);
+        await wrapper.get('[data-doctor-confirm-start]').trigger('click');
+        await flush();
+        const body = mounted.mock.find('POST', '/api/adminconsole/diagnostic-tools/runs')[0].body as Record<string, any>;
+        expect(body.tool).toBe('PING');
+        const originUrl = String(body.origin.url);
+        expect(originUrl).not.toContain('metric=');
+        expect(originUrl).not.toContain('keep=');
+        expect(originUrl).not.toContain('old');
+        const originParams = new URLSearchParams(originUrl.split('?')[1]);
+        expect(originParams.get('tab')).toBe('statistics');
+        expect(originParams.get('view')).toBe('devices');
+        expect(originParams.get('preset')).toBe('1h');
+        expect(originParams.get('compare')).toBe('previous');
+        expect(originParams.get('unit')).toBe('auto');
+        expect(originParams.get('deviceId')).toBe('device:1');
+        const nestedReturn = originParams.get('returnTo')!;
+        expect(nestedReturn).not.toContain('metric=');
+        const nestedParams = new URLSearchParams(nestedReturn.split('?')[1]);
+        expect(nestedParams.get('tab')).toBe('statistics');
+        expect(nestedParams.get('view')).toBe('firewall');
+        expect(nestedParams.get('preset')).toBe('1h');
+        // The UI back button still restores the untouched prior URL including retained keys.
+        await wrapper.get('[data-doctor-back-button]').trigger('click');
+        await settleFlush();
+        expect(window.location.hash).toContain('metric=future');
+        expect(window.location.hash).toContain('keep=1');
+        expect(window.location.hash).toContain('returnTo=');
+    });
+
+    it('shows a clear error when the backend rejects the origin (400 invalidOrigin)', async () => {
+        const mounted = mountDoctor({ query: '?view=tools&tool=PING&deviceId=device:1' });
+        wrapper = mounted.wrapper;
+        await flush();
+        mounted.backend.state.startHandler = () => ({ status: 400, body: 'adminconsole.diagnostics.error.invalidOrigin' });
+        await wrapper.get('[data-tool-host-input="PING"]').setValue('example.org');
+        await wrapper.get('[data-tool-start="PING"]').trigger('click');
+        await flush(10);
+        await wrapper.get('[data-doctor-confirm-start]').trigger('click');
+        await flush();
+        expect(wrapper.get('[data-tool-card="PING"] [data-tool-error]').text()).toContain('The origin of this request is invalid.');
+    });
+
+    it('navigates to the real manualrecording state from a manual recording result', async () => {
+        expect(getStateByName('manualrecording')).toBeDefined();
+        const hashes: string[] = [];
+        const features = ['BAS', 'PRO', 'FAM', 'WOL'];
+        const router = new NavigationController({
+            security: { isAuthenticated: () => true },
+            registration: {
+                getProductInfo: () => ({ productFeatures: features }),
+                getRegistrationInfo: () => undefined,
+                hasProductKey: (key: string) => features.includes(key)
+            },
+            console: { isPageSpinner: () => false, isGlobalSpinner: () => false, initiallyShowNavBar: () => false },
+            replaceHash: (hash: string) => hashes.push(hash)
+        } as any);
+        const run = makeRun('MANUAL_RECORDING', {
+            id: 'run-manual', state: 'COMPLETED', deviceId: 'device:1',
+            finishedAt: '2027-01-01T10:02:00Z', expiresAt: '2027-01-01T11:02:00Z',
+            resultAvailable: true,
+            result: { state: 'stopped', recordingActive: false, deviceId: 'device:1', stopReason: 'end' },
+            resultLinks: { status: '/api/adminconsole/recording/status', result: '/api/adminconsole/recording/result' }
+        });
+        router.current.value = { name: 'doctor', params: {}, query: {}, path: '#!/doctor' };
+        const mounted = mountDoctor({ query: '?view=runs', backendOverrides: { recent: [run] }, router });
+        wrapper = mounted.wrapper;
+        await flush();
+        await wrapper.get('[data-recent-toggle="run-manual"]').trigger('click');
+        await flush(10);
+        await wrapper.get('[data-run-open-recording]').trigger('click');
+        await flush(10);
+        expect(router.current.value.name).toBe('manualrecording');
+        expect(router.current.value.name).not.toBe('default');
+        expect(router.current.value.path).toContain('manualrecording');
+        expect(hashes.some((hash) => hash.includes('manualrecording'))).toBe(true);
     });
 
     it('updates header context controls and sends the updated context with a start request', async () => {

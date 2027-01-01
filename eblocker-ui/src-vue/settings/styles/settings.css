@@ -5308,3 +5308,26 @@ pre.settings-eula-text {
         scroll-behavior: auto !important;
     }
 }
+
+.doctor-run-link-button {
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    font: inherit;
+    text-decoration: underline;
+}
+
+.doctor-run-link-button:disabled {
+    cursor: progress;
+    opacity: 0.7;
+}
+
+.doctor-run-link-output h6 {
+    margin: 0 0 4px;
+    font-size: 0.86rem;
+}
+
+.doctor-run-links .eb-button:disabled {
+    opacity: 0.7;
+}

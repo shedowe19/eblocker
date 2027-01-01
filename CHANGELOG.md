@@ -11,6 +11,16 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Doctor active tools UI review fixes (#98, PR #162):** fixed "To manual
+  recording" navigating to the real `manualrecording` state; result links
+  (`status`/`preview`/recording `status`/`result`) and report download now use
+  the authenticated API/file-download path instead of raw API anchors or
+  `window.location.href` (with bounded inline output and translated 401/
+  unavailable errors); the active-run poller retries with bounded backoff
+  and re-arms after initial/visibility failures (errors surfaced outside the
+  Recordings view with retry); run origin URLs are sanitised to the backend
+  query allowlist (including nested `returnTo`) while the UI back button
+  restores the full prior URL; report job states are localized.
 - **Doctor active tools UI (#98):** the Doctor now has a device/range
   context header (inherited from analysis context/URL) and views
   `Diagnose`, `Werkzeuge` (registry cards from `/tools` with gating,
