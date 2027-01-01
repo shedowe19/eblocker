@@ -15,6 +15,7 @@ import {
 } from '../../../services/statisticsFormat';
 import ComparisonValue from './ComparisonValue.vue';
 import EnvelopeNotices from './EnvelopeNotices.vue';
+import { doctorHrefForStatistics, openInDoctorLabel } from '../../doctor/doctorContext';
 import SinceBootStrip from './SinceBootStrip.vue';
 import StatisticsPanelShell from './StatisticsPanelShell.vue';
 import StatisticsStatusBadge from './StatisticsStatusBadge.vue';
@@ -119,6 +120,15 @@ const hasTorDoctorLink = computed(() => links.value.some((link) => (link.target 
                 :device-filter="props.data.deviceFilter"
                 :requested-context="props.requestedContext"
             />
+            <div class="settings-statistics-open-doctor-row">
+                <a
+                    class="settings-orange-link settings-statistics-open-doctor"
+                    :href="doctorHrefForStatistics('TOR_PROBE', props.requestedContext)"
+                    data-open-doctor="TOR_PROBE"
+                >
+                    {{ openInDoctorLabel(i18n) }}
+                </a>
+            </div>
             <p class="settings-statistics-note settings-statistics-snapshot-limit" role="note">
                 {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.VPN_TOR.SNAPSHOT_LIMIT') }}
             </p>

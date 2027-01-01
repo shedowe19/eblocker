@@ -27,6 +27,8 @@ import {
     type SslTempExceptionResult
 } from '../../services/sslExceptions';
 import { useTableSort } from '../../utils/tableSort';
+import { createDefaultAnalysisContext } from '../../services/analysisContext';
+import { doctorLinkWithCurrentLocation, openInDoctorLabel } from '../doctor/doctorContext';
 import type { TrustedAppModule } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
 import SafeRichText from '../SafeRichText.vue';
@@ -52,6 +54,7 @@ const domainPage = ref(1);
 const appSort = useTableSort<AppSortKey>();
 const domainSort = useTableSort<DomainSortKey>();
 const ssl = reactive<Record<string, any>>({ recordingEnabled: true });
+const doctorLink = computed(() => doctorLinkWithCurrentLocation('SSL_ERROR_RECORDING', createDefaultAnalysisContext()));
 const appModules = ref<TrustedAppModule[]>([]);
 const suggestions = ref<{ domainsIps: Array<Record<string, any>>; modules: Array<Record<string, any>> }>({ domainsIps: [], modules: [] });
 const overview = ref<SslExceptionsOverview>(normalizeSslExceptionsOverview({}));
@@ -1664,6 +1667,11 @@ onBeforeUnmount(() => {
             </label>
             <h4>{{ i18n.t('ADMINCONSOLE.SSL_FAILS.RECORDING_TITLE') }}</h4>
             <p><SafeRichText :text="i18n.t('ADMINCONSOLE.SSL_FAILS.RECORDING_DESCRIPTION')" /></p>
+            <p class="settings-info-text ssl-fails-doctor-link">
+                <a class="settings-orange-link" :href="doctorLink" data-open-doctor="SSL_ERROR_RECORDING">
+                    {{ openInDoctorLabel(i18n) }}
+                </a>
+            </p>
             <SslDistinctionCallout />
         </div>
 

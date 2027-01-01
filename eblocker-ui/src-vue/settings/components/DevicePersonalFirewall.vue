@@ -8,6 +8,8 @@ import { settingsContextKey } from '../context';
 import { formatLocaleDate } from '../services/utils';
 import type { DeviceData } from '../types';
 import type { RecordedDomainEntry } from '../services/devices';
+import { createDefaultAnalysisContext, relativeCurrentRoute, isSafeReturnTo, openInDoctor } from '../services/analysisContext';
+import { openInDoctorLabel } from './doctor/doctorContext';
 
 const props = defineProps<{ device: DeviceData }>();
 const ctx = inject(settingsContextKey)!;
@@ -27,6 +29,16 @@ const expandedDomains = ref<Record<string, boolean>>({});
 const loading = ref(false);
 const saving = ref(false);
 const loadedDeviceId = ref<string | undefined>(undefined);
+const doctorLink = computed(() => {
+    const context = createDefaultAnalysisContext();
+    if (props.device.id !== undefined && props.device.id !== null) {
+        context.deviceId = String(props.device.id);
+    }
+    const returnTo = relativeCurrentRoute();
+    return openInDoctor('PF_DOMAIN_RECORDING', context, {
+        returnTo: isSafeReturnTo(returnTo) ? returnTo : undefined
+    });
+});
 
 const key = 'ADMINCONSOLE.DEVICES_LIST.DETAILS.PERSONAL_FIREWALL.';
 const recordingEnabled = computed(() => props.device.domainRecordingEnabled === true
@@ -249,6 +261,11 @@ onMounted(() => {
         </label>
         <p v-if="recordingEnabled" class="settings-info-text pf-recording-state">{{ i18n.t(key + 'RECORDING_ON') }}</p>
         <p v-else class="settings-info-text pf-state-off">{{ i18n.t(key + 'RECORDING_OFF') }} – {{ i18n.t(key + 'RECORDING_OFF_HINT') }}</p>
+        <p class="settings-info-text pf-doctor-link">
+            <a class="settings-orange-link" :href="doctorLink" data-open-doctor="PF_DOMAIN_RECORDING">
+                {{ openInDoctorLabel(i18n) }}
+            </a>
+        </p>
 
         <template v-if="recordingEnabled">
             <div class="settings-inline-actions pf-toolbar">

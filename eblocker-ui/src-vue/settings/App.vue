@@ -34,6 +34,7 @@ import {
 import { UpdateService } from './services/update';
 import { DeveloperService } from './services/developer';
 import { StatisticsService } from './services/statistics';
+import { DiagnosticToolsService } from './services/diagnosticTools';
 import {
     ConfigBackupService,
     DiagnosticsService,
@@ -221,6 +222,7 @@ const upnp = new UpnpService(api, logger);
 const doctor = new DoctorService(api, logger);
 const developer = new DeveloperService(api, logger);
 const statistics = new StatisticsService(api, logger);
+const diagnosticTools = new DiagnosticToolsService(api, logger);
 
 watch(() => developer.state.active, (active) => {
     router.setDynamicFlags({ developerModeActive: active === true });
@@ -499,6 +501,7 @@ const ctx: SettingsContext = {
     doctor,
     developer,
     statistics,
+    diagnosticTools,
     pageComponents,
     navOpen,
     activeViewState: router.activeStateName,

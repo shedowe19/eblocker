@@ -11,6 +11,37 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Doctor active tools UI review fixes (#98, PR #162):** fixed "To manual
+  recording" navigating to the real `manualrecording` state; result links
+  (`status`/`preview`/recording `status`/`result`) and report download now use
+  the authenticated API/file-download path instead of raw API anchors or
+  `window.location.href` (with bounded inline output and translated 401/
+  unavailable errors); the active-run poller retries with bounded backoff
+  and re-arms after initial/visibility failures (errors surfaced outside the
+  Recordings view with retry); run origin URLs are sanitised to the backend
+  query allowlist (including nested `returnTo`) while the UI back button
+  restores the full prior URL; report job states are localized.
+- **Doctor active tools UI (#98):** the Doctor now has a device/range
+  context header (inherited from analysis context/URL) and views
+  `Diagnose`, `Werkzeuge` (registry cards from `/tools` with gating,
+  capabilities, param forms and honest disabled placeholders for
+  `TOR_PROBE` #92 and `DEVICE_ANALYSIS` #99), `Aufzeichnungen` (active and
+  recent runs with countdown, progress, state badges, end/cancel/stop-all,
+  retention/expiry, result banners for aborted/truncated/limit/external/
+  superseded/expired/placeholder states and bounded output/report/recording
+  results) and `Tor` (placeholder note, no dead actions). Start actions use
+  a confirmation dialog with tool/device/range/privacy+retention note and
+  handle 403 developer-inactive/409 conflicts with `activeRunId`; active
+  runs are polled every 2 s only while active runs exist (paused when the
+  tab is hidden) with a compact "Aufzeichnung läuft · endet …" indicator on
+  the Doctor header and statistics pages. Statistics panels (overview KPIs,
+  device rows, DNS, firewall, HTTPS, VPN/Tor, system) and existing
+  recording/diagnostics pages link via "Im Doktor öffnen" with context and
+  validated `returnTo`; the Doctor restores the exact prior statistics URL
+  ("Zurück zu …"), falls back to statistics/dashboard, and records `RETURN`
+  for run origins. Existing manual recording, PF recording, SSL recording,
+  diagnostics report and diagnosis flows stay unchanged; new DE/EN strings
+  with parity; frontend-only, no new runtime dependencies.
 - **Tor-Doktor backend P3 (#92):** additive backend increment on top of P0/P0.5/P1/P1.5/P2 with no Tor routing changes and no changes to saved Tor settings. Adds `TorControlClient` on the existing control port/cookie authentication with control-spec framing (multi-line `250-`/`250+`/`250 `, data replies, asynchronous `650` events), serialised shared request connection, timeouts/reconnect and a persistent `SETEVENTS STATUS_CLIENT NOTICE WARN ERR` connection; typed commands `GETINFO status/bootstrap-phase`, `status/circuit-established`, `circuit-status`, `stream-status`, `traffic/read`, `traffic/written`, `GETCONF ExitNodes StrictNodes`, `ns/id/<fingerprint>` plus runtime-only `SETCONF`/`RESETCONF`/`SIGNAL`/`CLOSECIRCUIT`; bounded Redis disturbance ring `tor:status:events` (last 20, TTL 24 h, sanitized/no secrets, `sinceRestart`/`retained` labelling); local Tor GeoIP database lookup (`/usr/share/tor/geoip`/`geoip6`, no external lookup) for exit relay/country mismatch/unknown warnings; new cached read model `GET /api/adminconsole/doctor/tor/status?deviceId=…` (admin JWT, strict single-device query validation, honest disabled/not-routed states never a misleading 0 %, bootstrap/circuit/control state, configured vs actual exit countries, last probe latency or not measured, newest disturbance/reconnect failure, per-device DNS path chain with mismatch warnings and strict flags, per-device strict-mode capability status, device filter/context); real `TOR_PROBE` tool replacing the P2 placeholder descriptor (`availability:"available"`, developerMode gating, 30 s timeout, `mode` `path|strict-abort` with boolean `confirm:true` required for strict-abort, single strict slot 409 `conflictActiveTorProbe`): host/Tor-path probe rows for IPv4/IPv6 (`over_tor|direct|blocked|unsupported|failed`, eBlocker-owned endpoints only, explicit scope/capability markers for unavailable device-bound/Tor-TCP probes), TLS/QUIC bypass note, confirmation-gated strict-mode abort check that interrupts Tor runtime path via `SETCONF DisableNetwork=1`, probes IPv4/IPv6 (any Tor-path answer reported as unexpected direct answer; errors as blocked), always restores the exact previous runtime value in a finally guard with `GETCONF` verification and a 120 s Redis crash-recovery guard `tor:status:abort-guard`, never edits torrc/Redis exit settings, reports `strict_mode_not_enforced` honestly while fail-closed routing enforcement stays deferred, keeps terminal state/partial result on timeout/cancel/end/expire, stores result in existing run metadata plus content-free `TOR` summary event (`DeviceEventRecorder.recordTorSummary`, TOR availability now `no_data`/`measured`) and content-free audit; reserved alias `POST /api/adminconsole/doctor/tools/tor-probe` registered before the static catch-all; four new config keys (`tor.status.cache.seconds`, `tor.geoip.v4.file`, `tor.geoip.v6.file`, `tor.probe.timeout.millis`; config reference now 453 keys); docs (`DEVELOPER_MODE`, `RUNBOOK`, evidence `api-contract.md`), tests (control framing/serialisation/timeouts/reconnect/async events against a fake Tor control server, local GeoIP, Redis ring cap/TTL, path classification, read model mapping/caching, strict-abort state machine incl. restore on timeout/cancel/failure, guard recovery, TOR_PROBE run lifecycle/timeout/audit/TOR event, HTTP status/alias routes); Doctor Tor UI, VPN/Tor live hub telemetry, fail-closed strict-mode routing enforcement and device-bound leak probes remain deferred.
 - **Doctor active tools P2 review round 2 fixes (PR #161):** restart
   interrupt recovery now detects a detached manual recording process on the
