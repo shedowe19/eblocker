@@ -52,6 +52,34 @@ public class DiagnosticRunAuditLog {
         log("diagnostic_run_return", run, actor);
     }
 
+    public void markerRenamed(DiagnosticRun run, DiagnosticActor actor) {
+        log("diagnostic_run_marker_rename", run, actor);
+    }
+
+    public void markerRemoved(DiagnosticRun run, DiagnosticActor actor) {
+        log("diagnostic_run_marker_remove", run, actor);
+    }
+
+    public void markerReference(DiagnosticRun run, DiagnosticActor actor) {
+        log("diagnostic_run_marker_reference", run, actor);
+    }
+
+    public void exceptionCreated(DiagnosticRun run, DiagnosticActor actor) {
+        log("diagnostic_run_exception_create", run, actor);
+    }
+
+    public void exceptionEnded(DiagnosticRun run, DiagnosticActor actor) {
+        log("diagnostic_run_exception_end", run, actor);
+    }
+
+    public void exceptionExpired(DiagnosticRun run, DiagnosticActor actor) {
+        log("diagnostic_run_exception_expire", run, actor);
+    }
+
+    public void deleted(DiagnosticRun run, DiagnosticActor actor) {
+        log("diagnostic_run_delete", run, actor);
+    }
+
     private void log(String event, DiagnosticRun run, DiagnosticActor actor) {
         if (run == null) {
             return;

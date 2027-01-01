@@ -1,5 +1,10 @@
 package org.eblocker.server.http.controller;
 
+import io.netty.buffer.ByteBuf;
+import org.eblocker.server.common.diagnostics.DeviceAnalysisComparisonResponse;
+import org.eblocker.server.common.diagnostics.DeviceAnalysisExceptionResponse;
+import org.eblocker.server.common.diagnostics.DeviceAnalysisSummary;
+import org.eblocker.server.common.diagnostics.DeviceAnalysisTimelineResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticAuditResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticEventsResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticMarkersResponse;
@@ -36,4 +41,28 @@ public interface DiagnosticToolsController {
     DiagnosticEventsResponse getEvents(Request request, Response response);
 
     DiagnosticAuditResponse getAudit(Request request, Response response);
+
+    DeviceAnalysisTimelineResponse getTimeline(Request request, Response response);
+
+    DeviceAnalysisSummary getSummary(Request request, Response response);
+
+    DeviceAnalysisComparisonResponse getComparison(Request request, Response response);
+
+    DeviceAnalysisExceptionResponse getException(Request request, Response response);
+
+    DeviceAnalysisExceptionResponse createException(Request request, Response response);
+
+    DeviceAnalysisExceptionResponse deleteException(Request request, Response response);
+
+    DeviceAnalysisExceptionResponse deleteExceptionByExceptionId(Request request, Response response);
+
+    DiagnosticMarkersResponse renameMarker(Request request, Response response);
+
+    DiagnosticMarkersResponse removeMarker(Request request, Response response);
+
+    DiagnosticMarkersResponse setReferenceMarker(Request request, Response response);
+
+    ByteBuf downloadRun(Request request, Response response);
+
+    void deleteRun(Request request, Response response);
 }

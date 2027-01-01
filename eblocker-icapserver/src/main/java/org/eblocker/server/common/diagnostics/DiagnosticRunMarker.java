@@ -22,6 +22,12 @@ public class DiagnosticRunMarker {
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant createdAt;
 
+    /**
+     * Computed on read: marker used as the comparison/reference split
+     * (first marker by time unless another marker was selected).
+     */
+    private Boolean reference;
+
     public DiagnosticRunMarker() {
     }
 
@@ -64,6 +70,14 @@ public class DiagnosticRunMarker {
         this.createdAt = createdAt;
     }
 
+    public Boolean getReference() {
+        return reference;
+    }
+
+    public void setReference(Boolean reference) {
+        this.reference = reference;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -77,6 +91,7 @@ public class DiagnosticRunMarker {
                 && Objects.equals(at, that.at)
                 && Objects.equals(label, that.label)
                 && Objects.equals(createdAt, that.createdAt);
+
     }
 
     @Override

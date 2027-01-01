@@ -103,7 +103,7 @@ class TransactionProcessorsModuleTest {
         List<TransactionProcessor> processors = module.getRequestProcessors(
                 null, null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, upstreamTlsForwarder, null, null, null,
-                httpsShieldRequest, mediaAdblockRequest);
+                httpsShieldRequest, mediaAdblockRequest, null);
 
         assertTrue(processors.indexOf(httpsShieldRequest) >= 0);
         assertTrue(processors.indexOf(httpsShieldRequest) < processors.indexOf(upstreamTlsForwarder));
