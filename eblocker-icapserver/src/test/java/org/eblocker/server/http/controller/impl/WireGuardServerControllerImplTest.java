@@ -214,6 +214,37 @@ class WireGuardServerControllerImplTest {
     }
 
     @Test
+    void modeEndpointAndRoutingRejectMalformedTrailingAndNonObjectBodies() {
+        String[] bodies = {"{bad", "{\"mode\":\"LITE\"} trailing", "[]", "null", "\"LITE\""};
+        for (String body : bodies) {
+            BadRequestException mode = assertThrows(BadRequestException.class,
+                    () -> controller.setMode(ControllerTestUtils.createRequest(
+                            body, HttpMethod.PUT, BASE + "/mode"), new Response()));
+            assertEquals("adminconsole.developer.error.invalidRequest", mode.getMessage(), body);
+            BadRequestException endpoint = assertThrows(BadRequestException.class,
+                    () -> controller.setEndpointConfig(ControllerTestUtils.createRequest(
+                            body, HttpMethod.PUT, BASE + "/endpoint"), new Response()));
+            assertEquals("adminconsole.developer.error.wireguardInvalidEndpoint", endpoint.getMessage(), body);
+        }
+        verify(serverService, never()).applyMode(Mockito.any(), anyBoolean());
+        verify(clientConfigService, never()).setEndpointConfig(Mockito.any());
+
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.FULL);
+        when(serverService.isRoutingApiAvailable()).thenReturn(true);
+        String[] routingBodies = {"{bad", "{\"tunnelMode\":\"FULL_TUNNEL\"} trailing", "[]", "null",
+                "{\"tunnelMode\":\"FULL_TUNNEL\",\"customAllowedIps\":\"not-an-array\"}"};
+        for (String body : routingBodies) {
+            Request routing = ControllerTestUtils.createRequest(
+                    body, HttpMethod.PUT, BASE + "/peers/7/routing");
+            routing.addHeader("id", "7");
+            BadRequestException exception = assertThrows(BadRequestException.class,
+                    () -> controller.setRouting(routing, new Response()));
+            assertEquals("adminconsole.developer.error.invalidRequest", exception.getMessage(), body);
+        }
+        verify(peerService, never()).setRouting(anyInt(), Mockito.any(), Mockito.anyList());
+    }
+
+    @Test
     void preflightUsesQueryTargetModeAndValidatesInput() {
         WireGuardPreflightReport report = new WireGuardPreflightReport();
         when(serverService.getPreflight(WireGuardExperimentMode.LITE)).thenReturn(report);
