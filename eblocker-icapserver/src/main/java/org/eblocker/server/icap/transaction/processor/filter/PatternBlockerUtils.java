@@ -111,7 +111,7 @@ public class PatternBlockerUtils {
 
     private void recordDecision(Device device, String domain, String decision, FilterResult filterResult,
                                 boolean blocked) {
-        if (eventRecorder == null || device == null) {
+        if (eventRecorder == null || device == null || !eventRecorder.isCapturingDevice(device.getId())) {
             return;
         }
         try {

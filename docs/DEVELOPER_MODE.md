@@ -559,30 +559,49 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   `PatternBlockerUtils` emits `FILTER_DECISION` (blocked/allowed;
   `rule.type=pattern`, `ruleId` = matched filter definition, `listId`/`source`
   id, resolved list name when available, profile id from the device user's
-  profile) and `ABORT` for blocked decisions; the ICAP transaction path
-  (`TransactionHandler`) emits `CONNECT_TCP`, coarse `TLS_HANDSHAKE` outcome
-  (`ok`) for allowed HTTPS requests and `ABORT` for blocked/exception
-  outcomes. `POST /runs/{id}/markers` appends `PLAYBACK_MARKER` events.
-  `EXCEPTION` is reserved for P4 and `TOR` for P3. Events bind only to the
-  active/preparing run of the same device; events for unrelated devices are
-  ignored. Hooks are inert when no run/pre-roll exists for the device.
-* **Storage/caps/pre-roll:** active runs keep a bounded in-memory ring
-  (`analysis.run.maxEvents` default 5000, `analysis.run.maxEventBytes` default
-  2097152 serialized bytes) persisted asynchronously by a single worker to
-  Redis list `analysis:run:{id}:events` (`RPUSH`/`LTRIM`, TTL synced to
-  `run.expiresAt`, ordered oldest→newest). Overflow drops the oldest events;
-  never silent: `progress {events,dropped}` is updated, the events response
-  carries `dropped` and the `SYSTEM` availability marker reports
-  `availability: dropped` with `count`. A pre-roll buffer bounded by
-  `analysis.run.preRollSeconds` (120 s) and `analysis.run.preRollMaxEvents`
-  (500) exists only while a `DEVICE_ANALYSIS` run is `PENDING`/preparing for
-  the device; it is merged (with `preRollSeconds` cutoff) into the run ring when
-  the run starts and discarded if the run finishes first.
+  profile) and `ABORT` for blocked decisions (metadata lookups only when the
+  device is actively captured). The ICAP transaction path (`TransactionHandler`)
+  emits `CONNECT_TCP` for allowed/forwarded requests (including HTTPS
+  responses produced by the default `eblocker-tls-forwarder`) and `ABORT`
+  only for explicit abort decisions (`BLOCK`, `REDIRECT`, `ASK`,
+  `NO_CONTENT`) or processor exceptions; it never fabricates a measured TLS
+  outcome. `POST /runs/{id}/markers` appends `PLAYBACK_MARKER` events for
+  `DEVICE_ANALYSIS` runs only. `EXCEPTION` is reserved for P4 and `TOR` for
+  P3. Events bind only to the active run of the same device; events for
+  unrelated devices are ignored. Hooks are inert when no run exists for the
+  device.
+* **TLS/CNAME/QUIC missing stages (Q7):** v1 has no TLS/TLS-forwarder/QUIC
+  event sinks. `TLS_HANDSHAKE`, `DNS_CNAME` and `QUIC` are always reported as
+  `not_instrumented` (the former "coarse TLS ok" event was removed in review
+  follow-up because icapserver does not observe origin TLS handshakes);
+  `TOR` and `EXCEPTION` are also `not_instrumented` (reserved P3/P4). P4.2
+  forwarder/QUIC sinks follow later.
+* **Storage/caps/queue:** active runs keep a bounded in-memory ring
+  (`analysis.run.maxEvents` default 5000, clamped 1..20000;
+  `analysis.run.maxEventBytes` default 2097152, clamped 1..64 MiB serialized
+  bytes) persisted asynchronously by a single worker to Redis list
+  `analysis:run:{id}:events` (`RPUSH`/`LTRIM`/`PEXPIREAT` in one pipelined
+  round trip, TTL synced to `run.expiresAt`, ordered oldest→newest). Writes
+  are coalesced per run and queued on a bounded queue (default 256, hard cap
+  4096); overflow drops the oldest request and increments a bounded visible
+  queue-drop counter (no unbounded memory). Final snapshots on run finish use
+  one pipelined `DEL`/`RPUSH`/`PEXPIREAT`; `flush()` runs outside the run
+  service lock (bounded 5 s wait) and end/cancel/list-events synchronize
+  outside the lock. Overflow of the event ring/byte caps drops the oldest
+  events; never silent: `progress {events,dropped}` is updated, the events
+  response carries `dropped` and the `SYSTEM` availability marker reports
+  `availability: dropped` with `count`. Oversized individual events are
+  dropped without being persisted. The design's pre-roll buffer (2 min/500
+  events) is **reserved for P4.1's real preparing phase** and is not
+  implemented in P0.5 (P0 starts runs synchronously; no dead pre-roll code or
+  pre-start events; `preRollSeconds` still bounds retroactive marker
+  timestamps, `preRollMaxEvents` remains a reserved config key).
 * **Events endpoint:** `GET /api/adminconsole/diagnostic-tools/runs/{id}/events`
   (registered before the static catch-all; admin JWT + per-tool gating like
-  other run endpoints) accepts only `afterSeq` (long ≥0, exclusive), `stage`
+  other run endpoints) accepts only `afterSeq` (digits ≥0, exclusive), `stage`
   (exact enum name), `domain` (exact match, normalized lowercase), `limit`
-  (1..500, default 100); any unknown/invalid parameter returns 400
+  (digits 1..500, default 100); any unknown/invalid parameter, duplicate query
+  key or signed value (`+1`) returns 400
   `adminconsole.diagnostics.error.invalidRequest`. Response:
   `{runId, context, events[], availability[], nextAfterSeq?, hasMore,
   dropped}` ordered by `seq` ascending, `nextAfterSeq` present when
@@ -591,12 +610,11 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   403 `adminconsole.developer.error.inactive` for `DEVICE_ANALYSIS` runs.
   `availability[]` lists every expected stage of a `DEVICE_ANALYSIS` run as
   `{stage, availability, count?}`; v1 marks `DNS_CNAME`, `QUIC`,
-  `TLS_HANDSHAKE` (unless a coarse outcome event exists), `TOR` and
-  `EXCEPTION` as `not_instrumented` (CNAME/QUIC/TLS per maintainer decision Q7;
-  detailed TLS handshake/cert/cipher data is never recorded; P4.2 forwarder/
-  QUIC sinks follow later). Other tools return an empty event page and empty
-  availability. No event content beyond the allowlist is returned; marker
-  labels remain in marker metadata/run response only.
+  `TLS_HANDSHAKE`, `TOR` and `EXCEPTION` as `not_instrumented` (CNAME/QUIC/TLS
+  per maintainer decision Q7). Non-`DEVICE_ANALYSIS` runs return an empty
+  event page, empty availability, `dropped: 0`, and never create event
+  keys/progress for markers. No event content beyond the allowlist is
+  returned; marker labels remain in marker metadata/run response only.
 * **#97 PF drill-down interface:** `FILTER_DECISION` events carry `decision`
   (`blocked`/`allowed`), `domain`, `rule {type, ruleId, listId, listName,
   profileId}`, `source` and timestamps; #97 UI (P1/P2) can query
@@ -605,20 +623,21 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   authoritative; list names may be absent if no longer present). Existing
   aggregate counters (`DomainRecordingService`/`FilterStatisticsService`) are
   unchanged.
-* **Cleanup/retention:** in-memory rings/pre-roll/finished counters and queued
+* **Cleanup/retention:** in-memory rings/finished counters and queued
   persistence are released on run end/cancel/expire/interrupt/removal and
   Developer Mode deactivation; persisted event lists remain readable until run
   TTL removal (404) and are deleted with the run key (or all `analysis:*` keys
   on deactivation); startup recovery purges orphan
   `analysis:run:{id}:*` sub-keys without run metadata. No unrelated Redis keys
-  are touched.
+  are touched. Schema v1 accepts only `v: 1`, bounds `latencyMs` to
+  0..86,400,000 ms and all allowlisted text/token lengths.
 * **Reserved for later phases (not implemented in P0/P0.5):**
   `GET /runs/{id}/comparison`, `POST /runs/{id}/exceptions`,
   `DELETE /runs/{id}/exceptions/{exceptionId}`, `POST /doctor/tools/tor-probe`
   (use `POST /runs {tool:"TOR_PROBE"}`), statistics hub endpoints, Tor
   status/probes (#92), device-analysis timeline/exception UI (#99),
-  #97 UI drill-down and #96 DNS comparison, and P4.2 TLS-forwarder/QUIC-proxy
-  event sinks.
+  #97 UI drill-down and #96 DNS comparison, the P4.1 preparing-phase pre-roll
+  event buffer, and P4.2 TLS-forwarder/QUIC-proxy event sinks.
 
 ### Access
 

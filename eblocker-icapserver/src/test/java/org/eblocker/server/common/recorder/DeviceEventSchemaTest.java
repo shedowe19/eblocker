@@ -81,7 +81,7 @@ class DeviceEventSchemaTest {
         }
 
         List<String> mutable = new ArrayList<>(List.of("203.0.113.10"));
-        DeviceEvent event = new DeviceEvent(1, 1L, Instant.now(), "run-1", "device-1",
+        DeviceEvent event = new DeviceEvent(1, 1L, Instant.parse("2026-12-31T09:00:00Z"), "run-1", "device-1",
                 DeviceEventStage.DNS_ANSWER, "example.com", null, null, null, 4, mutable,
                 null, null, null, null, null, "test", DeviceEventAvailability.MEASURED);
         mutable.add("198.51.100.99");
@@ -125,6 +125,26 @@ class DeviceEventSchemaTest {
         assertEquals(DeviceEventAvailability.PRIVACY_DISABLED,
                 DeviceEventAvailability.fromValue("privacy_disabled"));
         assertEquals(DeviceEventAvailability.DROPPED, DeviceEventAvailability.fromValue("DROPPED"));
+    }
+
+    @Test
+    void schemaVersionMustBeOneAndLatencyIsBounded() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                new DeviceEvent(2, 1L, Instant.parse("2026-12-31T09:00:00Z"), "run-1", "device-1",
+                        DeviceEventStage.DNS_QUERY, "example.com", "A", null, null, 4, null,
+                        null, null, null, null, null, "test", DeviceEventAvailability.MEASURED));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                new DeviceEvent(0, 1L, Instant.parse("2026-12-31T09:00:00Z"), "run-1", "device-1",
+                        DeviceEventStage.DNS_QUERY, "example.com", "A", null, null, 4, null,
+                        null, null, null, null, null, "test", DeviceEventAvailability.MEASURED));
+
+        assertNull(DeviceEventSanitizer.normalizeLatency(-1L));
+        assertNull(DeviceEventSanitizer.normalizeLatency(86_400_001L));
+        assertEquals(86_400_000L, DeviceEventSanitizer.normalizeLatency(86_400_000L));
+        DeviceEvent event = new DeviceEvent(1, 1L, Instant.parse("2026-12-31T09:00:00Z"), "run-1", "device-1",
+                DeviceEventStage.CONNECT_TCP, "example.com", null, null, null, null, null,
+                443, "tcp", Long.MAX_VALUE, null, null, "test", DeviceEventAvailability.MEASURED);
+        assertNull(event.getLatencyMs());
     }
 
     private static boolean isUnmodifiable(List<String> list) {

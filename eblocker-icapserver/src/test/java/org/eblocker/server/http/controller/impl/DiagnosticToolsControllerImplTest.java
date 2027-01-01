@@ -384,10 +384,12 @@ class DiagnosticToolsControllerImplTest {
         String[][] invalid = {
                 { "unknown", "1" },
                 { "afterSeq", "" }, { "afterSeq", "abc" }, { "afterSeq", "-1" },
+                { "afterSeq", "+1" },
                 { "stage", "" }, { "stage", "dns_query" }, { "stage", "UNKNOWN" },
                 { "domain", "" }, { "domain", "bad domain" }, { "domain", "a/b" },
                 { "domain", "https://example.com" },
-                { "limit", "" }, { "limit", "abc" }, { "limit", "0" }, { "limit", "501" }
+                { "limit", "" }, { "limit", "abc" }, { "limit", "0" }, { "limit", "501" },
+                { "limit", "+5" }
         };
         for (String[] entry : invalid) {
             Request bad = mock(Request.class);
@@ -397,6 +399,14 @@ class DiagnosticToolsControllerImplTest {
                     () -> controller.getEvents(bad, new Response()), entry[0] + "=" + entry[1]);
             assertEquals("adminconsole.diagnostics.error.invalidRequest", exception.getMessage());
         }
+        Request duplicate = mock(Request.class);
+        when(duplicate.getHeader("id")).thenReturn("run-1");
+        when(duplicate.getPath()).thenReturn(
+                "/api/adminconsole/diagnostic-tools/runs/run-1/events?afterSeq=1&afterSeq=2");
+        when(duplicate.getQueryStringMap()).thenReturn(Map.of("afterSeq", "1"));
+        BadRequestException duplicateException = assertThrows(BadRequestException.class,
+                () -> controller.getEvents(duplicate, new Response()));
+        assertEquals("adminconsole.diagnostics.error.invalidRequest", duplicateException.getMessage());
         verify(runService, org.mockito.Mockito.times(2)).listEvents(eq("run-1"), any());
     }
 }

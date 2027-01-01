@@ -460,10 +460,10 @@ generation time.
 | `analysis.run.maxConcurrent` | `2` | Maximum number of concurrent active diagnostic runs. |
 | `analysis.run.maintenanceIntervalSeconds` | `30` | Interval in seconds between scheduled diagnostic run expiry/cleanup passes. |
 | `analysis.run.maxMarkers` | `20` | Maximum number of playback markers kept per diagnostic run (bounded at 100). |
-| `analysis.run.preRollSeconds` | `120` | Pre-roll in seconds before a DEVICE_ANALYSIS run for retroactive markers and the event pre-roll buffer. |
-| `analysis.run.maxEvents` | `5000` | Maximum number of retained events per diagnostic run (device event recorder; 5000 default). |
-| `analysis.run.maxEventBytes` | `2097152` | Maximum serialized event bytes retained per diagnostic run (device event recorder; 2 MiB). |
-| `analysis.run.preRollMaxEvents` | `500` | Maximum pre-roll events buffered for DEVICE_ANALYSIS before it enters RUNNING (device event recorder). |
+| `analysis.run.preRollSeconds` | `120` | Pre-roll in seconds before a DEVICE_ANALYSIS run where retroactive markers are accepted (event pre-roll buffer reserved for P4 preparing phase). |
+| `analysis.run.maxEvents` | `5000` | Maximum number of retained events per diagnostic run (device event recorder; 5000 default, hard cap 20000). |
+| `analysis.run.maxEventBytes` | `2097152` | Maximum serialized event bytes retained per diagnostic run (device event recorder; 2 MiB default, hard cap 64 MiB). |
+| `analysis.run.preRollMaxEvents` | `500` | Reserved pre-roll event cap for DEVICE_ANALYSIS preparing phase (device event recorder; reserved for P4). |
 | `analysis.audit.maxEntries` | `200` | Maximum audit entries retained in Redis under analysis:audit (1..1000). |
 | `analysis.audit.ttlSeconds` | `86400` | Lifetime in seconds of the bounded Redis diagnostic audit list (max 7 days). |
 

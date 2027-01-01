@@ -655,9 +655,12 @@ class DiagnosticToolsHttpTest {
         String[][] invalidQueries = {
                 { "unknown=1" },
                 { "afterSeq=abc" }, { "afterSeq=-1" }, { "afterSeq=" },
+                { "afterSeq=1&afterSeq=2" }, { "afterSeq=%2B1" },
                 { "stage=UNKNOWN" }, { "stage=" }, { "stage=dns_query" },
+                { "stage=DNS_QUERY&stage=ABORT" },
                 { "domain=" }, { "domain=bad%20domain" }, { "domain=https%3A%2F%2Fexample.com" },
-                { "limit=0" }, { "limit=501" }, { "limit=abc" }, { "limit=" }
+                { "limit=0" }, { "limit=501" }, { "limit=abc" }, { "limit=" },
+                { "limit=1&limit=2" }, { "limit=%2B5" }
         };
         for (String[] query : invalidQueries) {
             HttpResult bad = send("GET", BASE + "/runs/" + runId + "/events?" + query[0], null, TOKEN);
@@ -675,11 +678,20 @@ class DiagnosticToolsHttpTest {
         HttpResult doctor = send("POST", BASE + "/runs", "{\"tool\":\"DOCTOR_DIAGNOSIS\"}", TOKEN);
         assertEquals(200, doctor.status, doctor.body());
         String doctorId = new ObjectMapper().readTree(doctor.body()).get("id").asText();
+        HttpResult doctorMarker = send("POST", BASE + "/runs/" + doctorId + "/markers",
+                "{\"label\":\"ignored-for-events\"}", TOKEN);
+        assertEquals(200, doctorMarker.status, doctorMarker.body());
+        HttpResult doctorRun = send("GET", BASE + "/runs/" + doctorId, null, TOKEN);
+        assertEquals(0, new ObjectMapper().readTree(doctorRun.body()).get("progress").get("events").asInt());
         HttpResult doctorEvents = send("GET", BASE + "/runs/" + doctorId + "/events", null, TOKEN);
         assertEquals(200, doctorEvents.status, doctorEvents.body());
         JsonNode doctorJson = new ObjectMapper().readTree(doctorEvents.body());
         assertEquals(0, doctorJson.get("events").size());
         assertEquals(0, doctorJson.get("availability").size());
+        assertEquals(0, doctorJson.get("dropped").asInt());
+        try (Jedis jedis = pool.getResource()) {
+            assertNull(jedis.get("analysis:run:" + doctorId + ":events"));
+        }
 
         clock.advanceSeconds(5000);
         HttpResult pastTtl = send("GET", BASE + "/runs/" + runId + "/events", null, TOKEN);

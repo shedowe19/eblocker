@@ -843,7 +843,7 @@ statistics and filter caches and are never touched by unrelated cleanup.
 | `analysis:run:{id}` | Run metadata JSON (`id`, `tool`, `state`, `deviceId`, `startedAt`, `endsAt`, `maxDuration`, `finishedAt`, `progress`, `context`, `origin`, `expiresAt`, `error`, `result`) | `expiresAt` = end + `analysis.run.ttlSeconds` (default 3600 s; finished-run TTL clamped to max 86400 s); active runs bounded by tool max duration | TTL, maintenance, run removal, Developer Mode deactivation |
 | `analysis:runs` | Set index of run ids | pruned by maintenance/cleanup | deleted with `analysis:run:*` cleanup |
 | `analysis:run:{id}:markers` | JSON list of playback markers (`id`, `at`, `label`, `createdAt`) | ≤ `analysis.run.maxMarkers` (default 20, cap 100); expires with run | deleted with run, Developer Mode deactivation, factory reset |
-| `analysis:run:{id}:events` | Ordered metadata-only event list (schema v1: `v, seq, ts, runId, deviceId, stage, domain, qtype, cname, resolver, ipVersion, answers, port, transport, latencyMs, decision, rule, source, availability`; no URL paths/queries, headers, cookies, bodies or payloads) | capped in-memory ring and Redis list by `analysis.run.maxEvents` (default 5000) and `analysis.run.maxEventBytes` (default 2097152); overflow drops oldest and records `dropped` count; pre-roll `analysis.run.preRollSeconds` (120) / `analysis.run.preRollMaxEvents` (500); expires with run `expiresAt` | deleted with run (TTL/removal/maintenance), Developer Mode deactivation, startup orphan purge, factory reset |
+| `analysis:run:{id}:events` | Ordered metadata-only event list (schema v1: `v, seq, ts, runId, deviceId, stage, domain, qtype, cname, resolver, ipVersion, answers, port, transport, latencyMs, decision, rule, source, availability`; no URL paths/queries, headers, cookies, payloads; `v` must be 1) | capped in-memory ring and Redis list by `analysis.run.maxEvents` (default 5000, cap 20000) and `analysis.run.maxEventBytes` (default 2097152, cap 64 MiB); overflow drops oldest and records `dropped` count; bounded coalesced persistence queue (default 256, cap 4096) with drop counter; pre-roll buffer reserved for P4 (`preRollSeconds`/`preRollMaxEvents` only marker/P4 keys in P0.5); expires with run `expiresAt` | deleted with run (TTL/removal/maintenance), Developer Mode deactivation, startup orphan purge, factory reset |
 | `analysis:audit` | Bounded JSON audit list (`at`, `action`, `runId`, `tool`, `deviceId`, `adminUser`, `adminSession`; no params/content/URLs/domains/client IP) | ≤ `analysis.audit.maxEntries` (default 200, cap 1000); TTL `analysis.audit.ttlSeconds` (default 86400 s, max 7 days); entries older than TTL filtered on read | trimmed on push, TTL, Developer Mode deactivation, factory reset |
 
 **Operations / cleanup**
@@ -857,27 +857,36 @@ statistics and filter caches and are never touched by unrelated cleanup.
   event lists contain allowlisted metadata only (domains/IPs are still
   personal data, kept only for the run TTL); treat both as admin data and do
   not enter sensitive marker text. `GET /api/adminconsole/diagnostic-tools/runs/{id}/events`
-  (paged `afterSeq`, filter `stage`/`domain`, `limit` 1..500) returns events
-  plus per-stage `availability` (v1 marks `DNS_CNAME`, `QUIC`, `TLS_HANDSHAKE`
-  detail, `TOR`, `EXCEPTION` as `not_instrumented`) and `dropped` counts.
-* **Recorder caps/pre-roll/ops (F2/#97):** only active `DEVICE_ANALYSIS` runs
-  capture events; hooks (`RequestHandler`, `PatternBlockerUtils`,
-  `TransactionHandler`) are fail-open and inert when no run/pre-roll exists
-  for the device, and never record content. Active runs keep an in-memory ring
-  bounded by `analysis.run.maxEvents` (5000) and
-  `analysis.run.maxEventBytes` (2097152) and persist asynchronously on a
-  single worker to `analysis:run:{id}:events` (`RPUSH`/`LTRIM`, TTL synced to
-  run `expiresAt`). Overflow drops oldest events and exposes explicit
+  (paged `afterSeq`, filter `stage`/`domain`, `limit` 1..500; duplicate query
+  keys and signed values rejected) returns events plus per-stage
+  `availability` (v1 marks `DNS_CNAME`, `QUIC`, `TLS_HANDSHAKE`, `TOR`,
+  `EXCEPTION` as `not_instrumented` per Q7) and `dropped` counts.
+* **Recorder caps/ops (F2/#97):** only active `DEVICE_ANALYSIS` runs capture
+  events; non-analysis runs ignore markers and return empty event pages;
+  hooks (`RequestHandler`, `PatternBlockerUtils`, `TransactionHandler`) are
+  fail-open and inert when no run exists for the device, and never record
+  content or a fabricated TLS outcome. `TransactionHandler` records
+  `CONNECT_TCP` for allowed/forwarded requests (including default-enabled
+  tls-forwarder responses) and `ABORT` only for explicit abort decisions or
+  processor exceptions; `TLS_HANDSHAKE` is always `not_instrumented` in v1.
+  Active runs keep an in-memory ring bounded by `analysis.run.maxEvents`
+  (5000, cap 20000) and `analysis.run.maxEventBytes` (2097152, cap 64 MiB)
+  and persist asynchronously with coalesced per-run batches on one worker via
+  pipelined Redis `RPUSH`/`LTRIM`/`PEXPIREAT` to `analysis:run:{id}:events`
+  (TTL synced to run `expiresAt`); the persistence queue is bounded (default
+  256, cap 4096) with a visible drop counter and final snapshots use pipelined
+  `DEL`/`RPUSH`/`PEXPIREAT`. Overflow drops oldest events and exposes explicit
   `dropped` counts in `progress`/events response and a `SYSTEM` availability
-  marker (`availability: dropped`, `count`). The pre-roll buffer
-  (`analysis.run.preRollSeconds` 120 s, `analysis.run.preRollMaxEvents` 500)
-  exists only while a device analysis run is PENDING/preparing and merges
-  into the run when it starts. End/cancel/expire/interrupt release the
-  in-memory buffers/queued writes while keeping persisted events readable
-  until run TTL removal (404); startup recovery marks active runs
-  `INTERRUPTED` and deletes orphan `analysis:run:{id}:*` sub-keys; Developer
-  Mode deactivation clears buffers and deletes only `analysis:*` keys
-  (unrelated Redis keys untouched).
+  marker (`availability: dropped`, `count`); oversized individual events are
+  not persisted. Service-level `flush()` runs outside the run service lock
+  (bounded 5 s); end/cancel/list-events wait outside the lock. The 2-min/500
+  event pre-roll buffer is reserved for the P4 preparing phase (no dead
+  pre-roll buffer in P0.5; retroactive markers still validate against
+  `preRollSeconds`). End/cancel/expire/interrupt release in-memory
+  buffers/queued writes while keeping persisted events readable until run TTL
+  removal (404); startup recovery marks active runs `INTERRUPTED` and deletes
+  orphan `analysis:run:{id}:*` sub-keys; Developer Mode deactivation clears
+  buffers and deletes only `analysis:*` keys (unrelated Redis keys untouched).
 * Normal cleanup is automatic: startup marks active `PENDING`/`RUNNING` runs
   `INTERRUPTED`; active runs past `endsAt` expire lazily on every accessor
   (`GET /runs/{id}`, list, markers, end/cancel) and via scheduled maintenance

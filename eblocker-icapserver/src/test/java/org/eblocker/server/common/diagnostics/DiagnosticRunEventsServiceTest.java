@@ -25,9 +25,12 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -38,9 +41,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 class DiagnosticRunEventsServiceTest {
@@ -270,6 +276,90 @@ class DiagnosticRunEventsServiceTest {
         DiagnosticEventsResponse events = service.listEvents(active.getId(),
                 new DiagnosticEventQuery(0, null, null, 100));
         assertEquals(1, events.getEvents().size());
+    }
+
+    @Test
+    void nonDeviceAnalysisRunsIgnoreMarkersKeepEmptyEventsAndZeroProgress() {
+        DiagnosticRun run = service.startRun(new DiagnosticRunRequest("DOCTOR_DIAGNOSIS", null, null, null),
+                DiagnosticActor.adminconsole());
+        DiagnosticMarkersResponse response = service.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(clock.instant().toString(), "label"),
+                DiagnosticActor.adminconsole());
+        assertEquals(1, response.getMarkers().size());
+        assertTrue(recorder.flush());
+        assertTrue(store.listEventJson(run.getId()).isEmpty());
+        try (Jedis jedis = pool.getResource()) {
+            assertNull(jedis.get(DiagnosticRunStore.eventsKey(run.getId())));
+        }
+        DiagnosticEventsResponse events = service.listEvents(run.getId(),
+                new DiagnosticEventQuery(0, null, null, 100));
+        assertTrue(events.getEvents().isEmpty());
+        assertTrue(events.getAvailability().isEmpty());
+        assertEquals(0, events.getDropped());
+        DiagnosticRun reloaded = service.getRun(run.getId());
+        assertEquals(0, reloaded.getProgress().getEvents());
+        assertEquals(0, reloaded.getProgress().getDropped());
+    }
+
+    @Test
+    void eventsBeforeStartAreNotCapturedAndCaptureStartsWithRun() {
+        recorder.recordDnsQuery("device-1", "before.example", "A", "test");
+        DiagnosticRun run = service.startRun(new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", null, null),
+                DiagnosticActor.adminconsole());
+        assertEquals(0, recorder.getProgress(run.getId()).getEvents());
+        recorder.recordDnsQuery("device-1", "after.example", "A", "test");
+        assertEquals(1, recorder.getProgress(run.getId()).getEvents());
+    }
+
+    @Test
+    void serviceLockIsNotHeldWhileFlushingEventsOnEnd() throws Exception {
+        recorder.shutdown();
+        recorderExecutor.shutdownNow();
+        recorderExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "diagnostic-events-lock-test");
+            t.setDaemon(true);
+            return t;
+        });
+        DiagnosticRunStore spyStore = spy(store);
+        CountDownLatch appendEntered = new CountDownLatch(1);
+        CountDownLatch releaseAppend = new CountDownLatch(1);
+        doAnswer(inv -> {
+            appendEntered.countDown();
+            if (!releaseAppend.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("append not released");
+            }
+            return inv.callRealMethod();
+        }).when(spyStore).appendEvents(anyString(), anyList(), anyInt(), any());
+        recorder = new DeviceEventRecorder(spyStore, mapper, clock, recorderExecutor,
+                5000, 2097152L, 500, 120L);
+        service = new DiagnosticRunService(registry, spyStore, analysisWindow, deviceService, modeService,
+                new DiagnosticRunAuditLog(), auditStore, recorder, clock, TTL, 2, 30L, 20, 120L, scheduler);
+        DiagnosticRun run = service.startRun(new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", null, null),
+                DiagnosticActor.adminconsole());
+        recorder.recordDnsQuery("device-1", "example.com", "A", "test");
+        assertTrue(appendEntered.await(5, TimeUnit.SECONDS));
+        ExecutorService callers = Executors.newFixedThreadPool(2);
+        try {
+            Future<DiagnosticRun> endFuture = callers.submit(
+                    () -> service.endRun(run.getId(), DiagnosticActor.adminconsole()));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while (recorder.getPendingPersistenceCount() < 2 && System.nanoTime() < deadline) {
+                Thread.sleep(5);
+            }
+            assertTrue(recorder.getPendingPersistenceCount() >= 2, "end did not queue final snapshot");
+            Future<DiagnosticRun> getFuture = callers.submit(() -> service.getRun(run.getId()));
+            DiagnosticRun fetched = getFuture.get(1, TimeUnit.SECONDS);
+            assertEquals(DiagnosticRunState.COMPLETED, fetched.getState());
+            assertFalse(endFuture.isDone(), "end should still be waiting for persistence outside the lock");
+            releaseAppend.countDown();
+            DiagnosticRun ended = endFuture.get(5, TimeUnit.SECONDS);
+            assertEquals(DiagnosticRunState.COMPLETED, ended.getState());
+            assertTrue(recorder.flush());
+            assertEquals(1, store.eventCount(run.getId()));
+        } finally {
+            releaseAppend.countDown();
+            callers.shutdownNow();
+        }
     }
 
     private String stageOf(String json) {

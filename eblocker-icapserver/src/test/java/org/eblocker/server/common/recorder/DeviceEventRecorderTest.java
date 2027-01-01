@@ -37,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
@@ -172,74 +173,139 @@ class DeviceEventRecorderTest {
     }
 
     @Test
-    void preRollExistsOnlyWhilePreparingIsBoundedPerDeviceAndMergesIntoRun() {
-        smallRecorder(5000, 2097152L, 2);
-        DiagnosticRun run = run("run-000000000000000000000003", "device-1", DiagnosticRunState.PENDING, clock.instant());
+    void eventsBeforeRunStartAreIgnoredAndCaptureIsPerActiveDevice() {
+        DiagnosticRun run = run("run-000000000000000000000003", "device-1", DiagnosticRunState.RUNNING, clock.instant());
         assertFalse(recorder.isCapturingDevice("device-1"));
-        recorder.onRunPreparing(run);
+        recorder.recordDnsQuery("device-1", "before-start.example", "A", "test");
+        assertEquals(0, recorder.queryEvents(run, 0, null, null, 10).getEvents().size());
+
+        recorder.onRunStarted(run);
         assertTrue(recorder.isCapturingDevice("device-1"));
         assertFalse(recorder.isCapturingDevice("device-2"));
-
         recorder.recordDnsQuery("device-1", "one.example", "A", "test");
         recorder.recordDnsQuery("device-2", "unrelated.example", "A", "test");
         recorder.recordDnsQuery("device-1", "two.example", "A", "test");
-        recorder.recordDnsQuery("device-1", "three.example", "A", "test");
-        assertEquals(0, recorder.queryEvents(run, 0, null, null, 10).getEvents().size());
-        assertTrue(recorder.getProgress(run.getId()).getDropped() >= 1);
-
-        run.setState(DiagnosticRunState.RUNNING);
-        recorder.onRunStarted(run);
         DeviceEventQueryResult result = recorder.queryEvents(run, 0, null, null, 10);
         assertEquals(2, result.getEvents().size());
         assertEquals(List.of(1L, 2L), result.getEvents().stream().map(DeviceEvent::getSeq).collect(Collectors.toList()));
-        assertEquals("two.example", result.getEvents().get(0).getDomain());
-        assertEquals("three.example", result.getEvents().get(1).getDomain());
+        assertEquals("one.example", result.getEvents().get(0).getDomain());
+        assertEquals("two.example", result.getEvents().get(1).getDomain());
         assertEquals(run.getId(), result.getEvents().get(0).getRunId());
         assertEquals("device-1", result.getEvents().get(0).getDeviceId());
-        assertTrue(result.getDropped() >= 1);
         assertTrue(result.getEvents().stream().noneMatch(e -> "unrelated.example".equals(e.getDomain())));
-
-        recorder.recordDnsQuery("device-1", "four.example", "A", "test");
-        assertEquals(3, recorder.queryEvents(run, 0, null, null, 10).getEvents().size());
 
         recorder.onRunFinished(run);
         assertFalse(recorder.isCapturingDevice("device-1"));
         recorder.recordDnsQuery("device-1", "after-finish.example", "A", "test");
+        recorder.flush();
         DeviceEventQueryResult afterFinish = recorder.queryEvents(run, 0, null, null, 10);
-        assertEquals(3, afterFinish.getEvents().size());
+        assertEquals(2, afterFinish.getEvents().size());
         assertTrue(afterFinish.getEvents().stream().noneMatch(e -> "after-finish.example".equals(e.getDomain())));
     }
 
     @Test
-    void preRollWindowDropsEventsOlderThanPreRollAtMerge() {
-        smallRecorder(5000, 2097152L, 500);
-        DiagnosticRun run = run("run-000000000000000000000004", "device-1", DiagnosticRunState.PENDING, clock.instant());
-        recorder.onRunPreparing(run);
-        recorder.recordDnsQuery("device-1", "old.example", "A", "test");
-        clock.advanceSeconds(121);
-        run.setStartedAt(clock.instant());
-        run.setEndsAt(clock.instant().plusSeconds(600));
-        run.setExpiresAt(clock.instant().plusSeconds(3660));
-        run.setState(DiagnosticRunState.RUNNING);
-        recorder.onRunStarted(run);
-        assertEquals(0, recorder.queryEvents(run, 0, null, null, 10).getEvents().size());
+    void prepTimeEventsAreIgnoredBeCauseP0HasNoPreparingPhase() {
+        DiagnosticRun pending = run("run-000000000000000000000004", "device-1", DiagnosticRunState.PENDING, clock.instant());
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        recorder.recordDnsQuery("device-1", "pending.example", "A", "test");
+        assertEquals(0, recorder.queryEvents(pending, 0, null, null, 10).getEvents().size());
 
-        recorder.recordDnsQuery("device-1", "fresh.example", "A", "test");
-        DeviceEventQueryResult result = recorder.queryEvents(run, 0, null, null, 10);
-        assertEquals(1, result.getEvents().size());
-        assertEquals("fresh.example", result.getEvents().get(0).getDomain());
+        DiagnosticRun doctor = run("run-000000000000000000000005", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        doctor.setTool("DOCTOR_DIAGNOSIS");
+        recorder.onRunStarted(doctor);
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        recorder.recordDnsQuery("device-1", "doctor.example", "A", "test");
+        assertEquals(0, recorder.queryEvents(doctor, 0, null, null, 10).getEvents().size());
     }
 
     @Test
-    void preRollIsIgnoredForWrongToolOrNonPendingRun() {
-        DiagnosticRun doctor = run("run-000000000000000000000005", "device-1", DiagnosticRunState.PENDING, clock.instant());
-        doctor.setTool("DOCTOR_DIAGNOSIS");
-        recorder.onRunPreparing(doctor);
-        assertFalse(recorder.isCapturingDevice("device-1"));
+    void oversizedEventIsDroppedFromRingAndNotPersisted() throws Exception {
+        smallRecorder(100, 500L, 50);
+        DiagnosticRun run = run("run-000000000000000000000006", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        recorder.recordDnsQuery("device-1", "small.example", "A", "test");
+        recorder.recordFilterDecision("device-1", "tracker.example", "blocked", "pattern",
+                "x".repeat(500), 7, "list", 3, null, "test");
+        DeviceEventQueryResult active = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(1, active.getEvents().size());
+        assertEquals(1L, active.getEvents().get(0).getSeq());
+        assertEquals(1, active.getDropped());
+        assertEquals(1, recorder.getProgress(run.getId()).getEvents());
+        assertEquals(1, recorder.getProgress(run.getId()).getDropped());
 
-        DiagnosticRun running = run("run-000000000000000000000006", "device-1", DiagnosticRunState.RUNNING, clock.instant());
-        recorder.onRunPreparing(running);
-        assertFalse(recorder.isCapturingDevice("device-1"));
+        recorder.onRunFinished(run);
+        assertTrue(recorder.flush());
+        List<String> raw = store.listEventJson(run.getId());
+        assertEquals(1, raw.size());
+        assertEquals(1L, seqOf(raw.get(0)));
+        DeviceEventQueryResult finished = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(1, finished.getEvents().size());
+        assertEquals(1L, finished.getEvents().get(0).getSeq());
+        assertEquals(1, finished.getDropped());
+    }
+
+    @Test
+    void configValuesAndQueueCapacityAreClamped() {
+        DeviceEventRecorder clamped = new DeviceEventRecorder(store, mapper, clock, executor,
+                Integer.MAX_VALUE, Long.MAX_VALUE, 500, 120L, Integer.MAX_VALUE);
+        try {
+            assertEquals(DeviceEventRecorder.MAX_EVENTS_LIMIT, clamped.getMaxEvents());
+            assertEquals(DeviceEventRecorder.MAX_EVENT_BYTES_LIMIT, clamped.getMaxEventBytes());
+            assertEquals(DeviceEventRecorder.MAX_PERSISTENCE_QUEUE_CAPACITY, clamped.getPersistenceQueueCapacity());
+        } finally {
+            clamped.shutdown();
+        }
+        DeviceEventRecorder defaults = new DeviceEventRecorder(store, mapper, clock, executor,
+                -1, -1L, 500, 120L, -1);
+        try {
+            assertEquals(DeviceEventRecorder.DEFAULT_MAX_EVENTS, defaults.getMaxEvents());
+            assertEquals(DeviceEventRecorder.DEFAULT_MAX_EVENT_BYTES, defaults.getMaxEventBytes());
+            assertEquals(DeviceEventRecorder.DEFAULT_PERSISTENCE_QUEUE_CAPACITY,
+                    defaults.getPersistenceQueueCapacity());
+        } finally {
+            defaults.shutdown();
+        }
+    }
+
+    @Test
+    void boundedQueueCoalescesPersistenceAndCountsDroppedRequests() throws Exception {
+        DiagnosticRunStore blockingStore = mock(DiagnosticRunStore.class);
+        CountDownLatch appendEntered = new CountDownLatch(1);
+        CountDownLatch releaseAppend = new CountDownLatch(1);
+        doAnswer(inv -> {
+            appendEntered.countDown();
+            assertTrue(releaseAppend.await(5, TimeUnit.SECONDS));
+            return null;
+        }).when(blockingStore).appendEvents(anyString(), any(), anyInt(), any());
+        List<List<String>> replaced = new java.util.concurrent.CopyOnWriteArrayList<>();
+        doAnswer(inv -> {
+            replaced.add(new ArrayList<>(inv.getArgument(1)));
+            return null;
+        }).when(blockingStore).replaceEvents(anyString(), any(), any());
+
+        recorder.shutdown();
+        executor.shutdownNow();
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "device-event-recorder-queue-test");
+            t.setDaemon(true);
+            return t;
+        });
+        recorder = new DeviceEventRecorder(blockingStore, mapper, clock, executor,
+                100, 2097152L, 500, 120L, 1);
+        DiagnosticRun run = run("run-000000000000000000000014", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        recorder.recordDnsQuery("device-1", "one.example", "A", "test");
+        assertTrue(appendEntered.await(5, TimeUnit.SECONDS));
+        recorder.recordDnsQuery("device-1", "two.example", "A", "test");
+        assertTrue(recorder.getPendingPersistenceCount() <= recorder.getPersistenceQueueCapacity() + 1);
+        assertEquals(2, recorder.getPendingPersistenceCount());
+        recorder.onRunFinished(run);
+        assertTrue(recorder.getPersistenceQueueDroppedCount() >= 1);
+        assertTrue(recorder.getPendingPersistenceCount() <= recorder.getPersistenceQueueCapacity() + 1);
+        releaseAppend.countDown();
+        assertTrue(recorder.flush());
+        assertEquals(1, replaced.size());
+        assertEquals(2, replaced.get(0).size());
     }
 
     @Test
@@ -255,6 +321,7 @@ class DeviceEventRecorderTest {
             jedis.set("recording:analysis:key", "keep");
         }
         recorder.onRunFinished(run);
+        assertTrue(recorder.flush());
         assertEquals(10, store.eventCount(run.getId()));
         List<String> raw = store.listEventJson(run.getId());
         assertEquals(List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L),
@@ -361,7 +428,9 @@ class DeviceEventRecorderTest {
     void failOpenWhenRedisStoreThrows() {
         DiagnosticRunStore failingStore = mock(DiagnosticRunStore.class);
         doThrow(new RuntimeException("SECRET_REDIS_FAILURE")).when(failingStore)
-                .appendEvent(anyString(), anyString(), anyInt(), any());
+                .appendEvents(anyString(), any(), anyInt(), any());
+        doThrow(new RuntimeException("SECRET_REDIS_FAILURE")).when(failingStore)
+                .replaceEvents(anyString(), any(), any());
         doThrow(new RuntimeException("SECRET_REDIS_FAILURE")).when(failingStore).listEventJson(anyString());
         DiagnosticRun run = run("run-000000000000000000000011", "device-1", DiagnosticRunState.RUNNING, clock.instant());
         recorder.shutdown();
@@ -426,12 +495,29 @@ class DeviceEventRecorderTest {
     }
 
     @Test
-    void nonDeviceAnalysisRunHasEmptyAvailability() {
+    void nonDeviceAnalysisRunHasEmptyAvailabilityAndIgnoresMarkers() {
         DiagnosticRun run = run("run-000000000000000000000013", "device-1", DiagnosticRunState.RUNNING, clock.instant());
         run.setTool("DOCTOR_DIAGNOSIS");
         recorder.onRunStarted(run);
+        recorder.recordDnsQuery("device-1", "ignored.example", "A", "test");
+        DiagnosticRunMarker marker = new DiagnosticRunMarker("marker-1", clock.instant(), null, clock.instant());
+        recorder.recordPlaybackMarker(run, marker);
+        assertTrue(recorder.flush());
         DeviceEventQueryResult result = recorder.queryEvents(run, 0, null, null, 10);
         assertTrue(result.getAvailability().isEmpty());
+        assertTrue(result.getEvents().isEmpty());
+        assertEquals(0, result.getDropped());
+        assertNull(recorder.getProgress(run.getId()));
+        assertTrue(store.listEventJson(run.getId()).isEmpty());
+    }
+
+    @Test
+    void availabilityAlwaysReportsTlsHandshakeNotInstrumentedPerQ7() {
+        Set<DeviceEventStage> present = java.util.EnumSet.of(DeviceEventStage.TLS_HANDSHAKE);
+        List<DeviceEventStageAvailability> availability = DeviceEventRecorder.availabilityFor(0, present);
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED, availability.stream()
+                .filter(a -> a.getStage() == DeviceEventStage.TLS_HANDSHAKE)
+                .findFirst().orElseThrow().getAvailability());
     }
 
     private DeviceEventAvailability availabilityOf(DeviceEventQueryResult result, DeviceEventStage stage) {

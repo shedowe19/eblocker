@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.Pipeline;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -214,24 +215,59 @@ public class DiagnosticRunStore {
     }
 
     /**
-     * Appends a serialized event to the bounded run event list and trims it to
-     * the given retained count. The list expires with the run.
+     * Appends serialized events to the bounded run event list and trims it to
+     * the given retained count using a single pipelined round trip. The list
+     * expires with the run.
      */
-    public void appendEvent(String runId, String json, int retainCount, Instant expiresAt) {
-        if (runId == null || runId.trim().isEmpty() || json == null) {
-            throw new IllegalArgumentException("Event append requires run id and json");
+    public void appendEvents(String runId, List<String> jsons, int retainCount, Instant expiresAt) {
+        if (runId == null || runId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Event append requires run id");
+        }
+        if (jsons == null || jsons.isEmpty()) {
+            return;
         }
         String key = eventsKey(runId);
         try (Jedis jedis = jedisPool.getResource()) {
-            jedis.rpush(key, json);
+            Pipeline pipeline = jedis.pipelined();
+            pipeline.rpush(key, jsons.toArray(new String[0]));
             if (retainCount <= 0) {
-                jedis.del(key);
+                pipeline.del(key);
             } else {
-                jedis.ltrim(key, -retainCount, -1);
+                pipeline.ltrim(key, -retainCount, -1);
                 if (expiresAt != null) {
-                    jedis.pexpireAt(key, expiresAt.toEpochMilli());
+                    pipeline.pexpireAt(key, expiresAt.toEpochMilli());
                 }
             }
+            pipeline.sync();
+        }
+    }
+
+    public void appendEvent(String runId, String json, int retainCount, Instant expiresAt) {
+        if (json == null) {
+            throw new IllegalArgumentException("Event append requires json");
+        }
+        appendEvents(runId, Collections.singletonList(json), retainCount, expiresAt);
+    }
+
+    /**
+     * Replaces the persisted event list with the given ordered snapshot in a
+     * single pipelined round trip (used for final snapshots on run finish).
+     */
+    public void replaceEvents(String runId, List<String> jsons, Instant expiresAt) {
+        if (runId == null || runId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Event replace requires run id");
+        }
+        String key = eventsKey(runId);
+        try (Jedis jedis = jedisPool.getResource()) {
+            Pipeline pipeline = jedis.pipelined();
+            pipeline.del(key);
+            if (jsons != null && !jsons.isEmpty()) {
+                pipeline.rpush(key, jsons.toArray(new String[0]));
+                if (expiresAt != null) {
+                    pipeline.pexpireAt(key, expiresAt.toEpochMilli());
+                }
+            }
+            pipeline.sync();
         }
     }
 

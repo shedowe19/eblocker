@@ -64,7 +64,10 @@ public final class DeviceEvent {
                        @JsonProperty("rule") DeviceEventRule rule,
                        @JsonProperty("source") String source,
                        @JsonProperty("availability") DeviceEventAvailability availability) {
-        this.v = v <= 0 ? SCHEMA_VERSION : v;
+        if (v != SCHEMA_VERSION) {
+            throw new IllegalArgumentException("Unsupported event schema version");
+        }
+        this.v = v;
         this.seq = seq;
         this.ts = ts;
         this.runId = runId;

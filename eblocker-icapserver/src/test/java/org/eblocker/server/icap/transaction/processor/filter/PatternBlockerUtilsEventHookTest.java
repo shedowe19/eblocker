@@ -47,9 +47,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class PatternBlockerUtilsEventHookTest {
@@ -188,6 +191,7 @@ class PatternBlockerUtilsEventHookTest {
     @Test
     void recorderFailureDoesNotBreakPatternBlockerCounters() {
         DeviceEventRecorder failing = mock(DeviceEventRecorder.class);
+        when(failing.isCapturingDevice(DEVICE_ID)).thenReturn(true);
         doThrow(new RuntimeException("SECRET_FAILURE")).when(failing)
                 .recordFilterDecision(anyString(), anyString(), anyString(), anyString(), any(),
                         any(), any(), any(), any(), anyString());
@@ -197,5 +201,20 @@ class PatternBlockerUtilsEventHookTest {
         utils.countPassedDomain(session, transaction);
         verify(domainRecordingService).log(device, "www.good.com", false, true);
         assertTrue(true);
+    }
+
+    @Test
+    void withoutActiveCaptureSkipsListNameAndProfileLookups() {
+        DeviceEventRecorder inactive = mock(DeviceEventRecorder.class);
+        when(inactive.isCapturingDevice(DEVICE_ID)).thenReturn(false);
+        when(transaction.getUrl()).thenReturn("https://www.good.com/secret?token=SECRET");
+        PatternBlockerUtils utils = new PatternBlockerUtils(true, deviceService, blockedDomainLog,
+                filterStatisticsService, domainRecordingService, filterManager, userService, inactive);
+        utils.countPassedDomain(session, transaction);
+        verify(domainRecordingService).log(device, "www.good.com", false, true);
+        verifyNoInteractions(filterManager);
+        verify(userService, never()).getUserById(anyInt());
+        verify(inactive, never()).recordFilterDecision(anyString(), anyString(), anyString(), anyString(),
+                any(), any(), any(), any(), any(), anyString());
     }
 }

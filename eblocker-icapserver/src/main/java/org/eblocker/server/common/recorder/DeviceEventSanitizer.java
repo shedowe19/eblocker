@@ -15,6 +15,7 @@ public final class DeviceEventSanitizer {
 
     private static final int MAX_DOMAIN_LENGTH = 253;
     private static final int MAX_ANSWERS = 16;
+    private static final long MAX_LATENCY_MS = 86_400_000L;
     private static final Set<String> QTYPE_ALLOWLIST = Set.of(
             "A", "AAAA", "CNAME", "MX", "TXT", "PTR", "NS", "SOA", "SRV", "HTTPS", "SVCB", "ANY");
     private static final Set<String> TRANSPORTS = Set.of("tcp", "udp", "quic");
@@ -141,7 +142,7 @@ public final class DeviceEventSanitizer {
     }
 
     public static Long normalizeLatency(Long latencyMs) {
-        if (latencyMs == null || latencyMs < 0) {
+        if (latencyMs == null || latencyMs < 0 || latencyMs > MAX_LATENCY_MS) {
             return null;
         }
         return latencyMs;

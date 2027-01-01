@@ -25,12 +25,14 @@ import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.recorder.TransactionRecorder;
 import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.system.FatalErrorHandler;
+import org.eblocker.server.common.transaction.Decision;
 import org.eblocker.server.common.util.UrlUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Locale;
 
 @ChannelHandler.Sharable
 @Singleton
@@ -169,27 +171,39 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
                 return;
             }
             int port = portOf(url);
-            boolean https = url != null && url.regionMatches(true, 0, "https://", 0, 8);
-            boolean blocked = transaction.isResponse() && transaction.isComplete();
-            if (blocked) {
-                String reason = "blocked";
-                if (transaction.getFilterResult() != null
-                        && transaction.getFilterResult().getDecision() != null) {
-                    reason = transaction.getFilterResult().getDecision().name().toLowerCase(java.util.Locale.ROOT);
-                } else if (transaction.getDecision() != null) {
-                    reason = transaction.getDecision().name().toLowerCase(java.util.Locale.ROOT);
-                }
-                eventRecorder.recordAbort(deviceId, domain, reason, "icap");
+            Decision abortDecision = explicitAbortDecision(transaction);
+            if (abortDecision != null) {
+                eventRecorder.recordAbort(deviceId, domain,
+                        abortDecision.name().toLowerCase(Locale.ROOT), "icap");
                 return;
             }
+            // Allowed/forwarded requests (including HTTPS responses produced by
+            // the tls-forwarder) are not aborts. icapserver does not observe
+            // origin TCP/TLS handshakes, so v1 records only CONNECT_TCP metadata
+            // here and leaves TLS_HANDSHAKE not_instrumented (Q7).
             eventRecorder.recordConnectTcp(deviceId, domain, port, "tcp", "icap");
-            if (https) {
-                eventRecorder.recordTlsHandshake(deviceId, domain, port, "ok", null, "icap");
-            }
         } catch (RuntimeException e) {
             log.warn("Device event recorder hook failed in transaction handler ({})",
                     e.getClass().getSimpleName());
         }
+    }
+
+    private static Decision explicitAbortDecision(Transaction transaction) {
+        if (transaction.getFilterResult() != null
+                && isAbortDecision(transaction.getFilterResult().getDecision())) {
+            return transaction.getFilterResult().getDecision();
+        }
+        if (isAbortDecision(transaction.getDecision())) {
+            return transaction.getDecision();
+        }
+        return null;
+    }
+
+    private static boolean isAbortDecision(Decision decision) {
+        return decision == Decision.BLOCK
+                || decision == Decision.REDIRECT
+                || decision == Decision.ASK
+                || decision == Decision.NO_CONTENT;
     }
 
     private void recordTransactionAbort(Transaction transaction, String reason) {

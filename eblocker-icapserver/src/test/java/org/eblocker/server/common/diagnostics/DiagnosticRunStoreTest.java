@@ -219,6 +219,30 @@ class DiagnosticRunStoreTest {
     }
 
     @Test
+    void eventsBatchAppendAndReplaceAreOrderedTrimmedAndSetTtl() {
+        Instant expiresAt = Instant.now().plusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        store.appendEvents("run-batch", List.of("{\"seq\":1}", "{\"seq\":2}", "{\"seq\":3}"), 2, expiresAt);
+        assertEquals(List.of("{\"seq\":2}", "{\"seq\":3}"), store.listEventJson("run-batch"));
+        try (Jedis jedis = pool.getResource()) {
+            long ttl = jedis.pttl("analysis:run:run-batch:events");
+            assertTrue(ttl > 0 && ttl <= 3600_000L, "unexpected ttl " + ttl);
+        }
+
+        store.replaceEvents("run-batch", List.of("{\"seq\":4}", "{\"seq\":5}"), expiresAt);
+        assertEquals(List.of("{\"seq\":4}", "{\"seq\":5}"), store.listEventJson("run-batch"));
+        try (Jedis jedis = pool.getResource()) {
+            long ttl = jedis.pttl("analysis:run:run-batch:events");
+            assertTrue(ttl > 0 && ttl <= 3600_000L, "unexpected ttl " + ttl);
+        }
+
+        store.replaceEvents("run-batch", List.of(), expiresAt);
+        assertTrue(store.listEventJson("run-batch").isEmpty());
+        try (Jedis jedis = pool.getResource()) {
+            assertNull(jedis.get("analysis:run:run-batch:events"));
+        }
+    }
+
+    @Test
     void reservedEventsKeyIsRemovedWithRunAndDeleteAllOnlyTouchesAnalysisKeys() {
         Instant now = Instant.now();
         DiagnosticRun run = run("run-1", DiagnosticRunState.COMPLETED, now);

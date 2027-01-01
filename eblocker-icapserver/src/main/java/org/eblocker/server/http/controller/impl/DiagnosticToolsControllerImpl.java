@@ -33,7 +33,10 @@ import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.eblocker.server.http.web.exception.ServiceException;
 
 import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -160,6 +163,7 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
 
     @Override
     public DiagnosticEventsResponse getEvents(Request request, Response response) {
+        rejectDuplicateQueryKeys(request);
         Map<String, String> query = request != null ? request.getQueryStringMap() : null;
         long afterSeq = 0L;
         DeviceEventStage stage = null;
@@ -173,7 +177,7 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
             }
             if (query.containsKey("afterSeq")) {
                 String raw = query.get("afterSeq");
-                if (raw == null || raw.trim().isEmpty()) {
+                if (raw == null || raw.trim().isEmpty() || !raw.trim().matches("[0-9]+")) {
                     throw new BadRequestException(ERROR_INVALID_REQUEST);
                 }
                 try {
@@ -214,7 +218,7 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
             }
             if (query.containsKey("limit")) {
                 String raw = query.get("limit");
-                if (raw == null || raw.trim().isEmpty()) {
+                if (raw == null || raw.trim().isEmpty() || !raw.trim().matches("[0-9]+")) {
                     throw new BadRequestException(ERROR_INVALID_REQUEST);
                 }
                 try {
@@ -229,6 +233,45 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
         }
         return runService.listEvents(request != null ? request.getHeader("id") : null,
                 new DiagnosticEventQuery(afterSeq, stage, domain, limit));
+    }
+
+    private void rejectDuplicateQueryKeys(Request request) {
+        if (request == null) {
+            return;
+        }
+        String path = request.getPath();
+        if (path == null) {
+            return;
+        }
+        int queryStart = path.indexOf('?');
+        if (queryStart < 0) {
+            return;
+        }
+        String query = path.substring(queryStart + 1);
+        int fragment = query.indexOf('#');
+        if (fragment >= 0) {
+            query = query.substring(0, fragment);
+        }
+        if (query.isEmpty()) {
+            return;
+        }
+        Set<String> seen = new HashSet<>();
+        for (String pair : query.split("&", -1)) {
+            if (pair.isEmpty()) {
+                continue;
+            }
+            int equals = pair.indexOf('=');
+            String rawKey = equals >= 0 ? pair.substring(0, equals) : pair;
+            String key;
+            try {
+                key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException e) {
+                throw new BadRequestException(ERROR_INVALID_REQUEST, e);
+            }
+            if (!seen.add(key)) {
+                throw new BadRequestException(ERROR_INVALID_REQUEST);
+            }
+        }
     }
 
     @Override

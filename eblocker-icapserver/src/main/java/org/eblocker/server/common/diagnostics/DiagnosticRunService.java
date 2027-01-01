@@ -353,36 +353,23 @@ public class DiagnosticRunService {
             run.setContext(context);
             run.setOrigin(origin);
             run.setExpiresAt(run.getEndsAt().plusSeconds(runTtlSeconds));
-            boolean preRollPrepared = false;
-            if (eventRecorder != null && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(toolId)) {
-                eventRecorder.onRunPreparing(run);
-                preRollPrepared = true;
-            }
-            try {
-                transition(run, DiagnosticRunState.RUNNING);
+            transition(run, DiagnosticRunState.RUNNING);
 
-                store.save(run);
-                if (preRollPrepared) {
-                    eventRecorder.onRunStarted(run);
-                    preRollPrepared = false;
+            store.save(run);
+            if (eventRecorder != null && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(toolId)) {
+                eventRecorder.onRunStarted(run);
+            }
+            DiagnosticToolRunner runner = runners.get(toolId);
+            if (runner != null) {
+                try {
+                    runner.onStart(run);
+                } catch (RuntimeException e) {
+                    log.warn("Diagnostic tool runner failed to start run {}", run.getId());
+                    markFailedLocked(run);
+                    auditLog.failed(run, auditActor);
+                    recordAudit("FAILED", run, auditActor);
+                    throw e;
                 }
-                DiagnosticToolRunner runner = runners.get(toolId);
-                if (runner != null) {
-                    try {
-                        runner.onStart(run);
-                    } catch (RuntimeException e) {
-                        log.warn("Diagnostic tool runner failed to start run {}", run.getId());
-                        markFailedLocked(run);
-                        auditLog.failed(run, auditActor);
-                        recordAudit("FAILED", run, auditActor);
-                        throw e;
-                    }
-                }
-            } catch (RuntimeException e) {
-                if (preRollPrepared) {
-                    eventRecorder.onRunRemoved(run.getId());
-                }
-                throw e;
             }
             auditLog.started(run, auditActor);
             recordAudit("START", run, auditActor);
@@ -455,6 +442,7 @@ public class DiagnosticRunService {
 
     public DiagnosticRun endRun(String id, DiagnosticActor actor) {
         DiagnosticActor auditActor = actor != null ? actor : DiagnosticActor.adminconsole();
+        DiagnosticRun result;
         synchronized (lock) {
             Instant now = clock.instant();
             DiagnosticRun run = loadForAccessLocked(id, now);
@@ -476,12 +464,15 @@ public class DiagnosticRunService {
             invokeRunner("end", run, runner -> runner.onEnd(run));
             auditLog.completed(run, auditActor);
             recordAudit("END", run, auditActor);
-            return run;
+            result = run;
         }
+        flushEventsOutsideLock();
+        return result;
     }
 
     public DiagnosticRun cancelRun(String id, DiagnosticActor actor) {
         DiagnosticActor auditActor = actor != null ? actor : DiagnosticActor.adminconsole();
+        DiagnosticRun result;
         synchronized (lock) {
             Instant now = clock.instant();
             DiagnosticRun run = loadForAccessLocked(id, now);
@@ -503,15 +494,20 @@ public class DiagnosticRunService {
             invokeRunner("cancel", run, runner -> runner.onCancel(run));
             auditLog.cancelled(run, auditActor);
             recordAudit("CANCEL", run, auditActor);
-            return run;
+            result = run;
         }
+        flushEventsOutsideLock();
+        return result;
     }
 
     public DiagnosticMarkersResponse addMarker(String id, DiagnosticMarkerRequest request, DiagnosticActor actor) {
         DiagnosticActor auditActor = actor != null ? actor : DiagnosticActor.adminconsole();
+        DiagnosticRun run;
+        DiagnosticRunMarker marker;
+        List<DiagnosticRunMarker> markers;
         synchronized (lock) {
             Instant now = clock.instant();
-            DiagnosticRun run = loadForAccessLocked(id, now);
+            run = loadForAccessLocked(id, now);
             DiagnosticMarkerRequest markerRequest = request != null ? request : new DiagnosticMarkerRequest();
             long preRoll = DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool()) ? preRollSeconds : 0L;
             Instant startedAt = run.getStartedAt() != null ? run.getStartedAt() : now;
@@ -542,15 +538,19 @@ public class DiagnosticRunService {
             if (store.markerCount(run.getId()) >= maxMarkers) {
                 throw new ConflictException(ERROR_MARKER_LIMIT);
             }
-            DiagnosticRunMarker marker = new DiagnosticRunMarker(newMarkerId(), at, label, now);
+            marker = new DiagnosticRunMarker(newMarkerId(), at, label, now);
             store.addMarker(run.getId(), marker, maxMarkers, run.getExpiresAt());
-            if (eventRecorder != null) {
-                eventRecorder.recordPlaybackMarker(run, marker);
-            }
-            syncProgressLocked(run);
             auditLog.marker(run, auditActor);
             recordAudit("MARKER", run, auditActor);
-            return new DiagnosticMarkersResponse(run, store.listMarkers(run.getId()));
+            markers = store.listMarkers(run.getId());
+        }
+        if (eventRecorder != null && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+            eventRecorder.recordPlaybackMarker(run, marker);
+        }
+        synchronized (lock) {
+            DiagnosticRun refreshed = loadForAccessLocked(id, clock.instant());
+            syncProgressLocked(refreshed);
+            return new DiagnosticMarkersResponse(refreshed, markers);
         }
     }
 
@@ -563,8 +563,14 @@ public class DiagnosticRunService {
     }
 
     public DiagnosticEventsResponse listEvents(String id, DiagnosticEventQuery query) {
+        DiagnosticRun run;
         synchronized (lock) {
-            DiagnosticRun run = loadForAccessLocked(id, clock.instant());
+            run = loadForAccessLocked(id, clock.instant());
+            syncProgressLocked(run);
+        }
+        flushEventsOutsideLock();
+        synchronized (lock) {
+            run = loadForAccessLocked(id, clock.instant());
             syncProgressLocked(run);
             DiagnosticEventQuery effective = query != null
                     ? query : new DiagnosticEventQuery(0L, null, null, DiagnosticEventQuery.DEFAULT_LIMIT);
@@ -581,6 +587,12 @@ public class DiagnosticRunService {
                         null, false, 0);
             }
             return new DiagnosticEventsResponse(run.getId(), run.getContext(), result);
+        }
+    }
+
+    private void flushEventsOutsideLock() {
+        if (eventRecorder != null) {
+            eventRecorder.flush();
         }
     }
 
