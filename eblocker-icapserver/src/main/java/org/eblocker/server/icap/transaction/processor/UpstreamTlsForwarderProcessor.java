@@ -84,6 +84,7 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
     private static final Logger FILTER_LOG = LoggerFactory.getLogger("FILTER_LOG");
 
     static final String FORWARD_URL_HEADER = "X-eBlocker-Forward-URL";
+    static final String DEVICE_ID_HEADER = "X-eBlocker-Device-Id";
     static final String PROXY_ERROR_HEADER = "X-eBlocker-Proxy-Error";
 
     private static final String DEFAULT_FORWARDER_URL = "http://127.0.0.1:3129/";
@@ -92,6 +93,8 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(25);
     private static final Duration DEFAULT_BODY_TIMEOUT = Duration.ofSeconds(12);
     private static final String BODY_TIMEOUT_THREAD_NAME = "tls-forwarder-body-timeout";
+    private static final java.util.regex.Pattern DEVICE_ID_TOKEN =
+            java.util.regex.Pattern.compile("[A-Za-z0-9._:-]{1,128}");
 
     private static final Set<String> STREAMING_CONTENT_TYPES = Set.of(
             "text/event-stream",
@@ -123,7 +126,8 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
             "x-forwarded-for",
             "forwarded",
             "x-eblocker-session-id",
-            "x-eblocker-forward-url"
+            "x-eblocker-forward-url",
+            "x-eblocker-device-id"
     );
 
     private static final Set<String> HOP_RESP_HEADERS = Set.of(
@@ -239,7 +243,7 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
 
         HttpRequest outboundReq;
         try {
-            outboundReq = buildForwardRequest(url, req);
+            outboundReq = buildForwardRequest(url, req, transaction.getSession());
         } catch (IllegalArgumentException e) {
             log.debug("Skipping tlsfwd for malformed URL {}", url, e);
             return true;
@@ -364,11 +368,15 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
         return hasBodyDeclared && req.content().readableBytes() == 0;
     }
 
-    private HttpRequest buildForwardRequest(String targetUrl, FullHttpRequest req) {
+    private HttpRequest buildForwardRequest(String targetUrl, FullHttpRequest req, Session session) {
         HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(forwarderUri)
                 .timeout(REQUEST_TIMEOUT)
                 .header(FORWARD_URL_HEADER, targetUrl);
+        String deviceId = session != null ? session.getDeviceId() : null;
+        if (deviceId != null && DEVICE_ID_TOKEN.matcher(deviceId.trim()).matches()) {
+            builder.header(DEVICE_ID_HEADER, deviceId.trim());
+        }
 
         for (Map.Entry<String, String> entry : req.headers()) {
             String key = entry.getKey();

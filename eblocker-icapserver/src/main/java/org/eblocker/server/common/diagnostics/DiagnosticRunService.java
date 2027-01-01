@@ -9,6 +9,7 @@ import org.eblocker.server.common.analysis.AnalysisMarker;
 import org.eblocker.server.common.analysis.AnalysisWindow;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.recorder.DeviceEventQueryResult;
+import org.eblocker.server.common.recorder.DeviceEventInstrumentationRegistry;
 import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.recorder.DeviceEventStage;
 import org.eblocker.server.common.startup.SubSystemInit;
@@ -110,6 +111,7 @@ public class DiagnosticRunService {
 
     private final DiagnosticToolRegistry registry;
     private final DiagnosticRunStore store;
+    private volatile DeviceEventInstrumentationRegistry instrumentationRegistry;
     private final AnalysisWindow analysisWindow;
     private final DeviceService deviceService;
     private final DeveloperModeService developerModeService;
@@ -192,6 +194,11 @@ public class DiagnosticRunService {
         if (developerModeService != null) {
             developerModeService.addTeardownListener(this::onDeveloperModeDeactivated);
         }
+    }
+
+    @Inject
+    public void setInstrumentationRegistry(DeviceEventInstrumentationRegistry instrumentationRegistry) {
+        this.instrumentationRegistry = instrumentationRegistry;
     }
 
     /**
@@ -1150,9 +1157,13 @@ public class DiagnosticRunService {
                     effective.getDomain(), effective.getLimit());
         } else {
             boolean deviceAnalysis = DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool());
+            DeviceEventInstrumentationRegistry registrySnapshot = instrumentationRegistry;
+            Set<DeviceEventStage> instrumentedStages = registrySnapshot != null
+                    ? registrySnapshot.instrumentedStages(clock.instant())
+                    : Collections.emptySet();
             result = new DeviceEventQueryResult(Collections.emptyList(),
                     deviceAnalysis
-                            ? DeviceEventRecorder.availabilityFor(0, Collections.emptySet())
+                            ? DeviceEventRecorder.availabilityFor(0, Collections.emptySet(), instrumentedStages)
                             : Collections.emptyList(),
                     null, false, 0);
         }
