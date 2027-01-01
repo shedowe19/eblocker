@@ -64,22 +64,35 @@ network_rx_bytes() {
     ' "$netdev"
 }
 
+# Parse a plain decimal integer in 1..86400. Leading zeros are stripped
+# before arithmetic so absurdly long values cannot wrap. Returns 1 on invalid.
+bounded_uint() {
+    local value=$1
+    if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+        return 1
+    fi
+    value=${value#"${value%%[!0]*}"}
+    if [[ -z "$value" || ${#value} -gt 5 ]]; then
+        return 1
+    fi
+    value=$((10#$value))
+    if (( value < 1 || value > 86400 )); then
+        return 1
+    fi
+    echo "$value"
+}
+
 # Read a positive integer environment setting (1..86400), falling back to the
-# default on invalid, zero or oversized input. Leading zeros are stripped
-# before arithmetic so absurdly long values cannot wrap.
+# default on invalid, zero or oversized input.
 env_uint() {
     local name=$1
     local default=$2
     local value=${!name:-$default}
-    if [[ ! "$value" =~ ^[0-9]+$ ]]; then
-        echo "$default"
-        return 0
-    fi
-    value=${value#"${value%%[!0]*}"}
-    if [[ -z "$value" || ${#value} -gt 5 ]] || (( 10#$value > 86400 )); then
-        echo "$default"
+    local parsed
+    if parsed=$(bounded_uint "$value"); then
+        echo "$parsed"
     else
-        echo "$((10#$value))"
+        echo "$default"
     fi
 }
 
@@ -88,14 +101,73 @@ now_seconds() {
     echo "$SECONDS"
 }
 
-# Quiet-network deferral configuration (systemd EnvironmentFile
-# /etc/default/eblocker-updater); all values are positive integer seconds or
-# KiB/s and fall back to the defaults on invalid input.
+# Quiet-network deferral configuration. Defaults come from environment
+# variables loaded by eblocker-updater.service from the dpkg conffile
+# /etc/default/eblocker-updater; a backend-written settings file may override
+# them at run time (see apply_managed_quiet_settings below). All numeric
+# values are bounded to 1..86400 and fall back to the defaults on invalid
+# input.
+SETTINGS_FILE="${EBLOCKER_UPDATE_SETTINGS_FILE:-/opt/eblocker-icap/updater/settings.conf}"
+QUIET_UPDATE_ENABLED="${EBLOCKER_QUIET_UPDATE:-1}"
 QUIET_UPDATE_MAX_WAIT=$(env_uint EBLOCKER_QUIET_UPDATE_MAX_WAIT 900)
 QUIET_UPDATE_WINDOW=$(env_uint EBLOCKER_QUIET_UPDATE_WINDOW 30)
 QUIET_UPDATE_INTERVAL=$(env_uint EBLOCKER_QUIET_UPDATE_INTERVAL 5)
 QUIET_UPDATE_THRESHOLD_KIB=$(env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8)
 QUIET_UPDATE_THRESHOLD_BYTES=$((QUIET_UPDATE_THRESHOLD_KIB * 1024))
+
+# Apply settings persisted by the admin console without sourcing or eval'ing
+# the file: only whitelisted keys with bounded integers are accepted, and the
+# file must be a small regular file (not a symlink). Malformed or unreadable
+# files are ignored so /etc/default values or built-in defaults stay active.
+apply_managed_quiet_settings() {
+    local file=$SETTINGS_FILE
+    local line key value parsed size
+    if [[ ! -f "$file" || -L "$file" || ! -r "$file" ]]; then
+        return 0
+    fi
+    size=$(wc -c < "$file" 2>/dev/null || echo 0)
+    if [[ ! "$size" =~ ^[0-9]+$ ]] || (( size > 4096 )); then
+        return 0
+    fi
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line=${line%$'\r'}
+        [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+        [[ "$line" == *=* ]] || continue
+        key=${line%%=*}
+        value=${line#*=}
+        key=${key//[[:space:]]/}
+        value=${value//[[:space:]]/}
+        case "$key" in
+            EBLOCKER_QUIET_UPDATE)
+                if [[ "$value" == 0 || "$value" == 1 ]]; then
+                    QUIET_UPDATE_ENABLED=$value
+                fi
+                ;;
+            EBLOCKER_QUIET_UPDATE_MAX_WAIT)
+                if parsed=$(bounded_uint "$value"); then
+                    QUIET_UPDATE_MAX_WAIT=$parsed
+                fi
+                ;;
+            EBLOCKER_QUIET_UPDATE_WINDOW)
+                if parsed=$(bounded_uint "$value"); then
+                    QUIET_UPDATE_WINDOW=$parsed
+                fi
+                ;;
+            EBLOCKER_QUIET_UPDATE_INTERVAL)
+                if parsed=$(bounded_uint "$value"); then
+                    QUIET_UPDATE_INTERVAL=$parsed
+                fi
+                ;;
+            EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB)
+                if parsed=$(bounded_uint "$value"); then
+                    QUIET_UPDATE_THRESHOLD_KIB=$parsed
+                fi
+                ;;
+        esac
+    done < "$file"
+    QUIET_UPDATE_THRESHOLD_BYTES=$((QUIET_UPDATE_THRESHOLD_KIB * 1024))
+}
+apply_managed_quiet_settings
 
 # Arguments: maximum delay, required quiet period, sample period (seconds), bytes/s.
 wait_for_quiet_network() {
@@ -180,29 +252,55 @@ apt-get -y update || {
 }
 
 check_plan
-# Only automatic (timer-triggered) updates are deferred; manual UI/API updates
-# run immediately. Administrators may disable or tune the deferral via
-# /etc/default/eblocker-updater (EnvironmentFile of eblocker-updater.service).
-# Do not hold an apt lock during the wait.
+PLAN_BEFORE_WAIT=$plan
+
+needs_install=0
 needs_wait=0
-if grep -Eq '^(Inst|Remv) ' <<< "$plan" &&
-    grep -E '^(Inst|Remv) ' <<< "$plan" | grep -qvE '^Inst eblocker-lists(:[^ ]+)? '; then
-    needs_wait=1
+if grep -Eq '^(Inst|Remv) ' <<< "$plan"; then
+    needs_install=1
+    if grep -E '^(Inst|Remv) ' <<< "$plan" | grep -qvE '^Inst eblocker-lists(:[^ ]+)? '; then
+        needs_wait=1
+    fi
 fi
+
+# Download package files before waiting for a quiet installation window:
+# download traffic is neither avoided nor deferred, and only installation and
+# restarts are postponed. A failed download aborts without installing.
+if (( needs_install )); then
+    apt-get -y --download-only dist-upgrade || {
+        echo "$ERROR_TAG: Could not download packages for dist-upgrade" >&2
+        exit 1
+    }
+fi
+
+# Only automatic (timer-triggered) updates are deferred; manual UI/API updates
+# run immediately. Administrators may disable or tune the deferral via the
+# admin console API or /etc/default/eblocker-updater. Do not hold an apt lock
+# during the wait.
 if (( needs_wait )); then
-    if [[ "${EBLOCKER_QUIET_UPDATE:-1}" != 1 ]]; then
+    if [[ "$QUIET_UPDATE_ENABLED" != 1 ]]; then
         echo "Update: quiet-network deferral disabled"
     elif (( AUTOMATIC_UPDATE )); then
         wait_for_quiet_network "$QUIET_UPDATE_MAX_WAIT" "$QUIET_UPDATE_WINDOW" "$QUIET_UPDATE_INTERVAL" "$QUIET_UPDATE_THRESHOLD_BYTES" || exit 1
         check_plan
+        if [[ "$plan" != "$PLAN_BEFORE_WAIT" ]]; then
+            echo "Update: package plan changed while waiting, downloading updated packages"
+            apt-get -y --download-only dist-upgrade || {
+                echo "$ERROR_TAG: Could not download packages for dist-upgrade" >&2
+                exit 1
+            }
+            check_plan
+        fi
     else
         echo "Update: manual update, skipping quiet-network deferral"
     fi
 fi
 
-# Perform the upgrade. There is no terminal: never prompt for conffiles
-# (e.g. initramfs.conf during base-OS upgrades); keep the existing config.
-apt-get -y \
+# Perform the upgrade from packages downloaded above. There is no terminal:
+# never prompt for conffiles (e.g. initramfs.conf during base-OS upgrades);
+# keep the existing config. --no-download avoids fetching packages during the
+# installation phase after the quiet wait.
+apt-get -y --no-download \
     -o Dpkg::Options::=--force-confdef \
     -o Dpkg::Options::=--force-confold \
     dist-upgrade || {

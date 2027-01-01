@@ -46,6 +46,11 @@ public class UpdatingStatus {
     private int endHour;
     @SuppressWarnings("unused")
     private int endMin;
+    private boolean quietUpdateEnabled = AutomaticUpdaterConfiguration.DEFAULT_QUIET_UPDATE_ENABLED;
+    private int quietUpdateMaxWait = AutomaticUpdaterConfiguration.DEFAULT_QUIET_UPDATE_MAX_WAIT;
+    private int quietUpdateWindow = AutomaticUpdaterConfiguration.DEFAULT_QUIET_UPDATE_WINDOW;
+    private int quietUpdateInterval = AutomaticUpdaterConfiguration.DEFAULT_QUIET_UPDATE_INTERVAL;
+    private int quietUpdateThresholdKib = AutomaticUpdaterConfiguration.DEFAULT_QUIET_UPDATE_THRESHOLD_KIB;
 
     @JsonProperty
     public boolean isUpdating() {
@@ -144,7 +149,57 @@ public class UpdatingStatus {
             this.beginMin = config.getBeginMin();
             this.endHour = config.getEndHour();
             this.endMin = config.getEndMin();
+            this.quietUpdateEnabled = config.isQuietUpdateEnabled();
+            this.quietUpdateMaxWait = config.getQuietUpdateMaxWait();
+            this.quietUpdateWindow = config.getQuietUpdateWindow();
+            this.quietUpdateInterval = config.getQuietUpdateInterval();
+            this.quietUpdateThresholdKib = config.getQuietUpdateThresholdKib();
         }
+    }
+
+    @JsonProperty
+    public boolean isQuietUpdateEnabled() {
+        return quietUpdateEnabled;
+    }
+
+    public void setQuietUpdateEnabled(boolean quietUpdateEnabled) {
+        this.quietUpdateEnabled = quietUpdateEnabled;
+    }
+
+    @JsonProperty
+    public int getQuietUpdateMaxWait() {
+        return quietUpdateMaxWait;
+    }
+
+    public void setQuietUpdateMaxWait(int quietUpdateMaxWait) {
+        this.quietUpdateMaxWait = quietUpdateMaxWait;
+    }
+
+    @JsonProperty
+    public int getQuietUpdateWindow() {
+        return quietUpdateWindow;
+    }
+
+    public void setQuietUpdateWindow(int quietUpdateWindow) {
+        this.quietUpdateWindow = quietUpdateWindow;
+    }
+
+    @JsonProperty
+    public int getQuietUpdateInterval() {
+        return quietUpdateInterval;
+    }
+
+    public void setQuietUpdateInterval(int quietUpdateInterval) {
+        this.quietUpdateInterval = quietUpdateInterval;
+    }
+
+    @JsonProperty
+    public int getQuietUpdateThresholdKib() {
+        return quietUpdateThresholdKib;
+    }
+
+    public void setQuietUpdateThresholdKib(int quietUpdateThresholdKib) {
+        this.quietUpdateThresholdKib = quietUpdateThresholdKib;
     }
 
     public void setLastAutomaticUpdate(String lastUpdate) {

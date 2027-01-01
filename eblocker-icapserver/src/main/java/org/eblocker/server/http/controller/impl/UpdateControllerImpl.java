@@ -126,7 +126,8 @@ public class UpdateControllerImpl implements UpdateController {
     @Override
     public UpdatingStatus setUpdatingStatus(Request request, Response response) throws IOException, InterruptedException {
         UpdatingStatus status = request.getBodyAs(UpdatingStatus.class);
-        if (systemUpdater.getUpdateStatus() == State.IDLING) {
+        State state = systemUpdater.getUpdateStatus();
+        if (state == State.IDLING) {
             if (status.isUpdating()) {
                 systemUpdater.startUpdate();
                 status.setUpdating(true);
@@ -135,6 +136,9 @@ public class UpdateControllerImpl implements UpdateController {
                 systemUpdater.startUpdateRecovery();
                 status.setRecovering(true);
             }
+        } else if (state == State.UPDATING && status.isUpdating()) {
+            systemUpdater.requestImmediateUpdate();
+            status.setUpdating(true);
         }
         return status;
     }

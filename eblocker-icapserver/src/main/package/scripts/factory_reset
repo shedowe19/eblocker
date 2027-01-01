@@ -119,6 +119,7 @@ rm -f /opt/eblocker-icap/registration/registration.properties
 # Remove all Developer Mode state, access and debug artifacts. Keep the SSH
 # host keys: they are device-specific and regenerated on demand if missing.
 rm -rf /opt/eblocker-icap/developer
+rm -f /opt/eblocker-icap/updater/settings.conf
 # Stop and wipe the developer WireGuard Lite server runtime/keys; peers,
 # endpoint and mode file are removed via Redis/developer dir above.
 if [ -x /opt/eblocker-icap/scripts/wireguard-server-control ]; then

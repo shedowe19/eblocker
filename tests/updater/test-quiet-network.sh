@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Exercise the real decision path and parser in a temporary shell with a fake
-# clock, fake apt and fixture /proc/net/dev files. Deterministic: no wall clock.
+# Exercise the real decision path, parser and managed-settings overlay in a
+# temporary shell with a fake clock, fake apt and fixture /proc/net/dev files.
+# Deterministic: no wall clock.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 target=$root/eblocker-icapserver/src/main/package/bin/install-eblocker-updates.sh
@@ -13,8 +14,9 @@ sed -n '/^CHECK_CMD=/,$p' "$target" > install
 grep -q '^network_rx_bytes()' guard
 grep -q '^wait_for_quiet_network()' guard
 grep -q '^now_seconds()' guard
+grep -q '^apply_managed_quiet_settings()' guard
 grep -q '^check_plan$' install
-grep -q '^# Perform the upgrade.' "$target"
+grep -q '^# Perform the upgrade' "$target"
 
 cat > netdev-fixture <<'EOF'
 Inter-|   Receive                                                |  Transmit
@@ -77,15 +79,68 @@ done
 [[ "$(bash -c 'source ./guard; EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=0000000000000000000000000000000000000008; env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8')" == "8" ]]
 echo "PASS parser"
 
+cat > run-settings <<'EOF'
+set -eu
+source ./guard
+printf '%s|%s|%s|%s|%s\n' "$QUIET_UPDATE_ENABLED" "$QUIET_UPDATE_MAX_WAIT" "$QUIET_UPDATE_WINDOW" "$QUIET_UPDATE_INTERVAL" "$QUIET_UPDATE_THRESHOLD_KIB"
+EOF
+settings() {
+    EBLOCKER_UPDATE_SETTINGS_FILE="$PWD/managed-settings" "$@"
+}
+rm -f managed-settings
+[[ "$(settings bash run-settings)" == "1|900|30|5|8" ]]
+cat > managed-settings <<'EOF'
+# managed
+EBLOCKER_QUIET_UPDATE=0
+EBLOCKER_QUIET_UPDATE_MAX_WAIT=10
+EBLOCKER_QUIET_UPDATE_WINDOW=11
+EBLOCKER_QUIET_UPDATE_INTERVAL=2
+EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=1
+EOF
+[[ "$(settings bash run-settings)" == "0|10|11|2|1" ]]
+[[ "$(settings env EBLOCKER_QUIET_UPDATE_MAX_WAIT=20 bash run-settings)" == "0|10|11|2|1" ]]
+[[ "$(settings env EBLOCKER_QUIET_UPDATE=1 bash run-settings)" == "0|10|11|2|1" ]]
+cat > managed-settings <<'EOF'
+EBLOCKER_QUIET_UPDATE=2
+EBLOCKER_QUIET_UPDATE_MAX_WAIT=0
+EBLOCKER_QUIET_UPDATE_WINDOW=86401
+EBLOCKER_QUIET_UPDATE_INTERVAL=99999999999999999999
+EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=$(touch pwned)
+EOF
+[[ "$(settings env EBLOCKER_QUIET_UPDATE_MAX_WAIT=12 bash run-settings)" == "1|12|30|5|8" ]]
+[[ ! -e pwned ]]
+printf ' # comment\n EBLOCKER_QUIET_UPDATE_WINDOW = 7\r\nEBLOCKER_QUIET_UPDATE=1\n' > managed-settings
+[[ "$(settings bash run-settings)" == "1|900|7|5|8" ]]
+cp managed-settings real-settings
+rm -f managed-settings
+ln -s real-settings managed-settings
+if [[ "$(settings env EBLOCKER_QUIET_UPDATE_MAX_WAIT=15 bash run-settings)" != "1|15|30|5|8" ]]; then
+    echo "FAIL symlinked settings file was applied" >&2
+    exit 1
+fi
+rm -f managed-settings
+head -c 5000 /dev/zero | tr '\0' '#' > managed-settings
+[[ "$(settings bash run-settings)" == "1|900|30|5|8" ]]
+rm -f managed-settings real-settings
+echo "PASS managed settings"
+
 cat > run <<'EOF'
 set -eu
 ERROR_TAG=test
 export EBLOCKER_UPDATE_AUTOMATIC_MARKER="$PWD/automatic-marker"
 export EBLOCKER_UPDATE_NOW_MARKER="$PWD/now-marker"
+export EBLOCKER_UPDATE_SETTINGS_FILE="$PWD/managed-settings"
 fake_now=0
+: > events
 source ./guard
 now_seconds() { echo "$fake_now"; }
+record() { printf '%s %s\n' "$1" "$fake_now" >> events; }
 sleep() {
+    if [[ -e apt.lock ]]; then
+        echo "FAIL: apt lock held during quiet-network wait" >&2
+        exit 99
+    fi
+    : > waited
     if [[ "$scenario" == sleepfail ]]; then return 1; fi
     local next=$((fake_now + $1))
     if [[ "$scenario" == preempt && $next -ge 10 ]]; then
@@ -120,57 +175,97 @@ network_rx_bytes() {
         custom-threshold) echo $((fake_now * 1024)) ;;
         custom-below) echo $((fake_now * 1023)) ;;
         invalid-env|overflow-env) echo $((fake_now * 8192)) ;;
+        managed-maxwait|managed-disabled|managed-invalid|managed-overrides-env|managed-env-fallback)
+            echo $((fake_now * 100000)) ;;
         *) echo 0 ;;
     esac
 }
 apt-get() {
-    if [[ "$*" == "-y update" ]]; then
-        if [[ "$scenario" == updatefail ]]; then return 1; fi
-        return 0
+    local args="$*"
+    local rc=0
+    : > apt.lock
+    if [[ "$args" == "-y update" ]]; then
+        record update
+        if [[ "$scenario" == updatefail ]]; then rc=1; fi
+        rm -f apt.lock
+        return $rc
     fi
-    case "$*" in
+    case "$args" in
         *--just-print*)
-            if [[ "$scenario" == failed ]]; then return 1; fi
-            if [[ "$scenario" == removed && $fake_now -gt 0 ]]; then echo "Remv eblocker-ui"; return; fi
-            if [[ "$scenario" == lists ]]; then echo "Inst eblocker-lists (1)"; return; fi
-            if [[ "$scenario" == empty ]]; then return; fi
-            if [[ "$scenario" == lists_other ]]; then printf 'Inst eblocker-lists (1)\nInst eblocker-icapserver (2)\n'; return; fi
-            echo "Inst eblocker-icapserver (2)" ;;
-        *dist-upgrade*) echo "$fake_now" > installed ;;
+            record plan
+            if [[ "$scenario" == failed ]]; then
+                rc=1
+            elif [[ "$scenario" == removed && $fake_now -gt 0 ]]; then
+                echo "Remv eblocker-ui"
+            elif [[ "$scenario" == planchange && $fake_now -gt 0 ]]; then
+                echo "Inst eblocker-icapserver (3)"
+            elif [[ "$scenario" == lists ]]; then
+                echo "Inst eblocker-lists (1)"
+            elif [[ "$scenario" == empty ]]; then
+                :
+            elif [[ "$scenario" == lists_other ]]; then
+                printf 'Inst eblocker-lists (1)\nInst eblocker-icapserver (2)\n'
+            else
+                echo "Inst eblocker-icapserver (2)"
+            fi
+            ;;
+        *--download-only*)
+            record download
+            if [[ "$scenario" == downloadfail ]]; then rc=1; fi
+            ;;
+        *dist-upgrade*)
+            record install
+            echo "$fake_now" > installed
+            ;;
     esac
+    rm -f apt.lock
+    return $rc
 }
 source ./install
 EOF
 
+fail() {
+    echo "FAIL $*" >&2
+    exit 1
+}
+
 cases=(
-    "idle|30|1||yes"
-    "burst|45|1||yes"
-    "busy|900|1||yes"
-    "maxwait|10|1|EBLOCKER_QUIET_UPDATE_MAX_WAIT=10|yes"
-    "unavailable|0|1||yes"
-    "late-unavailable|5|1||yes"
-    "rollover|35|1||yes"
-    "threshold|900|1||yes"
-    "below|30|1||yes"
-    "custom-threshold|900|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=1|yes"
-    "custom-below|30|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=1|yes"
-    "invalid-env|900|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=abc|yes"
-    "overflow-env|900|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=99999999999999999999|yes"
-    "preempt|10|1||yes"
-    "sleepfail|blocked|1||yes"
-    "empty|0|1||yes"
-    "lists|0|1||yes"
-    "lists_other|30|1||yes"
-    "disabled|0|0||yes"
-    "manual|0|1||no"
-    "removed|blocked|1||yes"
-    "failed|blocked|1||yes"
-    "updatefail|blocked|1||yes"
+    "idle|30|1||yes|"
+    "burst|45|1||yes|"
+    "busy|900|1||yes|"
+    "maxwait|10|1|EBLOCKER_QUIET_UPDATE_MAX_WAIT=10|yes|"
+    "unavailable|0|1||yes|"
+    "late-unavailable|5|1||yes|"
+    "rollover|35|1||yes|"
+    "threshold|900|1||yes|"
+    "below|30|1||yes|"
+    "custom-threshold|900|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=1|yes|"
+    "custom-below|30|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=1|yes|"
+    "invalid-env|900|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=abc|yes|"
+    "overflow-env|900|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=99999999999999999999|yes|"
+    "preempt|10|1||yes|"
+    "sleepfail|blocked|1||yes|"
+    "empty|0|1||yes|"
+    "lists|0|1||yes|"
+    "lists_other|30|1||yes|"
+    "disabled|0|0||yes|"
+    "manual|0|1||no|"
+    "removed|blocked|1||yes|"
+    "failed|blocked|1||yes|"
+    "updatefail|blocked|1||yes|"
+    "downloadfail|blocked|1||yes|"
+    "planchange|30|1||yes|"
+    "managed-maxwait|10|1||yes|EBLOCKER_QUIET_UPDATE_MAX_WAIT=10"
+    "managed-disabled|0|1||yes|EBLOCKER_QUIET_UPDATE=0"
+    "managed-invalid|10|1|EBLOCKER_QUIET_UPDATE_MAX_WAIT=10|yes|EBLOCKER_QUIET_UPDATE_MAX_WAIT=abc"
+    "managed-overrides-env|20|1|EBLOCKER_QUIET_UPDATE_MAX_WAIT=10|yes|EBLOCKER_QUIET_UPDATE_MAX_WAIT=20"
+    "managed-env-fallback|10|1|EBLOCKER_QUIET_UPDATE_MAX_WAIT=10|yes|"
 )
 for item in "${cases[@]}"; do
-    IFS='|' read -r scenario expected enabled extra marker <<< "$item"
-    rm -f installed automatic-marker now-marker
+    IFS='|' read -r scenario expected enabled extra marker managed <<< "$item"
+    rm -f installed automatic-marker now-marker waited events managed-settings
     if [[ $marker == yes ]]; then : > automatic-marker; fi
+    if [[ -n $managed ]]; then printf '%s\n' "$managed" > managed-settings; fi
     env_args=()
     if [[ -n $extra ]]; then env_args=("$extra"); fi
     set +e
@@ -178,24 +273,51 @@ for item in "${cases[@]}"; do
     rc=$?
     set -e
     if [[ $expected == blocked ]]; then
-        [[ $rc -ne 0 && ! -e installed ]] || { echo "FAIL $scenario: expected blocked, rc=$rc" >&2; cat "output-$scenario.log" >&2; exit 1; }
+        [[ $rc -ne 0 && ! -e installed ]] || fail "$scenario: expected blocked, rc=$rc"
+        if [[ $scenario == downloadfail && -e waited ]]; then
+            fail "$scenario: waited after download failure"
+        fi
     else
         if [[ $rc -ne 0 || ! -e installed || $(cat installed) != "$expected" ]]; then
             echo "FAIL $scenario: expected=$expected rc=$rc installed=$(cat installed 2>/dev/null || echo missing)" >&2
             cat "output-$scenario.log" >&2
             exit 1
         fi
+        if [[ $expected != 0 && ! -e waited ]]; then
+            fail "$scenario: expected quiet-network wait but no sleep happened"
+        fi
+        if [[ $expected == 0 && -e waited ]]; then
+            fail "$scenario: slept although installation should proceed immediately"
+        fi
+        install_count=$(awk '$1 == "install" { n++ } END { print n + 0 }' events)
+        [[ $install_count -eq 1 ]] || fail "$scenario: expected one install, got $install_count"
+        install_time=$(awk '$1 == "install" { print $2 }' events)
+        [[ $install_time == "$expected" ]] || fail "$scenario: install at $install_time, expected $expected"
+        download_times=$(awk '$1 == "download" { print $2 }' events)
+        if [[ -n $download_times ]]; then
+            first_download=$(printf '%s\n' "$download_times" | head -n1)
+            [[ $first_download == 0 ]] || fail "$scenario: first download at $first_download, expected before wait at 0"
+        fi
+        case "$scenario" in
+            empty)
+                [[ -z $download_times ]] || fail "$scenario: unexpected download for empty plan"
+                ;;
+            planchange)
+                [[ $(printf '%s\n' "$download_times" | wc -l) -eq 2 ]] || fail "$scenario: expected re-download after plan change"
+                [[ $(printf '%s\n' "$download_times" | tail -n1) == "$expected" ]] || fail "$scenario: re-download not after wait"
+                ;;
+            *)
+                [[ $(printf '%s\n' "$download_times" | grep -c .) -eq 1 ]] || fail "$scenario: expected one download before wait"
+                ;;
+        esac
     fi
     if [[ -e automatic-marker ]]; then
-        echo "FAIL $scenario: automatic-update marker left behind" >&2
-        cat "output-$scenario.log" >&2
-        exit 1
+        fail "$scenario: automatic-update marker left behind"
     fi
     if [[ -e now-marker ]]; then
-        echo "FAIL $scenario: manual-preemption marker left behind" >&2
-        cat "output-$scenario.log" >&2
-        exit 1
+        fail "$scenario: manual-preemption marker left behind"
     fi
+    cp events "events-$scenario"
     echo "PASS $scenario"
 done
 
@@ -205,7 +327,10 @@ grep -q 'Update: waiting for quiet network: network quiet, proceeding after 30 s
 grep -q 'Update: waiting for quiet network: deferral limit reached, proceeding after 900 seconds' output-busy.log
 grep -q 'Update: waiting for quiet network: manual update requested, proceeding after 10 seconds' output-preempt.log
 grep -q 'Update: quiet-network deferral disabled' output-disabled.log
+grep -q 'Update: quiet-network deferral disabled' output-managed-disabled.log
 grep -q 'Could not run apt-get update' output-updatefail.log
+grep -q 'Could not download packages for dist-upgrade' output-downloadfail.log
+grep -q 'Update: package plan changed while waiting, downloading updated packages' output-planchange.log
 grep -q 'Update: traffic counters unavailable, proceeding' output-unavailable.log
 grep -q 'Update: traffic counters unavailable, proceeding' output-late-unavailable.log
 grep -q "Output of 'apt-get -y --just-print dist-upgrade':" output-removed.log

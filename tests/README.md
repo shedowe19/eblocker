@@ -23,19 +23,25 @@ convenience:
   `/var/lib/eblocker-vm/evidence/rpi-auto-expand/`).
 * `updater/` — `test-install-eblocker-updates.sh` static regression test for
   the non-interactive updater `dist-upgrade` conffile options, the
-  `eblocker-icapserver`/`eblocker-ui` removal guard, the manual/automatic
-  update start scripts/marker, the `/etc/default/eblocker-updater`
-  environment wiring and its packaging as a dpkg conffile (`pom.xml` jdeb
-  data entry + directory exclusion); `test-quiet-network.sh` deterministic
-  (fake-clock) tests for the updater's quiet-network deferral decision path,
-  env validation/bounds and `/proc/net/dev` parser (idle/burst/limit,
+  `eblocker-icapserver`/`eblocker-ui` removal guard, download-before-wait
+  ordering (`--download-only` before the wait, `--no-download` install after
+  it), the manual/automatic update start scripts/marker, the
+  `/etc/default/eblocker-updater` environment wiring, the backend-managed
+  settings file parser/security and its packaging as a dpkg conffile
+  (`pom.xml` jdeb data entry + directory exclusion + owned updater settings
+  directory); `test-quiet-network.sh` deterministic (fake-clock) tests for the
+  updater's quiet-network deferral decision path, env validation/bounds,
+  `/proc/net/dev` parser, managed-settings overlay (precedence, invalid
+  values, symlink/oversize rejection, no shell evaluation), download-before-
+  wait ordering, install timing, download failure abort, plan change
+  re-download/recheck, apt-lock absence during waits, (idle/burst/limit,
   thresholds, missing/late counters, rollover, list-only/empty plans, manual
   bypass/preemption, disabled opt-out, removal refusal, marker cleanup on all
   failure paths, overflow/leading-zero env fallback, parser fixtures and
   virtual-interface filtering). Both are run by `.github/workflows/verify.yml`
   (`Test updater scripts`), and the package verification step checks that
   `/etc/default/eblocker-updater` is present and listed in the deb's
-  `conffiles`.
+  `conffiles` and `/opt/eblocker-icap/updater/` is shipped `0750 icapd:icapd`.
 * `proxmox-vm-106/` — Playwright/Chromium UI suites (`ui-nav2.mjs`,
   `ui-functional.mjs`, `ui-controlbar-pause.mjs`, `ui-update-install.mjs`,
   `ui-update-check-final.mjs`, `ui-lists-update.mjs`) and API backup checks

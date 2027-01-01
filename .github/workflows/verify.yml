@@ -213,6 +213,7 @@ jobs:
             opt/eblocker-icap/scripts/developer-signing-public.pem \
             lib/tmpfiles.d/eblocker-developer.conf \
             opt/eblocker-icap/developer/ \
+            opt/eblocker-icap/updater/ \
             etc/default/eblocker-updater \
             opt/eblocker-icap/scripts/updates-start-automatic; do
             grep -qE " \\./${path}$" <<< "$contents" || { echo "::error::missing /${path} in ${deb}"; exit 1; }
@@ -223,6 +224,8 @@ jobs:
             || { echo "::error::/opt/eblocker-icap/developer must be 0700 icapd:icapd in ${deb}"; exit 1; }
           grep -qE '^-rw-r--r-- root/root .* \./lib/tmpfiles\.d/eblocker-developer\.conf$' <<< "$contents" \
             || { echo "::error::/lib/tmpfiles.d/eblocker-developer.conf must be 0644 root:root in ${deb}"; exit 1; }
+          grep -qE '^drwxr-x--- icapd/icapd .* \./opt/eblocker-icap/updater/$' <<< "$contents" \
+            || { echo "::error::/opt/eblocker-icap/updater must be 0750 icapd:icapd in ${deb}"; exit 1; }
           grep -qE '^-rw-r--r-- root/root .* \./etc/default/eblocker-updater$' <<< "$contents" \
             || { echo "::error::/etc/default/eblocker-updater must be 0644 root:root in ${deb}"; exit 1; }
           control_dir="$(mktemp -d)"
