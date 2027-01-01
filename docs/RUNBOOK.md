@@ -1252,13 +1252,43 @@ separately.
   and address remain visible.
 * **Probes and honest limits:** `mode:"path"` probes only eBlocker-owned
   `ipv4.eblocker.org`/`ipv6.eblocker.org`: Tor DNSPort
-  (`127.0.0.1:tor.dns.port`, `scope:"tor_path"`) and host TCP connect port
-  443 (`scope:"host"`). Rows use `over_tor|direct|blocked|unsupported|failed`
-  with timestamps/latency; IPv6 unavailable is `unsupported`; per-probe
-  timeout `tor.probe.timeout.millis` (default 2000 ms, clamped 250..10000).
-  Device-bound leak probes and local Tor TCP/SOCKS probes are not available
-  (`capabilities.deviceBoundLeakProbe=false`, `torTcpEgressProbe=false`);
-  TLS/QUIC bypass is reported as a note, not inspected.
+  (`127.0.0.1:tor.dns.port`, `scope:"tor_path"`), Tor TransPort CONNECT
+  (`127.0.0.1:tor.port`, `method:"tor_transport"`, `scope:"tor_path"`; 2xx
+  `over_tor`, refused/501/502/timeout `blocked`, no payload) and host TCP
+  connect port 443 (`scope:"host"`). Rows use
+  `over_tor|direct|blocked|unsupported|failed` with timestamps/latency; IPv6
+  unavailable is `unsupported`; per-probe timeout
+  `tor.probe.timeout.millis` (default 2000 ms, clamped 250..10000).
+  `torTcpEgressProbe` is true when `tor.port` is configured/wired;
+  `deviceBoundLeakProbe` is true only after the packaged root helper
+  `/opt/eblocker-icap/scripts/eblocker-tor-probe` passes lazy `setup` +
+  self-test triggered inside the developer-gated `TOR_PROBE` (netns
+  `eb-tor-probe`, veth `ebtorp0`/`ebtorp1`, host side without IP, no packet
+  capture; teardown on shutdown/abort plus startup stale cleanup; check
+  `ip netns list`). Before the first successful setup the capability is
+  false with the honest note; a failed setup is retried on the next probe.
+  Helper dependencies: Debian 12 `iproute2` and `python3`. Helper invocation
+  is restricted by real UID (`root`/`icapd`), source IP from
+  `/opt/eblocker-icap/network/tor-strict.state`, destination allowlist
+  `/opt/eblocker-icap/network/tor-probe-targets.json` (eBlocker DNS IP for
+  UDP/53, resolved endpoint literal for TCP/443), and a serialization lock.
+  Local send/no-route errors (`send_failed`/`no_route`), SERVFAIL and
+  unexpected DNS answers map to `failed` rows, never valid blocked evidence;
+  only observed timeout/refused outcomes count. Endpoint literals are
+  pre-resolved before `SETCONF DisableNetwork=1`; lookup failure fails
+  closed (`endpoint_unresolved`), while genuinely unsupported IPv6 (no
+  device/eBlocker IPv6, no global IPv6, or no AAAA record) is flagged
+  `ipv6Unsupported:true`. The helper refuses to overwrite an existing host
+  route/neighbor for the probe source (`source_route_conflict`/
+  `source_neighbor_conflict`) and uses a short-lived host `/32`/`/128` route
+  + permanent veth neighbor while a probe runs (no LAN ARP/ND); traps plus a
+  watchdog `/run/eblocker-tor-probe.state` cleanup handle SIGKILL/restart;
+  inspect `ip route`, `ip neigh` and `ip netns list`, and remove
+  `/run/eblocker-tor-probe.state` only after confirming no probe is active.
+  When unavailable the capability stays false with note
+  `device_bound_probe_unavailable` and device rows are `unsupported
+  (probe_helper_unavailable)`; helper timeout/crash yields `failed` rows and
+  never a pass. TLS/QUIC bypass is reported as a note, not inspected.
 * **Strict-mode abort check (operator warning):** `mode:"strict-abort",
   confirm:true` temporarily interrupts Tor at runtime with
   `SETCONF DisableNetwork=1` and restores the exact previous runtime value in
@@ -1286,19 +1316,35 @@ separately.
   the device settings UI in a later slice; `GET /api/adminconsole/doctor/tor/status`
   reports real `strictMode.state/enforced/failClosed/generation/blocks`).
   `strictModeEnforced` in the abort result comes from the real
-  `TorStrictModeService`: only when strict mode is enabled and enforced for
-  the device do the existing no-direct-answer criteria apply and yield
-  `passed`; otherwise the result honestly reports
-  `strictModeEnforced:false`, `passed:false`,
-  `result:"strict_mode_not_enforced"`. Device-bound leak probes and the
-  local `tor_transport` probe remain deferred
-  (`capabilities.deviceBoundLeakProbe=false`, `torTcpEgressProbe=false`).
-  If restore cannot be verified the result is `restore_failed` and the guard
-  key is kept for retry/startup recovery; if Tor config restores but strict
-  state cannot be confirmed active within the bounded ≤10 s wait inside the
-  15 s restore budget the result is `restore_unverified`; investigate
-  `tor:status:abort-guard` and Tor's runtime `DisableNetwork`
-  (`GETCONF DisableNetwork` via control port) before restarting Tor.
+  `TorStrictModeService`: only when strict mode is enabled, enforced and
+  state `OUTAGE` during the probe do the criteria apply; the run adds
+  device-scope rows (`scope:"device"`,
+  `method:"device_dns"|"device_tcp"`, `phase:"strict_abort"`) for IPv4+IPv6
+  UDP/53 DNS to eBlocker (A `ipv4.eblocker.org`, AAAA `ipv6.eblocker.org`)
+  and TCP/443 to the endpoint literal via the netns/veth helper
+  `eblocker-tor-probe`. `passed` requires verified restore, real strict
+  enforcement, no direct answer on any device/tor-path row, IPv4 device
+  DNS+TCP evidence, and IPv6 evidence or `ipv6Unsupported:true`; host direct
+  egress is informational. Otherwise the result honestly reports
+  `strictModeEnforced:false`/`strict_mode_not_enforced`,
+  `device_probe_unavailable` (helper setup/self-test failed, rows
+  `unsupported probe_helper_unavailable`), `failed` with `probe_error`/
+  `direct_answer_detected`/`probe_incomplete`, or `strict_mode_not_enabled`/
+  `strict_enforcement_not_applied` preconditions without touching Tor. The
+  helper self-tests on first use and its netns/veth is torn down on
+  shutdown/abort; helper timeout/crash never yields a pass and the Tor
+  restore still runs. Device endpoint literals are resolved before the
+  interrupt; local send/no-route/setup failures and unexpected DNS replies
+  are `failed` (never blocked evidence), and failed resolution of a
+  dual-stack target fails closed rather than skipping IPv6. If restore
+  cannot be verified the result is
+  `restore_failed` and the guard key is kept for retry/startup recovery; if
+  Tor config restores but strict state cannot be confirmed active within the
+  bounded ≤10 s wait inside the 15 s restore budget the result is
+  `restore_unverified`; investigate `tor:status:abort-guard` and Tor's
+  runtime `DisableNetwork` (`GETCONF DisableNetwork` via control port)
+  before restarting Tor. Device-scope rows require the fixed DNS names and
+  eBlocker endpoint only; captured traffic is not used.
 * **Result/event/audit:** result is stored in the existing
   `analysis:run:{id}` metadata under the run TTL (`kind:"tor-probe"`, rows,
   latency, strictAbort, torEvent), never in audit. Audit uses existing
@@ -1385,8 +1431,10 @@ separately.
   `tor.strict.recovery.stable-polls=3` (1..10, 0 → default), reference now
   **457**): `tor.status.cache.seconds=3` (1..60), `tor.geoip.v4.file`,
   `tor.geoip.v6.file`, `tor.probe.timeout.millis=2000` (250..10000).
-  Doctor Tor UI toggle (device settings) and device-bound leak probes /
-  `tor_transport` remain deferred to later slices.
+  Device-bound leak probes (`eblocker-tor-probe` netns/veth helper) and
+  `tor_transport` are active without new config keys; slice C UI is in
+  #176. Helper requires `iproute2` + `python3`; route/neighbor conflicts fail
+  closed and crash residue is cleaned by watchdog/startup/reconcile.
 
 ### Developer statistics hub backend (P1, issue #95)
 

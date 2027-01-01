@@ -53,6 +53,8 @@ public class TorStatusService {
     private final TorDisturbanceRing disturbanceRing;
     private final TorProbeHistory probeHistory;
     private final TorStrictModeService strictModeService;
+    private final TorTcpEgressProbeService tcpEgressProbeService;
+    private final TorDeviceLeakProbeService deviceLeakProbeService;
     private final Clock clock;
     private final long cacheSeconds;
     private final int torDnsPort;
@@ -69,7 +71,22 @@ public class TorStatusService {
                             long cacheSeconds,
                             int torDnsPort) {
         this(controlClient, torController, geoIp, deviceService, dnsServer, disturbanceRing,
-                probeHistory, clock, cacheSeconds, torDnsPort, null);
+                probeHistory, clock, cacheSeconds, torDnsPort, null, null, null);
+    }
+
+    public TorStatusService(TorControlClient controlClient,
+                            TorController torController,
+                            TorGeoIpDatabase geoIp,
+                            DeviceService deviceService,
+                            EblockerDnsServer dnsServer,
+                            TorDisturbanceRing disturbanceRing,
+                            TorProbeHistory probeHistory,
+                            Clock clock,
+                            long cacheSeconds,
+                            int torDnsPort,
+                            TorStrictModeService strictModeService) {
+        this(controlClient, torController, geoIp, deviceService, dnsServer, disturbanceRing,
+                probeHistory, clock, cacheSeconds, torDnsPort, strictModeService, null, null);
     }
 
     @Inject
@@ -83,7 +100,9 @@ public class TorStatusService {
                             Clock clock,
                             @Named("tor.status.cache.seconds") long cacheSeconds,
                             @Named("tor.dns.port") int torDnsPort,
-                            TorStrictModeService strictModeService) {
+                            TorStrictModeService strictModeService,
+                            TorTcpEgressProbeService tcpEgressProbeService,
+                            TorDeviceLeakProbeService deviceLeakProbeService) {
         this.controlClient = controlClient;
         this.torController = torController;
         this.geoIp = geoIp;
@@ -92,6 +111,8 @@ public class TorStatusService {
         this.disturbanceRing = disturbanceRing;
         this.probeHistory = probeHistory;
         this.strictModeService = strictModeService;
+        this.tcpEgressProbeService = tcpEgressProbeService;
+        this.deviceLeakProbeService = deviceLeakProbeService;
         this.clock = clock;
         this.cacheSeconds = clampCacheSeconds(cacheSeconds);
         this.torDnsPort = torDnsPort > 0 ? torDnsPort : 9053;
@@ -160,12 +181,17 @@ public class TorStatusService {
         response.capabilities.strictAbortProbe = true;
         response.capabilities.localGeoIp = geoIp != null;
         response.capabilities.controlProtocol = controlClient != null;
-        response.capabilities.deviceBoundLeakProbe = false;
-        response.capabilities.torTcpEgressProbe = false;
+        boolean tcpEgressAvailable = tcpEgressProbeService != null && tcpEgressProbeService.isAvailable();
+        boolean deviceProbeAvailable = deviceLeakProbeService != null && deviceLeakProbeService.isAvailable();
+        response.capabilities.deviceBoundLeakProbe = deviceProbeAvailable;
+        response.capabilities.torTcpEgressProbe = tcpEgressAvailable;
         response.capabilities.strictModeEnforcement = strictModeService != null;
         response.notes.add("tls_quic_bypass_not_inspected");
         response.notes.add("ipv6_not_carried_by_tor");
-        response.notes.add("probes_host_scope_only");
+        if (!deviceProbeAvailable) {
+            response.notes.add("probes_host_scope_only");
+            response.notes.add("device_bound_probe_unavailable");
+        }
         if (strictModeService != null) {
             response.notes.add("strict_mode_enforced");
         } else {

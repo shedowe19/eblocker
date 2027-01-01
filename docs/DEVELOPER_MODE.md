@@ -1171,10 +1171,11 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   the P2 placeholder descriptor (`availability:"available"`,
   `abortSupported:true`, `paramFields:["mode","confirm"]`). `mode:"path"`
   (default) probes eBlocker-owned endpoints `ipv4.eblocker.org`/
-  `ipv6.eblocker.org` only: `tor_dns` via Tor DNSPort (`scope:"tor_path"`)
-  and `direct_host` TCP connect from the host (`scope:"host"`, explicit
-  capability markers `deviceBoundLeakProbe:false`/`torTcpEgressProbe:false`,
-  no faked device-bound results); rows carry outcome
+  `ipv6.eblocker.org` only: `tor_dns` via Tor DNSPort (`scope:"tor_path"`),
+  `tor_transport` TCP-over-Tor via Tor TransPort CONNECT
+  (`127.0.0.1:12346`, `scope:"tor_path"`, `over_tor` only on 2xx CONNECT,
+  `blocked` on refused/501/502/timeout, no payload) and `direct_host` TCP
+  connect from the host (`scope:"host"`); rows carry outcome
   `over_tor|direct|blocked|unsupported|failed`, target, timestamp, latency
   and method; IPv6 unavailable is `unsupported`; TLS/QUIC bypass note
   `tlsQuicBypassNoteKey`; result includes `device{id,usesTor,state}` context
@@ -1210,14 +1211,23 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   connect/auth/read/retry stage) and probe timeouts are clamped to the
   remaining budget; restore uses its own bounded 15 s restore deadline and
   completes before the strict slot is released. `strictModeEnforced` is
-  taken from the real `TorStrictModeService` (enabled && enforced); when the
-  strict device is enabled and enforced during the outage probe the existing
-  no-direct-answer pass criteria apply and may yield `passed`. When weak or
-  pending it honestly reports `strictModeEnforced:false`, `passed:false`,
+  taken from the real `TorStrictModeService` (enabled && enforced && state
+  `OUTAGE` during the probe); strict-abort adds device-scope rows
+  (`phase:"strict_abort"`, `scope:"device"`,
+  `method:"device_dns"|"device_tcp"`) via the root netns/veth helper
+  `eblocker-tor-probe` for IPv4+IPv6 DNS (UDP/53 to eBlocker DNS for
+  `ipv4.eblocker.org` A / `ipv6.eblocker.org` AAAA) and TCP/443 to the
+  endpoint literal IP. Passing requires a verified restore, real strict
+  enforcement, no direct answer on any tor-path or device row, device IPv4
+  DNS+TCP evidence, and IPv6 evidence or `ipv6Unsupported:true`; host direct
+  egress stays informational. When weak or pending it honestly reports
+  `strictModeEnforced:false`, `passed:false`,
   `result:"strict_mode_not_enforced"` (or `failed` on direct answer,
   `timeout`, `aborted`, `restore_failed`, `restore_unverified` when strict
   recovery cannot be confirmed within the bounded restore wait,
-  `unsupported` for control unavailable/already disabled). Confirmation-gated
+  `device_probe_unavailable` when helper setup/self-test failed and rows are
+  `unsupported (probe_helper_unavailable)`, `unsupported` for control
+  unavailable/already disabled). Confirmation-gated
   abort check is bounded by the 30 s run timeout; worker timeout → FAILED
   `adminconsole.diagnostics.error.timeout` with `timedOut:true`/partial
   result; cancel/end/expire keep terminal state and attach partial
@@ -1303,8 +1313,57 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   `strict_enforcement_not_applied`; restore verification requires applied
   ACTIVE + enforcement (not only healthState). Minimal UI/i18n token mappings
   were added so the delivered Doctor Tor card shows enabled/disabled/pending/
-  failed honest labels instead of the old deferred fallback;
-  `deviceBoundLeakProbe`/`torTcpEgressProbe` stay false in this slice.
+  failed honest labels instead of the old deferred fallback.
+* **Strict Tor mode probes (#92 remainder, slice B):**
+  `TorTcpEgressProbeService` probes the local Tor TransPort CONNECT
+  interface for `ipv4.eblocker.org:443` only (`method:"tor_transport"`,
+  `scope:"tor_path"` in path and strict-abort; no payload; capability
+  `torTcpEgressProbe=true` only when `tor.port` is configured/wired).
+  `TorDeviceProbeService` invokes the packaged root helper
+  `/opt/eblocker-icap/scripts/eblocker-tor-probe` through the existing
+  ScriptRunner/`ScriptRunnerUnix` sudo wrapper: lazy idempotent `setup`
+  creates netns `eb-tor-probe` + veth pair (`ebtorp0`/`ebtorp1`, host side
+  has no IP, no packet capture) and self-tests netns/link presence; `probe-v4`
+  / `probe-v6` inject packets with the device source IP (temporary host /32
+  or /128 route + permanent neighbor to the veth peer, cleaned up on exit;
+  no LAN ARP/ND), strict argument validation, bounded timeout, one-line JSON
+  result (`connected|refused|timeout|no_route|answer|refused_dns|servfail|
+  timeout_dns` + latency/addresses); `teardown` removes netns/veth.
+  `TorDeviceLeakProbeService` builds the four device rows; helper setup is
+  triggered lazily inside the developer-gated `TOR_PROBE` (status before
+  first successful setup reports the capability false with the honest
+  unavailable note; setup failure is retried on the next explicit use, not
+  sticky), helper unavailable → capability `deviceBoundLeakProbe=false`,
+  note `device_bound_probe_unavailable`, rows `unsupported
+  (probe_helper_unavailable)`; helper timeout/crash → rows `failed`, restore
+  still runs; teardown on shutdown/abort plus startup stale-artifact cleanup.
+  Helper dependencies: Debian 12 `iproute2` (ip netns/veth/route/neigh) and
+  `python3` (probe sockets, DNS validation, allowlist parsing). Local-send /
+  no-route helper results (`send_failed`/`no_route`), SERVFAIL and
+  non-A/AAAA/unexpected DNS replies (`unexpected_answer`/
+  `unexpected_response`) map to `failed` rows, never valid blocked evidence;
+  only observed `blocked/timeout` or `blocked/refused` counts. DNS replies
+  validate transaction ID, QR bit, connected source address/port and echoed
+  question. Endpoint IPv4/IPv6 literals and eBlocker addresses are
+  pre-resolved/snapshotted before `SETCONF DisableNetwork=1`; a failed
+  lookup fails closed (`failed/endpoint_unresolved`) instead of silently
+  setting `ipv6Unsupported` (only missing device/eBlocker IPv6, no global
+  IPv6 route, or genuinely absent AAAA record marks IPv6 unsupported). The
+  helper enforces caller real-UID `root`/`icapd`, source IP membership in
+  the strict state file, destination membership in the icapd-written 0600
+  `/opt/eblocker-icap/network/tor-probe-targets.json` allowlist (eBlocker
+  DNS IP for UDP/53, resolved endpoint literal for TCP/443), and
+  serializes with `flock`. It refuses to clobber a pre-existing host route/
+  neighbor for the probe source (`source_route_conflict`/
+  `source_neighbor_conflict` fail closed honestly), keeps the temporary host
+  `/32`/`/128` route window minimal, and cleans routes/neighbors/state via
+  EXIT/INT/TERM/HUP traps plus a watchdog process (`/run/eblocker-tor-probe.state`
+  token check) so SIGKILL/restart cleans stale state. Status/`TOR_PROBE`
+  capabilities flip only from real readiness, and `probes_host_scope_only`
+  is omitted once device-bound probes are ready; result adds
+  `strictAbort.deviceBoundLeakProbe`, `ipv6Unsupported` and rows with
+  `scope:"device"`. No new config keys (reference stays 457); helper path is
+  the fixed packaged script. UI labels for these new tokens remain slice C.
 * **Known strict-mode identity/reload residuals:** MAC randomization or a
   MAC change plus a new IP makes the client indistinguishable from a new
   device (new device ID without `torStrictMode`), so it is not protected by
@@ -1313,9 +1372,8 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   firewall MAC/IP DROP is therefore the fail-closed boundary, leaving a
   narrow config-reload window when a newly learned IPv6/IPv4 address is
   allowed through the firewall before the asynchronous CoreDNS reload
-  completes. Slice B/follow-up may defer the firewall DNS allowance until
-  DNS config is applied or add CoreDNS fail-closed handling for strict
-  deployments. ACTIVE-only DHCP exception keeps leases renewing; an expired
+  completes. A follow-up may defer the firewall DNS allowance until DNS config is
+  applied or add CoreDNS fail-closed handling for strict deployments. ACTIVE-only DHCP exception keeps leases renewing; an expired
   lease in OUTAGE or a DHCP server reachable only by unicast outside
   broadcast/eBlocker/gateway destinations remains blocked (documented
   tradeoff).
@@ -1329,11 +1387,17 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   `tor.strict.recovery.stable-polls=3` (1..10, 0 → default). Redis keys:
   `tor:status:events`, internal `tor:status:abort-guard`, informational
   `tor:strict:state`.
-* **Deferred (honest):** Doctor Tor UI/i18n and VPN/Tor hub live telemetry;
-  device-bound leak probes via netns/veth helper and local `tor_transport`
-  Tor TCP egress probe (next slices; capabilities stay false with honest
-  notes); strict-abort device-scope rows; #99 `DEVICE_ANALYSIS` remains
-  placeholder.
+* **Deferred/residuals (honest):** slice C Tor UI landed separately in
+  #176; VPN/Tor hub live telemetry; UDP/53-over-TCP variant for device DNS
+  probes (UDP evidence used to stay inside the 30 s probe budget); #99
+  `DEVICE_ANALYSIS` remains placeholder. Device probes use a brief host
+  `/32`/`/128` route + permanent veth neighbor while a probe runs (never
+  overwriting an existing route/neighbor; conflict fails closed; watchdog/
+  stale cleanup removes crash residue; brief host→probed-IP redirection
+  window documented). Helper policy requires strict-state source allowlisting;
+  local processes other than root/icapd are rejected by the real-UID check;
+  a compromised `icapd` could still call the wrapper (existing root-helper
+  trust model). `iproute2`+`python3` are required on the appliance.
 
 ### P1 statistics hub backend (issue #95)
 

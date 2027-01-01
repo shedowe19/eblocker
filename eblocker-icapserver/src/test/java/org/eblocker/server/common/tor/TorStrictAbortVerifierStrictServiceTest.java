@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -31,6 +32,29 @@ class TorStrictAbortVerifierStrictServiceTest {
         return new TorPathProbeService((name, type, timeout) -> "1.0.0.0 60 IN A 192.0.2.1\n",
                 (target, port, family, timeout) -> new TorPathProbeService.TcpProbeResult(true, "direct", null),
                 () -> true, 200, clock, "ipv4.eblocker.org", "ipv6.eblocker.org");
+    }
+
+    private TorDeviceLeakProbeService blockedDeviceProbe(Clock clock) {
+        TorDeviceLeakProbeService probe = mock(TorDeviceLeakProbeService.class);
+        TorDeviceLeakProbeService.ProbeOutcome outcome = new TorDeviceLeakProbeService.ProbeOutcome();
+        outcome.available = true;
+        for (String family : new String[]{"ipv4", "ipv6"}) {
+            for (String method : new String[]{"device_dns", "device_tcp"}) {
+                TorProbeRow row = new TorProbeRow();
+                row.phase = "strict_abort";
+                row.family = family;
+                row.target = "ipv4".equals(family) ? "ipv4.eblocker.org" : "ipv6.eblocker.org";
+                row.method = method;
+                row.scope = "device";
+                row.outcome = "blocked";
+                row.reason = "timeout";
+                row.directAnswer = false;
+                row.at = clock.instant().toString();
+                outcome.rows.add(row);
+            }
+        }
+        when(probe.probe(anyString(), anyString(), any())).thenReturn(outcome);
+        return probe;
     }
 
     private ProbeControl control(Clock clock) {
@@ -120,7 +144,8 @@ class TorStrictAbortVerifierStrictServiceTest {
         TorStrictAbortVerifierTest.FakeControl control = new TorStrictAbortVerifierTest.FakeControl(CLOCK);
 
         TorProbeExecution.StrictAbortOutcome outcome = new TorStrictAbortVerifier(control,
-                blockedProbeService(CLOCK), null, strict).verify("run-ok", "device-1", control(CLOCK), true);
+                blockedProbeService(CLOCK), null, strict, blockedDeviceProbe(CLOCK), 10_000L)
+                .verify("run-ok", "device-1", control(CLOCK), true);
         assertTrue(outcome.passed);
         assertEquals("passed", outcome.result);
         assertTrue(outcome.strictModeEnforced);

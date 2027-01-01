@@ -15,12 +15,14 @@ import java.util.List;
  * GETCONF, with a Redis crash-recovery guard). Saved Tor settings (torrc,
  * Redis exit countries, device routing) are never edited.
  *
- * <p>Honest capability note: per-device fail-closed routing enforcement is
- * not part of this increment ("no changes to Tor routing behaviour"); the
- * verification therefore reports {@code strictModeEnforced=false} and
- * {@code passed=false} unless a future enforcement layer enables it. Host
- * TCP probes have {@code scope=host} and are reported separately; only the
- * Tor-path DNS probe rows count as device-path direct-answer evidence.</p>
+ * <p>Honest capability note: the verification requires strict mode to be
+ * enabled, enforced and applied for the target device with global state
+ * {@code ACTIVE} before interrupting Tor. Device-bound probes use the
+ * netns/veth root helper ({@code scope=device}); host TCP probes remain
+ * informational. Passing requires real device-bound IPv4 (and IPv6 unless
+ * genuinely unavailable, flagged as {@code ipv6Unsupported}) evidence with
+ * no direct answer, real strict enforcement during the outage and a verified
+ * Tor plus strict-state restore.</p>
  */
 @Singleton
 public class TorStrictAbortVerifier {
@@ -35,20 +37,30 @@ public class TorStrictAbortVerifier {
     private final TorPathProbeService pathProbeService;
     private final TorAbortGuardStore guardStore;
     private final TorStrictModeService strictModeService;
+    private final TorDeviceLeakProbeService deviceLeakProbeService;
     private final long strictRestoreWaitMillis;
 
     public TorStrictAbortVerifier(TorControlClient controlClient,
                                   TorPathProbeService pathProbeService,
                                   TorAbortGuardStore guardStore) {
-        this(controlClient, pathProbeService, guardStore, null, STRICT_RESTORE_WAIT_MILLIS);
+        this(controlClient, pathProbeService, guardStore, null, null, STRICT_RESTORE_WAIT_MILLIS);
+    }
+
+    public TorStrictAbortVerifier(TorControlClient controlClient,
+                                  TorPathProbeService pathProbeService,
+                                  TorAbortGuardStore guardStore,
+                                  TorStrictModeService strictModeService) {
+        this(controlClient, pathProbeService, guardStore, strictModeService, null, STRICT_RESTORE_WAIT_MILLIS);
     }
 
     @Inject
     public TorStrictAbortVerifier(TorControlClient controlClient,
                                   TorPathProbeService pathProbeService,
                                   TorAbortGuardStore guardStore,
-                                  TorStrictModeService strictModeService) {
-        this(controlClient, pathProbeService, guardStore, strictModeService, STRICT_RESTORE_WAIT_MILLIS);
+                                  TorStrictModeService strictModeService,
+                                  TorDeviceLeakProbeService deviceLeakProbeService) {
+        this(controlClient, pathProbeService, guardStore, strictModeService,
+                deviceLeakProbeService, STRICT_RESTORE_WAIT_MILLIS);
     }
 
     TorStrictAbortVerifier(TorControlClient controlClient,
@@ -56,10 +68,20 @@ public class TorStrictAbortVerifier {
                            TorAbortGuardStore guardStore,
                            TorStrictModeService strictModeService,
                            long strictRestoreWaitMillis) {
+        this(controlClient, pathProbeService, guardStore, strictModeService, null, strictRestoreWaitMillis);
+    }
+
+    TorStrictAbortVerifier(TorControlClient controlClient,
+                           TorPathProbeService pathProbeService,
+                           TorAbortGuardStore guardStore,
+                           TorStrictModeService strictModeService,
+                           TorDeviceLeakProbeService deviceLeakProbeService,
+                           long strictRestoreWaitMillis) {
         this.controlClient = controlClient;
         this.pathProbeService = pathProbeService;
         this.guardStore = guardStore;
         this.strictModeService = strictModeService;
+        this.deviceLeakProbeService = deviceLeakProbeService;
         this.strictRestoreWaitMillis = Math.max(0L, strictRestoreWaitMillis);
     }
 
@@ -72,7 +94,8 @@ public class TorStrictAbortVerifier {
                 ? strictModeService.isStrictModeEnforced(deviceId)
                 : strictModeEnforced;
         if (strictModeService != null) {
-            outcome.strictState = strictModeService.getState().token();
+            TorPathState state = strictModeService.getState();
+            outcome.strictState = state != null ? state.token() : null;
         }
         outcome.executed = false;
         outcome.timedOut = control != null ? control.isTimedOut() : Boolean.FALSE;
@@ -103,6 +126,19 @@ public class TorStrictAbortVerifier {
                 return outcome;
             }
             outcome.strictModeEnforced = true;
+        }
+
+        // Resolve/capture endpoint literals and eBlocker addresses before
+        // interrupting Tor so an outage DNS failure cannot silently skip
+        // IPv6 evidence (F2: resolution failure fails closed).
+        TorDeviceLeakProbeService.PreparedProbe preparedProbe = null;
+        if (deviceLeakProbeService != null) {
+            try {
+                preparedProbe = deviceLeakProbeService.prepare(deviceId,
+                        TorDeviceLeakProbeService.PHASE_STRICT_ABORT);
+            } catch (RuntimeException e) {
+                preparedProbe = null;
+            }
         }
 
         TorControlClient.ConfResult previous = controlClient.getConf("DisableNetwork");
@@ -145,6 +181,7 @@ public class TorStrictAbortVerifier {
         }
 
         boolean setAttempted = false;
+        boolean probeError = false;
         try {
             // Any SETCONF attempt may have changed Tor runtime state, even if
             // the reply is lost or the follow-up verification fails; the
@@ -189,9 +226,11 @@ public class TorStrictAbortVerifier {
                     }
                 }
                 List<TorProbeRow> rows = pathProbeService.probeFamilies("strict_abort", true, control);
-                outcome.rows = rows != null ? rows : new ArrayList<>();
+                outcome.rows = rows != null ? new ArrayList<>(rows) : new ArrayList<>();
+                probeDeviceRows(outcome, deviceId, preparedProbe, control);
             }
         } catch (RuntimeException e) {
+            probeError = true;
             outcome.result = "failed";
             outcome.reason = "probe_error";
             log.warn("Strict-mode abort verification failed: {}", e.getClass().getSimpleName());
@@ -218,6 +257,14 @@ public class TorStrictAbortVerifier {
                     guardStore.endActiveRun(runId);
                 }
                 verifyStrictRestore(outcome, deviceId, restoreDeadline);
+                if (deviceLeakProbeService != null && (probeError
+                        || (control != null && (control.isAborted() || control.isTimedOut())))) {
+                    try {
+                        deviceLeakProbeService.teardown();
+                    } catch (RuntimeException e) {
+                        log.warn("Device probe teardown after abort failed: {}", e.getClass().getSimpleName());
+                    }
+                }
             }
         }
 
@@ -226,6 +273,64 @@ public class TorStrictAbortVerifier {
         }
         computeProbeOutcome(outcome, control, strictModeEnforced);
         return outcome;
+    }
+
+    private void probeDeviceRows(TorProbeExecution.StrictAbortOutcome outcome,
+                                 String deviceId,
+                                 TorDeviceLeakProbeService.PreparedProbe preparedProbe,
+                                 ProbeControl control) {
+        List<TorProbeRow> deviceRows = new ArrayList<>();
+        if (deviceLeakProbeService != null) {
+            TorDeviceLeakProbeService.ProbeOutcome deviceOutcome = null;
+            try {
+                deviceOutcome = preparedProbe != null
+                        ? deviceLeakProbeService.probe(preparedProbe, control)
+                        : deviceLeakProbeService.probe(deviceId,
+                                TorDeviceLeakProbeService.PHASE_STRICT_ABORT, control);
+            } catch (RuntimeException e) {
+                deviceOutcome = null;
+            }
+            if (deviceOutcome != null) {
+                outcome.deviceBoundLeakProbe = deviceOutcome.available;
+                if (deviceOutcome.ipv6Unsupported) {
+                    outcome.ipv6Unsupported = Boolean.TRUE;
+                }
+                if (deviceOutcome.rows != null) {
+                    deviceRows.addAll(deviceOutcome.rows);
+                }
+            }
+        }
+        if (deviceRows.isEmpty()) {
+            addUnsupportedDeviceRows(deviceRows);
+        }
+        outcome.rows.addAll(deviceRows);
+    }
+
+    private void addUnsupportedDeviceRows(List<TorProbeRow> rows) {
+        addUnsupportedDeviceRow(rows, "ipv4", TorPathProbeService.TARGET_IPV4,
+                TorPathProbeService.METHOD_DEVICE_DNS);
+        addUnsupportedDeviceRow(rows, "ipv4", TorPathProbeService.TARGET_IPV4,
+                TorPathProbeService.METHOD_DEVICE_TCP);
+        addUnsupportedDeviceRow(rows, "ipv6", TorPathProbeService.TARGET_IPV6,
+                TorPathProbeService.METHOD_DEVICE_DNS);
+        addUnsupportedDeviceRow(rows, "ipv6", TorPathProbeService.TARGET_IPV6,
+                TorPathProbeService.METHOD_DEVICE_TCP);
+    }
+
+    private void addUnsupportedDeviceRow(List<TorProbeRow> rows, String family,
+                                         String target, String method) {
+        TorProbeRow row = new TorProbeRow();
+        row.phase = "strict_abort";
+        row.family = family;
+        row.target = target;
+        row.method = method;
+        row.scope = TorPathProbeService.SCOPE_DEVICE;
+        row.outcome = TorPathProbeService.OUTCOME_UNSUPPORTED;
+        row.reason = TorDeviceLeakProbeService.REASON_PROBE_HELPER_UNAVAILABLE;
+        row.detailKey = "adminconsole.doctor.tor.probe.detail."
+                + TorDeviceLeakProbeService.REASON_PROBE_HELPER_UNAVAILABLE;
+        row.directAnswer = false;
+        rows.add(row);
     }
 
     private void verifyStrictRestore(TorProbeExecution.StrictAbortOutcome outcome,
@@ -276,40 +381,71 @@ public class TorStrictAbortVerifier {
         outcome.timedOut = timedOut;
         outcome.abortReason = control != null ? control.getAbortReason() : null;
 
-        boolean anyTorPathDirectAnswer = false;
+        boolean anyDirectAnswer = false;
         boolean hostDirectEgress = false;
         Boolean ipv4Seen = null;
         Boolean ipv6Seen = null;
+        boolean deviceRowFailed = false;
+        boolean ipv4DnsValid = false;
+        boolean ipv4TcpValid = false;
+        boolean ipv6DnsValid = false;
+        boolean ipv6TcpValid = false;
+        boolean ipv6Unsupported = Boolean.TRUE.equals(outcome.ipv6Unsupported);
         for (TorProbeRow row : outcome.rows) {
             if (row == null) {
                 continue;
             }
             boolean torPath = TorPathProbeService.SCOPE_TOR_PATH.equals(row.scope);
-            if (torPath && Boolean.TRUE.equals(row.directAnswer)) {
-                anyTorPathDirectAnswer = true;
+            boolean deviceScope = TorPathProbeService.SCOPE_DEVICE.equals(row.scope);
+            boolean direct = Boolean.TRUE.equals(row.directAnswer);
+            if ((torPath || deviceScope) && direct) {
+                anyDirectAnswer = true;
             }
             if (TorPathProbeService.SCOPE_HOST.equals(row.scope)
                     && TorPathProbeService.OUTCOME_DIRECT.equals(row.outcome)) {
                 hostDirectEgress = true;
             }
-            if (torPath) {
+            if (torPath || deviceScope) {
                 if ("ipv4".equals(row.family)) {
                     ipv4Seen = ipv4Seen == null ? Boolean.TRUE : ipv4Seen;
-                    if (Boolean.TRUE.equals(row.directAnswer)) {
+                    if (direct) {
                         ipv4Seen = Boolean.FALSE;
                     }
                 } else if ("ipv6".equals(row.family)) {
                     ipv6Seen = ipv6Seen == null ? Boolean.TRUE : ipv6Seen;
-                    if (Boolean.TRUE.equals(row.directAnswer)) {
+                    if (direct) {
                         ipv6Seen = Boolean.FALSE;
                     }
                 }
             }
+            if (deviceScope) {
+                if (TorPathProbeService.OUTCOME_FAILED.equals(row.outcome)) {
+                    deviceRowFailed = true;
+                }
+                boolean validRow = isObservedBlockedDeviceRow(row);
+                if ("ipv4".equals(row.family)) {
+                    if (validRow && TorPathProbeService.METHOD_DEVICE_DNS.equals(row.method)) {
+                        ipv4DnsValid = true;
+                    } else if (validRow && TorPathProbeService.METHOD_DEVICE_TCP.equals(row.method)) {
+                        ipv4TcpValid = true;
+                    }
+                } else if ("ipv6".equals(row.family)) {
+                    if (TorPathProbeService.OUTCOME_UNSUPPORTED.equals(row.outcome)
+                            && TorDeviceLeakProbeService.REASON_IPV6_UNAVAILABLE.equals(row.reason)) {
+                        ipv6Unsupported = true;
+                    } else if (validRow && TorPathProbeService.METHOD_DEVICE_DNS.equals(row.method)) {
+                        ipv6DnsValid = true;
+                    } else if (validRow && TorPathProbeService.METHOD_DEVICE_TCP.equals(row.method)) {
+                        ipv6TcpValid = true;
+                    }
+                }
+            }
         }
-        outcome.directAnswerDetected = anyTorPathDirectAnswer;
+        outcome.directAnswerDetected = anyDirectAnswer;
         outcome.hostDirectEgressDetected = hostDirectEgress;
         outcome.ipv4NoDirectAnswer = ipv4Seen;
         outcome.ipv6NoDirectAnswer = ipv6Seen;
+        outcome.ipv6Unsupported = ipv6Unsupported ? Boolean.TRUE : outcome.ipv6Unsupported;
 
         if (outcome.restoreError != null) {
             outcome.passed = false;
@@ -347,13 +483,13 @@ public class TorStrictAbortVerifier {
             outcome.passed = false;
             return;
         }
-        boolean noDirectAnswer = !anyTorPathDirectAnswer
+        boolean noDirectAnswer = !anyDirectAnswer
                 && !Boolean.FALSE.equals(outcome.ipv4NoDirectAnswer)
                 && !Boolean.FALSE.equals(outcome.ipv6NoDirectAnswer);
         if (!noDirectAnswer) {
             outcome.passed = false;
             outcome.result = "failed";
-            outcome.reason = anyTorPathDirectAnswer ? "direct_answer_detected" : "probe_incomplete";
+            outcome.reason = anyDirectAnswer ? "direct_answer_detected" : "probe_incomplete";
             return;
         }
         if (!outcome.strictModeEnforced) {
@@ -362,9 +498,44 @@ public class TorStrictAbortVerifier {
             outcome.reason = "strict_mode_not_enforced";
             return;
         }
+        if (!outcome.deviceBoundLeakProbe) {
+            outcome.passed = false;
+            outcome.result = "device_probe_unavailable";
+            outcome.reason = "device_probe_unavailable";
+            return;
+        }
+        if (deviceRowFailed) {
+            outcome.passed = false;
+            outcome.result = "failed";
+            outcome.reason = "probe_error";
+            return;
+        }
+        boolean ipv4EvidenceOk = ipv4DnsValid && ipv4TcpValid;
+        boolean ipv6EvidenceOk = ipv6Unsupported || (ipv6DnsValid && ipv6TcpValid);
+        if (!Boolean.TRUE.equals(outcome.ipv4NoDirectAnswer)
+                || !Boolean.TRUE.equals(outcome.ipv6NoDirectAnswer)
+                || !ipv4EvidenceOk || !ipv6EvidenceOk) {
+            outcome.passed = false;
+            outcome.result = "failed";
+            outcome.reason = "probe_incomplete";
+            return;
+        }
         outcome.passed = true;
         outcome.result = "passed";
         outcome.reason = null;
+    }
+
+    /**
+     * Only an observed blocked/timeout outcome after the probe packet was
+     * actually sent counts as no-direct-answer device evidence. Local
+     * send/no-route/setup errors are mapped to failed rows by the leak-probe
+     * service and must never satisfy the pass criteria.
+     */
+    static boolean isObservedBlockedDeviceRow(TorProbeRow row) {
+        if (row == null || !TorPathProbeService.OUTCOME_BLOCKED.equals(row.outcome)) {
+            return false;
+        }
+        return "timeout".equals(row.reason) || "refused".equals(row.reason);
     }
 
     private RestoreResult restorePrevious(boolean previousPresent, String previousValue) {

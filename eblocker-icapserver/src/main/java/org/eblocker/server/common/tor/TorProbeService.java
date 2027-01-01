@@ -36,6 +36,8 @@ public class TorProbeService {
     private final DeviceService deviceService;
     private final Clock clock;
     private final TorStrictModeService strictModeService;
+    private final TorDeviceLeakProbeService deviceLeakProbeService;
+    private final TorTcpEgressProbeService tcpEgressProbeService;
 
     public TorProbeService(TorStatusService statusService,
                            TorPathProbeService pathProbeService,
@@ -43,7 +45,31 @@ public class TorProbeService {
                            TorProbeHistory probeHistory,
                            DeviceService deviceService,
                            Clock clock) {
-        this(statusService, pathProbeService, abortVerifier, probeHistory, deviceService, clock, null);
+        this(statusService, pathProbeService, abortVerifier, probeHistory, deviceService, clock,
+                null, null, null);
+    }
+
+    public TorProbeService(TorStatusService statusService,
+                           TorPathProbeService pathProbeService,
+                           TorStrictAbortVerifier abortVerifier,
+                           TorProbeHistory probeHistory,
+                           DeviceService deviceService,
+                           Clock clock,
+                           TorStrictModeService strictModeService) {
+        this(statusService, pathProbeService, abortVerifier, probeHistory, deviceService, clock,
+                strictModeService, null, null);
+    }
+
+    public TorProbeService(TorStatusService statusService,
+                           TorPathProbeService pathProbeService,
+                           TorStrictAbortVerifier abortVerifier,
+                           TorProbeHistory probeHistory,
+                           DeviceService deviceService,
+                           Clock clock,
+                           TorStrictModeService strictModeService,
+                           TorDeviceLeakProbeService deviceLeakProbeService) {
+        this(statusService, pathProbeService, abortVerifier, probeHistory, deviceService, clock,
+                strictModeService, deviceLeakProbeService, null);
     }
 
     @Inject
@@ -53,7 +79,9 @@ public class TorProbeService {
                            TorProbeHistory probeHistory,
                            DeviceService deviceService,
                            Clock clock,
-                           TorStrictModeService strictModeService) {
+                           TorStrictModeService strictModeService,
+                           TorDeviceLeakProbeService deviceLeakProbeService,
+                           TorTcpEgressProbeService tcpEgressProbeService) {
         this.statusService = statusService;
         this.pathProbeService = pathProbeService;
         this.abortVerifier = abortVerifier;
@@ -61,6 +89,8 @@ public class TorProbeService {
         this.deviceService = deviceService;
         this.clock = clock;
         this.strictModeService = strictModeService;
+        this.deviceLeakProbeService = deviceLeakProbeService;
+        this.tcpEgressProbeService = tcpEgressProbeService;
     }
 
     public static String normalizeMode(String mode) {
@@ -85,12 +115,22 @@ public class TorProbeService {
         execution.notes.add("tls_quic_bypass_not_inspected");
         execution.notes.add("ipv6_not_carried_by_tor");
         execution.notes.add("probes_host_scope_only");
+        execution.notes.add("device_bound_probe_unavailable");
         if (strictModeService != null) {
             execution.notes.add("strict_mode_enforced");
         } else {
             execution.notes.add("strict_mode_enforcement_deferred");
         }
 
+        if (deviceLeakProbeService != null) {
+            // Lazy helper setup+self-test runs inside the developer-gated
+            // TOR_PROBE so status capabilities below reflect real readiness.
+            try {
+                deviceLeakProbeService.ensureReady();
+            } catch (RuntimeException e) {
+                // capability stays false honestly
+            }
+        }
         Device device = deviceService != null && deviceId != null ? deviceService.getDeviceById(deviceId) : null;
         TorStatusResponse status;
         try {
@@ -109,14 +149,36 @@ public class TorProbeService {
             if (status.notes != null && !status.notes.isEmpty()) {
                 execution.notes = new ArrayList<>(status.notes);
             }
+            if (deviceLeakProbeService != null) {
+                boolean deviceAvailable = deviceLeakProbeService.isAvailable();
+                execution.capabilities.deviceBoundLeakProbe = deviceAvailable;
+                if (deviceAvailable) {
+                    execution.notes.remove("probes_host_scope_only");
+                    execution.notes.remove("device_bound_probe_unavailable");
+                } else if (!execution.notes.contains("device_bound_probe_unavailable")) {
+                    if (!execution.notes.contains("probes_host_scope_only")) {
+                        execution.notes.add("probes_host_scope_only");
+                    }
+                    execution.notes.add("device_bound_probe_unavailable");
+                }
+            }
+            if (tcpEgressProbeService != null) {
+                execution.capabilities.torTcpEgressProbe = tcpEgressProbeService.isAvailable();
+            }
         } else {
             execution.capabilities.pathProbe = true;
             execution.capabilities.strictAbortProbe = true;
             execution.capabilities.localGeoIp = false;
             execution.capabilities.controlProtocol = true;
-            execution.capabilities.deviceBoundLeakProbe = false;
-            execution.capabilities.torTcpEgressProbe = false;
+            boolean deviceAvailable = deviceLeakProbeService != null && deviceLeakProbeService.isAvailable();
+            execution.capabilities.deviceBoundLeakProbe = deviceAvailable;
+            execution.capabilities.torTcpEgressProbe = tcpEgressProbeService != null
+                    && tcpEgressProbeService.isAvailable();
             execution.capabilities.strictModeEnforcement = strictModeService != null;
+            if (deviceAvailable) {
+                execution.notes.remove("probes_host_scope_only");
+                execution.notes.remove("device_bound_probe_unavailable");
+            }
         }
         if (device != null) {
             boolean usesTor = device.isEnabled() && device.isUseAnonymizationService() && device.isRoutedThroughTor();
@@ -386,7 +448,7 @@ public class TorProbeService {
         if (outcome.ipv6Unsupported != null) {
             map.put("ipv6Unsupported", outcome.ipv6Unsupported);
         }
-        map.put("deviceBoundLeakProbe", false);
+        map.put("deviceBoundLeakProbe", outcome.deviceBoundLeakProbe);
         map.put("passed", outcome.passed);
         put(map, "result", outcome.result);
         put(map, "reason", outcome.reason);

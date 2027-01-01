@@ -521,4 +521,35 @@ class TorStatusServiceTest {
             return now;
         }
     }
+
+    @Test
+    void probeCapabilitiesAndNotesReflectRealHelperReadiness() {
+        TorTcpEgressProbeService tcpEgress = mock(TorTcpEgressProbeService.class);
+        TorDeviceLeakProbeService deviceLeak = mock(TorDeviceLeakProbeService.class);
+        when(tcpEgress.isAvailable()).thenReturn(true);
+        when(deviceLeak.isAvailable()).thenReturn(true);
+        TorStrictModeService strict = mock(TorStrictModeService.class);
+        when(strict.isReady()).thenReturn(true);
+        when(strict.getState()).thenReturn(TorPathState.ACTIVE);
+        when(strict.getAppliedState()).thenReturn(TorPathState.ACTIVE);
+        TorStatusService ready = new TorStatusService(control, torController, geoIp, deviceService,
+                dnsServer, ring, history, clock, 3L, 9053, strict, tcpEgress, deviceLeak);
+        TorStatusResponse readyStatus = ready.getStatus("device-1");
+        assertTrue(readyStatus.capabilities.deviceBoundLeakProbe);
+        assertTrue(readyStatus.capabilities.torTcpEgressProbe);
+        assertFalse(readyStatus.notes.contains("probes_host_scope_only"));
+        assertFalse(readyStatus.notes.contains("device_bound_probe_unavailable"));
+        assertTrue(readyStatus.notes.contains("strict_mode_enforced"));
+
+        when(tcpEgress.isAvailable()).thenReturn(false);
+        when(deviceLeak.isAvailable()).thenReturn(false);
+        TorStatusService legacy = new TorStatusService(control, torController, geoIp, deviceService,
+                dnsServer, ring, history, clock, 3L, 9053, null, tcpEgress, deviceLeak);
+        TorStatusResponse unavailableStatus = legacy.getStatus("device-1");
+        assertFalse(unavailableStatus.capabilities.deviceBoundLeakProbe);
+        assertFalse(unavailableStatus.capabilities.torTcpEgressProbe);
+        assertTrue(unavailableStatus.notes.contains("probes_host_scope_only"));
+        assertTrue(unavailableStatus.notes.contains("device_bound_probe_unavailable"));
+    }
+
 }

@@ -45,6 +45,7 @@ public class TorProbeExecution {
         public String strictState;
         public Boolean strictRestoreVerified;
         public Boolean ipv6Unsupported;
+        public boolean deviceBoundLeakProbe;
         public boolean passed;
         public String result;
         public String reason;

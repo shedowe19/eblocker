@@ -11,6 +11,60 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Tor strict mode probes review fixes (PR #177 / #92 slice B):** F1 local
+  send/no-route outcomes (`send_failed`/`no_route`), SERVFAIL and unexpected
+  DNS replies map to `failed` device rows and never count as valid blocked
+  evidence (only observed `blocked/timeout` or `blocked/refused` passes the
+  verifier); probes serialized via JVM lock + helper `flock`, cleanup no
+  longer deletes the shared netns default route. F2 endpoint IPv4/IPv6
+  literals and eBlocker addresses are pre-resolved/snapshotted before
+  `SETCONF DisableNetwork=1`; endpoint lookup failure fails closed
+  (`failed/endpoint_unresolved`) instead of silently setting
+  `ipv6Unsupported` (only genuinely absent IPv6/AAAA marks unsupported). F3
+  helper refuses to overwrite pre-existing host route/neighbor
+  (`source_route_conflict`/`source_neighbor_conflict`), minimizes the
+  temporary `/32`/`/128` route window, removes route/neigh/state before
+  returning, uses EXIT/INT/TERM/HUP traps + parent-death/SIGKILL watchdog
+  (`/run/eblocker-tor-probe.state`) and startup/teardown stale cleanup. F4
+  DNS probe uses connected UDP, validates transaction ID/QR/source/question
+  and maps non-A/AAAA/unexpected replies to `unexpected_answer`/`unexpected_response`
+  (failed). F5 helper requires real UID root/icapd, source IP from strict
+  state file, destination allowlist `/opt/eblocker-icap/network/tor-probe-targets.json`
+  (written 0600 by icapd) and fixed DNS/TCP ports 53/443. F6 setup failures
+  are retried (not sticky), status-null `TOR_PROBE` fallback reports real
+  `torTcpEgressProbe`, tiny-budget `tor_transport` no longer clamps up to
+  250 ms, and `iproute2`/`python3`/route-residual semantics are documented.
+  Tests cover no_route/EADDRNOTAVAIL/non-A/AAAA/wrong-tid/wrong-question,
+  cold-resolution failure, route conflict, allowlist failure, retry/fallback.
+  No new config keys (reference stays 457); no UI diff.
+
+- **Tor strict mode probes (PR #173 follow-up / #92 slice B):** local Tor TCP
+  egress probe `torTcpEgressProbe` (`method:"tor_transport"`,
+  `scope:"tor_path"`, HTTP CONNECT to `ipv4.eblocker.org:443` via
+  `127.0.0.1:tor.port`; 2xx `over_tor`, refused/501/502/timeout `blocked`, no
+  payload; capability true only when TransPort is configured/wired). New
+  packaged root helper `/opt/eblocker-icap/scripts/eblocker-tor-probe`
+  (`setup` creates netns `eb-tor-probe` + veth pair without host IP and
+  self-tests; `probe-v4`/`probe-v6` inject packets with the device source IP
+  via temporary host route/permanent neighbor and print one-line JSON
+  results; `teardown`; strict argument validation, bounded timeouts, cleanup
+  on error, no packet capture) invoked lazily through `ScriptRunner`/sudo
+  wrapper; `deviceBoundLeakProbe` flips only after setup+self-test success
+  (otherwise false + note `device_bound_probe_unavailable` + `unsupported`
+  rows `probe_helper_unavailable`). Strict-abort adds device-scope rows
+  (`device_dns` UDP/53 to eBlocker for `ipv4.eblocker.org` A /
+  `ipv6.eblocker.org` AAAA and `device_tcp` TCP/443 to endpoint literals),
+  requires real device IPv4 DNS+TCP evidence and no direct answer (IPv6
+  unsupported flagged `ipv6Unsupported:true`), adds result token
+  `device_probe_unavailable`, reports `strictAbort.deviceBoundLeakProbe`
+  truthfully, tears down the helper on shutdown/abort and still restores Tor
+  on helper timeout/crash. Status/`TOR_PROBE` capabilities and notes reflect
+  real readiness; `probes_host_scope_only` is dropped once device probes are
+  ready. Tests cover TransPort classification, helper invocation/validation/
+  timeout/malformed/unavailable, device row mapping, verifier matrix, HTTP
+  result/capabilities and packaging/executable/whitelist; no new config keys
+  (reference stays 457); UI labels remain slice C.
+
 - **Tor strict mode UI (slice C, #92):** device details now offer a "Strict
   Tor mode" toggle (only for Tor-routed devices or a stored strict flag;
   disabled when the device is not eligible) sending `PUT

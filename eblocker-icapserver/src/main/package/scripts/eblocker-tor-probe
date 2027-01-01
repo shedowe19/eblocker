@@ -1,0 +1,700 @@
+#!/bin/bash
+#
+# Root helper for device-bound Tor strict-mode leak probes.
+#
+# It creates a dedicated network namespace with a veth pair so probe packets
+# are injected with the device source address and traverse the eBlocker
+# PREROUTING rules exactly like a LAN client. The host-side veth has no IP
+# address and no packet capture is performed. The only DNS names queried are
+# ipv4.eblocker.org (A) and ipv6.eblocker.org (AAAA); TCP probes connect only
+# to the eBlocker endpoint literal supplied by icapd.
+#
+# Commands:
+#   setup
+#   probe-v4 <srcIp> <dstIp> <port> <timeoutMs> <dns|tcp>
+#   probe-v6 <srcIp6> <dstIp6> <port> <timeoutMs> <dns|tcp>
+#   teardown
+
+set -euo pipefail
+
+NETNS="eb-tor-probe"
+HOST_LINK="ebtorp0"
+NS_LINK="ebtorp1"
+IP_BIN="$(command -v ip || echo /usr/sbin/ip)"
+PYTHON_BIN="$(command -v python3 || echo /usr/bin/python3)"
+TIMEOUT_BIN="$(command -v timeout || echo /usr/bin/timeout)"
+STATE_FILE="/run/eblocker-tor-probe.state"
+LOCK_FILE="/run/eblocker-tor-probe.lock"
+TARGETS_FILE="/opt/eblocker-icap/network/tor-probe-targets.json"
+STRICT_STATE_FILE="/opt/eblocker-icap/network/tor-strict.state"
+PROBE_TOKEN=""
+PROBE_CHILD_PID=""
+WATCHDOG_PID=""
+OUT_FILE=""
+
+json_error() {
+    local cmd="$1"
+    local reason="$2"
+    printf '{"cmd":"%s","ok":false,"error":"%s"}\n' "$cmd" "$reason"
+}
+
+fail() {
+    local cmd="$1"
+    local reason="$2"
+    local exit_code="${3:-2}"
+    json_error "$cmd" "$reason"
+    exit "$exit_code"
+}
+
+validate_ipv4() {
+    local ip="$1"
+    [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
+    local octets=()
+    IFS='.' read -r -a octets <<< "$ip"
+    [[ ${#octets[@]} -eq 4 ]] || return 1
+    local octet
+    for octet in "${octets[@]}"; do
+        [[ "$octet" =~ ^(0|[1-9][0-9]{0,2})$ ]] || return 1
+        (( 10#$octet <= 255 )) || return 1
+    done
+}
+
+validate_ipv6() {
+    local ip="$1"
+    [[ "$ip" =~ ^[0-9A-Fa-f:]+$ ]] || return 1
+    [[ "$ip" == *:* ]] || return 1
+    [[ ${#ip} -le 45 ]] || return 1
+    "$PYTHON_BIN" -c 'import ipaddress,sys; ipaddress.IPv6Address(sys.argv[1])' "$ip" >/dev/null 2>&1
+}
+
+validate_port() {
+    local port="$1"
+    [[ "$port" =~ ^[0-9]{1,5}$ ]] || return 1
+    (( 10#$port >= 1 && 10#$port <= 65535 ))
+}
+
+validate_timeout() {
+    local timeout_ms="$1"
+    [[ "$timeout_ms" =~ ^[0-9]{1,5}$ ]] || return 1
+    (( 10#$timeout_ms >= 50 && 10#$timeout_ms <= 30000 ))
+}
+
+validate_mode() {
+    [[ "$1" == "dns" || "$1" == "tcp" ]]
+}
+
+netns_exists() {
+    "$IP_BIN" netns list 2>/dev/null | awk '{print $1}' | grep -qx "$NETNS"
+}
+
+link_exists() {
+    "$IP_BIN" link show dev "$1" >/dev/null 2>&1
+}
+
+ns_link_exists() {
+    "$IP_BIN" -n "$NETNS" link show dev "$NS_LINK" >/dev/null 2>&1
+}
+
+host_link_is_up() {
+    local output
+    output="$("$IP_BIN" -o link show dev "$HOST_LINK" 2>/dev/null || true)"
+    [[ "$output" == *"<"*"UP"*">"* ]]
+}
+
+check_caller() {
+    local cmd="$1"
+    local real_uid
+    real_uid="$(id -ru 2>/dev/null || echo 65534)"
+    if [[ "$real_uid" == "0" ]]; then
+        return 0
+    fi
+    local icapd_uid
+    icapd_uid="$(id -u icapd 2>/dev/null || true)"
+    if [[ -n "$icapd_uid" && "$real_uid" == "$icapd_uid" ]]; then
+        return 0
+    fi
+    fail "$cmd" unauthorized_caller 3
+}
+
+take_lock() {
+    local cmd="$1"
+    local mode="$2"
+    command -v flock >/dev/null 2>&1 || fail "$cmd" flock_unavailable 3
+    exec 9>"$LOCK_FILE" || fail "$cmd" lock_failed 3
+    if [[ "$mode" == "nonblock" ]]; then
+        flock -n 9 || fail "$cmd" probe_busy 3
+    else
+        flock -w 3 9 || fail "$cmd" probe_busy 3
+    fi
+}
+
+stop_watchdog() {
+    if [[ -n "${WATCHDOG_PID:-}" ]]; then
+        kill "$WATCHDOG_PID" 2>/dev/null || true
+        wait "$WATCHDOG_PID" 2>/dev/null || true
+        WATCHDOG_PID=""
+    fi
+}
+
+cleanup_from_state_file() {
+    [[ -f "$STATE_FILE" ]] || return 0
+    local token="" src="" dst="" prefix="" ver=""
+    while IFS='=' read -r key value; do
+        case "$key" in
+            TOKEN) token="$value" ;;
+            SRC) src="$value" ;;
+            DST) dst="$value" ;;
+            PREFIX) prefix="$value" ;;
+            IPVERSION) ver="$value" ;;
+        esac
+    done < "$STATE_FILE"
+    if [[ -n "$src" && -n "$prefix" ]]; then
+        if [[ "$prefix" == "/32" ]]; then
+            if ! validate_ipv4 "$src"; then
+                src=""
+            fi
+            ver=""
+        elif [[ "$prefix" == "/128" ]]; then
+            if ! validate_ipv6 "$src"; then
+                src=""
+            fi
+            ver="-6"
+        else
+            src=""
+        fi
+        if [[ -n "$src" ]]; then
+            local route_json
+            route_json="$("$IP_BIN" -j $ver route show table main exact "${src}${prefix}" 2>/dev/null || echo '[]')"
+            if [[ "$route_json" == *"\"dev\":\"$HOST_LINK\""* ]]; then
+                "$IP_BIN" $ver route del "${src}${prefix}" dev "$HOST_LINK" >/dev/null 2>&1 || true
+            fi
+            if link_exists "$HOST_LINK"; then
+                "$IP_BIN" $ver neigh del "$src" dev "$HOST_LINK" >/dev/null 2>&1 || true
+            fi
+            if netns_exists; then
+                "$IP_BIN" -n "$NETNS" $ver addr del "${src}${prefix}" dev "$NS_LINK" >/dev/null 2>&1 || true
+                if [[ -n "$dst" ]]; then
+                    if [[ "$prefix" == "/128" ]]; then
+                        validate_ipv6 "$dst" >/dev/null 2>&1 || dst=""
+                    else
+                        validate_ipv4 "$dst" >/dev/null 2>&1 || dst=""
+                    fi
+                    if [[ -n "$dst" ]]; then
+                        "$IP_BIN" -n "$NETNS" $ver neigh del "$dst" dev "$NS_LINK" >/dev/null 2>&1 || true
+                    fi
+                fi
+            fi
+        fi
+    fi
+    rm -f "$STATE_FILE" >/dev/null 2>&1 || true
+    return 0
+}
+
+write_state_file() {
+    local tmp="${STATE_FILE}.tmp.$$"
+    umask 077
+    printf 'TOKEN=%s\nSRC=%s\nDST=%s\nPREFIX=%s\nIPVERSION=%s\n' \
+        "$PROBE_TOKEN" "$PROBE_SRC" "$PROBE_DST" "$PROBE_PREFIX" "$PROBE_IP_VERSION" > "$tmp"
+    mv -f "$tmp" "$STATE_FILE"
+}
+
+start_watchdog() {
+    local timeout_ms="$1"
+    local parent_pid="$PPID"
+    local script_pid="$$"
+    local timeout_s=$(( (10#$timeout_ms + 999) / 1000 + 4 ))
+    (
+        exec 9>&- 2>/dev/null || true
+        exec >/dev/null 2>&1 </dev/null
+        local end=$((SECONDS + timeout_s))
+        while (( SECONDS < end )); do
+            if ! kill -0 "$parent_pid" 2>/dev/null || ! kill -0 "$script_pid" 2>/dev/null; then
+                sleep 1
+                break
+            fi
+            sleep 0.2
+        done
+        if [[ -f "$STATE_FILE" ]] && grep -qx "TOKEN=$PROBE_TOKEN" "$STATE_FILE" 2>/dev/null; then
+            cleanup_from_state_file
+        fi
+    ) &
+    WATCHDOG_PID=$!
+}
+
+probe_cleanup() {
+    if [[ -n "${PROBE_CHILD_PID:-}" ]]; then
+        kill -TERM "$PROBE_CHILD_PID" 2>/dev/null || true
+        kill -KILL "$PROBE_CHILD_PID" 2>/dev/null || true
+        PROBE_CHILD_PID=""
+    fi
+    if [[ -n "${PROBE_TOKEN:-}" ]]; then
+        cleanup_from_state_file
+        PROBE_TOKEN=""
+    fi
+    if [[ -n "${OUT_FILE:-}" ]]; then
+        rm -f "$OUT_FILE" >/dev/null 2>&1 || true
+        OUT_FILE=""
+    fi
+    stop_watchdog
+}
+
+probe_signal() {
+    probe_cleanup
+    exit 143
+}
+
+validate_probe_policy() {
+    local cmd="$1"
+    local family="$2"
+    local src="$3"
+    local dst="$4"
+    local port="$5"
+    local mode="$6"
+    local reason
+    if ! reason="$("$PYTHON_BIN" - "$TARGETS_FILE" "$STRICT_STATE_FILE" "$family" "$src" "$dst" "$port" "$mode" <<'PY'
+import ipaddress
+import json
+import os
+import stat
+import sys
+
+targets_path, state_path, family, src, dst, port, mode = sys.argv[1:8]
+port = int(port)
+
+
+def die(token):
+    print(token)
+    sys.exit(1)
+
+
+try:
+    targets_stat = os.stat(targets_path)
+    state_stat = os.stat(state_path)
+except OSError:
+    die("targets_unavailable")
+if not stat.S_ISREG(targets_stat.st_mode) or (targets_stat.st_mode & 0o022):
+    die("targets_unavailable")
+if targets_stat.st_uid not in (0, state_stat.st_uid):
+    die("targets_unavailable")
+if not stat.S_ISREG(state_stat.st_mode) or (state_stat.st_mode & 0o022):
+    die("state_unavailable")
+try:
+    with open(targets_path, encoding="utf-8") as handle:
+        targets = json.load(handle)
+    with open(state_path, encoding="utf-8") as handle:
+        state = json.load(handle)
+except Exception:
+    die("targets_unavailable")
+if not isinstance(targets, dict) or not isinstance(state, dict):
+    die("targets_unavailable")
+want_v6 = family == "v6"
+try:
+    src_addr = ipaddress.ip_address(src)
+except ValueError:
+    die("invalid_source")
+if src_addr.version != (6 if want_v6 else 4):
+    die("invalid_source")
+if src_addr.is_loopback or src_addr.is_multicast or src_addr.is_unspecified or src_addr.is_link_local:
+    die("invalid_source")
+source_key = "ip6" if want_v6 else "ip4"
+allowed_sources = set()
+for device in state.get("strictDevices", []):
+    if isinstance(device, dict):
+        for value in device.get(source_key, []):
+            if isinstance(value, str):
+                allowed_sources.add(value)
+if src not in allowed_sources:
+    die("source_not_allowed")
+dst_key_eblocker = "eblockerIp6" if want_v6 else "eblockerIp4"
+dst_key_endpoint = "endpointIpv6" if want_v6 else "endpointIpv4"
+if mode == "dns":
+    if port != 53:
+        die("invalid_port")
+    allowed_dst = targets.get(dst_key_eblocker)
+elif mode == "tcp":
+    if port != 443:
+        die("invalid_port")
+    allowed_dst = targets.get(dst_key_endpoint)
+else:
+    die("invalid_mode")
+if not isinstance(allowed_dst, str) or not allowed_dst or dst != allowed_dst:
+    die("destination_not_allowed")
+try:
+    dst_addr = ipaddress.ip_address(dst)
+except ValueError:
+    die("destination_not_allowed")
+if dst_addr.is_loopback or dst_addr.is_multicast or dst_addr.is_unspecified:
+    die("destination_not_allowed")
+sys.exit(0)
+PY
+)"; then
+        fail "$cmd" "${reason:-destination_not_allowed}" 3
+    fi
+}
+
+cmd_setup() {
+    [[ $# -eq 1 ]] || fail setup invalid_arguments
+    check_caller setup
+    [[ -x "$PYTHON_BIN" ]] || fail setup python_unavailable 3
+    take_lock setup block
+    cleanup_from_state_file
+    cleanup_failed_setup() {
+        local rc=$?
+        if (( rc != 0 )); then
+            "$IP_BIN" netns del "$NETNS" >/dev/null 2>&1 || true
+            "$IP_BIN" link del "$HOST_LINK" >/dev/null 2>&1 || true
+        fi
+        return "$rc"
+    }
+    trap cleanup_failed_setup EXIT
+    if ! netns_exists; then
+        "$IP_BIN" netns add "$NETNS" || fail setup netns_create_failed 3
+    fi
+    if ! link_exists "$HOST_LINK"; then
+        "$IP_BIN" link add "$HOST_LINK" type veth peer name "$NS_LINK" || fail setup veth_create_failed 3
+    fi
+    if ! ns_link_exists; then
+        "$IP_BIN" link set "$NS_LINK" netns "$NETNS" || fail setup veth_move_failed 3
+    fi
+    "$IP_BIN" link set "$HOST_LINK" up || fail setup host_link_up_failed 3
+    "$IP_BIN" -n "$NETNS" link set lo up || fail setup lo_up_failed 3
+    "$IP_BIN" -n "$NETNS" link set "$NS_LINK" up || fail setup ns_link_up_failed 3
+    "$IP_BIN" -n "$NETNS" route replace default dev "$NS_LINK" || fail setup route_failed 3
+    "$IP_BIN" -n "$NETNS" -6 route replace default dev "$NS_LINK" || fail setup route_failed 3
+    netns_exists || fail setup selftest_failed 3
+    link_exists "$HOST_LINK" || fail setup selftest_failed 3
+    ns_link_exists || fail setup selftest_failed 3
+    host_link_is_up || fail setup selftest_failed 3
+    local ns_output
+    ns_output="$("$IP_BIN" -n "$NETNS" -o link show dev "$NS_LINK" 2>/dev/null || true)"
+    [[ "$ns_output" == *"<"*"UP"*">"* ]] || fail setup selftest_failed 3
+    "$IP_BIN" netns exec "$NETNS" "$IP_BIN" -o link show dev "$NS_LINK" >/dev/null 2>&1 \
+        || fail setup selftest_failed 3
+    trap - EXIT
+    printf '{"cmd":"setup","ok":true,"netns":"%s","selftest":true}\n' "$NETNS"
+}
+
+cmd_teardown() {
+    [[ $# -eq 1 ]] || fail teardown invalid_arguments
+    check_caller teardown
+    take_lock teardown block
+    cleanup_from_state_file
+    "$IP_BIN" -n "$NETNS" link set "$NS_LINK" down >/dev/null 2>&1 || true
+    "$IP_BIN" link set "$HOST_LINK" down >/dev/null 2>&1 || true
+    if netns_exists; then
+        "$IP_BIN" netns del "$NETNS" >/dev/null 2>&1 || fail teardown netns_delete_failed 3
+    fi
+    if link_exists "$HOST_LINK"; then
+        "$IP_BIN" link del "$HOST_LINK" >/dev/null 2>&1 || fail teardown link_delete_failed 3
+    fi
+    printf '{"cmd":"teardown","ok":true}\n'
+}
+
+cmd_probe() {
+    local family="$1"
+    shift
+    local cmd="probe-$family"
+    [[ $# -eq 5 ]] || fail "$cmd" invalid_arguments
+    local src="$1"
+    local dst="$2"
+    local port="$3"
+    local timeout_ms="$4"
+    local mode="$5"
+    if [[ "$family" == "v4" ]]; then
+        validate_ipv4 "$src" || fail "$cmd" invalid_source
+        validate_ipv4 "$dst" || fail "$cmd" invalid_destination
+    else
+        validate_ipv6 "$src" || fail "$cmd" invalid_source
+        validate_ipv6 "$dst" || fail "$cmd" invalid_destination
+    fi
+    validate_port "$port" || fail "$cmd" invalid_port
+    validate_timeout "$timeout_ms" || fail "$cmd" invalid_timeout
+    validate_mode "$mode" || fail "$cmd" invalid_mode
+    check_caller "$cmd"
+    [[ -x "$PYTHON_BIN" ]] || fail "$cmd" python_unavailable 3
+    [[ -x "$TIMEOUT_BIN" ]] || fail "$cmd" timeout_unavailable 3
+    take_lock "$cmd" nonblock
+    validate_probe_policy "$cmd" "$family" "$src" "$dst" "$port" "$mode"
+    if ! netns_exists || ! link_exists "$HOST_LINK" || ! ns_link_exists; then
+        fail "$cmd" not_setup 3
+    fi
+
+    local host_mac ns_mac
+    host_mac="$("$IP_BIN" -o link show dev "$HOST_LINK" | awk -F'link/ether ' '{print $2}' | awk '{print $1}' | head -1)"
+    ns_mac="$("$IP_BIN" -n "$NETNS" -o link show dev "$NS_LINK" | awk -F'link/ether ' '{print $2}' | awk '{print $1}' | head -1)"
+    [[ "$host_mac" =~ ^([0-9a-f]{2}:){5}[0-9a-f]{2}$ ]] || fail "$cmd" selftest_failed 3
+    [[ "$ns_mac" =~ ^([0-9a-f]{2}:){5}[0-9a-f]{2}$ ]] || fail "$cmd" selftest_failed 3
+
+    PROBE_SRC="$src"
+    PROBE_DST="$dst"
+    PROBE_PREFIX="/32"
+    PROBE_IP_VERSION=""
+    if [[ "$family" == "v6" ]]; then
+        PROBE_IP_VERSION="-6"
+        PROBE_PREFIX="/128"
+    fi
+    PROBE_TOKEN="$$-$(date +%s%N 2>/dev/null || echo 0)"
+    OUT_FILE="/run/eblocker-tor-probe.out.$$"
+    trap probe_cleanup EXIT
+    trap probe_signal INT TERM HUP
+
+    cleanup_from_state_file
+    local route_json neigh_json
+    route_json="$("$IP_BIN" -j $PROBE_IP_VERSION route show table main exact "${src}${PROBE_PREFIX}" 2>/dev/null || echo '[]')"
+    if ! "$PYTHON_BIN" -c 'import json,sys; sys.exit(0 if not json.loads(sys.argv[1]) else 1)' "$route_json" >/dev/null 2>&1; then
+        fail "$cmd" source_route_conflict 3
+    fi
+    neigh_json="$("$IP_BIN" -j $PROBE_IP_VERSION neigh show dev "$HOST_LINK" to "$src" 2>/dev/null || echo '[]')"
+    if ! "$PYTHON_BIN" -c 'import json,sys; sys.exit(0 if not json.loads(sys.argv[1]) else 1)' "$neigh_json" >/dev/null 2>&1; then
+        fail "$cmd" source_neighbor_conflict 3
+    fi
+
+    write_state_file || fail "$cmd" state_write_failed 3
+    start_watchdog "$timeout_ms"
+
+    # Minimal route window: return path for packets addressed to the injected
+    # source (temporary host /32 or /128 route + permanent neighbor to the
+    # veth peer, removed immediately after the probe or by the watchdog/stale
+    # cleanup if this process is killed).
+    "$IP_BIN" $PROBE_IP_VERSION route add "${src}${PROBE_PREFIX}" dev "$HOST_LINK" \
+        || fail "$cmd" source_route_conflict 3
+    "$IP_BIN" $PROBE_IP_VERSION neigh add "$src" lladdr "$ns_mac" nud permanent dev "$HOST_LINK" \
+        || fail "$cmd" source_neighbor_conflict 3
+    if [[ "$family" == "v4" ]]; then
+        "$IP_BIN" -n "$NETNS" addr add "${src}/32" dev "$NS_LINK" || fail "$cmd" address_failed 3
+        "$IP_BIN" -n "$NETNS" neigh add "$dst" lladdr "$host_mac" nud permanent dev "$NS_LINK" \
+            || fail "$cmd" neighbor_failed 3
+    else
+        "$IP_BIN" -n "$NETNS" -6 addr add "${src}/128" dev "$NS_LINK" nodad || fail "$cmd" address_failed 3
+        "$IP_BIN" -n "$NETNS" -6 neigh add "$dst" lladdr "$host_mac" nud permanent dev "$NS_LINK" \
+            || fail "$cmd" neighbor_failed 3
+    fi
+
+    local outer_ms=$(( 10#$timeout_ms + 500 ))
+    local outer_s
+    printf -v outer_s '%d.%03d' $((outer_ms / 1000)) $((outer_ms % 1000))
+    "$IP_BIN" netns exec "$NETNS" "$TIMEOUT_BIN" --signal=TERM --kill-after=1 "$outer_s" \
+        "$PYTHON_BIN" - "$family" "$src" "$dst" "$port" "$timeout_ms" "$mode" > "$OUT_FILE" 2>/dev/null <<'PY' &
+import errno
+import json
+import os
+import socket
+import struct
+import sys
+import time
+
+family = sys.argv[1]
+src = sys.argv[2]
+dst = sys.argv[3]
+port = int(sys.argv[4])
+timeout_ms = int(sys.argv[5])
+mode = sys.argv[6]
+timeout = max(0.05, timeout_ms / 1000.0)
+start = time.monotonic()
+deadline = start + timeout
+addresses = []
+rcode = None
+result = "timeout_dns" if mode == "dns" else "timeout"
+
+
+def elapsed_ms():
+    return max(0, int((time.monotonic() - start) * 1000))
+
+
+def bind_source(sock):
+    if family == "v4":
+        sock.bind((src, 0))
+    else:
+        sock.bind((src, 0, 0, 0))
+
+
+def local_send_error(err):
+    if err in (errno.ENETUNREACH, errno.EHOSTUNREACH, getattr(errno, "EHOSTDOWN", errno.EHOSTUNREACH)):
+        return "no_route"
+    return "send_failed"
+
+
+def parse_name(buf, offset):
+    labels = []
+    while offset < len(buf):
+        length = buf[offset]
+        if length == 0:
+            return ".".join(labels).lower(), offset + 1
+        if (length & 0xC0) == 0xC0:
+            return None, offset + 2
+        if length > 63 or offset + 1 + length > len(buf):
+            return None, len(buf)
+        try:
+            label = buf[offset + 1:offset + 1 + length].decode("ascii")
+        except Exception:
+            return None, len(buf)
+        labels.append(label)
+        offset += 1 + length
+    return None, len(buf)
+
+
+def question_matches(buf, qname, qtype):
+    try:
+        name, offset = parse_name(buf, 12)
+        if name != qname.lower() or offset + 4 > len(buf):
+            return False
+        qtype_value, qclass = struct.unpack("!HH", buf[offset:offset + 4])
+        return qtype_value == qtype and qclass == 1
+    except Exception:
+        return False
+
+
+af = socket.AF_INET if family == "v4" else socket.AF_INET6
+if mode == "dns":
+    qname = "ipv4.eblocker.org" if family == "v4" else "ipv6.eblocker.org"
+    qtype = 1 if family == "v4" else 28
+    tid = int.from_bytes(os.urandom(2), "big")
+    header = struct.pack("!HHHHHH", tid, 0x0100, 1, 0, 0, 0)
+    qname_bytes = b"".join(bytes([len(part)]) + part.encode("ascii")
+                           for part in qname.split(".")) + b"\x00"
+    query = header + qname_bytes + struct.pack("!HH", qtype, 1)
+    sock = socket.socket(af, socket.SOCK_DGRAM)
+    saw_unexpected = False
+    got_response = False
+    try:
+        bind_source(sock)
+        sock.connect((dst, port))
+        sock.settimeout(max(0.01, deadline - time.monotonic()))
+        sock.send(query)
+        while time.monotonic() < deadline:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            sock.settimeout(remaining)
+            try:
+                data = sock.recv(4096)
+            except socket.timeout:
+                break
+            if len(data) < 12:
+                saw_unexpected = True
+                continue
+            rid, flags, qdcount, ancount, _, _ = struct.unpack("!HHHHHH", data[:12])
+            if rid != tid or (flags & 0x8000) == 0 or qdcount != 1 \
+                    or not question_matches(data, qname, qtype):
+                saw_unexpected = True
+                continue
+            got_response = True
+            rcode = flags & 0x0F
+            if rcode == 0:
+                if ancount > 0:
+                    offset = 12
+                    name, offset = parse_name(data, offset)
+                    offset += 4
+                    for _ in range(ancount):
+                        rec_name, offset = parse_name(data, offset)
+                        if offset + 10 > len(data):
+                            break
+                        rtype, _, _, rdlength = struct.unpack("!HHIH", data[offset:offset + 10])
+                        offset += 10
+                        if offset + rdlength > len(data):
+                            break
+                        rdata = data[offset:offset + rdlength]
+                        offset += rdlength
+                        if family == "v4" and rtype == 1 and rdlength == 4:
+                            addresses.append(socket.inet_ntop(socket.AF_INET, rdata))
+                        elif family == "v6" and rtype == 28 and rdlength == 16:
+                            addresses.append(socket.inet_ntop(socket.AF_INET6, rdata))
+                    if addresses:
+                        result = "answer"
+                    else:
+                        result = "unexpected_answer"
+                else:
+                    result = "unexpected_answer"
+            elif rcode == 5:
+                result = "refused_dns"
+            elif rcode == 2:
+                result = "servfail"
+            else:
+                result = "unexpected_answer"
+            break
+        if not got_response and result == "timeout_dns":
+            if saw_unexpected:
+                result = "unexpected_response"
+    except socket.timeout:
+        result = "unexpected_response" if saw_unexpected else "timeout_dns"
+    except OSError as err:
+        result = local_send_error(err.errno)
+    finally:
+        sock.close()
+elif mode == "tcp":
+    sock = socket.socket(af, socket.SOCK_STREAM)
+    sock.settimeout(timeout)
+    try:
+        bind_source(sock)
+        sock.connect((dst, port))
+        result = "connected"
+    except socket.timeout:
+        result = "timeout"
+    except ConnectionRefusedError:
+        result = "refused"
+    except ConnectionResetError:
+        result = "refused"
+    except OSError as err:
+        if err.errno == errno.ECONNREFUSED:
+            result = "refused"
+        elif err.errno == errno.ETIMEDOUT:
+            result = "timeout"
+        else:
+            result = local_send_error(err.errno)
+    finally:
+        sock.close()
+
+out = {
+    "family": family,
+    "src": src,
+    "dst": dst,
+    "port": port,
+    "mode": mode,
+    "result": result,
+    "latencyMs": elapsed_ms(),
+}
+if addresses:
+    out["addresses"] = addresses
+if rcode is not None:
+    out["rcode"] = rcode
+print(json.dumps(out, separators=(",", ":")))
+PY
+    PROBE_CHILD_PID=$!
+    local rc=0
+    wait "$PROBE_CHILD_PID" || rc=$?
+    PROBE_CHILD_PID=""
+    local output=""
+    if [[ -s "$OUT_FILE" ]]; then
+        output="$(cat "$OUT_FILE")"
+    fi
+    probe_cleanup
+
+    if (( rc == 124 || rc == 137 )); then
+        printf '{"cmd":"%s","ok":false,"error":"helper_timeout"}\n' "$cmd"
+        exit 124
+    fi
+    if (( rc != 0 )) || [[ -z "$output" ]]; then
+        fail "$cmd" helper_failed 3
+    fi
+    printf '%s\n' "$output"
+}
+
+if [[ $# -lt 1 ]]; then
+    json_error "eblocker-tor-probe" invalid_arguments
+    exit 2
+fi
+
+command="$1"
+if [[ "$command" == "setup" ]]; then
+    cmd_setup "$@"
+elif [[ "$command" == "teardown" ]]; then
+    cmd_teardown "$@"
+elif [[ "$command" == "probe-v4" ]]; then
+    shift
+    cmd_probe v4 "$@"
+elif [[ "$command" == "probe-v6" ]]; then
+    shift
+    cmd_probe v6 "$@"
+else
+    fail "$command" invalid_command 2
+fi
