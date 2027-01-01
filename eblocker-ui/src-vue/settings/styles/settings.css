@@ -3299,6 +3299,18 @@ pre.settings-eula-text {
     min-width: 0;
 }
 
+.ssl-domain-actions {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+}
+
+.ssl-domain-actions .eb-button,
+.ssl-domain-actions .settings-action-menu-trigger,
+.ssl-app-actions-inner .eb-button {
+    white-space: nowrap;
+}
+
 .ssl-domain-actions .settings-action-menu-root,
 .ssl-domain-detail-actions .settings-action-menu-root {
     display: inline-flex;
@@ -3306,8 +3318,9 @@ pre.settings-eula-text {
 
 .ssl-row-active-test {
     display: flex;
+    flex-direction: column;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
 }
 
@@ -3706,9 +3719,14 @@ pre.settings-eula-text {
     }
 
     .settings-action-menu {
-        right: auto;
-        left: 0;
-        max-width: calc(100vw - 32px);
+        position: fixed;
+        top: auto;
+        right: 8px;
+        bottom: 8px;
+        left: 8px;
+        width: auto;
+        max-width: none;
+        max-height: 60dvh;
     }
 
     .settings-undo-toast {
