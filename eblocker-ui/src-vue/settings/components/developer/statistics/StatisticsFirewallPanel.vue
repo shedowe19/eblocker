@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue';
+import { computed, inject, ref } from 'vue';
 import { settingsContextKey } from '../../../context';
 import type { AnalysisContext } from '../../../services/analysisContext';
-import type {
-    FirewallResponseDto,
-    StatisticsSeriesDto,
-    TopDomainDto
+import {
+    StatisticsService,
+    type FirewallResponseDto,
+    type StatisticsSeriesDto,
+    type TopDomainDto
 } from '../../../services/statistics';
+import type {
+    DecisionRequestParams,
+    DecisionView
+} from '../../../services/firewallDecisions';
 import {
     domainStatusKey,
     formatBucketSeconds,
@@ -16,6 +21,7 @@ import {
 import ComparisonValue from './ComparisonValue.vue';
 import EnvelopeNotices from './EnvelopeNotices.vue';
 import { doctorHrefForStatistics, openInDoctorLabel } from '../../doctor/doctorContext';
+import DecisionBreakdownPanel from '../../pf/DecisionBreakdownPanel.vue';
 import SinceBootStrip from './SinceBootStrip.vue';
 import StatisticsLineChart, { type StatisticsChartSeries } from './StatisticsLineChart.vue';
 import StatisticsPanelShell from './StatisticsPanelShell.vue';
@@ -40,6 +46,35 @@ const windowDomains = computed(() => props.data?.windowDomains || null);
 const windowTopDomains = computed<TopDomainDto[]>(() => (Array.isArray(windowDomains.value?.topDomains) ? windowDomains.value!.topDomains! : []));
 const sinceBoot = computed(() => (Array.isArray(props.data?.sinceBoot) ? props.data!.sinceBoot! : []));
 const deviceId = computed(() => props.requestedContext.deviceId || props.data?.deviceFilter?.requested || undefined);
+
+const fallbackStatistics = new StatisticsService(ctx.api, ctx.logger);
+const statisticsService = (ctx as unknown as { statistics?: StatisticsService }).statistics || fallbackStatistics;
+const decisionsOpen = ref(false);
+const decisionsTarget = ref<string | undefined>(undefined);
+const decisionsView = ref<DecisionView>('all');
+const decisionsFilterToken = ref(0);
+
+function decisionsLoader(params: DecisionRequestParams, signal?: AbortSignal) {
+    return statisticsService.getFirewallDecisions({ ...params, deviceId: deviceId.value }, signal);
+}
+
+function openDecisions(options: { target?: string; view?: DecisionView } = {}): void {
+    decisionsTarget.value = options.target;
+    decisionsView.value = options.view || 'all';
+    decisionsFilterToken.value += 1;
+    decisionsOpen.value = true;
+}
+
+function toggleDecisions(): void {
+    if (decisionsOpen.value) {
+        decisionsOpen.value = false;
+        return;
+    }
+    decisionsTarget.value = undefined;
+    decisionsView.value = 'all';
+    decisionsFilterToken.value += 1;
+    decisionsOpen.value = true;
+}
 
 function numberText(value: number | null | undefined): string {
     if (value === undefined || value === null) {
@@ -355,6 +390,7 @@ const noTimeResolution = computed(() => {
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_DNS_PATTERN') }}</th>
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_BLOCKED_ALLOWED') }}</th>
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_DEVICES') }}</th>
+                                <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.COL_DECISIONS') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -382,6 +418,15 @@ const noTimeResolution = computed(() => {
                                     </div>
                                 </td>
                                 <td class="settings-statistics-device-ids">{{ (domain.deviceIds || []).join(', ') || '—' }}</td>
+                                <td>
+                                    <button
+                                        type="button"
+                                        class="settings-link-button settings-statistics-decisions-link"
+                                        :aria-label="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.TARGET_ARIA', { domain: domain.domain })"
+                                        :data-decisions-target="domain.domain"
+                                        @click="openDecisions({ target: domain.domain })"
+                                    >{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.SHOW_TARGET') }}</button>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
@@ -488,6 +533,7 @@ const noTimeResolution = computed(() => {
                                     <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_DNS_PATTERN') }}</th>
                                     <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_BLOCKED_ALLOWED') }}</th>
                                     <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_DEVICES') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.COL_DECISIONS') }}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -515,10 +561,62 @@ const noTimeResolution = computed(() => {
                                         </div>
                                     </td>
                                     <td class="settings-statistics-device-ids">{{ (domain.deviceIds || []).join(', ') || '—' }}</td>
+                                    <td>
+                                        <button
+                                            type="button"
+                                            class="settings-link-button settings-statistics-decisions-link"
+                                            :aria-label="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.TARGET_ARIA', { domain: domain.domain })"
+                                            :data-decisions-target="domain.domain"
+                                            @click="openDecisions({ target: domain.domain })"
+                                        >{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.SHOW_TARGET') }}</button>
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
+                </div>
+            </section>
+
+            <section
+                class="settings-statistics-section settings-statistics-decisions"
+                aria-labelledby="statistics-firewall-decisions-title"
+                data-firewall-decisions
+            >
+                <div class="settings-statistics-card-header">
+                    <h4 id="statistics-firewall-decisions-title">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.TITLE') }}
+                    </h4>
+                    <button
+                        type="button"
+                        class="eb-button eb-button-secondary settings-statistics-decisions-toggle"
+                        :aria-expanded="decisionsOpen ? 'true' : 'false'"
+                        aria-controls="statistics-firewall-decisions-panel"
+                        data-decisions-toggle
+                        @click="toggleDecisions"
+                    >
+                        {{ decisionsOpen
+                            ? i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.CLOSE')
+                            : i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.OPEN') }}
+                    </button>
+                </div>
+                <p class="settings-statistics-note" role="note">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.LEGACY_NOTE') }}
+                </p>
+                <div
+                    v-if="decisionsOpen"
+                    id="statistics-firewall-decisions-panel"
+                    data-firewall-decisions-panel
+                >
+                    <DecisionBreakdownPanel
+                        mode="statistics"
+                        :range="props.requestedContext.range"
+                        :device-id="deviceId"
+                        :loader="decisionsLoader"
+                        :show-title="false"
+                        :initial-view="decisionsView"
+                        :initial-target="decisionsTarget"
+                        :filter-token="decisionsFilterToken"
+                    />
                 </div>
             </section>
 

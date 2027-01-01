@@ -8,7 +8,18 @@ import { settingsContextKey } from '../context';
 import { formatLocaleDate } from '../services/utils';
 import type { DeviceData } from '../types';
 import type { RecordedDomainEntry } from '../services/devices';
-import { createDefaultAnalysisContext, relativeCurrentRoute, isSafeReturnTo, openInDoctor } from '../services/analysisContext';
+import {
+    createDefaultAnalysisContext,
+    relativeCurrentRoute,
+    isSafeReturnTo,
+    openInDoctor,
+    type AnalysisRange
+} from '../services/analysisContext';
+import type {
+    DecisionRequestParams,
+    DecisionView
+} from '../services/firewallDecisions';
+import DecisionBreakdownPanel from './pf/DecisionBreakdownPanel.vue';
 import { openInDoctorLabel } from './doctor/doctorContext';
 
 const props = defineProps<{ device: DeviceData }>();
@@ -41,9 +52,86 @@ const doctorLink = computed(() => {
 });
 
 const key = 'ADMINCONSOLE.DEVICES_LIST.DETAILS.PERSONAL_FIREWALL.';
+const decisionsKey = 'ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.';
 const recordingEnabled = computed(() => props.device.domainRecordingEnabled === true
     && props.device.enabled !== false
     && serverEnabled.value !== false);
+const currentDeviceId = computed(() => props.device.id !== undefined && props.device.id !== null
+    ? String(props.device.id)
+    : undefined);
+
+type DecisionWindowPreset = '15m' | '1h' | '6h' | '24h' | 'custom';
+const decisionWindow = ref<DecisionWindowPreset>('1h');
+const decisionCustomFrom = ref('');
+const decisionCustomTo = ref('');
+const decisionCustomError = ref<string | null>(null);
+const decisionView = ref<DecisionView>('all');
+const decisionTarget = ref<string | undefined>(undefined);
+const decisionFilterToken = ref(0);
+const appliedDecisionRange = ref<AnalysisRange>({ preset: '1h' });
+
+function decisionsLoader(params: DecisionRequestParams, signal?: AbortSignal) {
+    const id = currentDeviceId.value;
+    if (!id) {
+        return Promise.reject(new Error('Missing device id'));
+    }
+    return ctx.deviceRecorder.getDecisions(id, { ...params, deviceId: undefined }, signal);
+}
+
+function inputToIso(value: string): string | null {
+    if (!value) {
+        return null;
+    }
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+function applyDecisionCustomRange(): void {
+    const from = inputToIso(decisionCustomFrom.value);
+    const to = inputToIso(decisionCustomTo.value);
+    if (!from || !to || Date.parse(from) >= Date.parse(to)) {
+        decisionCustomError.value = decisionsKey + 'WINDOW_INVALID';
+        return;
+    }
+    decisionCustomError.value = null;
+    appliedDecisionRange.value = { from, to };
+}
+
+function onDecisionWindowChange(): void {
+    decisionCustomError.value = null;
+    if (decisionWindow.value === 'custom') {
+        return;
+    }
+    appliedDecisionRange.value = { preset: decisionWindow.value };
+}
+
+function drillDown(view: DecisionView): void {
+    if (!recordingEnabled.value) {
+        return;
+    }
+    decisionView.value = view;
+    decisionTarget.value = undefined;
+    decisionFilterToken.value += 1;
+}
+
+function drillDownTarget(domain: string): void {
+    if (!recordingEnabled.value) {
+        return;
+    }
+    decisionView.value = 'all';
+    decisionTarget.value = domain;
+    decisionFilterToken.value += 1;
+}
+
+function drillDownStatusLabel(status: Exclude<StatusFilter, 'all'>): string {
+    if (status === 'blocked') {
+        return i18n.t(key + 'STATUS_BLOCKED');
+    }
+    if (status === 'partial') {
+        return i18n.t(key + 'STATUS_PARTIAL');
+    }
+    return i18n.t(key + 'STATUS_ALLOWED');
+}
 
 function statusOf(entry: RecordedDomainEntry): Exclude<StatusFilter, 'all'> {
     if (entry.blocked) {
@@ -96,6 +184,15 @@ const filteredDomains = computed(() => {
         }
         return !term || entry.domain.toLowerCase().includes(term);
     });
+});
+
+const summaryActions = computed(() => {
+    const counts = statusCounts();
+    return [
+        { view: 'allowed' as DecisionView, status: 'allowed' as const, count: counts.allowed },
+        { view: 'partial' as DecisionView, status: 'partial' as const, count: counts.partial },
+        { view: 'blocked' as DecisionView, status: 'blocked' as const, count: counts.blocked }
+    ];
 });
 
 function formatTimestamp(value: string | number | null | undefined): string {
@@ -238,6 +335,14 @@ function isExpanded(domain: string): boolean {
 
 watch(() => props.device.id, () => {
     serverEnabled.value = undefined;
+    decisionWindow.value = '1h';
+    decisionCustomFrom.value = '';
+    decisionCustomTo.value = '';
+    decisionCustomError.value = null;
+    appliedDecisionRange.value = { preset: '1h' };
+    decisionView.value = 'all';
+    decisionTarget.value = undefined;
+    decisionFilterToken.value += 1;
     void loadRecording(true);
 });
 
@@ -284,6 +389,25 @@ onMounted(() => {
                     <summary>{{ i18n.t(key + 'STATUS_PARTIAL') }}</summary>
                     <p>{{ i18n.t(key + 'PARTIAL_HELP') }}</p>
                 </details>
+                <div class="pf-summary-actions" data-pf-summary-actions>
+                    <span class="settings-info-text pf-summary-actions-note">{{ i18n.t(decisionsKey + 'SUMMARY_LEGACY_NOTE') }}</span>
+                    <div class="pf-summary-action-buttons">
+                        <button
+                            v-for="item in summaryActions"
+                            :key="item.view"
+                            type="button"
+                            class="eb-button eb-button-secondary pf-summary-action"
+                            :data-pf-drilldown-view="item.view"
+                            :disabled="!recordingEnabled"
+                            @click="drillDown(item.view)"
+                        >
+                            {{ i18n.t(decisionsKey + 'DRILLDOWN_STATUS', {
+                                status: drillDownStatusLabel(item.status),
+                                count: item.count
+                            }) }}
+                        </button>
+                    </div>
+                </div>
                 <div class="settings-inline-fields pf-filters">
                     <label class="settings-field">
                         <span class="settings-field-label">{{ i18n.t(key + 'SEARCH') }}</span>
@@ -308,11 +432,12 @@ onMounted(() => {
                                 <th>{{ i18n.t(key + 'DNS_COUNT') }}</th>
                                 <th>{{ i18n.t(key + 'PATTERN_BLOCKED') }}</th>
                                 <th>{{ i18n.t(key + 'PATTERN_PASSED') }}</th>
+                                <th scope="col">{{ i18n.t(decisionsKey + 'DRILLDOWN_COLUMN') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-if="filteredDomains.length === 0">
-                                <td colspan="5" class="settings-empty">{{ i18n.t(key + 'NO_MATCH') }}</td>
+                                <td colspan="6" class="settings-empty">{{ i18n.t(key + 'NO_MATCH') }}</td>
                             </tr>
                             <tr v-for="entry in filteredDomains" :key="entry.domain" class="pf-domain-row">
                                 <td class="pf-domain-cell">
@@ -332,6 +457,16 @@ onMounted(() => {
                                 <td class="pf-dns-count">{{ entry.hasDnsData === false ? '–' : entry.count }}</td>
                                 <td class="pf-pattern-blocked">{{ entry.hasPatternData ? entry.patternBlocked : '–' }}</td>
                                 <td class="pf-pattern-passed">{{ entry.hasPatternData ? entry.patternPassed : '–' }}</td>
+                                <td class="pf-domain-actions">
+                                    <button
+                                        type="button"
+                                        class="settings-link-button pf-domain-decisions"
+                                        :aria-label="i18n.t(decisionsKey + 'DRILLDOWN_DOMAIN_ARIA', { domain: entry.domain })"
+                                        :data-pf-drilldown-target="entry.domain"
+                                        :disabled="!recordingEnabled"
+                                        @click="drillDownTarget(entry.domain)"
+                                    >{{ i18n.t(decisionsKey + 'DRILLDOWN') }}</button>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
@@ -341,6 +476,68 @@ onMounted(() => {
                 <span class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
             </p>
         </template>
+
+        <section class="pf-decisions-section" data-pf-decisions aria-labelledby="pf-decisions-section-title">
+            <div class="pf-decisions-section-header">
+                <h5 id="pf-decisions-section-title">{{ i18n.t(decisionsKey + 'TITLE') }}</h5>
+                <label class="settings-field pf-decisions-window-field">
+                    <span class="settings-field-label">{{ i18n.t(decisionsKey + 'WINDOW_LABEL') }}</span>
+                    <select
+                        v-model="decisionWindow"
+                        class="settings-select pf-decisions-window"
+                        data-pf-decisions-window
+                        @change="onDecisionWindowChange"
+                    >
+                        <option value="15m">{{ i18n.t(decisionsKey + 'WINDOW_PRESET_15M') }}</option>
+                        <option value="1h">{{ i18n.t(decisionsKey + 'WINDOW_PRESET_1H') }}</option>
+                        <option value="6h">{{ i18n.t(decisionsKey + 'WINDOW_PRESET_6H') }}</option>
+                        <option value="24h">{{ i18n.t(decisionsKey + 'WINDOW_PRESET_24H') }}</option>
+                        <option value="custom">{{ i18n.t(decisionsKey + 'WINDOW_PRESET_CUSTOM') }}</option>
+                    </select>
+                </label>
+            </div>
+            <div v-if="decisionWindow === 'custom'" class="pf-decisions-custom">
+                <label class="settings-field">
+                    <span class="settings-field-label">{{ i18n.t(decisionsKey + 'WINDOW_FROM') }}</span>
+                    <input v-model="decisionCustomFrom" type="datetime-local" class="settings-input" data-pf-decisions-from>
+                </label>
+                <label class="settings-field">
+                    <span class="settings-field-label">{{ i18n.t(decisionsKey + 'WINDOW_TO') }}</span>
+                    <input v-model="decisionCustomTo" type="datetime-local" class="settings-input" data-pf-decisions-to>
+                </label>
+                <button
+                    type="button"
+                    class="eb-button eb-button-secondary pf-decisions-window-apply"
+                    @click="applyDecisionCustomRange"
+                >
+                    {{ i18n.t(decisionsKey + 'WINDOW_APPLY') }}
+                </button>
+                <p v-if="decisionCustomError" class="settings-field-error" role="alert" data-pf-decisions-window-error>
+                    {{ i18n.t(decisionCustomError) }}
+                </p>
+            </div>
+            <p class="settings-statistics-note" role="note">{{ i18n.t(decisionsKey + 'DEVICE_LEGACY_NOTE') }}</p>
+            <template v-if="recordingEnabled">
+                <DecisionBreakdownPanel
+                    mode="device"
+                    :range="appliedDecisionRange"
+                    :device-id="currentDeviceId"
+                    :loader="decisionsLoader"
+                    :show-title="false"
+                    :initial-view="decisionView"
+                    :initial-target="decisionTarget"
+                    :filter-token="decisionFilterToken"
+                />
+            </template>
+            <p
+                v-else
+                class="settings-info-text pf-decisions-recording-off"
+                role="status"
+                data-pf-decisions-recording-off
+            >
+                {{ i18n.t(decisionsKey + 'RECORDING_OFF_NOTICE') }}
+            </p>
+        </section>
     </div>
 </template>
 

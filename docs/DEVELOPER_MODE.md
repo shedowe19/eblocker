@@ -817,12 +817,30 @@ full-recording `partiallyBlocked` counter are untouched.
     errors `adminconsole.diagnostics.error.*`). Error messages/logs never
     echo raw domains/queries. Response fields are documented in evidence
     `impl-pf-decisions-97/api-contract.md`.
-* **Residuals:** UI (PR2/PR3), rule deep-link pages and scope-confirmed
-  central-list handoff (existing Rules-tab prefill/preview flow, PR3),
+* **UI (PR2, read-only):** shared `DecisionBreakdownPanel` renders the
+  decision response in Statistics → Firewall (inline drill-down opened via
+  "Aufschlüsseln"/"Entscheidungen anzeigen", current toolbar range/device
+  context, cursor "Mehr laden", filters target classification/decision/
+  layer/exact target) and Device details → Personal firewall (admin device
+  endpoint without Developer Mode, window selector 15m/1h/6h/24h/custom,
+  "Aufschlüsseln" actions from summary/domain rows; no fetch while recording
+  is off). Shows summary counts, partial reasons (`mixedTime`/`mixedDevices`)
+  with explanation, stage-mix explanation, coverage `decisionStart`,
+  retention/dropped/scan-truncated/source-unavailable/recording-off notices,
+  honest missing/`not_instrumented` TLS/QUIC layers and rule/list states
+  (`active`, removed/disabled/not loaded, `not_verifiable_indexed`,
+  `lookup_failed`, `no_rule`). Semantic table with caption/`th scope` on
+  desktop, stacked cards at 390 px, DE/EN keys under
+  `ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.*` and
+  `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.*`. Legacy
+  `domains`/`windowDomains` blocks remain separately labelled; counts are
+  never mixed. No rule-jump or central-list actions in PR2.
+* **Residuals:** rule deep-link pages and scope-confirmed central-list
+  handoff (existing Rules-tab prefill/preview flow, PR3),
   TLS/QUIC P4.2 sink rows, local whitelist allow provenance, exact rule
   verification for indexed pattern lists (`not_verifiable_indexed`), and
   historical rule snapshots (resolution is current-state) remain out of
-  PR1.
+  PR1/PR2.
 
 ### P2 Doctor active tools backend (issue #98)
 
