@@ -91,6 +91,12 @@ describe('Device analysis i18n coverage', () => {
         ['MANUAL', 'EXPIRED', 'RUN_END', 'RUN_CANCEL', 'RUN_EXPIRE', 'RESTART', 'RUN_FAILED'].forEach((reason) => {
             dynamicKeys.push('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.END_REASON_' + reason);
         });
+        ['MEASURED', 'NOT_INSTRUMENTED', 'NO_DATA', 'DROPPED', 'EXPIRED', 'PRIVACY_DISABLED', 'UNKNOWN_VALUE'].forEach((state) => {
+            dynamicKeys.push('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.AVAILABILITY.' + state);
+        });
+        ['REQUEST_HANDLER', 'PATTERN', 'ICAP', 'TOR_PROBE', 'RUN_API', 'UNKNOWN_VALUE'].forEach((source) => {
+            dynamicKeys.push('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SOURCE.' + source);
+        });
         for (const key of dynamicKeys) {
             const en = lookup(enSettings, key);
             const de = lookup(deSettings, key);

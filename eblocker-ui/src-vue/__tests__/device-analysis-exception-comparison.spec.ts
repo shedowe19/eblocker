@@ -312,6 +312,7 @@ describe('DeviceAnalysis before/after comparison', () => {
     it('shows insufficient data and missing-reference states descriptively', async () => {
         const insufficient = comparisonFixture({
             insufficientData: true,
+            insufficientDataKey: 'adminconsole.diagnostics.unknownInsufficientKey',
             metrics: {
                 ...comparisonFixture().metrics,
                 decisions: {
@@ -327,6 +328,8 @@ describe('DeviceAnalysis before/after comparison', () => {
         await flush(40);
         const root = wrapper!;
         expect(root.get('[data-comparison-insufficient]').text()).toContain('Too few samples');
+        expect(root.get('[data-comparison-insufficient]').text()).not.toContain('ADMINCONSOLE.');
+        expect(root.get('[data-comparison-insufficient]').text()).not.toContain('unknownInsufficientKey');
         const decisions = root.get('[data-comparison-metric="decisions"]');
         expect(decisions.attributes('data-comparison-status')).toBe('insufficient_data');
         expect(decisions.get('[data-comparison-status-cell]').text()).toContain('Too few samples');

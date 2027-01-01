@@ -103,6 +103,9 @@ let timelineInFlight = false;
 let comparisonInFlight = false;
 let timelineSeq = 0;
 let comparisonSeq = 0;
+let mutationEpoch = 0;
+let pendingTimelineRefresh: { silent: boolean; refreshComparison: boolean } | null = null;
+let pendingComparisonRefresh: { silent: boolean } | null = null;
 let endedRefreshPending = false;
 let expiryRefreshPending = false;
 let lastRunState = '';
@@ -307,12 +310,48 @@ function applyTimeline(data: DeviceAnalysisTimelineResponse): void {
     ensureTimers();
 }
 
+/*
+ * Any successful mutation advances the epoch so responses from requests that
+ * started before the mutation are discarded instead of overwriting fresh
+ * markers, focus, exception or run state. Requests issued while another
+ * request is in flight are coalesced and replayed once it settles.
+ */
+function markStateMutated(): void {
+    mutationEpoch += 1;
+}
+
+function queueTimelineRefresh(options: { silent?: boolean; refreshComparison?: boolean }): void {
+    const next = {
+        silent: options.silent === true,
+        refreshComparison: options.refreshComparison === true
+    };
+    if (pendingTimelineRefresh) {
+        pendingTimelineRefresh.silent = pendingTimelineRefresh.silent && next.silent;
+        pendingTimelineRefresh.refreshComparison = pendingTimelineRefresh.refreshComparison || next.refreshComparison;
+    } else {
+        pendingTimelineRefresh = next;
+    }
+}
+
+function queueComparisonRefresh(silent: boolean): void {
+    if (pendingComparisonRefresh) {
+        pendingComparisonRefresh.silent = pendingComparisonRefresh.silent && silent;
+    } else {
+        pendingComparisonRefresh = { silent };
+    }
+}
+
 async function loadComparison(silent: boolean = false): Promise<void> {
-    if (disposed || comparisonInFlight) {
+    if (disposed) {
+        return;
+    }
+    if (comparisonInFlight) {
+        queueComparisonRefresh(silent);
         return;
     }
     comparisonInFlight = true;
     const seq = ++comparisonSeq;
+    const epochAtStart = mutationEpoch;
     if (!silent) {
         comparisonLoading.value = true;
     }
@@ -325,10 +364,19 @@ async function loadComparison(silent: boolean = false): Promise<void> {
         if (disposed || seq !== comparisonSeq) {
             return;
         }
+        if (epochAtStart !== mutationEpoch) {
+            // Stale response started before a mutation: discard it.
+            comparisonLoading.value = false;
+            return;
+        }
         comparison.value = response.data || null;
         comparisonLoading.value = false;
     } catch (error) {
         if (disposed || seq !== comparisonSeq) {
+            return;
+        }
+        if (epochAtStart !== mutationEpoch) {
+            comparisonLoading.value = false;
             return;
         }
         if (isDiagnosticInactiveError(error)) {
@@ -339,16 +387,26 @@ async function loadComparison(silent: boolean = false): Promise<void> {
     } finally {
         if (seq === comparisonSeq) {
             comparisonInFlight = false;
+            if (!disposed && pendingComparisonRefresh) {
+                const next = pendingComparisonRefresh;
+                pendingComparisonRefresh = null;
+                void loadComparison(next.silent);
+            }
         }
     }
 }
 
 async function loadTimeline(options: { silent?: boolean; refreshComparison?: boolean } = {}): Promise<void> {
-    if (disposed || timelineInFlight) {
+    if (disposed) {
+        return;
+    }
+    if (timelineInFlight) {
+        queueTimelineRefresh(options);
         return;
     }
     timelineInFlight = true;
     const seq = ++timelineSeq;
+    const epochAtStart = mutationEpoch;
     if (!options.silent && !timeline.value) {
         loading.value = true;
     }
@@ -356,6 +414,11 @@ async function loadTimeline(options: { silent?: boolean; refreshComparison?: boo
     try {
         const response = await service.value.getDeviceAnalysisTimeline(props.runId);
         if (disposed || seq !== timelineSeq) {
+            return;
+        }
+        if (epochAtStart !== mutationEpoch) {
+            // Stale response started before a mutation: discard it.
+            loading.value = false;
             return;
         }
         timelineErrorKey.value = null;
@@ -373,6 +436,10 @@ async function loadTimeline(options: { silent?: boolean; refreshComparison?: boo
         if (disposed || seq !== timelineSeq) {
             return;
         }
+        if (epochAtStart !== mutationEpoch) {
+            loading.value = false;
+            return;
+        }
         if (isDiagnosticAborted(error)) {
             return;
         }
@@ -386,6 +453,11 @@ async function loadTimeline(options: { silent?: boolean; refreshComparison?: boo
     } finally {
         if (seq === timelineSeq) {
             timelineInFlight = false;
+            if (!disposed && pendingTimelineRefresh) {
+                const next = pendingTimelineRefresh;
+                pendingTimelineRefresh = null;
+                void loadTimeline(next);
+            }
         }
     }
 }
@@ -423,6 +495,7 @@ async function addMarker(payload: { at?: string; label?: string }): Promise<void
     const previousIds = new Set(markers.value.map((marker) => marker.id));
     try {
         const response = await service.value.addMarker(props.runId, payload);
+        markStateMutated();
         const data = response.data || {};
         const nextMarkers = Array.isArray(data.markers) ? data.markers : [];
         const fresh = nextMarkers.find((marker) => !previousIds.has(marker.id)) || nextMarkers[nextMarkers.length - 1] || null;
@@ -453,11 +526,13 @@ async function renameMarker(markerId: string, label: string): Promise<void> {
     markerErrorKey.value = null;
     try {
         const response = await service.value.renameMarker(props.runId, markerId, label.length > 0 ? label : null);
+        markStateMutated();
         const data = response.data || {};
         applyMarkers(Array.isArray(data.markers) ? data.markers : markers.value,
             data.run?.referenceMarkerId !== undefined ? data.run.referenceMarkerId : undefined);
         syncContextMarker();
         announce('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.MARKER.RENAMED');
+        await refreshAll(true);
     } catch (error) {
         if (isDiagnosticInactiveError(error)) {
             handleInactive();
@@ -476,6 +551,7 @@ async function removeMarker(markerId: string): Promise<void> {
     markerErrorKey.value = null;
     try {
         const response = await service.value.removeMarker(props.runId, markerId);
+        markStateMutated();
         const data = response.data || {};
         applyMarkers(Array.isArray(data.markers) ? data.markers : markers.value.filter((marker) => marker.id !== markerId),
             data.run?.referenceMarkerId !== undefined ? data.run.referenceMarkerId : undefined);
@@ -502,6 +578,7 @@ async function setReferenceMarker(markerId: string): Promise<void> {
     markerErrorKey.value = null;
     try {
         const response = await service.value.setReferenceMarker(props.runId, markerId);
+        markStateMutated();
         const data = response.data || {};
         applyMarkers(Array.isArray(data.markers) ? data.markers : markers.value,
             data.run?.referenceMarkerId !== undefined ? data.run.referenceMarkerId : markerId);
@@ -510,8 +587,7 @@ async function setReferenceMarker(markerId: string): Promise<void> {
         focusMode.value = 'window';
         syncContextMarker();
         announce('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.MARKER.REFERENCE_CHANGED');
-        await loadComparison(true);
-        await loadTimeline({ silent: true });
+        await refreshAll(true);
     } catch (error) {
         if (isDiagnosticInactiveError(error)) {
             handleInactive();
@@ -557,6 +633,7 @@ async function confirmException(durationSeconds: number): Promise<void> {
             eventSeq: exceptionEventSeq.value,
             durationSeconds
         });
+        markStateMutated();
         applyExceptionResponse(response.data);
         exceptionDialogOpen.value = false;
         announce('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.CREATED', {
@@ -584,6 +661,7 @@ async function endException(): Promise<void> {
     exceptionErrorKey.value = null;
     try {
         const response = await service.value.endException(props.runId, exception.value.id);
+        markStateMutated();
         applyExceptionResponse(response.data);
         announce('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.ENDED', {
             target: exception.value?.target || exceptionTarget.value
@@ -611,6 +689,7 @@ async function endRun(): Promise<void> {
     runActionErrorKey.value = null;
     try {
         await service.value.endRun(props.runId);
+        markStateMutated();
         announce('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.ENDED_NOTICE');
         emit('changed');
         await refreshAll(true);
@@ -632,6 +711,7 @@ async function cancelRun(): Promise<void> {
     runActionErrorKey.value = null;
     try {
         await service.value.cancelRun(props.runId);
+        markStateMutated();
         announce('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.CANCELLED_NOTICE');
         emit('changed');
         await refreshAll(true);

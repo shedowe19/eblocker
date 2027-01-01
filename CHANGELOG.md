@@ -69,7 +69,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   confirmation and 400 invalidTool/409/404 handling, active events polling
   without overlapping requests, statistics overview/devices/firewall
   "Geräteanalyse"/"Device analysis" entries with device+context+`returnTo`,
-  DE/EN parity (5390 keys each) with extended non-vacuous backend
+  DE/EN parity (5737 keys each) with extended non-vacuous backend
   labelKey/descriptor/error key scans, accessible dialogs (focus trap/
   restore), aria-live state announcements (countdowns aria-hidden), responsive
   layout/CSS; Vitest + mocked-API Playwright evidence (EN 1280, DE 390).

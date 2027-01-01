@@ -30,16 +30,16 @@ export function eventsFixture(): Record<string, any>[] {
     return [
         {
             seq: 1, ts: '2027-01-01T09:55:50Z', deviceId: 'device:1', stage: 'DNS_QUERY',
-            domain: 'music.amazon.de', qtype: 'A', resolver: { id: 'unbound', proto: 'udp' }, source: 'dns'
+            domain: 'music.amazon.de', qtype: 'A', resolver: { id: 'unbound', proto: 'udp' }, source: 'request-handler', availability: 'measured'
         },
         {
             seq: 2, ts: '2027-01-01T09:55:51Z', deviceId: 'device:1', stage: 'DNS_CNAME',
-            domain: 'music.amazon.de', cname: 'audio.amazon.com', source: 'dns'
+            domain: 'music.amazon.de', cname: 'audio.amazon.com', source: 'request-handler'
         },
         {
             seq: 3, ts: '2027-01-01T09:55:52Z', deviceId: 'device:1', stage: 'DNS_ANSWER',
             domain: 'music.amazon.de', ipVersion: 4, answers: ['203.0.113.10'],
-            resolver: { id: 'unbound', proto: 'udp' }, source: 'dns'
+            resolver: { id: 'unbound', proto: 'udp' }, source: 'request-handler'
         },
         {
             seq: 4, ts: '2027-01-01T09:55:53Z', deviceId: 'device:1', stage: 'FILTER_DECISION',
@@ -65,11 +65,11 @@ export function eventsFixture(): Record<string, any>[] {
         },
         {
             seq: 6, ts: '2027-01-01T09:56:04Z', deviceId: 'device:1', stage: 'CONNECT_TCP',
-            domain: 'music.amazon.de', port: 443, transport: 'tcp', latencyMs: 42, source: 'transaction'
+            domain: 'music.amazon.de', port: 443, transport: 'tcp', latencyMs: 42, source: 'icap', availability: 'measured'
         },
         {
             seq: 7, ts: '2027-01-01T09:56:05Z', deviceId: 'device:1', stage: 'ABORT',
-            domain: 'music.amazon.de', decision: 'timeout', latencyMs: 1200, source: 'transaction'
+            domain: 'music.amazon.de', decision: 'timeout', latencyMs: 1200, source: 'icap', availability: 'measured'
         },
         {
             seq: 11, ts: '2027-01-01T09:56:20Z', deviceId: 'device:1', stage: 'FILTER_DECISION',
@@ -95,7 +95,7 @@ export function eventsFixture(): Record<string, any>[] {
         },
         {
             seq: 13, ts: '2027-01-01T09:56:22Z', deviceId: 'device:1', stage: 'FILTER_DECISION',
-            domain: 'domain-list.example', decision: 'blocked', source: 'dns',
+            domain: 'domain-list.example', decision: 'blocked', source: 'request-handler',
             rule: { type: 'list', ruleId: null, listId: 4, listName: null, profileId: null },
             ruleResolution: {
                 type: 'list', ruleId: null, listId: 4, profileId: null,
@@ -187,7 +187,7 @@ export function summaryFixture(overrides: Record<string, any> = {}): Record<stri
         referenceMarker: markerFixture(),
         exception: null,
         firstErrorAfterMarker: {
-            seq: 7, ts: '2027-01-01T09:56:05Z', stage: 'ABORT', domain: 'music.amazon.de', decision: 'timeout', source: 'transaction'
+            seq: 7, ts: '2027-01-01T09:56:05Z', stage: 'ABORT', domain: 'music.amazon.de', decision: 'timeout', source: 'icap'
         },
         firstBlockAfterMarker: {
             seq: 5, ts: '2027-01-01T09:56:03Z', stage: 'FILTER_DECISION', domain: 'music.amazon.de', decision: 'blocked', source: 'pattern'

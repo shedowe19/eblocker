@@ -3167,6 +3167,23 @@
                     },
                     "EXPORT": {
                         "NOT_INCLUDED_IN_REPORT": "Geräteanalysedaten sind nie Teil von Diagnoseberichten."
+                    },
+                    "AVAILABILITY": {
+                        "MEASURED": "gemessen",
+                        "NOT_INSTRUMENTED": "nicht instrumentiert",
+                        "NO_DATA": "keine Daten",
+                        "DROPPED": "verworfen",
+                        "EXPIRED": "abgelaufen",
+                        "PRIVACY_DISABLED": "Datenschutz deaktiviert",
+                        "UNKNOWN_VALUE": "unbekannt ({value})"
+                    },
+                    "SOURCE": {
+                        "REQUEST_HANDLER": "Request-Handler",
+                        "PATTERN": "Musterfilter",
+                        "ICAP": "ICAP-Pipeline",
+                        "TOR_PROBE": "Tor-Prüfung",
+                        "RUN_API": "Lauf-API",
+                        "UNKNOWN_VALUE": "unbekannt ({value})"
                     }
             }
         },

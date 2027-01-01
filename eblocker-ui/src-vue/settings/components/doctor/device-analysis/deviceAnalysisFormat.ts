@@ -55,6 +55,50 @@ export function sourceReasonLabelKey(reason: unknown): string {
     return deviceAnalysisKey('SOURCE_REASON', 'UNKNOWN');
 }
 
+export function availabilityLabelKey(value: unknown): string {
+    const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    const known = new Set([
+        'measured', 'not_instrumented', 'no_data', 'dropped', 'expired', 'privacy_disabled'
+    ]);
+    if (known.has(normalized)) {
+        return deviceAnalysisKey('AVAILABILITY', normalized.toUpperCase());
+    }
+    return '';
+}
+
+export function eventSourceLabelKey(value: unknown): string {
+    const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    const mapping: Record<string, string> = {
+        'request-handler': 'REQUEST_HANDLER',
+        'pattern': 'PATTERN',
+        'icap': 'ICAP',
+        'tor-probe': 'TOR_PROBE',
+        'run-api': 'RUN_API'
+    };
+    if (mapping[normalized]) {
+        return deviceAnalysisKey('SOURCE', mapping[normalized]);
+    }
+    return '';
+}
+
+export function availabilityText(value: unknown, i18n: { has(key: string): boolean; t(key: string, params?: Record<string, unknown>): string }): string {
+    const label = typeof value === 'string' ? value.trim() : '';
+    const key = availabilityLabelKey(label);
+    if (key && i18n.has(key)) {
+        return i18n.t(key);
+    }
+    return i18n.t(deviceAnalysisKey('AVAILABILITY', 'UNKNOWN_VALUE'), { value: label });
+}
+
+export function eventSourceText(value: unknown, i18n: { has(key: string): boolean; t(key: string, params?: Record<string, unknown>): string }): string {
+    const label = typeof value === 'string' ? value.trim() : '';
+    const key = eventSourceLabelKey(label);
+    if (key && i18n.has(key)) {
+        return i18n.t(key);
+    }
+    return i18n.t(deviceAnalysisKey('SOURCE', 'UNKNOWN_VALUE'), { value: label });
+}
+
 export function ruleVerificationKey(verification: unknown): string {
     const normalized = typeof verification === 'string' ? verification.trim().toLowerCase() : '';
     const known = new Set([

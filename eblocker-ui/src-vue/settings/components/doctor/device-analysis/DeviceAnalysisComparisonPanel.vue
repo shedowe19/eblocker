@@ -306,10 +306,11 @@ const unavailableReason = computed(() => {
     );
     return i18n.has(key) ? i18n.t(key) : i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.COMPARISON.NO_REFERENCE');
 });
-const insufficientOverallKey = computed(() => deviceAnalysisTextKey(
-    comparisonSafe.value.insufficientDataKey,
-    'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.COMPARISON.INSUFFICIENT_DATA'
-));
+const insufficientOverallKey = computed(() => {
+    const fallback = 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.COMPARISON.INSUFFICIENT_DATA';
+    const key = deviceAnalysisTextKey(comparisonSafe.value.insufficientDataKey, fallback);
+    return i18n.has(key) ? key : fallback;
+});
 const splitAtText = computed(() => {
     const at = comparisonSafe.value.split?.at;
     return at ? formatDiagnosticDateTime(at, locale.value) : '—';

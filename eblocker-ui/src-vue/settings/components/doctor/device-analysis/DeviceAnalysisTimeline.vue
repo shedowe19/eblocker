@@ -10,8 +10,10 @@ import type {
     DiagnosticRunMarker
 } from '../../../services/diagnosticTools';
 import {
+    availabilityText,
     decisionLabelKey,
     eventInWindow,
+    eventSourceText,
     formatClockTime,
     formatClockWindowTime,
     groupOverlapsWindow,
@@ -230,10 +232,14 @@ function eventDetails(event: DeviceAnalysisEvent): string[] {
         details.push(i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EVENT_LATENCY', { latency: event.latencyMs }));
     }
     if (event.source) {
-        details.push(i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EVENT_SOURCE', { source: event.source }));
+        details.push(i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EVENT_SOURCE', {
+            source: eventSourceText(event.source, i18n)
+        }));
     }
     if (event.availability) {
-        details.push(i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EVENT_AVAILABILITY', { availability: event.availability }));
+        details.push(i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EVENT_AVAILABILITY', {
+            availability: availabilityText(event.availability, i18n)
+        }));
     }
     return details;
 }

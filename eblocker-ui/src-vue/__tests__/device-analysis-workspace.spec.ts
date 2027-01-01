@@ -190,11 +190,41 @@ describe('DeviceAnalysisWorkspace timeline, summary and sources', () => {
         expect(harness.mock.find('GET', '/api/adminconsole/diagnostic-tools/runs/' + ANALYSIS_RUN_ID + '/timeline').length).toBeGreaterThanOrEqual(1);
     });
 
+    it('localizes event source and availability labels with a safe unknown fallback', async () => {
+        const custom = timelineFixture();
+        const operation = custom.timeline.find((entry: any) => entry.kind === 'operation' && entry.domain === 'music.amazon.de');
+        const connect = operation.events.find((event: any) => event.seq === 6);
+        connect.source = 'icap';
+        connect.availability = 'measured';
+        const abort = operation.events.find((event: any) => event.seq === 7);
+        abort.source = 'mystery-source';
+        abort.availability = 'privacy_disabled';
+        const query = operation.events.find((event: any) => event.seq === 1);
+        query.source = 'mystery-source';
+        query.availability = 'mystery-availability';
+        mountWorkspace({ timeline: custom });
+        await flush(40);
+        const root = wrapper!;
+        const connectText = root.get('[data-timeline-event="6"]').text();
+        expect(connectText).toContain('Source ICAP pipeline');
+        expect(connectText).toContain('Availability measured');
+        expect(connectText).not.toContain('Source icap');
+        const abortText = root.get('[data-timeline-event="7"]').text();
+        expect(abortText).toContain('Source unknown (mystery-source)');
+        expect(abortText).toContain('Availability privacy disabled');
+        const queryText = root.get('[data-timeline-event="1"]').text();
+        expect(queryText).toContain('Source unknown (mystery-source)');
+        expect(queryText).toContain('Availability unknown (mystery-availability)');
+        expect(root.text()).not.toContain('ADMINCONSOLE.');
+    });
+
     it('renders German labels without raw keys for timeline, summary and comparison', async () => {
         mountWorkspace({ language: 'de' });
         await flush(40);
         const root = wrapper!;
         expect(root.get('[data-marker-playback]').text()).toBe('Wiedergabestart markieren');
+        expect(root.get('[data-timeline-event="6"]').text()).toContain('Quelle ICAP-Pipeline');
+        expect(root.get('[data-timeline-event="6"]').text()).toContain('Verfügbarkeit gemessen');
         expect(root.get('[data-missing-source="QUIC"]').text()).toBe('Keine Messung: QUIC — Quelle nicht instrumentiert');
         expect(root.get('[data-missing-source="TOR"]').text()).toContain('Gerät nicht über Tor geroutet');
         expect(root.get('[data-analysis-summary]').text()).toContain('Zusammenfassung');
@@ -445,6 +475,163 @@ describe('DeviceAnalysisWorkspace download, delete and run actions', () => {
         await vi.advanceTimersByTimeAsync(2000);
         await flush(20);
         expect(calls).toBe(3);
+    });
+
+    it('discards a stale in-flight timeline response after a marker mutation and replays the queued refresh', async () => {
+        setLocation('/settings/#!/doctor?view=device-analysis&runId=' + ANALYSIS_RUN_ID + '&deviceId=device:1');
+        const emptySummary = summaryFixture({
+            markers: [],
+            referenceMarkerId: null,
+            referenceMarker: null,
+            firstErrorAfterMarker: null,
+            firstBlockAfterMarker: null,
+            firstIssueAfterMarker: null
+        });
+        const harness = createAnalysisHarness({
+            timeline: () => timelineFixture({
+                markers: [],
+                referenceMarkerId: null,
+                summary: emptySummary
+            }),
+            markers: () => []
+        });
+        let timelineCalls = 0;
+        const gates = new Map<number, () => void>();
+        const baseFetch = harness.mock.fetchFn.getMockImplementation()!;
+        harness.mock.fetchFn.mockImplementation(async (input: any, init?: any) => {
+            const url = typeof input === 'string' ? input : input.url;
+            if ((init?.method || 'GET').toUpperCase() === 'GET' && url.includes('/timeline')) {
+                timelineCalls += 1;
+                const call = timelineCalls;
+                // Snapshot the response body at request time (stale for calls 2/3).
+                const response = await baseFetch(input, init);
+                if (call === 2 || call === 3) {
+                    await new Promise<void>((resolve) => {
+                        gates.set(call, resolve);
+                    });
+                }
+                return response;
+            }
+            return baseFetch(input, init);
+        });
+        wrapper = mount(DeviceAnalysisWorkspace, {
+            props: { runId: ANALYSIS_RUN_ID, devices: ANALYSIS_DEVICES, deviceId: 'device:1' },
+            global: { provide: { [settingsContextKey]: harness.ctx } },
+            attachTo: document.body
+        });
+        await flush(40);
+        expect(timelineCalls).toBe(1);
+        expect(wrapper.find('[data-marker-id]').exists()).toBe(false);
+
+        // Poll #2 starts with the old marker state and stays in flight.
+        await vi.advanceTimersByTimeAsync(2000);
+        await flush(15);
+        expect(timelineCalls).toBe(2);
+        expect(gates.has(2)).toBe(true);
+
+        // Mutation completes while the stale poll is still pending: new marker + focus applied locally.
+        await wrapper.get('[data-marker-playback]').trigger('click');
+        await flush(40);
+        const root = wrapper;
+        expect(root.find('[data-marker-id="mk-1"]').exists()).toBe(true);
+        expect(root.get('[data-timeline-focus-marker]').text()).toContain('Playback start');
+        expect(timelineCalls).toBe(2);
+
+        // Stale response resolves: it must be discarded and the queued refresh replayed (call #3).
+        gates.get(2)!();
+        await flush(40);
+        expect(timelineCalls).toBe(3);
+        expect(gates.has(3)).toBe(true);
+        expect(root.find('[data-marker-id="mk-1"]').exists()).toBe(true);
+        expect(root.get('[data-timeline-focus-marker]').text()).toContain('Playback start');
+
+        // Fresh replayed response resolves with the new marker; focus and marker list remain intact.
+        gates.get(3)!();
+        await flush(40);
+        expect(root.find('[data-marker-id="mk-1"]').exists()).toBe(true);
+        expect(root.findAll('[data-marker-id]').length).toBe(1);
+        expect(root.get('[data-timeline-focus-marker]').text()).toContain('Playback start');
+        expect(root.find('[data-analysis-timeline]').exists()).toBe(true);
+    });
+
+    it('replays a retained-run manual refresh queued behind an in-flight GET after a retroactive marker mutation', async () => {
+        setLocation('/settings/#!/doctor?view=device-analysis&runId=' + ANALYSIS_RUN_ID + '&deviceId=device:1');
+        const finishedSummary = summaryFixture({
+            state: 'COMPLETED',
+            markers: [],
+            referenceMarkerId: null,
+            referenceMarker: null,
+            firstErrorAfterMarker: null,
+            firstBlockAfterMarker: null,
+            firstIssueAfterMarker: null
+        });
+        const harness = createAnalysisHarness({
+            timeline: () => timelineFixture({
+                state: 'COMPLETED',
+                finishedAt: '2027-01-01T10:00:00Z',
+                markers: [],
+                referenceMarkerId: null,
+                summary: finishedSummary
+            }),
+            markers: () => []
+        });
+        let timelineCalls = 0;
+        const gates = new Map<number, () => void>();
+        const baseFetch = harness.mock.fetchFn.getMockImplementation()!;
+        harness.mock.fetchFn.mockImplementation(async (input: any, init?: any) => {
+            const url = typeof input === 'string' ? input : input.url;
+            if ((init?.method || 'GET').toUpperCase() === 'GET' && url.includes('/timeline')) {
+                timelineCalls += 1;
+                const call = timelineCalls;
+                const response = await baseFetch(input, init);
+                if (call === 2 || call === 3) {
+                    await new Promise<void>((resolve) => {
+                        gates.set(call, resolve);
+                    });
+                }
+                return response;
+            }
+            return baseFetch(input, init);
+        });
+        wrapper = mount(DeviceAnalysisWorkspace, {
+            props: { runId: ANALYSIS_RUN_ID, devices: ANALYSIS_DEVICES, deviceId: 'device:1' },
+            global: { provide: { [settingsContextKey]: harness.ctx } },
+            attachTo: document.body
+        });
+        await flush(40);
+        expect(timelineCalls).toBe(1);
+        expect((wrapper.get('[data-marker-playback]').element as HTMLButtonElement).disabled).toBe(true);
+
+        // Manual refresh on the retained run starts with the old (empty) marker state.
+        await wrapper.get('[data-analysis-refresh]').trigger('click');
+        await flush(15);
+        expect(timelineCalls).toBe(2);
+        expect(gates.has(2)).toBe(true);
+
+        // Retroactive marker mutation while the refresh is in flight.
+        await wrapper.get('[data-marker-at-input]').setValue('2027-01-01T09:59:00');
+        await wrapper.get('[data-marker-label-input]').setValue('Retained marker');
+        await wrapper.get('[data-marker-add-form]').trigger('submit');
+        await flush(40);
+        const root = wrapper;
+        expect(root.find('[data-marker-id="mk-1"]').exists()).toBe(true);
+        expect(root.get('[data-marker-id="mk-1"]').text()).toContain('Retained marker');
+        expect(root.get('[data-timeline-focus-marker]').text()).toContain('Retained marker');
+        expect(timelineCalls).toBe(2);
+
+        gates.get(2)!();
+        await flush(40);
+        expect(timelineCalls).toBe(3);
+        expect(gates.has(3)).toBe(true);
+        // Stale empty-marker response did not hide the new marker or reset focus.
+        expect(root.find('[data-marker-id="mk-1"]').exists()).toBe(true);
+        expect(root.get('[data-timeline-focus-marker]').text()).toContain('Retained marker');
+        gates.get(3)!();
+        await flush(40);
+        expect(root.findAll('[data-marker-id]').length).toBe(1);
+        expect(root.get('[data-marker-id="mk-1"]').attributes('data-marker-reference')).toBe('true');
+        expect(root.get('[data-timeline-focus-marker]').text()).toContain('Retained marker');
+        expect(root.get('[data-analysis-notice]').text()).toContain('Playback marker added');
     });
 
     it('emits inactive on 403 developer mode errors', async () => {

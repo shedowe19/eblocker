@@ -3167,6 +3167,23 @@
                     },
                     "EXPORT": {
                         "NOT_INCLUDED_IN_REPORT": "Device-analysis data is never included in diagnostics reports."
+                    },
+                    "AVAILABILITY": {
+                        "MEASURED": "measured",
+                        "NOT_INSTRUMENTED": "not instrumented",
+                        "NO_DATA": "no data",
+                        "DROPPED": "dropped",
+                        "EXPIRED": "expired",
+                        "PRIVACY_DISABLED": "privacy disabled",
+                        "UNKNOWN_VALUE": "unknown ({value})"
+                    },
+                    "SOURCE": {
+                        "REQUEST_HANDLER": "request handler",
+                        "PATTERN": "pattern filter",
+                        "ICAP": "ICAP pipeline",
+                        "TOR_PROBE": "Tor probe",
+                        "RUN_API": "run API",
+                        "UNKNOWN_VALUE": "unknown ({value})"
                     }
             }
         },
