@@ -35,6 +35,8 @@ const REQUIRED_ERROR_KEYS = [
     'CREDENTIALS_REQUIRED',
     'CA_GENERATION_FAILED',
     'CACHE_CLEAR_FAILED',
+    'HISTORY_UNAVAILABLE',
+    'HISTORY_PROTECTED',
     'WIREGUARD_INVALID_MODE',
     'WIREGUARD_INVALID_ENDPOINT',
     'WIREGUARD_INVALID_PEER_NAME',
@@ -91,6 +93,26 @@ describe('Developer Mode i18n', () => {
             expect(typeof deErrors[key], 'DE ADMINCONSOLE.DEVELOPER.ERROR.' + key).toBe('string');
             expect(deErrors[key].trim()).not.toBe('');
         });
+    });
+
+    it('localizes history error keys instead of falling back to UNKNOWN in English and German', () => {
+        const enErrors = developerTree(enSettings).ERROR || {};
+        const deErrors = developerTree(deSettings).ERROR || {};
+        const placeholderPattern = /\{[A-Za-z0-9_]+\}/g;
+        ['HISTORY_UNAVAILABLE', 'HISTORY_PROTECTED'].forEach((key) => {
+            for (const errors of [enErrors, deErrors]) {
+                expect(typeof errors[key], key).toBe('string');
+                expect(errors[key].trim().length, key).toBeGreaterThan(20);
+                expect(errors[key], key).not.toBe(errors.UNKNOWN);
+                expect(errors[key].match(placeholderPattern) || [], key).toEqual([]);
+            }
+            expect(deErrors[key], key).not.toBe(enErrors[key]);
+        });
+        expect(enErrors.HISTORY_UNAVAILABLE).toContain('stored history');
+        expect(enErrors.HISTORY_PROTECTED).toContain('protected');
+        expect(deErrors.HISTORY_UNAVAILABLE).toContain('Verlauf');
+        expect(deErrors.HISTORY_PROTECTED).toContain('geschützt');
+        expect(Object.keys(enErrors).sort()).toEqual(Object.keys(deErrors).sort());
     });
 
     it('ships localized activation card, navigation label and developer page texts', () => {

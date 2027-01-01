@@ -885,8 +885,11 @@ describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
             },
             query: {
                 deviceId: 'device:1', tab: 'rules', domain: 'mix.example',
-                action: 'ALLOW', includeSubdomains: 'false'
+                action: 'ALLOW', includeSubdomains: 'false', source: 'decisions'
             }
+        });
+        expect(buildDecisionHandoffNavigationForTest(items[0] as any)).toMatchObject({
+            params: { query: { source: 'decisions' }, prefill: { source: 'decisions' } }
         });
         // PATTERN row exposes the optional existing HTTPS exception flow; DNS row does not.
         expect(actions('device:1:f1').find('[data-action="https-exception"]').exists()).toBe(false);
@@ -908,11 +911,28 @@ describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
             const jump = actions(id).get('[data-action="jump"]');
             expect(jump.attributes('disabled'), id).toBeDefined();
             expect(jump.attributes('title'), id).toContain(reason);
-            expect(actions(id).get('.pf-decisions-action-reason').text(), id).toContain(reason);
+            expect(jump.attributes('aria-label'), id).toBeUndefined();
+            const label = id === 'device:1:a2' ? 'Analysis no longer available' : 'Jump to rule';
+            expect(jump.text(), id).toBe(label);
+            const reasonSpan = actions(id).get('.pf-decisions-action-reason');
+            expect(reasonSpan.text(), id).toContain(reason);
+            expect(reasonSpan.attributes('id'), id).toBeTruthy();
+            expect(jump.attributes('aria-describedby'), id).toBe(reasonSpan.attributes('id'));
+            const cardJump = root.get(`[data-decision-actions="card-${id}"] [data-action="jump"]`);
+            expect(cardJump.attributes('disabled'), id).toBeDefined();
+            expect(cardJump.attributes('aria-label'), id).toBeUndefined();
+            expect(cardJump.text(), id).toBe(label);
+            const cardReason = root.get(`[data-decision-actions="card-${id}"] .pf-decisions-action-reason`);
+            expect(cardJump.attributes('aria-describedby'), id).toBe(cardReason.attributes('id'));
+            expect(cardReason.attributes('id'), id).not.toBe(reasonSpan.attributes('id'));
             const countBefore = calls.mock.calls.length;
             await jump.trigger('click');
             expect(calls.mock.calls.length, id).toBe(countBefore);
         }
+        const enabledJump = actions('device:1:f1').get('[data-action="jump"]');
+        expect(enabledJump.attributes('aria-describedby')).toBeUndefined();
+        expect(enabledJump.attributes('aria-label')).toBeUndefined();
+        expect(enabledJump.text()).toBe('Jump to rule');
         expect(actions('device:1:a2').get('[data-action="jump"]').text()).toBe('Analysis no longer available');
 
         // filterList indexed list is allowed and jumps with the captured rule definition.
@@ -1038,6 +1058,21 @@ describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
             listQuery: { listId: '7', highlight: 'r', q: 'r' }
         });
         expect(decisionJumpAvailability({ ...base, jump: { kind: 'bogus' } })).toMatchObject({
+            enabled: false,
+            reasonKey: 'ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.JUMP_REASON_UNKNOWN'
+        });
+        const normalizedUnknown = normalizeDecisionResponse({
+            context: {},
+            coverage: { sources: [], layers: [] },
+            summary: {},
+            items: [{
+                id: 'device:1:u2', target: 'future.example', decision: 'blocked',
+                ruleState: 'active', jump: { kind: 'futureKind' }
+            }],
+            page: {}
+        });
+        expect(normalizedUnknown.items[0].jump.kind).toBe('unknown');
+        expect(decisionJumpAvailability(normalizedUnknown.items[0])).toMatchObject({
             enabled: false,
             reasonKey: 'ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.JUMP_REASON_UNKNOWN'
         });

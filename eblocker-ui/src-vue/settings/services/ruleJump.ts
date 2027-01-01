@@ -312,7 +312,8 @@ export function buildDecisionHandoffNavigation(item: DecisionItemDto): DecisionN
                 tab: 'rules',
                 domain,
                 action,
-                includeSubdomains: 'false'
+                includeSubdomains: 'false',
+                source: 'decisions'
             }
         }
     };

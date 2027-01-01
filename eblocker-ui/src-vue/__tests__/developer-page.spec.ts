@@ -1366,6 +1366,38 @@ describe('DeveloperPage Tools tab', () => {
         expect(button.element.disabled).toBe(true);
     });
 
+    it('maps history action failures to localized messages instead of UNKNOWN', async () => {
+        const unavailable = new ApiError(409, 'Conflict', 'adminconsole.developer.error.historyUnavailable');
+        const protectedError = new ApiError(403, 'Forbidden', 'adminconsole.developer.error.historyProtected');
+        const developer = makeDeveloperStub({
+            purgeHistory: vi.fn(async () => { throw unavailable; }),
+            purgeFirewallHistory: vi.fn(async () => { throw protectedError; })
+        });
+        const { i18n, notifications, dialogService } = await openToolsTab(developer);
+
+        await wrapper!.get('#developer-cleanup-scope').setValue('TOTALS');
+        await wrapper!.get('.settings-developer-cleanup button').trigger('click');
+        await settle();
+        expect(dialogService.confirm).toHaveBeenCalled();
+        expect(developer.purgeHistory).toHaveBeenCalledWith('TOTALS', undefined);
+        const unavailableKey = developerErrorKey(unavailable);
+        expect(unavailableKey).toBe('ADMINCONSOLE.DEVELOPER.ERROR.HISTORY_UNAVAILABLE');
+        expect(notifications.error).toHaveBeenLastCalledWith(unavailableKey);
+        expect(i18n.t(unavailableKey)).toBe('The stored history is currently unavailable. Please try again later.');
+        expect(i18n.t(unavailableKey)).not.toBe(i18n.t('ADMINCONSOLE.DEVELOPER.ERROR.UNKNOWN'));
+
+        await wrapper!.get('#developer-firewall-device').setValue('device:001122334455');
+        await wrapper!.get('.settings-developer-history button').trigger('click');
+        await settle();
+        expect(developer.purgeFirewallHistory).toHaveBeenCalledWith('device:001122334455');
+        const protectedKey = developerErrorKey(protectedError);
+        expect(protectedKey).toBe('ADMINCONSOLE.DEVELOPER.ERROR.HISTORY_PROTECTED');
+        expect(notifications.error).toHaveBeenLastCalledWith(protectedKey);
+        expect(i18n.t(protectedKey))
+            .toBe('This history data is protected from direct deletion. Clear selected records in Developer Mode under Tools or use the verified factory reset.');
+        expect(i18n.t(protectedKey)).not.toBe(i18n.t('ADMINCONSOLE.DEVELOPER.ERROR.UNKNOWN'));
+    });
+
     it('validates and runs ping and traceroute, rendering their output', async () => {
         const { developer, notifications } = await openToolsTab();
 

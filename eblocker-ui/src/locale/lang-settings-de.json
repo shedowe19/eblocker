@@ -523,6 +523,8 @@
                 "CREDENTIALS_REQUIRED": "Legen Sie zuerst ein Root-Passwort fest oder fügen Sie einen SSH-Schlüssel hinzu.",
                 "CA_GENERATION_FAILED": "Die eBlocker-CA konnte nicht erzeugt werden.",
                 "CACHE_CLEAR_FAILED": "Der Zertifikatscache konnte nicht geleert werden.",
+                "HISTORY_UNAVAILABLE": "Der gespeicherte Verlauf ist derzeit nicht verfügbar. Bitte versuchen Sie es später erneut.",
+                "HISTORY_PROTECTED": "Diese Verlaufsdaten sind vor direktem Löschen geschützt. Bereinigen Sie ausgewählte Daten im Entwicklermenü unter Werkzeuge oder nutzen Sie die Werkseinstellungen mit verifizierter Sicherung.",
                 "WIREGUARD_INVALID_MODE": "Ungültiger WireGuard-Modus.",
                 "WIREGUARD_INVALID_ENDPOINT": "Ungültiger WireGuard-Endpunkt.",
                 "WIREGUARD_INVALID_PEER_NAME": "Ungültiger WireGuard-Peer-Name.",
@@ -5449,7 +5451,9 @@
                 "SEARCH_PREFILLED": "Suche vorausgewählt: {term}",
                 "MISSING": "Die referenzierte Filterliste (#{id}) wurde in dieser Kategorie nicht gefunden.",
                 "CONTENT_MATCHES": "Passende Einträge im Listeninhalt:",
-                "NO_ENTRY_MATCH": "Der erfasste Eintrag \"{term}\" wurde im angezeigten Listeninhalt nicht gefunden (die Liste kann indiziert oder extern aktualisiert sein)."
+                "NO_ENTRY_MATCH": "Der erfasste Eintrag \"{term}\" wurde im angezeigten Listeninhalt nicht gefunden (die Liste kann indiziert oder extern aktualisiert sein).",
+                "LOAD_ERROR": "Die Filterlisten konnten nicht geladen werden, um die referenzierte Liste aufzulösen.",
+                "RETRY": "Erneut versuchen"
             },
             "ELEMENT_HIDING": {
                 "STATUS_ERROR": "Status konnte nicht gespeichert werden.",

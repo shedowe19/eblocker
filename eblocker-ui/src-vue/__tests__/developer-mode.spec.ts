@@ -150,11 +150,18 @@ describe('DeveloperService', () => {
             ['adminconsole.developer.error.passwordTooShort', 'ADMINCONSOLE.DEVELOPER.ERROR.PASSWORD_TOO_SHORT'],
             ['adminconsole.developer.error.credentialsRequired', 'ADMINCONSOLE.DEVELOPER.ERROR.CREDENTIALS_REQUIRED'],
             ['adminconsole.developer.error.caGenerationFailed', 'ADMINCONSOLE.DEVELOPER.ERROR.CA_GENERATION_FAILED'],
-            ['adminconsole.developer.error.cacheClearFailed', 'ADMINCONSOLE.DEVELOPER.ERROR.CACHE_CLEAR_FAILED']
+            ['adminconsole.developer.error.cacheClearFailed', 'ADMINCONSOLE.DEVELOPER.ERROR.CACHE_CLEAR_FAILED'],
+            ['adminconsole.developer.error.historyUnavailable', 'ADMINCONSOLE.DEVELOPER.ERROR.HISTORY_UNAVAILABLE'],
+            ['adminconsole.developer.error.historyProtected', 'ADMINCONSOLE.DEVELOPER.ERROR.HISTORY_PROTECTED']
         ];
         cases.forEach(([backendKey, expected]) => {
             expect(developerErrorKey(new ApiError(400, 'Bad Request', backendKey))).toBe(expected);
+            expect(expected).not.toBe('ADMINCONSOLE.DEVELOPER.ERROR.UNKNOWN');
         });
+        expect(developerErrorKey(new ApiError(409, 'Conflict', 'adminconsole.developer.error.historyUnavailable')))
+            .toBe('ADMINCONSOLE.DEVELOPER.ERROR.HISTORY_UNAVAILABLE');
+        expect(developerErrorKey(new ApiError(403, 'Forbidden', 'adminconsole.developer.error.historyProtected')))
+            .toBe('ADMINCONSOLE.DEVELOPER.ERROR.HISTORY_PROTECTED');
         expect(developerErrorKey(new ApiError(400, 'Bad Request', { error: 'adminconsole.developer.error.rateLimited' })))
             .toBe('ADMINCONSOLE.DEVELOPER.ERROR.RATE_LIMITED');
         expect(developerErrorKey(new ApiError(400, 'Bad Request', { error: 'invalid_key' })))

@@ -188,7 +188,7 @@ describe('DevicePersonalFirewall decision breakdown integration', () => {
             initialTab: 'rules',
             query: {
                 deviceId: 'device:1', tab: 'rules', domain: 'mix.example',
-                action: 'ALLOW', includeSubdomains: 'false'
+                action: 'ALLOW', includeSubdomains: 'false', source: 'decisions'
             }
         }));
         // Developer Mode is off in this context, yet the device endpoint loaded normally.

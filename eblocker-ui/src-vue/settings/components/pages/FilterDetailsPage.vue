@@ -32,6 +32,7 @@ interface DetailsDeepLink {
     term: string;
     found: boolean;
     missing: boolean;
+    error: boolean;
 }
 
 const deepLink = reactive<DetailsDeepLink>({
@@ -41,8 +42,12 @@ const deepLink = reactive<DetailsDeepLink>({
     highlight: '',
     term: '',
     found: false,
-    missing: false
+    missing: false,
+    error: false
 });
+
+const searchHaystackCache = new WeakMap<BlockerData, string>();
+const contentLinesCache = new WeakMap<BlockerData, Array<{ text: string; lower: string }>>();
 
 const displayDevices = computed(() => {
     const devices = blocker.devices as DeviceData[] | undefined;
@@ -61,12 +66,18 @@ function localizedText(value: unknown): string {
 }
 
 function entrySearchText(entry: BlockerData): string {
-    return [
+    const cached = searchHaystackCache.get(entry);
+    if (cached !== undefined) {
+        return cached;
+    }
+    const haystack = [
         entry.localizedName || localizedText(entry.name),
         entry.url || '',
         localizedText(entry.description),
         typeof entry.content === 'string' ? entry.content : ''
     ].join('\n').toLowerCase();
+    searchHaystackCache.set(entry, haystack);
+    return haystack;
 }
 
 const filteredData = computed(() => {
@@ -86,16 +97,39 @@ function isDeepLinkList(entry: BlockerData): boolean {
     return deepLink.active && deepLink.listId !== '' && String(entry.id ?? '') === deepLink.listId;
 }
 
+function contentLines(entry: BlockerData): Array<{ text: string; lower: string }> {
+    const cached = contentLinesCache.get(entry);
+    if (cached !== undefined) {
+        return cached;
+    }
+    const lines = typeof entry.content === 'string' && entry.content.length > 0
+        ? entry.content.split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter((line) => line.length > 0)
+            .map((line) => ({ text: line, lower: line.toLowerCase() }))
+        : [];
+    contentLinesCache.set(entry, lines);
+    return lines;
+}
+
 function contentMatches(entry: BlockerData): string[] {
     const term = (deepLink.term || '').trim().toLowerCase();
     if (!term || typeof entry.content !== 'string' || entry.content.length === 0) {
         return [];
     }
-    return entry.content.split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0 && line.toLowerCase().includes(term))
-        .slice(0, 3);
+    return contentLines(entry)
+        .filter((line) => line.lower.includes(term))
+        .slice(0, 3)
+        .map((line) => line.text);
 }
+
+const deepLinkContentMatches = computed<string[]>(() => {
+    if (!deepLink.term) {
+        return [];
+    }
+    const entry = filteredTableData.value.find((item) => isDeepLinkList(item));
+    return entry ? contentMatches(entry) : [];
+});
 
 function scrollToDeepLinkList(): void {
     if (typeof document === 'undefined' || !deepLink.listId) {
@@ -113,11 +147,19 @@ function applyDeepLinkToList(): void {
         return;
     }
     const found = filteredTableData.value.some((entry) => isDeepLinkList(entry));
+    deepLink.error = false;
     deepLink.found = found;
     deepLink.missing = !found;
     if (found) {
         void nextTick(scrollToDeepLinkList);
     }
+}
+
+function retryDeepLinkLoad(): void {
+    if (loading.value) {
+        return;
+    }
+    updateDisplayData(blocker, true);
 }
 
 function formatListForType(type: string, category?: string): Array<{ key: string; availableTypeList: string[] }> {
@@ -187,6 +229,11 @@ function updateDisplayData(entry: Record<string, any>, reload: boolean): void {
         loadElementHidingStatus();
     }
     loading.value = true;
+    if (deepLink.active) {
+        deepLink.error = false;
+        deepLink.found = false;
+        deepLink.missing = false;
+    }
     ctx.blockers.getBlockers(reload, { params: { type: entry.type, category: entry.category } }).then((response) => {
         const data = (response.data || []).map((item) => {
             const lang = i18n.locale.value;
@@ -196,6 +243,9 @@ function updateDisplayData(entry: Record<string, any>, reload: boolean): void {
                 : String(name || '');
             return { ...item, localizedName, _checked: false };
         });
+        data.forEach((entry) => {
+            entrySearchText(entry);
+        });
         lists.value = data;
         filteredTableData.value = data;
         status.imagePath = '/img/icons/eblocker-blocked-24px-2.svg';
@@ -203,6 +253,11 @@ function updateDisplayData(entry: Record<string, any>, reload: boolean): void {
         applyDeepLinkToList();
     }).catch((error) => {
         ctx.logger.error('Error loading blocker ', error);
+        if (deepLink.active) {
+            deepLink.error = true;
+            deepLink.found = false;
+            deepLink.missing = false;
+        }
     }).finally(() => {
         loading.value = false;
     });
@@ -391,10 +446,17 @@ onBeforeUnmount(() => {
             v-if="deepLink.active"
             class="settings-filter-deeplink"
             data-filter-details-deeplink
-            :data-deeplink-state="deepLink.missing ? 'missing' : (deepLink.found ? 'found' : 'loading')"
+            :data-deeplink-state="deepLink.error ? 'error' : (deepLink.missing ? 'missing' : (deepLink.found ? 'found' : 'loading'))"
             aria-labelledby="filter-details-deeplink-title"
         >
             <h4 id="filter-details-deeplink-title">{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.TITLE') }}</h4>
+            <p v-if="deepLink.error" class="settings-field-error" role="alert" data-filter-deeplink-error>
+                {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.LOAD_ERROR') }}
+                <button type="button" class="eb-button eb-button-flat" :disabled="loading"
+                        data-filter-deeplink-retry @click="retryDeepLinkLoad">
+                    {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.RETRY') }}
+                </button>
+            </p>
             <p v-if="deepLink.found && !deepLink.term" class="settings-info-text" data-filter-list-selected>
                 {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.LIST_FOUND', { id: deepLink.listId }) }}
             </p>
@@ -468,10 +530,10 @@ onBeforeUnmount(() => {
                         </tr>
                         <tr v-if="isDeepLinkList(entry) && deepLink.term" class="filter-list-content-match-row">
                             <td :colspan="editMode ? 6 : 5">
-                                <template v-if="contentMatches(entry).length > 0">
+                                <template v-if="deepLinkContentMatches.length > 0">
                                     <span class="settings-muted">{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.CONTENT_MATCHES') }}</span>
                                     <ul class="filter-list-content-matches" data-filter-content-matches>
-                                        <li v-for="(line, index) in contentMatches(entry)" :key="index"><code>{{ line }}</code></li>
+                                        <li v-for="(line, index) in deepLinkContentMatches" :key="index"><code>{{ line }}</code></li>
                                     </ul>
                                 </template>
                                 <p v-else class="settings-muted" data-filter-no-content-match>

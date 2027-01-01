@@ -329,9 +329,11 @@ function normalizeRule(raw: unknown): DecisionRuleRefDto {
 
 function normalizeJump(raw: unknown): DecisionJumpDto {
     const record = asRecord(raw) || {};
-    const kind = asString(record.kind);
+    const kind = (asString(record.kind) || '').trim();
     return {
-        kind: kind && (DECISION_JUMP_KINDS as readonly string[]).includes(kind) ? kind : 'none',
+        kind: kind
+            ? ((DECISION_JUMP_KINDS as readonly string[]).includes(kind) ? kind : 'unknown')
+            : 'none',
         deviceId: asString(record.deviceId),
         listId: asInteger(record.listId),
         ruleId: asString(record.ruleId),
