@@ -5,6 +5,10 @@ OnSuccess=eblocker-reboot.service
 [Service]
 Type=simple
 EnvironmentFile=-/etc/default/eblocker-updater
+# Maintainer scripts check this env var and /run/eblocker-updater-running to
+# stage service restarts instead of restarting services during package unpack.
+Environment=EBLOCKER_UPDATER_RUNNING=1
 ExecStart=/opt/eblocker-icap/bin/install-eblocker-updates.sh
+ExecStopPost=/bin/rm -f /run/eblocker-updater-running
 StandardOutput=truncate:/var/log/eblocker/install-eblocker-updates.log
 StandardError=truncate:/var/log/eblocker/install-eblocker-updates.errors.log

@@ -9,6 +9,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 TARGET="$REPO_ROOT/eblocker-icapserver/src/main/package/bin/install-eblocker-updates.sh"
+COMMON="$REPO_ROOT/eblocker-icapserver/src/main/package/bin/updater-common.sh"
+RESTART_SCRIPT="$REPO_ROOT/eblocker-icapserver/src/main/package/bin/updater-restart-services.sh"
+REBOOT_SCRIPT="$REPO_ROOT/eblocker-icapserver/src/main/package/bin/eblocker-reboot.sh"
+RECOVERY_SCRIPT="$REPO_ROOT/eblocker-icapserver/src/main/package/bin/recover-eblocker-updates.sh"
 
 fail() {
     printf 'FAIL: %s\n' "$*" >&2
@@ -134,16 +138,31 @@ grep -Eq '^EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=8$' "$DEFAULTS" \
     || fail "default quiet-network threshold must cover typical 128-192 kbit/s audio (8 KiB/s)"
 pass "default updater configuration documents active quiet-network settings"
 
-grep -Fq 'rm -f /run/eblocker-updater-automatic' "$START_SCRIPT" \
+grep -Fq 'EBLOCKER_UPDATE_AUTOMATIC_MARKER:-/run/eblocker-updater-automatic' "$COMMON" \
+    || fail "updater library lacks automatic marker default path"
+grep -Fq 'EBLOCKER_UPDATE_NOW_MARKER:-/run/eblocker-updater-now' "$COMMON" \
+    || fail "updater library lacks install preemption marker default path"
+grep -Fq 'EBLOCKER_UPDATER_REBOOT_NOW_MARKER:-/run/eblocker-updater-reboot-now' "$COMMON" \
+    || fail "updater library lacks separate reboot preemption marker default path"
+grep -Fq "rm -f \"\$AUTOMATIC_MARKER\"" "$START_SCRIPT" \
     || fail "manual updates-start does not clear the automatic-update marker"
-grep -Fq 'touch /run/eblocker-updater-now' "$START_SCRIPT" \
+grep -Fq 'NOW_MARKER' "$START_SCRIPT" \
     || fail "manual updates-start does not signal an already waiting automatic run"
-grep -Fq 'touch /run/eblocker-updater-automatic' "$START_AUTO_SCRIPT" \
+grep -Fq 'AUTOMATIC_MARKER' "$START_AUTO_SCRIPT" \
     || fail "updates-start-automatic does not mark automatic updates"
-grep -Fq 'rm -f /run/eblocker-updater-now' "$START_AUTO_SCRIPT" \
+grep -Fq "rm -f \"\$NOW_MARKER\"" "$START_AUTO_SCRIPT" \
     || fail "updates-start-automatic does not clear a stale preemption marker"
 grep -Fq 'systemctl start eblocker-updater.service' "$START_AUTO_SCRIPT" \
     || fail "updates-start-automatic does not start eblocker-updater.service"
+grep -Fq 'REBOOT_NOW_MARKER' "$START_SCRIPT" \
+    || fail "manual updates-start lacks reboot-pending preemption branch"
+grep -Fq 'systemctl start eblocker-reboot.service' "$START_SCRIPT" \
+    || fail "manual updates-start reboot-pending branch does not start gated reboot"
+if grep -Fq 'systemctl start eblocker-updater.service' "$START_SCRIPT"; then :; else
+    fail "manual updates-start normal branch lost updater start"
+fi
+grep -Fq 'REBOOT_PENDING' "$START_AUTO_SCRIPT" \
+    || fail "updates-start-automatic lacks reboot-pending guard"
 pass "manual and automatic updater start scripts are separated by the marker"
 
 grep -Fq 'updates.start.automatic.command = updates-start-automatic' "$CONFIG" \
@@ -151,11 +170,18 @@ grep -Fq 'updates.start.automatic.command = updates-start-automatic' "$CONFIG" \
 pass "automatic updater command is configured"
 
 SETTINGS_PATH="/opt/eblocker-icap/updater/settings.conf"
-grep -Fq "$SETTINGS_PATH" "$TARGET" \
-    || fail "install script does not read backend-managed settings file"
-grep -Fq 'apply_managed_quiet_settings' "$TARGET" \
-    || fail "install script lacks managed settings parser"
-if grep -Eq '(source|\.)[[:space:]]+.*SETTINGS_FILE' "$TARGET"; then
+grep -Fq "$SETTINGS_PATH" "$COMMON" \
+    || fail "updater common library does not read backend-managed settings file"
+grep -Fq 'apply_managed_quiet_settings' "$COMMON" \
+    || fail "updater common library lacks managed settings parser"
+grep -Fq 'tmp="$file.tmp.$$"' "$COMMON" \
+    || fail "updater common library lacks Maven-filtering-safe temp path"
+if grep -Fq 'tmp="${file}.tmp.$$"' "$COMMON"; then
+    fail "updater common library contains Maven-filtered \${file} expression"
+fi
+grep -Fq "source \"\$SCRIPT_DIR/updater-common.sh\"" "$TARGET" \
+    || fail "install script does not source the shared updater library"
+if grep -Eq '(source|\.)[[:space:]]+.*SETTINGS_FILE' "$COMMON" "$TARGET"; then
     fail "managed settings file must not be sourced as shell code"
 fi
 JAVA_STORE="$REPO_ROOT/eblocker-icapserver/src/main/java/org/eblocker/server/common/update/QuietUpdateSettingsStore.java"
@@ -167,6 +193,76 @@ FACTORY_RESET="$REPO_ROOT/eblocker-icapserver/src/main/package/scripts/factory_r
 grep -Fq 'rm -f /opt/eblocker-icap/updater/settings.conf' "$FACTORY_RESET" \
     || fail "factory reset does not remove managed updater settings"
 pass "managed updater settings file path and parser are wired"
+
+for script in "$COMMON" "$RESTART_SCRIPT" "$REBOOT_SCRIPT" "$RECOVERY_SCRIPT"; do
+    [[ -f "$script" ]] || fail "missing updater helper $script"
+    bash -n "$script"
+done
+grep -Fq "EBLOCKER_UPDATER_RUNNING=1" "$SERVICE" \
+    || fail "eblocker-updater.service does not set EBLOCKER_UPDATER_RUNNING=1"
+grep -Fq "RUNNING_MARKER=\$(running_marker_file)" "$TARGET" \
+    || fail "install script does not create updater running marker"
+grep -Fq 'mark_reboot_pending' "$TARGET" \
+    || fail "install script does not record pending reboot state"
+grep -Fq 'deferring staged service restarts until reboot' "$TARGET" \
+    || fail "install script does not skip staged restarts when reboot is pending"
+grep -Fq 'EBLOCKER_UPDATER_RESTART_SCRIPT' "$TARGET" \
+    || fail "install script does not invoke staged restart helper"
+grep -Fq 'run_bounded' "$RESTART_SCRIPT" \
+    || fail "restart helper lacks bounded drain/restart timeouts"
+grep -Fq 'stop_frontend squid.service' "$RESTART_SCRIPT" \
+    || fail "restart helper does not drain Squid first"
+grep -Fq 'for unit in icapserver certvalidator eblocker-tls-forwarder eblocker-quic-proxy eblocker-quic-proxy.path squid' "$RESTART_SCRIPT" \
+    || fail "restart helper lacks controlled restart order"
+grep -Fq 'reboot_pending_file' "$REBOOT_SCRIPT" \
+    || fail "reboot gate does not use pending state"
+grep -Fq 'EBLOCKER_UPDATER_REBOOT_PENDING_FILE' "$COMMON" \
+    || fail "common library lacks pending reboot state path"
+grep -Fq 'wait_for_quiet_network' "$REBOOT_SCRIPT" \
+    || fail "reboot gate lacks quiet wait"
+grep -Fq 'clear_reboot_pending' "$REBOOT_SCRIPT" \
+    || fail "reboot gate does not clear flags after successful reboot"
+grep -Fq 'EBLOCKER_UPDATE_RUNNING_MARKER:-/run/eblocker-updater-running' "$RECOVERY_SCRIPT" \
+    || fail "recovery script does not mark updater active during dpkg repair"
+grep -Fq 'systemctl reboot' "$RECOVERY_SCRIPT" \
+    || fail "recovery script lost forced reboot"
+REBOOT_SERVICE="$REPO_ROOT/eblocker-icapserver/src/main/package/systemd/eblocker-reboot.service"
+grep -Fq 'EnvironmentFile=-/etc/default/eblocker-updater' "$REBOOT_SERVICE" \
+    || fail "eblocker-reboot.service does not load updater environment defaults"
+grep -Fq 'ExecStart=/opt/eblocker-icap/bin/eblocker-reboot.sh' "$REBOOT_SERVICE" \
+    || fail "eblocker-reboot.service does not use the gated reboot script"
+if grep -Fq 'ExecStart=systemctl reboot' "$REBOOT_SERVICE"; then
+    fail "eblocker-reboot.service still reboots immediately"
+fi
+grep -Fq 'shutdown_lifetime 10 seconds' "$REPO_ROOT/eblocker-icapserver/src/main/package/conf/squid.static" \
+    || fail "Squid config lacks bounded graceful shutdown drain"
+grep -Eq '^EBLOCKER_UPDATE_DRAIN_SECONDS=15$' "$DEFAULTS" \
+    || fail "default updater config lacks EBLOCKER_UPDATE_DRAIN_SECONDS=15"
+for postinst in "$REPO_ROOT/eblocker-icapserver/src/deb/control/postinst" "$REPO_ROOT/eblocker-baseconfig/src/deb/control/postinst" "$REPO_ROOT/eblocker-certificate-validator/src/deb/control/postinst" "$REPO_ROOT/subprojects/eblocker-squid/debian/eblocker-squid.postinst"; do
+    grep -Fq 'BEGIN updater restart staging helpers' "$postinst" \
+        || fail "$postinst lacks updater restart staging helpers"
+    grep -Fq 'updater_marker_active' "$postinst" \
+        || fail "$postinst lacks live PID marker validation"
+done
+if grep -Fq 'systemctl status eblocker-updater' "$REPO_ROOT/eblocker-icapserver/src/deb/control/postinst"; then
+    fail "icapserver postinst still stages based on systemctl status during pre-#184 upgrade"
+fi
+grep -Fq 'ExecStopPost=/bin/rm -f /run/eblocker-updater-running' "$SERVICE" \
+    || fail "eblocker-updater.service lacks ExecStopPost marker cleanup"
+grep -Fq 'UMask=0077' "$REBOOT_SERVICE" \
+    || fail "eblocker-reboot.service lacks UMask=0077"
+grep -Fq 'TimeoutStartSec=90000s' "$REBOOT_SERVICE" \
+    || fail "eblocker-reboot.service timeout below worst-case wait+drain budget"
+grep -Fq 'ConditionPathExists=/run/reboot-required' "$REBOOT_SERVICE" \
+    || fail "eblocker-reboot.service lost Debian reboot-required condition"
+if grep -Fq 'touch /run/reboot-required' "$REPO_ROOT/eblocker-icapserver/src/deb/control/postinst"; then
+    fail "icapserver postinst still requests reboot for pure eBlocker updates"
+fi
+grep -Fq 'test-restart-bundling.sh' "$REPO_ROOT/.github/workflows/verify.yml" \
+    || fail "verify workflow does not run test-restart-bundling.sh"
+grep -Fq 'test-packaged-helpers.sh' "$REPO_ROOT/.github/workflows/verify.yml" \
+    || fail "verify workflow does not run extracted-deb helper checks"
+pass "restart bundling/drain helpers, units, defaults and postinst guards are wired"
 
 python3 - "$REPO_ROOT/eblocker-icapserver/pom.xml" <<'PY' || fail "eblocker-updater is not packaged as a dpkg conffile"
 import sys

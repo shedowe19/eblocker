@@ -20,9 +20,33 @@
 # starts immediately without quiet-network deferral. The immediate marker
 # also tells an already waiting automatic run to proceed at its next sample;
 # it is consumed by that wait loop or by the install script's startup cleanup.
-rm -f /run/eblocker-updater-automatic
-touch /run/eblocker-updater-now
+#
+# If a reboot is already pending and no live updater run is active, a manual
+# update request must not start a new apt/dpkg run while the gated reboot is
+# waiting: it signals the reboot gate via its separate preemption marker and
+# starts the gate instead.
+export PATH="${EBLOCKER_UPDATER_PATH:-/usr/sbin:/usr/bin:/sbin:/bin}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../bin/updater-common.sh
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/../bin/updater-common.sh"
+
+AUTOMATIC_MARKER=$(automatic_marker_file)
+NOW_MARKER=$(update_now_marker_file)
+REBOOT_NOW_MARKER=$(reboot_now_marker_file)
+REBOOT_PENDING=$(reboot_pending_file)
+REBOOT_FLAG=$(reboot_flag_file)
+
+if ! updater_active_live && { [[ -e "$REBOOT_PENDING" ]] || [[ -e "$REBOOT_FLAG" ]]; }; then
+    rm -f "$AUTOMATIC_MARKER"
+    ( umask 077; : > "$REBOOT_NOW_MARKER" ) 2>/dev/null || touch "$REBOOT_NOW_MARKER" 2>/dev/null || true
+    systemctl start eblocker-reboot.service >/dev/null 2>&1 || true
+    exit 0
+fi
+
+rm -f "$AUTOMATIC_MARKER"
+( umask 077; : > "$NOW_MARKER" ) 2>/dev/null || touch "$NOW_MARKER"
 systemctl start eblocker-updater.service || {
-    rm -f /run/eblocker-updater-now
+    rm -f "$NOW_MARKER"
     exit 1
 }

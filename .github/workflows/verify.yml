@@ -145,6 +145,7 @@ jobs:
           set -euo pipefail
           bash tests/updater/test-install-eblocker-updates.sh
           bash tests/updater/test-quiet-network.sh
+          bash tests/updater/test-restart-bundling.sh
 
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the
@@ -209,6 +210,11 @@ jobs:
             lib/systemd/system/eblocker-quic-proxy.service \
             lib/systemd/system/eblocker-quic-proxy.path \
             lib/systemd/system/eblocker-developer-guard.service \
+            lib/systemd/system/eblocker-updater.service \
+            lib/systemd/system/eblocker-reboot.service \
+            opt/eblocker-icap/bin/updater-common.sh \
+            opt/eblocker-icap/bin/updater-restart-services.sh \
+            opt/eblocker-icap/bin/eblocker-reboot.sh \
             opt/eblocker-icap/scripts/developer_boot_guard \
             opt/eblocker-icap/scripts/developer_shadow_lock \
             opt/eblocker-icap/scripts/developer-signing-public.pem \
@@ -232,11 +238,16 @@ jobs:
             || { echo "::error::/opt/eblocker-icap/updater must be 0750 icapd:icapd in ${deb}"; exit 1; }
           grep -qE '^-rw-r--r-- root/root .* \./etc/default/eblocker-updater$' <<< "$contents" \
             || { echo "::error::/etc/default/eblocker-updater must be 0644 root:root in ${deb}"; exit 1; }
+          for helper in updater-common.sh updater-restart-services.sh eblocker-reboot.sh; do
+            grep -qE "^-rwxr-xr-x root/root .* \./opt/eblocker-icap/bin/${helper}$" <<< "$contents" \
+              || { echo "::error::/opt/eblocker-icap/bin/${helper} must be 0755 root:root in ${deb}"; exit 1; }
+          done
           control_dir="$(mktemp -d)"
           trap 'rm -rf "$control_dir"' EXIT
           dpkg-deb -e "$deb" "$control_dir"
           grep -Eq '^\.?/?etc/default/eblocker-updater$' "$control_dir/conffiles" \
             || { echo "::error::/etc/default/eblocker-updater missing from conffiles in ${deb}"; cat "$control_dir/conffiles" || true; exit 1; }
+          bash tests/updater/test-packaged-helpers.sh "$deb"
 
       - name: Compile eblocker-lists against the current icapserver
         run: |

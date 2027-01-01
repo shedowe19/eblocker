@@ -38,10 +38,21 @@ convenience:
   thresholds, missing/late counters, rollover, list-only/empty plans, manual
   bypass/preemption, disabled opt-out, removal refusal, marker cleanup on all
   failure paths, overflow/leading-zero env fallback, parser fixtures and
-  virtual-interface filtering). Both are run by `.github/workflows/verify.yml`
-  (`Test updater scripts`), and the package verification step checks that
-  `/etc/default/eblocker-updater` is present and listed in the deb's
-  `conffiles` and `/opt/eblocker-icap/updater/` is shipped `0750 icapd:icapd`.
+  virtual-interface filtering) plus post-install staging/pending-reboot
+  scenarios; `test-restart-bundling.sh` deterministic tests for maintainer
+  script staging helpers (marker/env active, dedupe/sanitize, mode 0600,
+  no direct reboot-required touch), controlled restart drain/order/timeout
+  fail-safe, reboot-need classification and coalescing, gated reboot quiet
+  wait/announcement/manual override/timeout/failure/flags, and recovery
+  forced reboot with marker cleanup; `test-packaged-helpers.sh` extracts the
+  built eblocker-icapserver deb and verifies packaged helpers are
+  byte-identical to source (guards against Maven filtering corruption),
+  contain no build-host paths, pass syntax checks and execute state-write,
+  lock-creation and restart-helper behavior. The three source suites run in
+  `.github/workflows/verify.yml` (`Test updater scripts`); the package
+  verification step checks `/etc/default/eblocker-updater` in `conffiles`,
+  `/opt/eblocker-icap/updater/` `0750 icapd:icapd`, helper modes 0755
+  root:root, and runs `test-packaged-helpers.sh`.
 * `proxmox-vm-106/` — Playwright/Chromium UI suites (`ui-nav2.mjs`,
   `ui-functional.mjs`, `ui-controlbar-pause.mjs`, `ui-update-install.mjs`,
   `ui-update-check-final.mjs`, `ui-lists-update.mjs`) and API backup checks

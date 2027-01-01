@@ -2959,6 +2959,22 @@ changes:
   `eblocker-updater.service` script, which parses only whitelisted integer
   lines without sourcing the file. The directory is outside package conffiles
   so upgrades preserve it; factory reset removes `settings.conf`.
+* Updater restart bundling/drain helpers are packaged in
+  `/opt/eblocker-icap/bin/` (`updater-common.sh`,
+  `updater-restart-services.sh`, `eblocker-reboot.sh`, mode 0755 root:root):
+  maintainer scripts stage service restarts in
+  `/run/eblocker-updater-restart-needed` while the updater runs, updates
+  classify reboot need explicitly instead of touching `/run/reboot-required`
+  for eBlocker package/UI/list updates, and `eblocker-reboot.service` gates
+  reboots on a bounded quiet wait and connection drain with additive
+  `UpdatingStatus` fields (`rebootPending`, `rebootScheduledAt`,
+  `rebootReason`, `drainState`). The gate lock
+  (`/run/eblocker-updater-reboot.lock`) is mode 0600 root-only with
+  owner/mode/symlink validation (fail closed), manual preemption of a pending
+  reboot uses `/run/eblocker-updater-reboot-now` without starting apt/dpkg,
+  stopped frontends are restored on reboot failure/abort, updater-active
+  markers carry/validate PIDs with stale cleanup, and recovery keeps its
+  forced safety reboot.
 * `eblocker-icapserver/src/main/package/scripts/factory_reset` removes
   `/opt/eblocker-icap/developer/` (token, `debug.json`, state), stops and
   disables `ssh.service`/`ssh.socket`, removes

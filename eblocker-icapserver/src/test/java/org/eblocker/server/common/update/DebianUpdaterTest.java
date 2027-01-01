@@ -76,6 +76,7 @@ public class DebianUpdaterTest {
     private DataSource datasource;
     private static final String TEST_PATH = "test-data";
     private UpdateStatusObserver updateStatusObserver;
+    private UpdaterRuntimeState updateRuntimeState;
 
     @BeforeEach
     public void setUp() throws Exception {
@@ -83,6 +84,8 @@ public class DebianUpdaterTest {
         deviceRegistrationProperties = Mockito.mock(DeviceRegistrationProperties.class);
         datasource = Mockito.mock(DataSource.class);
         updateStatusObserver = Mockito.mock(UpdateStatusObserver.class);
+        updateRuntimeState = Mockito.mock(UpdaterRuntimeState.class);
+        Mockito.when(updateRuntimeState.read()).thenReturn(UpdaterRuntimeState.Snapshot.empty());
         Mockito.when(datasource.getLastUpdateTime()).thenReturn(lastUpdateTime);
     }
 
@@ -105,7 +108,23 @@ public class DebianUpdaterTest {
                 unpinEblockerListsCommand,
                 eBlockerListsPinningFilename,
                 eBlockerListsPinningVersion,
-                projectVersion);
+                projectVersion,
+                updateRuntimeState);
+    }
+
+    @Test
+    public void testUpdatingStatusExposesRebootAndDrainState() throws IOException, InterruptedException {
+        prepareScriptRunner(false, false, false);
+        Mockito.when(updateRuntimeState.read()).thenReturn(new UpdaterRuntimeState.Snapshot(
+                true, "2026-12-31T23:59:00Z", "package-requested,linux-image-6.1.0-18-amd64", "waiting"));
+        DebianUpdater debianUpdate = createDebianUpdate();
+
+        org.eblocker.server.common.data.UpdatingStatus status = debianUpdate.getUpdatingStatus();
+
+        assertTrue(status.isRebootPending());
+        assertEquals("2026-12-31T23:59:00Z", status.getRebootScheduledAt());
+        assertEquals("package-requested,linux-image-6.1.0-18-amd64", status.getRebootReason());
+        assertEquals("waiting", status.getDrainState());
     }
 
     @Test
