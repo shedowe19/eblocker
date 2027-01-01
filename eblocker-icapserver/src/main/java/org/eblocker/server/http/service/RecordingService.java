@@ -31,10 +31,12 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -53,6 +55,9 @@ public class RecordingService {
     private Instant recordingStartTime;
     private int recordingTimeLimit;
     private int recordingSizeLimit;
+    private String recordingId;
+    private String recordingTargetId;
+    private final SecureRandom recordingRandom = new SecureRandom();
     private int defaultRecordingTimeLimit;
     private int defaultRecordingSizeLimit;
     private String recordingFilePath;
@@ -119,6 +124,8 @@ public class RecordingService {
                 try {
                     this.scriptRunner.runScript("recording_start", deviceHardwareAddress);
                     this.recordingStartTime = this.clock.instant();
+                    this.recordingId = newRecordingId();
+                    this.recordingTargetId = requestData.getTargetID();
 
                 } catch (IOException e) {
                     log.error("recordingStartStop: start.", e);
@@ -139,9 +146,7 @@ public class RecordingService {
 
             try {
                 this.scriptRunner.runScript("recording_stop", "");
-                this.recordingStartTime = null;
-                this.recordingSizeLimit = 0;
-                this.recordingTimeLimit = 0;
+                clearRecordingState();
             } catch (IOException e) {
                 log.error("recordingStartStop: stop.", e);
             } catch (InterruptedException e) {
@@ -168,11 +173,13 @@ public class RecordingService {
             // the process is running
             if (running && recordingStartTime == null) {
                 recordingStartTime = this.clock.instant();
+                recordingId = newRecordingId();
+                recordingTargetId = null;
             }
 
             // If it's not running, we are ready now.
             if (!running) {
-                recordingStartTime = null;
+                clearRecordingState();
                 return false;
             }
 
@@ -187,9 +194,7 @@ public class RecordingService {
                 try {
                     log.info("getRecordingStatus: stop: time/size limit reached");
                     this.scriptRunner.runScript("recording_stop", "");
-                    this.recordingStartTime = null;
-                    this.recordingSizeLimit = 0;
-                    this.recordingTimeLimit = 0;
+                    clearRecordingState();
                 } catch (IOException e) {
                     log.error("recordingStartStop: stop (size/time).", e);
                 } catch (InterruptedException e) {
@@ -211,6 +216,88 @@ public class RecordingService {
             Thread.currentThread().interrupt();
         }
         return false;
+    }
+
+    /**
+     * In-memory identity snapshot of the currently tracked recording. Used by
+     * the Doctor MANUAL_RECORDING run adapter so stops are job-scoped and
+     * external/legacy stops (or a newer recording) are not killed by an old
+     * run.
+     */
+    public synchronized RecordingSnapshot getRecordingSnapshot() {
+        if (recordingStartTime == null) {
+            return new RecordingSnapshot(false, null, null, null, 0, 0);
+        }
+        return new RecordingSnapshot(true, recordingId, recordingTargetId, recordingStartTime,
+                recordingTimeLimit, recordingSizeLimit);
+    }
+
+    /**
+     * Stops the active recording only when its identity matches
+     * {@code recordingId}. Never stops a newer/legacy recording.
+     */
+    public synchronized boolean stopRecordingIfMatches(String recordingId) {
+        if (recordingStartTime == null || recordingId == null || !recordingId.equals(this.recordingId)) {
+            return false;
+        }
+        return recordingStartStop(new StartRecordingRequestData("stop", recordingTargetId, 0, 0));
+    }
+
+    private void clearRecordingState() {
+        this.recordingStartTime = null;
+        this.recordingSizeLimit = 0;
+        this.recordingTimeLimit = 0;
+        this.recordingId = null;
+        this.recordingTargetId = null;
+    }
+
+    private String newRecordingId() {
+        byte[] bytes = new byte[12];
+        recordingRandom.nextBytes(bytes);
+        return "rec-" + HexFormat.of().formatHex(bytes);
+    }
+
+    public static final class RecordingSnapshot {
+        private final boolean active;
+        private final String recordingId;
+        private final String targetId;
+        private final Instant startedAt;
+        private final int timeLimitSeconds;
+        private final int sizeLimitMb;
+
+        public RecordingSnapshot(boolean active, String recordingId, String targetId,
+                                 Instant startedAt, int timeLimitSeconds, int sizeLimitMb) {
+            this.active = active;
+            this.recordingId = recordingId;
+            this.targetId = targetId;
+            this.startedAt = startedAt;
+            this.timeLimitSeconds = timeLimitSeconds;
+            this.sizeLimitMb = sizeLimitMb;
+        }
+
+        public boolean isActive() {
+            return active;
+        }
+
+        public String getRecordingId() {
+            return recordingId;
+        }
+
+        public String getTargetId() {
+            return targetId;
+        }
+
+        public Instant getStartedAt() {
+            return startedAt;
+        }
+
+        public int getTimeLimitSeconds() {
+            return timeLimitSeconds;
+        }
+
+        public int getSizeLimitMb() {
+            return sizeLimitMb;
+        }
     }
 
     private void recordingStartAnalysis() {

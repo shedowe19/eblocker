@@ -310,7 +310,11 @@ public class DeveloperPrivilegedService {
         }
         RawResult result = executeWrapper(SCRIPT_DIAG,
                 List.of(kind, host, Long.toString(timeoutSeconds)), null, timeoutSeconds, processObserver);
-        return new DiagResult(result.stdout, result.exitCode, result.timedOut, result.truncated);
+        // GNU timeout exits 124 when the script's timeout fired; treat that
+        // deterministically as timed out even if the Java waitFor returned just
+        // after the process exited.
+        boolean timedOut = result.timedOut || result.exitCode == 124;
+        return new DiagResult(result.stdout, result.exitCode, timedOut, result.truncated);
     }
 
     private static void validateDiagArguments(String kind, String host) {
@@ -329,8 +333,8 @@ public class DeveloperPrivilegedService {
         if (process == null) {
             return;
         }
-        try {
-            process.descendants().forEach(handle -> {
+        try (java.util.stream.Stream<ProcessHandle> descendants = process.descendants()) {
+            descendants.forEach(handle -> {
                 try {
                     handle.destroyForcibly();
                 } catch (RuntimeException ignored) {

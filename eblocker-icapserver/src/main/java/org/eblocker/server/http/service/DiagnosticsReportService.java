@@ -283,10 +283,14 @@ public class DiagnosticsReportService {
     private void runReportScript(Path reportOutputDir, String remoteAddress, String systemToken)
             throws InterruptedException {
         try {
+            // Runtime.exec rejects null argv elements; Doctor tool runs carry no
+            // client address, so pass an explicit empty argument and keep the
+            // manifest/redaction path null-safe (no client IP is recorded).
+            String clientAddressArg = remoteAddress == null ? "" : remoteAddress;
             int result = scriptRunner.runScript(reportCreateScript,
                     reportOutputDir.toString(),
                     systemToken,
-                    remoteAddress);
+                    clientAddressArg);
             if (result != 0) {
                 log.warn("Unexpected return code from report script: {}", result);
             }

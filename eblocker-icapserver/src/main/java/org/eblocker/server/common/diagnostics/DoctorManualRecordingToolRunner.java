@@ -15,6 +15,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * run lifecycle. Real time/size limits are passed to RecordingService
  * unchanged; Beenden/Abbrechen/expiry stop the recording through the existing
  * single-active-recording lifecycle (one MANUAL_RECORDING run globally).
+ *
+ * <p>The run is bound to the recording identity returned by
+ * {@link RecordingService#getRecordingSnapshot()} at start. Stops only affect
+ * that owned recording ({@link RecordingService#stopRecordingIfMatches(String)}),
+ * and a legacy/external stop or a newer recording causes the RUNNING run to
+ * reconcile to COMPLETED/stoppedExternally on read without touching the newer
+ * recording.
  */
 class DoctorManualRecordingToolRunner implements DiagnosticToolRunnerV2 {
 
@@ -58,7 +65,9 @@ class DoctorManualRecordingToolRunner implements DiagnosticToolRunnerV2 {
             }
             throw new IllegalStateException("Manual recording could not be started");
         }
-        RecordingSession session = new RecordingSession(deviceId, timeLimit, sizeLimit);
+        RecordingService.RecordingSnapshot snapshot = safeSnapshot();
+        String recordingId = snapshot != null && snapshot.isActive() ? snapshot.getRecordingId() : null;
+        RecordingSession session = new RecordingSession(deviceId, timeLimit, sizeLimit, recordingId);
         sessions.put(run.getId(), session);
         Map<String, Object> result = baseResult(session);
         result.put("state", "recording");
@@ -66,9 +75,51 @@ class DoctorManualRecordingToolRunner implements DiagnosticToolRunnerV2 {
         result.put("startedAt", run.getStartedAt() != null ? run.getStartedAt().toString()
                 : clock.instant().toString());
         result.put("abortSupported", false);
+        if (recordingId != null) {
+            result.put("recordingId", recordingId);
+        }
         run.setResult(result);
         run.setResultLinks(links());
         run.setResultAvailable(true);
+    }
+
+    @Override
+    public void onSync(DiagnosticRun run, DiagnosticRunControl control) {
+        RecordingSession session = sessions.get(run.getId());
+        if (session == null) {
+            return;
+        }
+        RecordingService.RecordingSnapshot snapshot = safeSnapshot();
+        if (snapshot == null) {
+            return;
+        }
+        if (!snapshot.isActive()) {
+            sessions.remove(run.getId(), session);
+            Map<String, Object> result = merge(run.getResult(), baseResult(session));
+            result.put("state", "stopped");
+            result.put("recordingActive", false);
+            result.put("stopped", false);
+            result.put("stoppedExternally", true);
+            result.put("stopReason", "external");
+            result.put("stoppedAt", clock.instant().toString());
+            result.put("abortSupported", false);
+            control.complete(result, links());
+            return;
+        }
+        if (session.recordingId != null && !session.recordingId.equals(snapshot.getRecordingId())) {
+            sessions.remove(run.getId(), session);
+            Map<String, Object> result = merge(run.getResult(), baseResult(session));
+            result.put("state", "stopped");
+            result.put("recordingActive", false);
+            result.put("stopped", false);
+            result.put("stoppedExternally", true);
+            result.put("superseded", true);
+            result.put("otherRecordingActive", true);
+            result.put("stopReason", "external");
+            result.put("stoppedAt", clock.instant().toString());
+            result.put("abortSupported", false);
+            control.complete(result, links());
+        }
     }
 
     @Override
@@ -88,8 +139,8 @@ class DoctorManualRecordingToolRunner implements DiagnosticToolRunnerV2 {
 
     @Override
     public void onInterrupt(DiagnosticRun run) {
-        // After an icapserver restart an interrupted manual recording run must
-        // not leave an orphan capture process behind.
+        // Only stop an interrupted recording when it still matches the run's
+        // recorded identity; never kill a newer recording after a restart.
         stop(run, "interrupt");
     }
 
@@ -101,16 +152,64 @@ class DoctorManualRecordingToolRunner implements DiagnosticToolRunnerV2 {
         }
         if (session != null) {
             result.putAll(baseResult(session));
-        } else {
+        } else if (run.getDeviceId() != null) {
             result.put("deviceId", run.getDeviceId());
         }
-        boolean wasRecording = session != null || result.get("recordingActive") != Boolean.FALSE;
-        if (wasRecording) {
-            recordingService.recordingStartStop(
-                    new StartRecordingRequestData("stop", run.getDeviceId(), 0, 0));
+        String expectedRecordingId = session != null && session.recordingId != null
+                ? session.recordingId : stringResult(run.getResult(), "recordingId");
+        RecordingService.RecordingSnapshot snapshot = safeSnapshot();
+        boolean stopAttempted = false;
+        boolean stopped = false;
+        boolean skipped = false;
+        String skipReason = null;
+        if (snapshot == null) {
+            // Compatibility path for services without ownership API (test mocks):
+            // best-effort stop when this run had an active session.
+            if (session != null && !Boolean.FALSE.equals(run.getResult() == null
+                    ? null : run.getResult().get("recordingActive"))) {
+                recordingService.recordingStartStop(
+                        new StartRecordingRequestData("stop", run.getDeviceId(), 0, 0));
+                stopAttempted = true;
+                stopped = true;
+            }
+        } else if (!snapshot.isActive()) {
+            skipped = true;
+            skipReason = "already_stopped";
+            result.put("stoppedExternally", true);
+        } else if (expectedRecordingId != null && expectedRecordingId.equals(snapshot.getRecordingId())) {
+            stopAttempted = true;
+            stopped = recordingService.stopRecordingIfMatches(expectedRecordingId);
+            if (!stopped) {
+                RecordingService.RecordingSnapshot after = safeSnapshot();
+                if (after == null || !after.isActive()
+                        || !expectedRecordingId.equals(after.getRecordingId())) {
+                    skipped = true;
+                    skipReason = "already_stopped";
+                    result.put("stoppedExternally", true);
+                } else {
+                    skipped = true;
+                    skipReason = "stop_failed";
+                }
+            }
+        } else {
+            skipped = true;
+            if (expectedRecordingId == null) {
+                skipReason = "ownership_unknown";
+            } else {
+                skipReason = "ownership_mismatch";
+                result.put("otherRecordingActive", true);
+            }
         }
         result.put("state", "stopped");
         result.put("recordingActive", false);
+        result.put("stopped", stopped);
+        if (stopAttempted) {
+            result.put("stopAttempted", true);
+        }
+        if (skipped) {
+            result.put("stopSkipped", true);
+            result.put("stopSkippedReason", skipReason);
+        }
         result.put("stopReason", reason);
         result.put("stoppedAt", clock.instant().toString());
         result.put("abortSupported", false);
@@ -127,6 +226,22 @@ class DoctorManualRecordingToolRunner implements DiagnosticToolRunnerV2 {
         run.setResultAvailable(true);
     }
 
+    private RecordingService.RecordingSnapshot safeSnapshot() {
+        try {
+            return recordingService.getRecordingSnapshot();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String stringResult(Map<String, Object> result, String key) {
+        if (result == null) {
+            return null;
+        }
+        Object value = result.get(key);
+        return value instanceof String && !((String) value).trim().isEmpty() ? (String) value : null;
+    }
+
     private static long durationSeconds(DiagnosticRun run) {
         if (run.getStartedAt() == null || run.getEndsAt() == null) {
             return 1L;
@@ -139,7 +254,21 @@ class DoctorManualRecordingToolRunner implements DiagnosticToolRunnerV2 {
         result.put("deviceId", session.deviceId);
         result.put("timeLimitSeconds", session.timeLimitSeconds);
         result.put("sizeLimitMb", session.sizeLimitMb);
+        if (session.recordingId != null) {
+            result.put("recordingId", session.recordingId);
+        }
         return result;
+    }
+
+    private static Map<String, Object> merge(Map<String, Object> existing, Map<String, Object> update) {
+        Map<String, Object> merged = new LinkedHashMap<>();
+        if (existing != null) {
+            merged.putAll(existing);
+        }
+        if (update != null) {
+            merged.putAll(update);
+        }
+        return merged;
     }
 
     private static Map<String, String> links() {
@@ -153,11 +282,13 @@ class DoctorManualRecordingToolRunner implements DiagnosticToolRunnerV2 {
         private final String deviceId;
         private final int timeLimitSeconds;
         private final int sizeLimitMb;
+        private final String recordingId;
 
-        private RecordingSession(String deviceId, int timeLimitSeconds, int sizeLimitMb) {
+        private RecordingSession(String deviceId, int timeLimitSeconds, int sizeLimitMb, String recordingId) {
             this.deviceId = deviceId;
             this.timeLimitSeconds = timeLimitSeconds;
             this.sizeLimitMb = sizeLimitMb;
+            this.recordingId = recordingId;
         }
     }
 }

@@ -958,27 +958,39 @@ cleanup.
   run duration (max 15 s / 60 s) passed as timeout; DNS_QUERY uses the
   existing resolver query (max 10 s run, 2 s query timeout, bounded output).
   Timeouts fail the run with `adminconsole.diagnostics.error.timeout` and
-  keep partial result (`timedOut:true`). Cancel/end/expire aborts
-  ping/traceroute processes and keeps partial output (`abortSupported:true`);
-  DNS_QUERY cannot interrupt the UDP wait and reports
-  `abortSupported:false`, `abortUnavailable:true`,
-  `abortMessageKey:"adminconsole.diagnostics.abortUnavailable"`. `POST
-  /runs/{id}/return` records a content-free `RETURN` audit entry and returns
-  the run with its persisted origin/returnTo URL.
+  keep partial result (`timedOut:true`); helper exit code 124 (GNU timeout)
+  is mapped deterministically to the same timeout failure even if the
+  script exits just before the Java wait. Cancel/end/expire aborts
+  ping/traceroute processes (descendant stream closed) and keeps partial
+  output (`abortSupported:true`); end-vs-completion races keep
+  `aborted`/`abortReason`/`success` consistent. DNS_QUERY cannot interrupt
+  the UDP wait and reports `abortSupported:false`,
+  `abortUnavailable:true`, `abortMessageKey:"adminconsole.diagnostics.abortUnavailable"`
+  with `aborted:true` + `success:false`. `POST /runs/{id}/return` records a
+  content-free `RETURN` audit entry and returns the run with its persisted
+  origin/returnTo URL.
 * **Manual recording:** runs share the singleton `RecordingService` with the
   legacy `/api/adminconsole/recording/toggle` endpoint; one recording is
   active at a time across both paths (Doctor conflict → structured 409
   `conflictActiveManualRecording`). `durationSeconds` (default 600, max
   1800) and `sizeLimit` MB (1..1024, default `recording.default.size`) map
-  to the existing `recording_start` limits; end/cancel/expire/interrupt stop
-  the capture via `recording_stop`.
+  to the existing `recording_start` limits. Each run stores its opaque
+  `recordingId` and stops only that owned recording
+  (`stopRecordingIfMatches(recordingId)`); if the recording was stopped
+  externally/legacy and a newer legacy recording started, the old run
+  reconciles to COMPLETED/`stoppedExternally`/`superseded` on read, and old
+  cancel/expire skips stopping (`stopSkipped:true`,
+  `stopSkippedReason:"ownership_mismatch"`, `otherRecordingActive:true`) so
+  the newer recording is never killed.
 * **Diagnostics report:** Doctor runs start the existing report job
-  (`profile` default `SHORT`; no client address recorded), expose
-  `resultLinks` (`status`, `preview`, and `download` only when `FINISHED`),
-  poll status on read/maintenance, and cancel only their own job
-  (`cancelIfJob(jobId)`). A legacy report job already running returns
-  structured 409 `conflictActiveDiagnosticsReport` (`reason:"diagnosticsReport"`)
-  without leaving a failed run. Legacy report endpoints are unchanged.
+  (`profile` default `SHORT`; no client address recorded — a null client
+  address is passed to the report script as an explicit empty argument so
+  `Runtime.exec` never receives a null argv element), expose `resultLinks`
+  (`status`, `preview`, and `download` only when `FINISHED`), poll status on
+  read/maintenance, and cancel only their own job (`cancelIfJob(jobId)`). A
+  legacy report job already running returns structured 409
+  `conflictActiveDiagnosticsReport` (`reason:"diagnosticsReport"`) without
+  leaving a failed run. Legacy report endpoints are unchanged.
 * **PF/SSL recording:** PF domain recording uses the existing
   `Device.domainRecordingEnabled` toggle (`DeviceService.updateDevice`); a
   run enables/adopts it and end/cancel turns it off, while **expiry does not

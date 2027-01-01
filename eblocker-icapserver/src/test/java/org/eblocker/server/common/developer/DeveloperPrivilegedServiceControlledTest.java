@@ -72,6 +72,17 @@ class DeveloperPrivilegedServiceControlledTest {
     }
 
     @Test
+    void mapsScriptExit124ToTimedOutWithPartialOutput() throws IOException {
+        Path wrapper = wrapper("#!/bin/bash\necho partial-output\nexit 124\n");
+        DeveloperPrivilegedService service = service(wrapper);
+        DeveloperPrivilegedService.DiagResult result =
+                service.runDiagControlled("ping", "example.com", 5, null);
+        assertTrue(result.isTimedOut());
+        assertEquals(124, result.getExitCode());
+        assertTrue(result.getStdout().contains("partial-output"), result.getStdout());
+    }
+
+    @Test
     void reportsTimeoutFlagForSlowHelper() throws IOException {
         Path wrapper = wrapper("#!/bin/bash\nsleep 5\n");
         DeveloperPrivilegedService service = service(wrapper);

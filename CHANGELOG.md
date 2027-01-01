@@ -11,6 +11,24 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Doctor active tools P2 review fixes (PR #161):** fix production
+  DIAGNOSTICS_REPORT failure — `DiagnosticsReportService` now passes an
+  explicit empty client-address argument to the report script when the
+  client address is null (Doctor tool runs record no client IP; manifest/
+  redaction stay null-safe), with a new test using the real
+  `DiagnosticsReportService` + real `ScriptRunnerUnix` path; helper exit code
+  124 (GNU timeout) now deterministically maps to `timedOut:true` / FAILED
+  `adminconsole.diagnostics.error.timeout` with partial output preserved
+  (Java wait timeout also covered); manual recording runs are bound to the
+  opaque `RecordingService` recording identity (`getRecordingSnapshot` /
+  `stopRecordingIfMatches`) so stops are job-scoped, external/legacy stops
+  or newer recordings reconcile a RUNNING run to COMPLETED/`stoppedExternally`
+  without killing the newer recording (old expiry/cancel skip stopping with
+  `stopSkipped:true`, `ownership_mismatch`, `otherRecordingActive:true`);
+  cancelled DNS runs now report `success:false`, end-vs-completion races
+  keep `aborted`/`abortReason`/`success` consistent, and
+  `destroyProcessTree` closes the descendants stream. Tests/docs/contract
+  updated; no new config/Redis keys.
 - **Doctor active tools backend P2 (#98):** additive, backwards-compatible
   F3 execution/state backing for the #98 Doctor inventory while keeping P0
   endpoints/fields/error codes stable, all 11 descriptors, per-tool gating,

@@ -57,6 +57,10 @@ class DoctorCommandToolRunnerTest {
     private DiagnosticRunStore store;
     private DiagnosticAuditStore auditStore;
     private DiagnosticRunService runService;
+    private DeviceService deviceService;
+    private DeveloperModeService modeService;
+    private DiagnosticToolRegistry registry;
+    private AnalysisWindow analysisWindow;
     private DeveloperPrivilegedService privilegedService;
     private DeveloperDnsQueryService dnsQueryService;
     private ExecutorService executor;
@@ -84,14 +88,14 @@ class DoctorCommandToolRunnerTest {
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
         store = new DiagnosticRunStore(pool, mapper);
         auditStore = new DiagnosticAuditStore(pool, mapper, clock, 200, 86400L);
-        DeviceService deviceService = mock(DeviceService.class);
+        deviceService = mock(DeviceService.class);
         when(deviceService.getDeviceById(anyString())).thenAnswer(invocation ->
                 DEVICES.contains(invocation.getArgument(0)) ? new Device() : null);
-        DeveloperModeService modeService = mock(DeveloperModeService.class);
+        modeService = mock(DeveloperModeService.class);
         when(modeService.isActive()).thenReturn(true);
         doAnswer(invocation -> null).when(modeService).addTeardownListener(any(Runnable.class));
-        DiagnosticToolRegistry registry = new DiagnosticToolRegistry();
-        AnalysisWindow analysisWindow = new AnalysisWindow(clock, () -> ZoneId.of("Europe/Berlin"),
+        registry = new DiagnosticToolRegistry();
+        analysisWindow = new AnalysisWindow(clock, () -> ZoneId.of("Europe/Berlin"),
                 now -> now.minus(Duration.ofDays(7)),
                 () -> clock.instant().minus(Duration.ofDays(3)),
                 DEVICES::contains);
@@ -170,6 +174,98 @@ class DoctorCommandToolRunnerTest {
         assertEquals(Boolean.TRUE, failed.getResult().get("timedOut"));
         assertEquals(Boolean.FALSE, failed.getResult().get("success"));
         assertEquals(" 1  192.168.1.1\n", failed.getResult().get("output"));
+        assertTrue(auditStore.list(20).stream().anyMatch(e -> "FAILED".equals(e.getAction())));
+    }
+
+    @Test
+    void endDuringCompletionRaceKeepsConsistentAbortedOutcome() throws Exception {
+        CountDownLatch completeEntered = new CountDownLatch(1);
+        CountDownLatch releaseComplete = new CountDownLatch(1);
+        DiagnosticRunService racingService = new DiagnosticRunService(registry, store, analysisWindow,
+                deviceService, modeService, new DiagnosticRunAuditLog(), auditStore, null, clock,
+                3600L, 2, 30L, 20, 120L, mock(java.util.concurrent.ScheduledExecutorService.class)) {
+            @Override
+            public DiagnosticRun completeRunAsync(String id, Map<String, Object> result,
+                                                  Map<String, String> links) {
+                completeEntered.countDown();
+                awaitLatch(releaseComplete);
+                return super.completeRunAsync(id, result, links);
+            }
+
+            @Override
+            public DiagnosticRun failRunAsync(String id, String errorKey, Map<String, Object> result,
+                                              Map<String, String> links) {
+                completeEntered.countDown();
+                awaitLatch(releaseComplete);
+                return super.failRunAsync(id, errorKey, result, links);
+            }
+        };
+        when(privilegedService.runDiagControlled(eq("ping"), eq("race.example"), anyLong(), any()))
+                .thenReturn(new DeveloperPrivilegedService.DiagResult("done\n", 0, false, false));
+        ExecutorService raceExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread thread = new Thread(r, "doctor-command-race-test");
+            thread.setDaemon(true);
+            return thread;
+        });
+        try {
+            racingService.registerRunner(DiagnosticToolRegistry.PING,
+                    new DoctorCommandToolRunner(racingService, privilegedService, dnsQueryService,
+                            raceExecutor, clock));
+            DiagnosticRun started = racingService.startRun(new DiagnosticRunRequest("PING", null,
+                    Map.of("host", "race.example"), null), DiagnosticActor.adminconsole());
+            assertTrue(completeEntered.await(5, TimeUnit.SECONDS));
+            DiagnosticRun ended = racingService.endRun(started.getId(), DiagnosticActor.adminconsole());
+            assertEquals(DiagnosticRunState.COMPLETED, ended.getState());
+            assertEquals(Boolean.TRUE, ended.getResult().get("aborted"));
+            assertEquals("end", ended.getResult().get("abortReason"));
+            releaseComplete.countDown();
+
+            DiagnosticRun finalRun = null;
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (System.nanoTime() < deadline) {
+                DiagnosticRun current = racingService.getRun(started.getId());
+                if (current.getResult() != null
+                        && Boolean.TRUE.equals(current.getResult().get("aborted"))
+                        && Boolean.FALSE.equals(current.getResult().get("success"))
+                        && current.getResult().containsKey("output")) {
+                    finalRun = current;
+                    break;
+                }
+                Thread.sleep(5);
+            }
+            assertNotNull(finalRun, "completion race result did not reconcile");
+            assertEquals(DiagnosticRunState.COMPLETED, finalRun.getState());
+            assertEquals("done\n", finalRun.getResult().get("output"));
+            assertEquals(Boolean.TRUE, finalRun.getResult().get("aborted"));
+            assertEquals(Boolean.FALSE, finalRun.getResult().get("success"));
+            assertEquals("end", finalRun.getResult().get("abortReason"));
+            assertEquals(Boolean.FALSE, finalRun.getResult().get("abortUnavailable"));
+        } finally {
+            releaseComplete.countDown();
+            raceExecutor.shutdownNow();
+        }
+    }
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            latch.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Test
+    void exit124BeforeJavaTimeoutMapsToTimeoutFailureWithPartialOutput() throws Exception {
+        when(privilegedService.runDiagControlled(eq("ping"), eq("timeout124.example"), anyLong(), any()))
+                .thenReturn(new DeveloperPrivilegedService.DiagResult("partial-124\n", 124, false, false));
+        DiagnosticRun run = awaitTerminal(start("PING", null,
+                Map.of("host", "timeout124.example"), null).getId());
+        assertEquals(DiagnosticRunState.FAILED, run.getState());
+        assertEquals(DiagnosticRunService.ERROR_TIMEOUT, run.getError());
+        assertEquals(Boolean.TRUE, run.getResult().get("timedOut"));
+        assertEquals(Boolean.FALSE, run.getResult().get("success"));
+        assertEquals(124, run.getResult().get("exitCode"));
+        assertEquals("partial-124\n", run.getResult().get("output"));
         assertTrue(auditStore.list(20).stream().anyMatch(e -> "FAILED".equals(e.getAction())));
     }
 
@@ -318,6 +414,8 @@ class DoctorCommandToolRunnerTest {
         assertEquals(DiagnosticRunState.CANCELLED, cancelled.getState());
         assertEquals(Boolean.TRUE, cancelled.getResult().get("abortUnavailable"));
         assertEquals(Boolean.FALSE, cancelled.getResult().get("abortSupported"));
+        assertEquals(Boolean.TRUE, cancelled.getResult().get("aborted"));
+        assertEquals(Boolean.FALSE, cancelled.getResult().get("success"));
         assertEquals(DoctorCommandToolRunner.ABORT_UNAVAILABLE_MESSAGE_KEY,
                 cancelled.getResult().get("abortMessageKey"));
         release.countDown();
@@ -325,6 +423,8 @@ class DoctorCommandToolRunnerTest {
         assertEquals(DiagnosticRunState.CANCELLED, attached.getState());
         assertEquals("blocked.example. 60 IN A 203.0.113.10\n", attached.getResult().get("output"));
         assertEquals(Boolean.TRUE, attached.getResult().get("abortUnavailable"));
+        assertEquals(Boolean.TRUE, attached.getResult().get("aborted"));
+        assertEquals(Boolean.FALSE, attached.getResult().get("success"));
     }
 
     @Test

@@ -91,8 +91,8 @@ class DoctorCommandToolRunner implements DiagnosticToolRunnerV2 {
         if (session == null) {
             return;
         }
-        session.stopRequested.set(true);
         session.abortReason = reason;
+        session.stopRequested.set(true);
         if (session.abortSupported) {
             Process process = session.process.get();
             if (process != null) {
@@ -111,7 +111,7 @@ class DoctorCommandToolRunner implements DiagnosticToolRunnerV2 {
                 Map<String, Object> result = baseResult(session);
                 result.put("executed", false);
                 putAbortFields(result, session);
-                runService.attachResultToFinishedRun(run.getId(), result, null);
+                finishAttached(session, result);
                 return;
             }
             if ("dns".equals(session.kind)) {
@@ -144,39 +144,40 @@ class DoctorCommandToolRunner implements DiagnosticToolRunnerV2 {
             result.put("success", false);
             if (session.stopRequested.get()) {
                 putAbortFields(result, session);
-                runService.attachResultToFinishedRun(run.getId(), result, null);
+                finishAttached(session, result);
             } else {
                 result.put("error", "execution_failed");
-                runService.failRunAsync(run.getId(), DiagnosticRunService.ERROR_FAILED, result, null);
+                finishFailed(session, DiagnosticRunService.ERROR_FAILED, result);
             }
             return;
         }
         String rawOutput = diagResult.getStdout();
         boolean truncated = diagResult.isTruncated() || rawOutput.length() > MAX_OUTPUT_CHARS;
+        boolean timedOut = diagResult.isTimedOut() || diagResult.getExitCode() == 124;
+        boolean stopped = session.stopRequested.get();
         Map<String, Object> result = baseResult(session);
         result.put("executed", true);
         result.put("output", bound(rawOutput));
         result.put("truncated", truncated);
         result.put("exitCode", diagResult.getExitCode());
-        result.put("timedOut", diagResult.isTimedOut());
+        result.put("timedOut", timedOut);
         result.put("durationMs", elapsedMillis(startedNanos));
         result.put("abortSupported", session.abortSupported);
         result.put("abortUnavailable", false);
-        result.put("aborted", session.stopRequested.get());
-        if (session.stopRequested.get()) {
-            result.put("abortReason", session.abortReason);
+        result.put("aborted", stopped);
+        if (stopped) {
+            putAbortFields(result, session);
+            finishAttached(session, result);
+        } else if (timedOut) {
             result.put("success", false);
-            runService.attachResultToFinishedRun(run.getId(), result, null);
-        } else if (diagResult.isTimedOut()) {
-            result.put("success", false);
-            runService.failRunAsync(run.getId(), DiagnosticRunService.ERROR_TIMEOUT, result, null);
+            finishFailed(session, DiagnosticRunService.ERROR_TIMEOUT, result);
         } else if (diagResult.getExitCode() != 0 && rawOutput.isEmpty()) {
             result.put("success", false);
             result.put("error", "execution_failed");
-            runService.failRunAsync(run.getId(), DiagnosticRunService.ERROR_FAILED, result, null);
+            finishFailed(session, DiagnosticRunService.ERROR_FAILED, result);
         } else {
             result.put("success", diagResult.getExitCode() == 0);
-            runService.completeRunAsync(run.getId(), result, null);
+            finishCompleted(session, result);
         }
     }
 
@@ -187,52 +188,73 @@ class DoctorCommandToolRunner implements DiagnosticToolRunnerV2 {
             String rawOutput = dnsQueryService.query(session.target, session.type);
             boolean truncated = rawOutput != null && rawOutput.length() > MAX_OUTPUT_CHARS;
             String output = bound(rawOutput);
+            boolean stopped = session.stopRequested.get();
             Map<String, Object> result = baseResult(session);
             result.put("executed", true);
             result.put("output", output);
             result.put("truncated", truncated);
-            result.put("success", !output.startsWith("error:"));
+            result.put("success", !stopped && !output.startsWith("error:"));
             result.put("durationMs", elapsedMillis(startedNanos));
             result.put("abortSupported", false);
-            result.put("aborted", session.stopRequested.get());
-            if (session.stopRequested.get()) {
+            result.put("aborted", stopped);
+            if (stopped) {
                 putAbortFields(result, session);
-                runService.attachResultToFinishedRun(run.getId(), result, null);
+                finishAttached(session, result);
             } else {
                 result.put("abortUnavailable", false);
-                runService.completeRunAsync(run.getId(), result, null);
+                finishCompleted(session, result);
             }
         } catch (IllegalArgumentException e) {
-            Map<String, Object> result = baseResult(session);
-            result.put("executed", true);
-            result.put("success", false);
-            result.put("durationMs", elapsedMillis(startedNanos));
-            result.put("abortSupported", false);
-            result.put("abortUnavailable", false);
-            result.put("aborted", session.stopRequested.get());
-            if (session.stopRequested.get()) {
-                putAbortFields(result, session);
-                runService.attachResultToFinishedRun(run.getId(), result, null);
-            } else {
-                result.put("error", "execution_failed");
-                runService.failRunAsync(run.getId(), DiagnosticRunService.ERROR_FAILED, result, null);
-            }
+            finishDnsFailure(session, startedNanos);
         } catch (RuntimeException e) {
-            Map<String, Object> result = baseResult(session);
-            result.put("executed", true);
-            result.put("success", false);
-            result.put("durationMs", elapsedMillis(startedNanos));
-            result.put("abortSupported", false);
-            result.put("abortUnavailable", false);
-            result.put("aborted", session.stopRequested.get());
-            if (session.stopRequested.get()) {
-                putAbortFields(result, session);
-                runService.attachResultToFinishedRun(run.getId(), result, null);
-            } else {
-                result.put("error", "execution_failed");
-                runService.failRunAsync(run.getId(), DiagnosticRunService.ERROR_FAILED, result, null);
-            }
+            finishDnsFailure(session, startedNanos);
         }
+    }
+
+    private void finishDnsFailure(Session session, long startedNanos) {
+        Map<String, Object> result = baseResult(session);
+        result.put("executed", true);
+        result.put("success", false);
+        result.put("durationMs", elapsedMillis(startedNanos));
+        result.put("abortSupported", false);
+        result.put("abortUnavailable", false);
+        result.put("aborted", session.stopRequested.get());
+        if (session.stopRequested.get()) {
+            putAbortFields(result, session);
+            finishAttached(session, result);
+        } else {
+            result.put("error", "execution_failed");
+            finishFailed(session, DiagnosticRunService.ERROR_FAILED, result);
+        }
+    }
+
+    private void finishCompleted(Session session, Map<String, Object> result) {
+        runService.completeRunAsync(session.run.getId(), result, null);
+        reconcileStopAfterCallback(session);
+    }
+
+    private void finishFailed(Session session, String errorKey, Map<String, Object> result) {
+        runService.failRunAsync(session.run.getId(), errorKey, result, null);
+        reconcileStopAfterCallback(session);
+    }
+
+    private void finishAttached(Session session, Map<String, Object> result) {
+        runService.attachResultToFinishedRun(session.run.getId(), result, null);
+        reconcileStopAfterCallback(session);
+    }
+
+    /**
+     * If an end/cancel/expire raced with a completion callback, keep the
+     * terminal run's abort marker consistent with the abort reason instead of
+     * letting the late completion overwrite {@code aborted}/{@code success}.
+     */
+    private void reconcileStopAfterCallback(Session session) {
+        if (!session.stopRequested.get()) {
+            return;
+        }
+        Map<String, Object> abortFields = new LinkedHashMap<>();
+        putAbortFields(abortFields, session);
+        runService.attachResultToFinishedRun(session.run.getId(), abortFields, null);
     }
 
     private static Map<String, Object> baseResult(Session session) {
@@ -249,6 +271,7 @@ class DoctorCommandToolRunner implements DiagnosticToolRunnerV2 {
 
     private static void putAbortFields(Map<String, Object> result, Session session) {
         result.put("aborted", true);
+        result.put("success", false);
         result.put("abortSupported", session.abortSupported);
         result.put("abortReason", session.abortReason);
         if (session.abortSupported) {
