@@ -114,6 +114,20 @@ export function ruleVerificationKey(verification: unknown): string {
     return '';
 }
 
+export function exceptionLayerLabelKey(layer: unknown): string {
+    const normalized = typeof layer === 'string' ? layer.trim().toLowerCase() : '';
+    const mapping: Record<string, string> = {
+        dns: 'DNS',
+        pattern: 'PATTERN',
+        https: 'HTTPS',
+        pf: 'PF'
+    };
+    if (mapping[normalized]) {
+        return deviceAnalysisKey('EXCEPTION', 'LAYER_' + mapping[normalized]);
+    }
+    return '';
+}
+
 export function exceptionStatusKey(status: unknown): string {
     const normalized = typeof status === 'string' ? status.trim().toUpperCase() : '';
     if (normalized === 'ACTIVE' || normalized === 'ENDED' || normalized === 'EXPIRED') {

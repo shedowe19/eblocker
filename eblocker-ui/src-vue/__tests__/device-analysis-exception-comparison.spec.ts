@@ -10,6 +10,7 @@ import {
     ANALYSIS_DEVICES,
     comparisonFixture,
     createAnalysisHarness,
+    deviceAnalysisDescriptor,
     exceptionFixture,
     settingsContextKey,
     summaryFixture,
@@ -19,11 +20,14 @@ import { setLocation, settle } from './helpers';
 
 let wrapper: VueWrapper | undefined;
 
-function mountWorkspace(harnessOptions: Parameters<typeof createAnalysisHarness>[0] = {}) {
+function mountWorkspace(
+    harnessOptions: Parameters<typeof createAnalysisHarness>[0] = {},
+    descriptor: Record<string, any> = deviceAnalysisDescriptor()
+) {
     setLocation('/settings/#!/doctor?view=device-analysis&runId=' + ANALYSIS_RUN_ID + '&deviceId=device:1');
     const harness = createAnalysisHarness(harnessOptions);
     wrapper = mount(DeviceAnalysisWorkspace, {
-        props: { runId: ANALYSIS_RUN_ID, devices: ANALYSIS_DEVICES, deviceId: 'device:1' },
+        props: { runId: ANALYSIS_RUN_ID, devices: ANALYSIS_DEVICES, deviceId: 'device:1', descriptor: descriptor as any },
         global: { provide: { [settingsContextKey]: harness.ctx } },
         attachTo: document.body
     });
@@ -73,6 +77,20 @@ describe('DeviceAnalysis exception dialog and lifecycle', () => {
         expect(dialog.get('[data-exception-privacy]').text()).toContain('no content is recorded');
         expect(dialog.get('[data-exception-no-persist]').text()).toContain('changes no lists, rules or profiles');
         expect(dialog.get('[data-exception-cap-note]').text()).toContain('Maximum 30 minutes');
+        const coverage = dialog.get('[data-exception-coverage]');
+        expect(coverage.findAll('[data-exception-layer]').map((entry) => entry.attributes('data-exception-layer')))
+            .toEqual(['dns', 'pattern', 'https', 'pf']);
+        expect(coverage.get('[data-exception-layer="pf"]').text()).toContain('Personal Firewall (PF)');
+        expect(coverage.get('[data-exception-caveat-exact]').text()).toContain('only to this device and this exact target');
+        expect(coverage.get('[data-exception-caveat-exact]').text()).toContain('no subdomains, CNAME targets or IP allowlist');
+        expect(coverage.get('[data-exception-caveat-lag]').text()).toContain('up to about 10 s');
+        expect(coverage.get('[data-exception-caveat-lag]').text()).toContain('Squid ACL helper cache and DNS TTL');
+        expect(coverage.get('[data-exception-caveat-protected]').text()).toContain('malware URL/pattern lists');
+        expect(coverage.get('[data-exception-caveat-protected]').text()).toContain('BPJM');
+        expect(coverage.get('[data-exception-caveat-protected]').text()).toContain('HTTPS Shield');
+        expect(coverage.get('[data-exception-caveat-protected]').text()).toContain('strict Tor outage rules');
+        expect(coverage.find('[data-exception-deferred]').exists()).toBe(false);
+        expect(dialog.text()).not.toContain('deferred');
         const durationSelect = dialog.get('[data-exception-duration]');
         const options = durationSelect.findAll('option').map((option) => option.attributes('value'));
         expect(options).toEqual(['60', '300', '600', '900']);
@@ -267,6 +285,33 @@ describe('DeviceAnalysis exception dialog and lifecycle', () => {
         expect(root.find('[data-exception-banner]').exists()).toBe(false);
         expect(root.get('[data-exception-status-banner]').text()).toContain('has expired');
         expect(root.get('[data-analysis-live]').text()).toContain('expired');
+    });
+});
+
+describe('DeviceAnalysis exception coverage metadata', () => {
+    it('default descriptor declares PF as covered and no deferred layers', () => {
+        const descriptor = deviceAnalysisDescriptor();
+        expect(descriptor.exceptionLayers).toEqual(['dns', 'pattern', 'https', 'pf']);
+        expect(descriptor.exceptionDeferredLayers).toEqual([]);
+    });
+
+    it('shows a deferred-layer warning only when exceptionDeferredLayers is non-empty', async () => {
+        const descriptor = deviceAnalysisDescriptor({
+            exceptionLayers: ['dns', 'pattern', 'https'],
+            exceptionDeferredLayers: ['pf']
+        });
+        mountWorkspace({}, descriptor);
+        await flush(40);
+        const root = wrapper!;
+        await root.get('[data-timeline-event="5"] [data-event-allow="5"]').trigger('click');
+        await nextTick();
+        const dialog = root.get('[data-exception-dialog]');
+        expect(dialog.findAll('[data-exception-layer]').map((entry) => entry.attributes('data-exception-layer')))
+            .toEqual(['dns', 'pattern', 'https']);
+        const deferred = dialog.get('[data-exception-deferred]');
+        expect(deferred.text()).toContain('Not covered by this exception');
+        expect(deferred.text()).toContain('Personal Firewall (PF)');
+        expect(dialog.find('[data-exception-caveat-lag]').exists()).toBe(true);
     });
 });
 

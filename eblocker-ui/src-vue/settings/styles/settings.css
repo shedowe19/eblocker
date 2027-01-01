@@ -5760,6 +5760,27 @@ pre.settings-eula-text {
     margin: 0;
 }
 
+.device-analysis-exception-coverage {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px;
+    border: 1px solid var(--settings-border);
+    border-radius: 4px;
+    background: var(--eb-bg-subtle, #f6f8fa);
+    font-size: 0.88rem;
+    overflow-wrap: anywhere;
+}
+
+.device-analysis-exception-coverage p {
+    margin: 0;
+}
+
+.device-analysis-exception-coverage .doctor-badge {
+    margin: 0 4px 4px 0;
+    white-space: normal;
+}
+
 .device-analysis-start-notes {
     display: flex;
     flex-direction: column;
