@@ -202,6 +202,44 @@ describe('useDiagnosticRunsPoller error recovery and timer hygiene', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
+    it('keeps polling PENDING device analysis runs across the PENDING->RUNNING transition and reports completion', async () => {
+        const pending: DiagnosticRun = {
+            id: 'run-pending',
+            tool: 'DEVICE_ANALYSIS',
+            state: 'PENDING',
+            createdAt: '2027-01-01T09:59:50Z',
+            startedAt: null,
+            endsAt: '2027-01-01T10:09:50Z'
+        };
+        const running: DiagnosticRun = { ...pending, state: 'RUNNING', startedAt: '2027-01-01T09:59:51Z' };
+        const finished: DiagnosticRun = { ...running, state: 'COMPLETED', finishedAt: '2027-01-01T10:00:00Z', resultAvailable: true };
+        let active: DiagnosticRun[] = [pending];
+        let recent: DiagnosticRun[] = [];
+        const { service, getRuns } = makeService(async () => ok(active, recent));
+        const onCompleted = vi.fn();
+        const poller = useDiagnosticRunsPoller(service, { intervalMs: 2000, onCompleted });
+        poller.start();
+        await settle();
+        expect(poller.active.value[0].state).toBe('PENDING');
+        expect(poller.isPolling()).toBe(true);
+
+        active = [running];
+        await vi.advanceTimersByTimeAsync(2000);
+        await settle();
+        expect(poller.active.value[0].state).toBe('RUNNING');
+        expect(poller.isPolling()).toBe(true);
+
+        active = [];
+        recent = [finished];
+        await vi.advanceTimersByTimeAsync(2000);
+        await settle();
+        expect(poller.active.value).toHaveLength(0);
+        expect(onCompleted).toHaveBeenCalledWith(expect.objectContaining({ id: 'run-pending', state: 'COMPLETED' }));
+        expect(poller.isPolling()).toBe(false);
+        poller.stop();
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
     it('leaves no timers armed for empty results or after stop', async () => {
         const { service, getRuns } = makeService(async () => ok([]));
         const poller = useDiagnosticRunsPoller(service, { intervalMs: 2000 });

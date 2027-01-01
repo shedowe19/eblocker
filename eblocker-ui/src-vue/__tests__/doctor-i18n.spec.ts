@@ -5,7 +5,6 @@ import enSettings from '../../src/locale/lang-settings-en.json';
 import deSettings from '../../src/locale/lang-settings-de.json';
 import {
     DIAGNOSTIC_TOOL_IDS,
-    deviceAnalysisPreRollReasonKey,
     diagnosticBackendErrorKeyToUi,
     diagnosticDeviceAnalysisTextKey,
     diagnosticToolLocaleKey
@@ -139,18 +138,36 @@ describe('Doctor diagnostics i18n', () => {
             expect(String(en).trim().length).toBeGreaterThan(0);
             expect(String(de).trim().length).toBeGreaterThan(0);
         }
+        expect(lookup(enSettings, 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_NOTE')).toContain('not a guaranteed {seconds}-second pre-start capture');
+        expect(lookup(deSettings, 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_NOTE')).toContain('keine garantierte Erfassung über {seconds} Sekunden vor dem Start');
+        expect(lookup(enSettings, 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.STATE_PREPARING')).toBe('Preparing');
+        expect(lookup(deSettings, 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.STATE_PREPARING')).toBe('Wird vorbereitet');
+        expect(lookup(enSettings, 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.LAYER_PF')).toContain('Personal Firewall (PF)');
+        expect(lookup(deSettings, 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.LAYER_PF')).toContain('Persönliche Firewall (PF)');
         expect(lookup(enSettings, 'ADMINCONSOLE.DIAGNOSTICS.TOOLS.DEVICE_ANALYSIS.PRIVACY_NOTE')).toBe(
             'Domains, IP addresses, resolvers, decisions, timestamps — no content, no URL paths, no headers, no packet captures'
         );
         expect(lookup(deSettings, 'ADMINCONSOLE.DIAGNOSTICS.TOOLS.DEVICE_ANALYSIS.PRIVACY_NOTE')).toBe(
             'Domains, IP-Adressen, Resolver, Entscheidungen, Zeitpunkte — keine Inhalte, keine URL-Pfade, keine Header, keine Paketmitschnitte'
         );
-        const preRollKey = deviceAnalysisPreRollReasonKey('sync_start_no_preparing_phase');
-        expect(preRollKey).toBe('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_SYNC_START');
-        expect(typeof lookup(enSettings, preRollKey)).toBe('string');
-        expect(typeof lookup(deSettings, preRollKey)).toBe('string');
-        for (const key of [
+        for (const staleKey of [
             'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_UNSUPPORTED',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_SYNC_START',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_UNKNOWN'
+        ]) {
+            expect(lookup(enSettings, staleKey), 'stale EN ' + staleKey).toBeUndefined();
+            expect(lookup(deSettings, staleKey), 'stale DE ' + staleKey).toBeUndefined();
+        }
+        for (const key of [
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_NOTE',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_SUMMARY_NOTE',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_NOT_SUPPORTED',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.STATE_PREPARING',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.PREPARING_BANNER',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.BANNER_ENDED_BEFORE_RUNNING',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.PREPARING',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.LAYER_PF',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.DIALOG_CAVEAT_LAG',
             'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.NO_MEASUREMENT',
             'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.LIST_REMOVED',
             'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.RULE_REMOVED',

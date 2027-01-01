@@ -7,6 +7,8 @@ import {
     ANALYSIS_DEVICES,
     createAnalysisHarness,
     deviceAnalysisDescriptor,
+    summaryFixture,
+    timelineFixture,
     settingsContextKey
 } from './device-analysis-test-helpers';
 import { setLocation, settle } from './helpers';
@@ -90,9 +92,14 @@ describe('Doctor DEVICE_ANALYSIS start card and run flow', () => {
         expect(card.get('[data-device-analysis-not-recorded]').text()).toContain('No URL paths, headers, cookies, bodies or packet captures');
         expect(card.get('[data-device-analysis-visibility]').text()).toContain('Developer Mode');
         expect(card.get('[data-device-analysis-retention]').text()).toContain('deleted automatically after the retention period');
-        expect(card.get('[data-device-analysis-preroll]').text()).toContain('Pre-roll not available');
-        expect(card.get('[data-device-analysis-preroll]').text()).toContain('synchronous without a preparing phase');
-        expect(card.get('[data-device-analysis-preroll]').text()).toContain('120');
+        expect(card.get('[data-device-analysis-preroll]').text()).toContain('Pre-roll buffer while preparing');
+        expect(card.get('[data-device-analysis-preroll]').text()).toContain('500');
+        expect(card.get('[data-device-analysis-preroll]').text()).toContain('not a guaranteed 120-second pre-start capture');
+        expect(card.get('[data-device-analysis-preroll]').text()).toContain('only over events actually captured');
+        expect(card.get('[data-device-analysis-preroll]').text()).not.toContain('Pre-roll not available');
+        expect(card.get('[data-device-analysis-preroll]').text()).not.toContain('synchronous without a preparing phase');
+        expect(card.get('[data-device-analysis-preroll]').text()).not.toContain('sync_start_no_preparing_phase');
+        expect(card.get('[data-device-analysis-preroll]').attributes('data-device-analysis-preroll')).toBe('supported');
 
         const durationSelect = card.get('[data-tool-duration-select="DEVICE_ANALYSIS"]');
         const options = durationSelect.findAll('option');
@@ -159,7 +166,11 @@ describe('Doctor DEVICE_ANALYSIS start card and run flow', () => {
             'Domains, IP-Adressen, Resolver, Entscheidungen, Zeitpunkte — keine Inhalte, keine URL-Pfade, keine Header, keine Paketmitschnitte'
         );
         expect(card.get('[data-device-analysis-retention]').text()).toContain('Aufbewahrungsfrist');
-        expect(card.get('[data-device-analysis-preroll]').text()).toContain('Pre-Roll nicht verfügbar');
+        expect(card.get('[data-device-analysis-preroll]').text()).toContain('Vorlauf-Puffer während der Vorbereitung');
+        expect(card.get('[data-device-analysis-preroll]').text()).toContain('500');
+        expect(card.get('[data-device-analysis-preroll]').text()).toContain('keine garantierte Erfassung über 120 Sekunden vor dem Start');
+        expect(card.get('[data-device-analysis-preroll]').text()).not.toContain('Pre-Roll nicht verfügbar');
+        expect(card.get('[data-device-analysis-preroll]').text()).not.toContain('ohne Vorbereitungsphase');
         expect(card.text()).toContain('Befristete Geräteanalyse');
         expect(card.text()).not.toContain('ADMINCONSOLE.');
         expect(card.get('[data-tool-duration-select="DEVICE_ANALYSIS"]').findAll('option').map((o) => o.text()))
@@ -265,7 +276,8 @@ describe('Doctor DEVICE_ANALYSIS start card and run flow', () => {
             progress: { events: 12, dropped: 2 },
             result: {
                 kind: 'deviceAnalysis', eventCount: 12, dropped: 2, markerCount: 1,
-                preRollSupported: false, preRollReason: 'sync_start_no_preparing_phase', exceptionActive: false
+                preRollSupported: true, preRollReason: null, preRollSeconds: 120, preRollMaxEvents: 500,
+                preRollEventCount: 4, preRollDropped: 1, exceptionActive: false
             },
             resultAvailable: true,
             toolNameKey: 'adminconsole.diagnostics.tools.deviceAnalysis.name',
@@ -283,9 +295,204 @@ describe('Doctor DEVICE_ANALYSIS start card and run flow', () => {
         await flush(20);
         const runCard = root.get('[data-run-id="' + ANALYSIS_RUN_ID + '"]');
         expect(runCard.find('[data-run-device-analysis-field]').exists()).toBe(true);
+        const fieldTexts = runCard.findAll('[data-run-device-analysis-field]').map((entry) => entry.text());
+        expect(fieldTexts).toContain('4');
+        expect(fieldTexts).toContain('1');
+        const prerollNote = runCard.get('[data-run-device-analysis-preroll]');
+        expect(prerollNote.attributes('data-run-device-analysis-preroll')).toBe('supported');
+        expect(prerollNote.text()).toContain('Pre-roll buffer');
+        expect(prerollNote.text()).toContain('4 events captured while preparing');
+        expect(prerollNote.text()).toContain('1 pre-roll events were dropped');
+        expect(prerollNote.text()).toContain('500');
+        expect(prerollNote.text()).toContain('not a guaranteed 120-second pre-start capture');
+        expect(runCard.text()).not.toContain('Pre-roll not available');
+        expect(runCard.text()).not.toContain('sync_start_no_preparing_phase');
         expect(runCard.get('[data-run-open-analysis]').text()).toBe('Open analysis');
         await runCard.get('[data-run-open-analysis]').trigger('click');
         await flush(60);
         expect(root.find('[data-device-analysis-workspace]').exists()).toBe(true);
+    });
+});
+
+describe('Doctor DEVICE_ANALYSIS preparing phase (PENDING)', () => {
+    function pendingTimeline() {
+        const summary = summaryFixture({
+            state: 'PENDING',
+            eventCount: 0,
+            dropped: 0,
+            markers: [],
+            referenceMarkerId: null,
+            referenceMarker: null,
+            firstErrorAfterMarker: null,
+            firstBlockAfterMarker: null,
+            firstIssueAfterMarker: null,
+            noMeasurement: true,
+            noMeasurementKey: 'adminconsole.diagnostics.deviceAnalysis.noMeasurement',
+            preRollEventCount: 0,
+            preRollDropped: 0
+        });
+        return timelineFixture({
+            state: 'PENDING',
+            startedAt: null,
+            endsAt: '2027-01-01T10:08:00Z',
+            finishedAt: null,
+            progress: { events: 2, dropped: 1 },
+            markers: [],
+            referenceMarkerId: null,
+            dropped: 0,
+            timeline: [],
+            groups: [],
+            summary
+        });
+    }
+
+    it('starts PENDING, renders preparing state and countdown, then transitions to RUNNING on poll', async () => {
+        let current = pendingTimeline();
+        const harness = createAnalysisHarness({ timeline: () => current });
+        harness.state.startPending = true;
+        mountDoctor({
+            harness,
+            query: '?view=tools&tool=DEVICE_ANALYSIS&deviceId=device:1'
+        });
+        await flush(40);
+        const root = wrapper!;
+        await root.get('[data-tool-start="DEVICE_ANALYSIS"]').trigger('click');
+        await flush(20);
+        await root.get('[data-doctor-confirm-start]').trigger('click');
+        await flush(60);
+
+        const workspace = root.get('[data-device-analysis-workspace]');
+        expect(workspace.get('[data-analysis-state]').text()).toBe('Preparing');
+        const preparing = workspace.get('[data-analysis-preparing]');
+        expect(preparing.attributes('role')).toBe('status');
+        expect(preparing.text()).toContain('Preparing capture');
+        expect(preparing.text()).toContain('End or cancel is available now');
+        expect(workspace.get('[data-analysis-countdown]').text()).toBe('Remaining 10:00');
+        expect(workspace.get('[data-analysis-ends-at]').text()).toContain('Ends at');
+        expect(workspace.get('[data-analysis-progress]').text()).toContain('Buffered while preparing: 2 events, 1 dropped');
+        expect(workspace.find('[data-analysis-end]').exists()).toBe(true);
+        expect(workspace.find('[data-analysis-cancel]').exists()).toBe(true);
+        expect(workspace.find('[data-analysis-started]').exists()).toBe(false);
+        expect(workspace.find('[data-analysis-no-measurement]').exists()).toBe(false);
+        expect(workspace.find('[data-summary-no-measurement]').exists()).toBe(false);
+        expect(workspace.get('[data-summary-preparing]').text()).toContain('summary is populated once the run is running');
+        expect(workspace.get('[data-timeline-empty]').text()).toContain('Capture is being prepared');
+        expect(workspace.find('[data-missing-sources]').exists()).toBe(false);
+        expect(workspace.find('[data-analysis-load-error]').exists()).toBe(false);
+        expect(workspace.get('[data-analysis-live]').text()).toContain('Device analysis is being prepared');
+        expect(root.text()).not.toContain('ADMINCONSOLE.');
+
+        const startedRun = harness.state.activeRuns[0];
+        expect(startedRun.state).toBe('PENDING');
+        expect(startedRun.startedAt).toBeNull();
+        expect(typeof startedRun.createdAt).toBe('string');
+
+        // Backend transitions to RUNNING: the 2 s poll picks it up seamlessly.
+        current = timelineFixture({
+            state: 'RUNNING',
+            startedAt: '2027-01-01T09:58:05Z'
+        });
+        await vi.advanceTimersByTimeAsync(2000);
+        await flush(50);
+        expect(workspace.get('[data-analysis-state]').text()).toBe('Running');
+        expect(workspace.find('[data-analysis-preparing]').exists()).toBe(false);
+        expect(workspace.find('[data-summary-preparing]').exists()).toBe(false);
+        expect(workspace.find('[data-timeline-list]').exists()).toBe(true);
+        expect(workspace.get('[data-analysis-live]').text()).toContain('Preparing finished');
+        expect(workspace.find('[data-analysis-load-error]').exists()).toBe(false);
+    });
+
+    it('renders an active PENDING run card with preparing badge, countdown, end/cancel and requested time', async () => {
+        const harness = createAnalysisHarness();
+        harness.state.activeRuns = [{
+            id: ANALYSIS_RUN_ID,
+            tool: 'DEVICE_ANALYSIS',
+            state: 'PENDING',
+            deviceId: 'device:1',
+            createdAt: '2027-01-01T09:57:00Z',
+            startedAt: null,
+            endsAt: '2027-01-01T10:07:00Z',
+            finishedAt: null,
+            maxDuration: 1800,
+            progress: { events: 3, dropped: 0 },
+            context: null,
+            origin: null,
+            expiresAt: null,
+            error: null,
+            result: null,
+            toolNameKey: 'adminconsole.diagnostics.tools.deviceAnalysis.name',
+            resultType: 'EVENT_TIMELINE',
+            endSupported: true,
+            cancelSupported: true,
+            abortSupported: false,
+            runsUntilDisabled: false,
+            resultAvailable: false,
+            exception: null
+        }];
+        mountDoctor({ query: '?view=runs', harness });
+        await flush(40);
+        const root = wrapper!;
+        const card = root.get('[data-run-id="' + ANALYSIS_RUN_ID + '"]');
+        expect(card.attributes('data-run-state')).toBe('PENDING');
+        expect(card.get('[data-run-state-badge]').text()).toBe('Preparing');
+        expect(card.get('[data-run-preparing]').text()).toContain('Preparing capture');
+        expect(card.get('[data-run-created]').text()).toContain('Requested');
+        expect(card.find('[data-run-started]').exists()).toBe(false);
+        expect(card.get('[data-run-countdown]').text()).toBe('Remaining 09:00');
+        expect(card.get('[data-run-progress]').text()).toContain('3 events');
+        expect(card.get('[data-run-end]').attributes('disabled')).toBeUndefined();
+        expect(card.get('[data-run-cancel]').attributes('disabled')).toBeUndefined();
+        expect(root.get('[data-doctor-active-text]').text()).toContain('Preparing · ends');
+
+        await card.get('[data-run-end]').trigger('click');
+        await flush(40);
+        expect(harness.mock.find('POST', '/api/adminconsole/diagnostic-tools/runs/' + ANALYSIS_RUN_ID + '/end')).toHaveLength(1);
+        expect(root.find('[data-run-action-error]').exists()).toBe(false);
+    });
+
+    it('shows an honest empty result when a PENDING run is ended before capture starts', async () => {
+        const harness = createAnalysisHarness();
+        harness.state.recentRuns = [{
+            id: ANALYSIS_RUN_ID,
+            tool: 'DEVICE_ANALYSIS',
+            state: 'COMPLETED',
+            deviceId: 'device:1',
+            createdAt: '2027-01-01T09:57:00Z',
+            startedAt: null,
+            endsAt: '2027-01-01T10:07:00Z',
+            finishedAt: '2027-01-01T09:57:02Z',
+            expiresAt: '2027-01-01T10:57:02Z',
+            maxDuration: 1800,
+            progress: { events: 0, dropped: 2 },
+            result: {
+                kind: 'deviceAnalysis', eventCount: 0, dropped: 2, markerCount: 0,
+                preRollSupported: true, preRollReason: null, preRollSeconds: 120, preRollMaxEvents: 500,
+                preRollEventCount: 0, preRollDropped: 2, exceptionActive: false
+            },
+            resultAvailable: true,
+            toolNameKey: 'adminconsole.diagnostics.tools.deviceAnalysis.name',
+            resultType: 'EVENT_TIMELINE',
+            endSupported: true,
+            cancelSupported: true,
+            abortSupported: false,
+            runsUntilDisabled: false,
+            exception: null
+        }];
+        mountDoctor({ query: '?view=runs', harness });
+        await flush(40);
+        const root = wrapper!;
+        await root.get('[data-recent-toggle="' + ANALYSIS_RUN_ID + '"]').trigger('click');
+        await flush(20);
+        const card = root.get('[data-run-id="' + ANALYSIS_RUN_ID + '"]');
+        expect(card.get('[data-run-state-badge]').text()).toBe('Completed');
+        expect(card.get('[data-run-device-analysis-ended-before-running]').text())
+            .toContain('ended before capture started');
+        const fields = card.findAll('[data-run-device-analysis-field]').map((entry) => entry.text());
+        expect(fields).toContain('0');
+        expect(fields).toContain('2');
+        expect(card.get('[data-run-device-analysis-preroll]').attributes('data-run-device-analysis-preroll')).toBe('supported');
+        expect(card.get('[data-run-device-analysis-preroll]').text()).toContain('0 events captured while preparing');
+        expect(card.get('[data-run-device-analysis-preroll]').text()).toContain('2 pre-roll events were dropped');
+        expect(card.find('[data-run-end]').exists()).toBe(false);
     });
 });

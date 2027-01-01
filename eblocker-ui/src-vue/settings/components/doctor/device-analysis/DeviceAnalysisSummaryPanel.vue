@@ -5,7 +5,6 @@ import {
     DEVICE_ANALYSIS_STAGES,
     formatDiagnosticDateTime,
     formatDiagnosticTime,
-    deviceAnalysisPreRollReasonKey,
     type DeviceAnalysisIssue,
     type DeviceAnalysisSource,
     type DeviceAnalysisSummary
@@ -21,6 +20,7 @@ import {
 const props = defineProps<{
     summary: DeviceAnalysisSummary | null;
     markers?: import('../../../services/diagnosticTools').DiagnosticRunMarker[];
+    preparing?: boolean;
 }>();
 
 const ctx = inject(settingsContextKey)!;
@@ -113,10 +113,16 @@ function issueText(issue: DeviceAnalysisIssue | null | undefined): string {
     return parts.join(' · ');
 }
 
-const preRollKey = computed(() => deviceAnalysisPreRollReasonKey(summarySafe.value.preRollReason));
-const preRollSeconds = computed(() => (typeof summarySafe.value.preRollSeconds === 'number'
+const preRollSupported = computed(() => summarySafe.value.preRollSupported === true);
+const preRollUnsupported = computed(() => summarySafe.value.preRollSupported === false);
+const preRollSeconds = computed(() => (typeof summarySafe.value.preRollSeconds === 'number' && summarySafe.value.preRollSeconds > 0
     ? summarySafe.value.preRollSeconds
     : 120));
+const preRollMaxEvents = computed(() => (typeof summarySafe.value.preRollMaxEvents === 'number' && summarySafe.value.preRollMaxEvents > 0
+    ? summarySafe.value.preRollMaxEvents
+    : 500));
+const preRollEventCount = computed(() => (typeof summarySafe.value.preRollEventCount === 'number' ? summarySafe.value.preRollEventCount : null));
+const preRollDropped = computed(() => (typeof summarySafe.value.preRollDropped === 'number' ? summarySafe.value.preRollDropped : null));
 const expiresText = computed(() => (summarySafe.value.expiresAt
     ? formatDiagnosticDateTime(summarySafe.value.expiresAt, locale.value)
     : ''));
@@ -137,7 +143,15 @@ const eventCount = computed(() => (typeof summarySafe.value.eventCount === 'numb
         </header>
 
         <div
-            v-if="summarySafe.noMeasurement"
+            v-if="props.preparing"
+            class="settings-info-text"
+            role="status"
+            data-summary-preparing
+        >
+            {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.PREPARING') }}
+        </div>
+        <div
+            v-if="!props.preparing && summarySafe.noMeasurement"
             class="settings-warning-banner device-analysis-no-measurement"
             role="note"
             data-summary-no-measurement
@@ -145,7 +159,7 @@ const eventCount = computed(() => (typeof summarySafe.value.eventCount === 'numb
             {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.NO_MEASUREMENT') }}
         </div>
 
-        <dl class="settings-statistics-dl device-analysis-summary-dl">
+        <dl v-if="!props.preparing" class="settings-statistics-dl device-analysis-summary-dl">
             <div class="settings-statistics-dl-item">
                 <dt>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.EVENTS') }}</dt>
                 <dd data-summary-event-count>{{ eventCount }}</dd>
@@ -162,18 +176,37 @@ const eventCount = computed(() => (typeof summarySafe.value.eventCount === 'numb
                 <dt>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.RETAINED_UNTIL') }}</dt>
                 <dd data-summary-expires>{{ expiresText }}</dd>
             </div>
+            <div v-if="preRollEventCount !== null" class="settings-statistics-dl-item">
+                <dt>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.PRE_ROLL_EVENTS') }}</dt>
+                <dd data-summary-preroll-events>{{ preRollEventCount }}</dd>
+            </div>
+            <div v-if="preRollDropped !== null" class="settings-statistics-dl-item">
+                <dt>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.PRE_ROLL_DROPPED') }}</dt>
+                <dd data-summary-preroll-dropped>{{ preRollDropped }}</dd>
+            </div>
         </dl>
 
+        <template v-if="!props.preparing">
         <p
-            v-if="summarySafe.preRollSupported === false"
+            v-if="preRollSupported"
             class="settings-info-text device-analysis-preroll-note"
             role="note"
-            data-summary-preroll
+            data-summary-preroll="supported"
         >
-            {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_UNSUPPORTED', {
-                reason: i18n.t(preRollKey),
-                seconds: preRollSeconds
+            {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_SUMMARY_NOTE', {
+                events: preRollEventCount ?? 0,
+                dropped: preRollDropped ?? 0,
+                seconds: preRollSeconds,
+                maxEvents: preRollMaxEvents
             }) }}
+        </p>
+        <p
+            v-else-if="preRollUnsupported"
+            class="settings-info-text device-analysis-preroll-note"
+            role="note"
+            data-summary-preroll="unsupported"
+        >
+            {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_NOT_SUPPORTED') }}
         </p>
 
         <div class="settings-table-scroll">
@@ -235,5 +268,6 @@ const eventCount = computed(() => (typeof summarySafe.value.eventCount === 'numb
                 {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.FIRST_ISSUES_NEED_MARKER') }}
             </p>
         </section>
+        </template>
     </section>
 </template>

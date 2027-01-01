@@ -38,6 +38,26 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   result/capabilities and packaging/executable/whitelist; no new config keys
   (reference stays 457); UI labels remain slice C.
 
+- **Device analysis UI follow-up for preparing phase, pre-roll and PF exception
+  coverage (#99):** the Doctor device-analysis UI now renders `PENDING` runs
+  as “Preparing”/“Wird vorbereitet” with an honest countdown from `endsAt`
+  (no null-`startedAt` assumptions), an explanatory preparing banner/pending
+  summary and timeline placeholders (no false no-measurement/error state while
+  preparing), working End/Cancel during preparing, seamless polling
+  `PENDING→RUNNING` transition, and an honest ended-before-running empty
+  result. Pre-roll metadata is shown truthfully: stale
+  `preRollSupported:false`/“sync_start_no_preparing_phase”/“Vorlauf nicht
+  verfügbar” texts are removed; descriptor/summary/run-result show
+  `preRollSeconds`/`preRollMaxEvents` and `preRollEventCount`/`preRollDropped`
+  with wording that the ring only covers events captured during the short
+  preparing phase (not a guaranteed pre-start capture) and retroactive markers
+  reach back only over captured events. The exception dialog lists covered
+  layers from `exceptionLayers` (`dns`, `pattern`, `https`, `pf`), shows exact
+  target/device, ~10 s Squid ACL/DNS TTL lag and non-overridden protected-layer
+  caveats, and shows a deferred-layer warning only when
+  `exceptionDeferredLayers` is non-empty (`[]` = no warning). DE/EN locales,
+  Vitest specs (preparing lifecycle, pre-roll counts/stale removal, exception
+  coverage) and mocked Playwright evidence updated; no backend changes.
 - **Tor strict mode round-2 review fixes (PR #173 / #92):** resolver
   invariant now uses the effective resolver (assigned per-device override ??
   global default resolver) consistently in normalization, verification,

@@ -17,7 +17,7 @@ import {
     DiagnosticToolsService,
     canonicalToolId,
     diagnosticActionError,
-    diagnosticRunStateKey,
+    diagnosticRunStateKeyForTool,
     diagnosticToolNameKey,
     formatDiagnosticDateTime,
     formatDiagnosticTime,
@@ -722,7 +722,7 @@ function recentToolName(run: DiagnosticRun): string {
 }
 
 function recentStateLabel(run: DiagnosticRun): string {
-    return i18n.t(diagnosticRunStateKey(run.state));
+    return i18n.t(diagnosticRunStateKeyForTool(run.tool, run.state));
 }
 
 function recentDeviceLabel(run: DiagnosticRun): string {
