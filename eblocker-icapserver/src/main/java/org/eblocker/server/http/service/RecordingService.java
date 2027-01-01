@@ -94,73 +94,87 @@ public class RecordingService {
          * status is one of "block", "bump" or "whitelist"
          */
         if (requestData.getRecordingStatus().equals("start")) {
-
-            if (this.recordingStartTime != null) {
-                // recording is already running, cannot start again
-                return false;
-            }
-            // get ip address from device id
-            Device device;
-            try {
-                device = dataSource.getDevice(requestData.getTargetID());
-                if (device == null) {
-                    log.info("recordingStartStop: unrecognized deviceID");
-                    return false;
-                }
-            } catch (Exception e) {
-                log.debug("recordingStartStop: targetID could not be processed.", e);
-                return false;
-            }
-            String deviceHardwareAddress = device.getHardwareAddress(true);
-            // check for meaningful limits
-            if (requestData.getTimeLimit() > 0 && requestData.getSizeLimit() > 0) {
-                log.info("Start-stop: starting");
-                // limits
-                this.recordingTimeLimit = this.defaultRecordingTimeLimit;
-                this.recordingSizeLimit = this.defaultRecordingSizeLimit;
-                this.recordingTimeLimit = requestData.getTimeLimit();
-                this.recordingSizeLimit = requestData.getSizeLimit();
-                // start the actual recording
-                try {
-                    this.scriptRunner.runScript("recording_start", deviceHardwareAddress);
-                    this.recordingStartTime = this.clock.instant();
-                    this.recordingId = newRecordingId();
-                    this.recordingTargetId = requestData.getTargetID();
-
-                } catch (IOException e) {
-                    log.error("recordingStartStop: start.", e);
-                    return false;
-                } catch (InterruptedException e) {
-                    log.error("recordingStartStop: start - interrupted", e);
-                    Thread.currentThread().interrupt();
-                    return false;
-                }
-
-                return true;
-            } else {
-                log.info("Start-stop: Negative limits not allowed");
-                return false;
-            }
+            return startRecordingLocked(requestData) != null;
         } else if (requestData.getRecordingStatus().equals("stop")) {
-            log.info("Start-stop: stopping");
-
-            try {
-                this.scriptRunner.runScript("recording_stop", "");
-                clearRecordingState();
-            } catch (IOException e) {
-                log.error("recordingStartStop: stop.", e);
-            } catch (InterruptedException e) {
-                log.error("recordingStartStop: stop. - interrupted", e);
-                Thread.currentThread().interrupt();
-            } finally {
-                // in any case, restore regular bumping/whitelisting
-                appModuleService.storeAndActivateEnabledState(appModuleService.getTempAppModuleId(), false);
-            }
+            stopRecordingInternal();
             return true;
         } else {
             log.info("Start-stop: unrecognized parameter");
         }
         return false;
+    }
+
+    /**
+     * Starts a recording and atomically returns the bound identity snapshot
+     * (null when not started). Used by the Doctor MANUAL_RECORDING adapter so
+     * start and identity binding cannot be interleaved by a legacy stop/start.
+     */
+    public synchronized RecordingSnapshot startRecording(StartRecordingRequestData requestData) {
+        if (requestData == null || !"start".equals(requestData.getRecordingStatus())) {
+            return null;
+        }
+        return startRecordingLocked(requestData);
+    }
+
+    private RecordingSnapshot startRecordingLocked(StartRecordingRequestData requestData) {
+        if (this.recordingStartTime != null) {
+            // recording is already running, cannot start again
+            return null;
+        }
+        // get ip address from device id
+        Device device;
+        try {
+            device = dataSource.getDevice(requestData.getTargetID());
+            if (device == null) {
+                log.info("recordingStartStop: unrecognized deviceID");
+                return null;
+            }
+        } catch (Exception e) {
+            log.debug("recordingStartStop: targetID could not be processed.", e);
+            return null;
+        }
+        String deviceHardwareAddress = device.getHardwareAddress(true);
+        // check for meaningful limits
+        if (requestData.getTimeLimit() > 0 && requestData.getSizeLimit() > 0) {
+            log.info("Start-stop: starting");
+            // limits
+            this.recordingTimeLimit = requestData.getTimeLimit();
+            this.recordingSizeLimit = requestData.getSizeLimit();
+            // start the actual recording
+            try {
+                this.scriptRunner.runScript("recording_start", deviceHardwareAddress);
+                this.recordingStartTime = this.clock.instant();
+                this.recordingId = newRecordingId();
+                this.recordingTargetId = requestData.getTargetID();
+                return snapshotLocked();
+            } catch (IOException e) {
+                log.error("recordingStartStop: start.", e);
+                return null;
+            } catch (InterruptedException e) {
+                log.error("recordingStartStop: start - interrupted", e);
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        } else {
+            log.info("Start-stop: Negative limits not allowed");
+            return null;
+        }
+    }
+
+    private void stopRecordingInternal() {
+        log.info("Start-stop: stopping");
+        try {
+            this.scriptRunner.runScript("recording_stop", "");
+            clearRecordingState();
+        } catch (IOException e) {
+            log.error("recordingStartStop: stop.", e);
+        } catch (InterruptedException e) {
+            log.error("recordingStartStop: stop. - interrupted", e);
+            Thread.currentThread().interrupt();
+        } finally {
+            // in any case, restore regular bumping/whitelisting
+            restoreAppModuleState();
+        }
     }
 
     public synchronized boolean getRecordingStatus() {
@@ -170,11 +184,17 @@ public class RecordingService {
             boolean running = (retVal == 0);
 
             // Repair recordingStartTime - it should not be null of course, if
-            // the process is running
+            // the process is running (e.g. after icapserver restart)
             if (running && recordingStartTime == null) {
                 recordingStartTime = this.clock.instant();
                 recordingId = newRecordingId();
                 recordingTargetId = null;
+                if (recordingTimeLimit <= 0) {
+                    recordingTimeLimit = defaultRecordingTimeLimit;
+                }
+                if (recordingSizeLimit <= 0) {
+                    recordingSizeLimit = defaultRecordingSizeLimit;
+                }
             }
 
             // If it's not running, we are ready now.
@@ -183,27 +203,9 @@ public class RecordingService {
                 return false;
             }
 
-            // check if the recording must be stopped either due to time limit
-            boolean overTime = this.clock.instant()
-                    .isAfter(this.recordingStartTime.plusSeconds(this.recordingTimeLimit));
-            // or size limit
-            File recordingFile = new File(this.recordingFilePath);
-            long recordingFileSize = recordingFile.length() / (1024 * 1024);
-            if (overTime || recordingFileSize >= this.recordingSizeLimit) {
-                // stop recording
-                try {
-                    log.info("getRecordingStatus: stop: time/size limit reached");
-                    this.scriptRunner.runScript("recording_stop", "");
-                    clearRecordingState();
-                } catch (IOException e) {
-                    log.error("recordingStartStop: stop (size/time).", e);
-                } catch (InterruptedException e) {
-                    log.error("recordingStartStop: stop (size/time) - interrupted.", e);
-                    Thread.currentThread().interrupt();
-                } finally {
-                    // in any case, restore regular bumping/whitelisting
-                    appModuleService.storeAndActivateEnabledState(appModuleService.getTempAppModuleId(), false);
-                }
+            String limit = limitReached();
+            if (limit != null) {
+                stopRecordingForLimit(limit);
                 // since it is stopped, return proper status
                 return false;
             }
@@ -219,12 +221,73 @@ public class RecordingService {
     }
 
     /**
+     * Enforces the active recording's time/size limits without requiring the
+     * legacy status endpoint polling. Returns "time"/"size" when a limit was
+     * reached and the recording was stopped, otherwise null.
+     */
+    public synchronized String enforceRecordingLimit() {
+        if (recordingStartTime == null) {
+            return null;
+        }
+        String limit = limitReached();
+        if (limit == null) {
+            return null;
+        }
+        stopRecordingForLimit(limit);
+        return limit;
+    }
+
+    private String limitReached() {
+        if (recordingStartTime == null) {
+            return null;
+        }
+        if (recordingTimeLimit > 0 && this.clock.instant()
+                .isAfter(this.recordingStartTime.plusSeconds(this.recordingTimeLimit))) {
+            return "time";
+        }
+        if (recordingSizeLimit > 0) {
+            File recordingFile = new File(this.recordingFilePath);
+            long recordingFileSize = recordingFile.length() / (1024 * 1024);
+            if (recordingFileSize >= this.recordingSizeLimit) {
+                return "size";
+            }
+        }
+        return null;
+    }
+
+    private void stopRecordingForLimit(String reason) {
+        log.info("getRecordingStatus: stop: time/size limit reached ({})", reason);
+        try {
+            this.scriptRunner.runScript("recording_stop", "");
+            clearRecordingState();
+        } catch (IOException e) {
+            log.error("recordingStartStop: stop (size/time).", e);
+        } catch (InterruptedException e) {
+            log.error("recordingStartStop: stop (size/time) - interrupted.", e);
+            Thread.currentThread().interrupt();
+        } finally {
+            // in any case, restore regular bumping/whitelisting
+            restoreAppModuleState();
+        }
+    }
+
+    private void restoreAppModuleState() {
+        if (appModuleService != null) {
+            appModuleService.storeAndActivateEnabledState(appModuleService.getTempAppModuleId(), false);
+        }
+    }
+
+    /**
      * In-memory identity snapshot of the currently tracked recording. Used by
      * the Doctor MANUAL_RECORDING run adapter so stops are job-scoped and
      * external/legacy stops (or a newer recording) are not killed by an old
      * run.
      */
     public synchronized RecordingSnapshot getRecordingSnapshot() {
+        return snapshotLocked();
+    }
+
+    private RecordingSnapshot snapshotLocked() {
         if (recordingStartTime == null) {
             return new RecordingSnapshot(false, null, null, null, 0, 0);
         }

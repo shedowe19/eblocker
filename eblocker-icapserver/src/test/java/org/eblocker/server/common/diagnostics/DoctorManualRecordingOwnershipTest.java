@@ -23,18 +23,28 @@ import org.junit.jupiter.api.io.TempDir;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -64,6 +74,10 @@ class DoctorManualRecordingOwnershipTest {
     private DiagnosticRunService runService;
     private RecordingService recordingService;
     private ScriptRunner scriptRunner;
+    private DataSource dataSource;
+    private AppModuleService appModuleService;
+    private TextLineProvider lineProvider;
+    private Path recordingFile;
 
     @BeforeAll
     static void startRedis() {
@@ -103,20 +117,22 @@ class DoctorManualRecordingOwnershipTest {
                 new DiagnosticRunAuditLog(), auditStore, null, clock,
                 3600L, 2, 30L, 20, 120L, mock(java.util.concurrent.ScheduledExecutorService.class));
 
-        DataSource dataSource = mock(DataSource.class);
+        dataSource = mock(DataSource.class);
         when(dataSource.getDevice("device-1")).thenReturn(device);
         scriptRunner = mock(ScriptRunner.class);
         when(scriptRunner.runScript(eq("recording_start"), eq(HARDWARE_ADDRESS))).thenReturn(0);
         when(scriptRunner.runScript(eq("recording_stop"), eq(""))).thenReturn(0);
         when(scriptRunner.runScript(eq("recording_status"))).thenReturn(0);
-        AppModuleService appModuleService = mock(AppModuleService.class);
+        appModuleService = mock(AppModuleService.class);
         doAnswer(invocation -> null).when(appModuleService)
                 .storeAndActivateEnabledState(anyInt(), anyBoolean());
+        lineProvider = mock(TextLineProvider.class);
+        recordingFile = tempDir.resolve("recording.pcap");
         recordingService = new RecordingService(100, 100,
-                tempDir.resolve("recording.pcap").toString(),
+                recordingFile.toString(),
                 tempDir.resolve("handshakes").toString(),
                 tempDir.resolve("data").toString(),
-                dataSource, scriptRunner, appModuleService, mock(TextLineProvider.class), clock);
+                dataSource, scriptRunner, appModuleService, lineProvider, clock);
         runService.registerRunner(DiagnosticToolRegistry.MANUAL_RECORDING,
                 new DoctorManualRecordingToolRunner(recordingService, clock, 100));
     }
@@ -225,6 +241,139 @@ class DoctorManualRecordingOwnershipTest {
         assertFalse(recordingService.getRecordingSnapshot().isActive());
         verify(scriptRunner, times(1)).runScript("recording_stop", "");
         verify(scriptRunner, never()).runScript("recording_start", "other");
+    }
+
+    @Test
+    void restartOrphanRecordingIsStoppedDuringInterruptRecovery() throws Exception {
+        DiagnosticRun run = startManual(null);
+        String oldRecordingId = (String) run.getResult().get("recordingId");
+        assertNotNull(oldRecordingId);
+
+        // Fresh RecordingService instance simulates icapserver restart: its
+        // in-memory state is empty, while the detached recording process may
+        // still be running (/var/run/recording.pid).
+        ScriptRunner freshScriptRunner = mock(ScriptRunner.class);
+        when(freshScriptRunner.runScript(eq("recording_status"))).thenReturn(0);
+        when(freshScriptRunner.runScript(eq("recording_stop"), eq(""))).thenReturn(0);
+        RecordingService freshRecordingService = new RecordingService(100, 100,
+                recordingFile.toString(),
+                tempDir.resolve("handshakes").toString(),
+                tempDir.resolve("data").toString(),
+                dataSource, freshScriptRunner, appModuleService, lineProvider, clock);
+        assertFalse(freshRecordingService.getRecordingSnapshot().isActive());
+        runService.registerRunner(DiagnosticToolRegistry.MANUAL_RECORDING,
+                new DoctorManualRecordingToolRunner(freshRecordingService, clock, 100));
+
+        runService.recoverInterruptedRuns();
+
+        DiagnosticRun interrupted = runService.getRun(run.getId());
+        assertEquals(DiagnosticRunState.INTERRUPTED, interrupted.getState());
+        assertEquals(oldRecordingId, interrupted.getResult().get("recordingId"));
+        assertEquals("interrupt", interrupted.getResult().get("stopReason"));
+        assertEquals(Boolean.TRUE, interrupted.getResult().get("interrupted"));
+        assertEquals(Boolean.TRUE, interrupted.getResult().get("stopped"));
+        assertEquals(Boolean.TRUE, interrupted.getResult().get("stopAttempted"));
+        assertEquals(Boolean.TRUE, interrupted.getResult().get("orphanCleanup"));
+        verify(freshScriptRunner, times(1)).runScript("recording_status");
+        verify(freshScriptRunner, times(1)).runScript("recording_stop", "");
+        assertFalse(freshRecordingService.getRecordingSnapshot().isActive());
+    }
+
+    @Test
+    void sizeLimitStopsDoctorRunWithoutLegacyStatusPolling() throws Exception {
+        DiagnosticRun run = startManual(Map.of("durationSeconds", 600, "sizeLimit", 1));
+        assertEquals(DiagnosticRunState.RUNNING, run.getState());
+        assertTrue(recordingService.getRecordingSnapshot().isActive());
+
+        Files.write(recordingFile, new byte[1024 * 1024]);
+        DiagnosticRun completed = runService.getRun(run.getId());
+
+        assertEquals(DiagnosticRunState.COMPLETED, completed.getState());
+        assertEquals("stopped", completed.getResult().get("state"));
+        assertEquals(Boolean.FALSE, completed.getResult().get("recordingActive"));
+        assertEquals(Boolean.TRUE, completed.getResult().get("stopped"));
+        assertEquals(Boolean.TRUE, completed.getResult().get("stopAttempted"));
+        assertEquals("limit", completed.getResult().get("stopReason"));
+        assertEquals(Boolean.TRUE, completed.getResult().get("limitReached"));
+        assertEquals("size", completed.getResult().get("limitReason"));
+        assertFalse(recordingService.getRecordingSnapshot().isActive());
+        verify(scriptRunner, times(1)).runScript("recording_stop", "");
+        verify(scriptRunner, never()).runScript("recording_status");
+    }
+
+    @Test
+    void timeLimitIsEnforcedWithoutLegacyStatusPolling() throws Exception {
+        RecordingService.RecordingSnapshot started = recordingService.startRecording(
+                new StartRecordingRequestData("start", "device-1", 5, 100));
+        assertNotNull(started);
+        assertTrue(started.isActive());
+        assertNotNull(started.getRecordingId());
+        clock.advanceSeconds(6);
+
+        assertEquals("time", recordingService.enforceRecordingLimit());
+        assertFalse(recordingService.getRecordingSnapshot().isActive());
+        verify(scriptRunner, times(1)).runScript("recording_stop", "");
+        verify(scriptRunner, never()).runScript("recording_status");
+
+        DiagnosticRun run = startManual(Map.of("durationSeconds", 5));
+        clock.advanceSeconds(6);
+        DiagnosticRun expired = runService.getRun(run.getId());
+        assertEquals(DiagnosticRunState.EXPIRED, expired.getState());
+        assertEquals("expire", expired.getResult().get("stopReason"));
+        assertEquals(Boolean.TRUE, expired.getResult().get("stopped"));
+        assertEquals(Boolean.TRUE, expired.getResult().get("expired"));
+        assertFalse(recordingService.getRecordingSnapshot().isActive());
+        verify(scriptRunner, times(2)).runScript("recording_stop", "");
+    }
+
+    @Test
+    void concurrentStopRecordingIfMatchesStopsOnlyOnce() throws Exception {
+        RecordingService.RecordingSnapshot snapshot = recordingService.startRecording(
+                new StartRecordingRequestData("start", "device-1", 600, 100));
+        assertNotNull(snapshot);
+        String recordingId = snapshot.getRecordingId();
+        assertNotNull(recordingId);
+        assertNull(recordingService.startRecording(new StartRecordingRequestData("start", "device-1", 600, 100)));
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch go = new CountDownLatch(1);
+        try {
+            Callable<Boolean> task = () -> {
+                ready.countDown();
+                assertTrue(go.await(5, TimeUnit.SECONDS));
+                return recordingService.stopRecordingIfMatches(recordingId);
+            };
+            Future<Boolean> first = executor.submit(task);
+            Future<Boolean> second = executor.submit(task);
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            go.countDown();
+            List<Boolean> results = new ArrayList<>();
+            results.add(first.get(5, TimeUnit.SECONDS));
+            results.add(second.get(5, TimeUnit.SECONDS));
+            assertEquals(1, results.stream().filter(Boolean::booleanValue).count());
+            assertEquals(1, results.stream().filter(value -> !value).count());
+            assertFalse(recordingService.getRecordingSnapshot().isActive());
+            verify(scriptRunner, times(1)).runScript("recording_stop", "");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void startRecordingReturnsBoundIdentityAtomically() {
+        RecordingService.RecordingSnapshot snapshot = recordingService.startRecording(
+                new StartRecordingRequestData("start", "device-1", 300, 200));
+        assertNotNull(snapshot);
+        assertTrue(snapshot.isActive());
+        assertNotNull(snapshot.getRecordingId());
+        assertEquals("device-1", snapshot.getTargetId());
+        assertEquals(300, snapshot.getTimeLimitSeconds());
+        assertEquals(200, snapshot.getSizeLimitMb());
+        assertEquals(snapshot.getRecordingId(), recordingService.getRecordingSnapshot().getRecordingId());
+        assertNull(recordingService.startRecording(new StartRecordingRequestData("start", "device-1", 300, 200)));
+        assertTrue(recordingService.stopRecordingIfMatches(snapshot.getRecordingId()));
+        assertFalse(recordingService.getRecordingSnapshot().isActive());
     }
 
     private DiagnosticRun startManual(Map<String, Object> extraParams) {

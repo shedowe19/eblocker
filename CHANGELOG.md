@@ -11,6 +11,19 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Doctor active tools P2 review round 2 fixes (PR #161):** restart
+  interrupt recovery now detects a detached manual recording process on the
+  fresh `RecordingService` via `recording_status` and stops it
+  (`recording_stop`, result `orphanCleanup:true`) instead of skipping as
+  already stopped; Doctor manual run `onSync` now enforces recording
+  time/size limits itself (`RecordingService.enforceRecordingLimit`, no
+  legacy `/recording/status` polling dependency) and transitions to
+  COMPLETED/stopped with `stopReason:"limit"`/`limitReached`/`limitReason`;
+  manual start and identity binding are atomic via
+  `RecordingService.startRecording(request)` returning the bound
+  `RecordingSnapshot`; tests added for restart-orphan recovery, size/time
+  limits without legacy polling, concurrent `stopRecordingIfMatches`, and
+  atomic start; docs/contract updated. No new config/Redis keys.
 - **Doctor active tools P2 review fixes (PR #161):** fix production
   DIAGNOSTICS_REPORT failure — `DiagnosticsReportService` now passes an
   explicit empty client-address argument to the report script when the

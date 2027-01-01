@@ -189,6 +189,11 @@ class DoctorToolsP2HttpTest {
         recordingService = mock(RecordingService.class);
         when(recordingService.recordingStartStop(any())).thenReturn(true);
         when(recordingService.getRecordingStatus()).thenReturn(false);
+        when(recordingService.startRecording(any())).thenAnswer(invocation -> {
+            StartRecordingRequestData request = invocation.getArgument(0);
+            return new RecordingService.RecordingSnapshot(true, "rec-http", request.getTargetID(),
+                    clock.instant(), request.getTimeLimit(), request.getSizeLimit());
+        });
         squidWarningService = mock(SquidWarningService.class);
         when(squidWarningService.isEnabled()).thenReturn(true);
         DomainRequestRecorder recorder = mock(DomainRequestRecorder.class);
@@ -473,7 +478,8 @@ class DoctorToolsP2HttpTest {
         assertEquals("COMPLETED", manualEndedJson.get("state").asText());
         assertEquals("stopped", manualEndedJson.get("result").get("state").asText());
         assertEquals("end", manualEndedJson.get("result").get("stopReason").asText());
-        verify(recordingService, org.mockito.Mockito.atLeast(2)).recordingStartStop(any(StartRecordingRequestData.class));
+        verify(recordingService).startRecording(any(StartRecordingRequestData.class));
+        verify(recordingService).recordingStartStop(any(StartRecordingRequestData.class));
 
         // PF domain recording: enable, per-device conflict, stop via /cancel; unbounded flagged.
         JsonNode pf = startRun("{\"tool\":\"PF_DOMAIN_RECORDING\",\"deviceId\":\"device-1\"}");

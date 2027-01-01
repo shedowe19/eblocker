@@ -96,6 +96,11 @@ class DoctorRecordingToolRunnersTest {
         recordingService = mock(RecordingService.class);
         when(recordingService.recordingStartStop(any())).thenReturn(true);
         when(recordingService.getRecordingStatus()).thenReturn(false);
+        when(recordingService.startRecording(any())).thenAnswer(invocation -> {
+            StartRecordingRequestData request = invocation.getArgument(0);
+            return new RecordingService.RecordingSnapshot(true, "rec-test", request.getTargetID(),
+                    clock.instant(), request.getTimeLimit(), request.getSizeLimit());
+        });
         DomainRequestRecorder recorder = mock(DomainRequestRecorder.class);
         when(recorder.getRecordingStart("device-1")).thenReturn(Instant.parse("2027-01-01T09:50:00Z"));
         when(recorder.getRecordingEnd("device-1")).thenReturn(Instant.parse("2027-01-01T11:50:00Z"));
@@ -125,9 +130,10 @@ class DoctorRecordingToolRunnersTest {
         assertEquals(200, run.getResult().get("sizeLimitMb"));
         assertEquals("/api/adminconsole/recording/status", run.getResultLinks().get("status"));
         assertEquals("/api/adminconsole/recording/result", run.getResultLinks().get("result"));
+        assertEquals("rec-test", run.getResult().get("recordingId"));
         ArgumentCaptor<StartRecordingRequestData> startCaptor =
                 ArgumentCaptor.forClass(StartRecordingRequestData.class);
-        verify(recordingService).recordingStartStop(startCaptor.capture());
+        verify(recordingService).startRecording(startCaptor.capture());
         assertEquals("start", startCaptor.getValue().getRecordingStatus());
         assertEquals("device-1", startCaptor.getValue().getTargetID());
         assertEquals(300, startCaptor.getValue().getTimeLimit());
@@ -147,8 +153,8 @@ class DoctorRecordingToolRunnersTest {
         assertEquals("device-1", ended.getResult().get("deviceId"));
         ArgumentCaptor<StartRecordingRequestData> stopCaptor =
                 ArgumentCaptor.forClass(StartRecordingRequestData.class);
-        verify(recordingService, times(2)).recordingStartStop(stopCaptor.capture());
-        assertEquals("stop", stopCaptor.getAllValues().get(1).getRecordingStatus());
+        verify(recordingService).recordingStartStop(stopCaptor.capture());
+        assertEquals("stop", stopCaptor.getValue().getRecordingStatus());
         assertTrue(auditStore.list(20).stream().anyMatch(e -> "END".equals(e.getAction())));
     }
 
@@ -187,7 +193,7 @@ class DoctorRecordingToolRunnersTest {
 
     @Test
     void manualRecordingConflictWhenLegacyRecordingAlreadyActive() {
-        when(recordingService.recordingStartStop(any())).thenReturn(false);
+        org.mockito.Mockito.doReturn(null).when(recordingService).startRecording(any());
         when(recordingService.getRecordingStatus()).thenReturn(true);
         DiagnosticRunConflictException conflict = assertThrows(DiagnosticRunConflictException.class,
                 () -> runService.startRun(new DiagnosticRunRequest("MANUAL_RECORDING", "device-1",

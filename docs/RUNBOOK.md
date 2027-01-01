@@ -974,14 +974,22 @@ cleanup.
   active at a time across both paths (Doctor conflict → structured 409
   `conflictActiveManualRecording`). `durationSeconds` (default 600, max
   1800) and `sizeLimit` MB (1..1024, default `recording.default.size`) map
-  to the existing `recording_start` limits. Each run stores its opaque
-  `recordingId` and stops only that owned recording
-  (`stopRecordingIfMatches(recordingId)`); if the recording was stopped
-  externally/legacy and a newer legacy recording started, the old run
-  reconciles to COMPLETED/`stoppedExternally`/`superseded` on read, and old
-  cancel/expire skips stopping (`stopSkipped:true`,
+  to the existing `recording_start` limits. Start and `recordingId` binding
+  are atomic (`RecordingService.startRecording` returns the bound snapshot);
+  each run stops only that owned recording (`stopRecordingIfMatches`,
+  synchronized/atomic). If the recording was stopped externally/legacy and a
+  newer legacy recording started, the old run reconciles to
+  COMPLETED/`stoppedExternally`/`superseded` on read, and old cancel/expire
+  skips stopping (`stopSkipped:true`,
   `stopSkippedReason:"ownership_mismatch"`, `otherRecordingActive:true`) so
-  the newer recording is never killed.
+  the newer recording is never killed. Doctor run sync enforces recording
+  time/size limits itself (`enforceRecordingLimit()`, no legacy
+  `/recording/status` polling required) and stops/transitions to COMPLETED
+  with `stopReason:"limit"`, `limitReached:true`, `limitReason:"time|size"`.
+  Startup interrupt recovery after an icapserver restart detects a detached
+  recording process via `recording_status` on the fresh service and stops it
+  (`recording_stop`, result `orphanCleanup:true`) so no orphan capture
+  survives.
 * **Diagnostics report:** Doctor runs start the existing report job
   (`profile` default `SHORT`; no client address recorded — a null client
   address is passed to the report script as an explicit empty argument so

@@ -56,17 +56,18 @@ class DoctorManualRecordingToolRunner implements DiagnosticToolRunnerV2 {
             sizeLimit = DiagnosticToolParams.parseSizeLimit(params.get(DiagnosticToolParams.SIZE_LIMIT),
                     defaultSizeLimitMb);
         }
-        boolean started = recordingService.recordingStartStop(
+        // Start and identity binding happen in one synchronized service call;
+        // a legacy stop/start cannot interleave and adopt a newer recording.
+        RecordingService.RecordingSnapshot snapshot = recordingService.startRecording(
                 new StartRecordingRequestData("start", deviceId, timeLimit, sizeLimit));
-        if (!started) {
+        if (snapshot == null) {
             if (recordingService.getRecordingStatus()) {
                 throw new DiagnosticRunConflictException(
                         DiagnosticRunService.ERROR_CONFLICT_MANUAL_RECORDING, null, "manualRecording");
             }
             throw new IllegalStateException("Manual recording could not be started");
         }
-        RecordingService.RecordingSnapshot snapshot = safeSnapshot();
-        String recordingId = snapshot != null && snapshot.isActive() ? snapshot.getRecordingId() : null;
+        String recordingId = snapshot.isActive() ? snapshot.getRecordingId() : null;
         RecordingSession session = new RecordingSession(deviceId, timeLimit, sizeLimit, recordingId);
         sessions.put(run.getId(), session);
         Map<String, Object> result = baseResult(session);
@@ -116,6 +117,29 @@ class DoctorManualRecordingToolRunner implements DiagnosticToolRunnerV2 {
             result.put("superseded", true);
             result.put("otherRecordingActive", true);
             result.put("stopReason", "external");
+            result.put("stoppedAt", clock.instant().toString());
+            result.put("abortSupported", false);
+            control.complete(result, links());
+            return;
+        }
+        // Enforce recording time/size limits during the run without relying on
+        // legacy /recording/status polling.
+        String limit;
+        try {
+            limit = recordingService.enforceRecordingLimit();
+        } catch (RuntimeException e) {
+            limit = null;
+        }
+        if (limit != null) {
+            sessions.remove(run.getId(), session);
+            Map<String, Object> result = merge(run.getResult(), baseResult(session));
+            result.put("state", "stopped");
+            result.put("recordingActive", false);
+            result.put("stopped", true);
+            result.put("stopAttempted", true);
+            result.put("stopReason", "limit");
+            result.put("limitReached", true);
+            result.put("limitReason", limit);
             result.put("stoppedAt", clock.instant().toString());
             result.put("abortSupported", false);
             control.complete(result, links());
@@ -173,9 +197,33 @@ class DoctorManualRecordingToolRunner implements DiagnosticToolRunnerV2 {
                 stopped = true;
             }
         } else if (!snapshot.isActive()) {
-            skipped = true;
-            skipReason = "already_stopped";
-            result.put("stoppedExternally", true);
+            if ("interrupt".equals(reason)) {
+                // Startup recovery after an icapserver restart: the fresh
+                // RecordingService state is empty, but a detached recording
+                // process may still be running (/var/run/recording.pid).
+                // Detect it via recording_status and stop it (safe/idempotent).
+                boolean orphanRunning;
+                try {
+                    orphanRunning = recordingService.getRecordingStatus();
+                } catch (RuntimeException e) {
+                    orphanRunning = false;
+                }
+                if (orphanRunning) {
+                    recordingService.recordingStartStop(
+                            new StartRecordingRequestData("stop", run.getDeviceId(), 0, 0));
+                    stopAttempted = true;
+                    stopped = true;
+                    result.put("orphanCleanup", true);
+                } else {
+                    skipped = true;
+                    skipReason = "already_stopped";
+                    result.put("stoppedExternally", true);
+                }
+            } else {
+                skipped = true;
+                skipReason = "already_stopped";
+                result.put("stoppedExternally", true);
+            }
         } else if (expectedRecordingId != null && expectedRecordingId.equals(snapshot.getRecordingId())) {
             stopAttempted = true;
             stopped = recordingService.stopRecordingIfMatches(expectedRecordingId);
