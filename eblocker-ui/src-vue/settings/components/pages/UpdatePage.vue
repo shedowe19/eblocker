@@ -3,18 +3,24 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { settingsContextKey } from '../../context';
 import { formatLocaleDate } from '../../services/utils';
 import {
     QUIET_UPDATE_DEFAULTS,
     QUIET_UPDATE_MAX,
     QUIET_UPDATE_MIN,
+    drainStateI18nKey,
+    formatRebootCountdown,
     getQuietUpdateSettings,
+    getRebootReasonEntries,
+    getRebootStatus,
     validateQuietUpdateValues,
+    type DrainState,
     type QuietUpdateSettings
 } from '../../services/update';
 import HelpIcon from '../HelpIcon.vue';
+import { useRebootAction } from '../../useRebootAction';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -29,6 +35,8 @@ const licenseUpdateType = ref('-');
 const lastUpdate = ref('-');
 const nextUpdate = ref('-');
 const isChecking = ref(false);
+const isDownloading = ref(false);
+const isRecovering = ref(false);
 const isUpdating = ref(false);
 const areUpdatesAvailable = ref(false);
 const automaticUpdates = ref(false);
@@ -43,6 +51,11 @@ const update = ref<{ beginTime: Date; endTime: Date }>({ beginTime: new Date(), 
 const statusLoaded = ref(false);
 const statusLoadFailed = ref(false);
 const statusLoading = ref(false);
+const rebootPending = ref(false);
+const rebootScheduledAt = ref('');
+const rebootReason = ref('');
+const drainState = ref<DrainState>('idle');
+const nowMs = ref(Date.now());
 
 const quietSaved = ref<QuietUpdateSettings>({ ...QUIET_UPDATE_DEFAULTS });
 const quietUpdateEnabled = ref<boolean>(QUIET_UPDATE_DEFAULTS.enabled);
@@ -62,9 +75,25 @@ const quietValidation = computed(() => validateQuietUpdateValues({
     thresholdKib: quietThresholdKib.value
 }));
 const quietValid = computed(() => Object.values(quietValidation.value).every(Boolean));
+const rebootBlocked = computed(() => isPreparingToCheck.value || isChecking.value || isDownloading.value ||
+    isRecovering.value || waitingForUpdateToStart.value);
+const rebootDrainKey = computed(() => drainStateI18nKey(drainState.value, true));
+const rebootReasonItems = computed(() => getRebootReasonEntries(rebootReason.value).map((entry) => ({
+    id: entry.id,
+    text: i18n.t(entry.key, entry.token ? { token: entry.token } : undefined)
+})));
+const rebootScheduledDisplay = computed(() => rebootScheduledAt.value
+    ? formatLocaleDate(rebootScheduledAt.value, i18n.t('ADMINCONSOLE.UPDATE.DATE_TIME_FORMAT'), i18n)
+    : '');
+const rebootCountdown = computed(() => formatRebootCountdown(rebootScheduledAt.value, nowMs.value, i18n));
 
 let statusInterval: ReturnType<typeof setInterval> | undefined;
 let startUpdateInterval: ReturnType<typeof setInterval> | undefined;
+let rebootClockInterval: ReturnType<typeof setInterval> | undefined;
+let rebootPollInterval: ReturnType<typeof setInterval> | undefined;
+let statusApplySeq = 0;
+let refreshRequestId = 0;
+let refreshInFlight = false;
 let numPolledForUpdateStatus = 0;
 let numPolledForStart = 0;
 
@@ -171,7 +200,9 @@ function registrationStateKey(): string {
 }
 
 function evaluateStatus(status: Record<string, any>): void {
-    isUpdating.value = status.updating === true || status.recovering === true;
+    isDownloading.value = status.downloading === true;
+    isRecovering.value = status.recovering === true;
+    isUpdating.value = status.updating === true || isRecovering.value;
     isChecking.value = status.checking === true;
     areUpdatesAvailable.value = status.updatesAvailable === true;
     automaticUpdatesAllowed.value = isLocalMode.value || status.automaticUpdatesAllowed === true;
@@ -217,11 +248,102 @@ function evaluateStatus(status: Record<string, any>): void {
     if (!quietDirty.value) {
         applyQuietDraft(quietSettings);
     }
+    const reboot = getRebootStatus(status);
+    rebootPending.value = reboot.rebootPending;
+    rebootScheduledAt.value = reboot.rebootScheduledAt;
+    rebootReason.value = reboot.rebootReason;
+    drainState.value = reboot.drainState;
+    nowMs.value = Date.now();
 }
 
+function stopRebootTimers(): void {
+    if (rebootClockInterval !== undefined) {
+        clearInterval(rebootClockInterval);
+        rebootClockInterval = undefined;
+    }
+    if (rebootPollInterval !== undefined) {
+        clearInterval(rebootPollInterval);
+        rebootPollInterval = undefined;
+    }
+}
+
+async function refreshRebootStatus(force = false): Promise<void> {
+    if (statusLoading.value) {
+        return;
+    }
+    if (refreshInFlight && !force) {
+        return;
+    }
+    const requestId = ++refreshRequestId;
+    const seq = ++statusApplySeq;
+    refreshInFlight = true;
+    try {
+        const response = await ctx.update.getStatus();
+        if (seq !== statusApplySeq) {
+            return;
+        }
+        const data = response && response.data;
+        if (!data || typeof data !== 'object') {
+            return;
+        }
+        evaluateStatus(data as Record<string, any>);
+    } catch (e) {
+        // Keep the last known reboot state while the appliance is restarting.
+    } finally {
+        if (requestId === refreshRequestId) {
+            refreshInFlight = false;
+        }
+    }
+}
+
+const {
+    inFlight: rebootActionInFlight,
+    error: rebootActionError,
+    busy: rebootBusy,
+    label: rebootActionLabel,
+    requestNow: requestRebootNow
+} = useRebootAction({
+    i18n,
+    pending: rebootPending,
+    drainState,
+    blocked: rebootBlocked,
+    confirm: () => {
+        const dialogService = ctx.dialogService;
+        if (!dialogService || typeof dialogService.openRebootNowConfirm !== 'function') {
+            return Promise.reject(new Error('dialog unavailable'));
+        }
+        return dialogService.openRebootNowConfirm();
+    },
+    request: () => ctx.update.setStatus({ updating: true }),
+    refresh: () => refreshRebootStatus(true)
+});
+
+function startRebootTimers(): void {
+    stopRebootTimers();
+    nowMs.value = Date.now();
+    rebootClockInterval = setInterval(() => {
+        nowMs.value = Date.now();
+    }, 1000);
+    rebootPollInterval = setInterval(() => {
+        void refreshRebootStatus();
+    }, 5000);
+}
+
+watch(rebootPending, (pending) => {
+    if (pending) {
+        startRebootTimers();
+    } else {
+        stopRebootTimers();
+    }
+});
+
 function getUpdateStatus(): Promise<void> {
+    const seq = ++statusApplySeq;
     statusLoading.value = true;
     return ctx.update.getStatus().then((response) => {
+        if (seq !== statusApplySeq) {
+            return;
+        }
         const data = response && response.data;
         if (!data || typeof data !== 'object') {
             throw new Error('Invalid update status response');
@@ -230,13 +352,18 @@ function getUpdateStatus(): Promise<void> {
         statusLoaded.value = true;
         statusLoadFailed.value = false;
     }).catch((response) => {
+        if (seq !== statusApplySeq) {
+            return;
+        }
         ctx.logger.error('Unable to check for update status ', response);
         isChecking.value = false;
         isPreparingToCheck.value = false;
         statusLoaded.value = false;
         statusLoadFailed.value = true;
     }).finally(() => {
-        statusLoading.value = false;
+        if (seq === statusApplySeq) {
+            statusLoading.value = false;
+        }
     });
 }
 
@@ -306,7 +433,7 @@ function checkForUpdates(): void {
 }
 
 function setAutomaticUpdateStatus(): void {
-    if (!statusLoaded.value) {
+    if (!statusLoaded.value || rebootPending.value) {
         return;
     }
     ctx.update.setAutoUpdateStatus(automaticUpdates.value).then((response) => {
@@ -355,6 +482,9 @@ function setUpdatingStatus(status: Record<string, boolean>): void {
 }
 
 function openUpdateDialog(): void {
+    if (rebootPending.value) {
+        return;
+    }
     ctx.dialogService.openUpdateStartConfirm().then(() => {
         setUpdatingStatus({ updating: true });
     }).catch(() => undefined);
@@ -399,6 +529,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     stopStatusScan();
     stopPollForUpdateStart();
+    stopRebootTimers();
 });
 </script>
 
@@ -411,6 +542,37 @@ onBeforeUnmount(() => {
                 {{ i18n.t('ADMINCONSOLE.UPDATE.LOAD_ERROR.RETRY') }}
             </button>
         </div>
+        <section v-if="statusLoaded && rebootPending" class="config-frame settings-reboot-banner" aria-labelledby="update-reboot-heading">
+            <h4 id="update-reboot-heading">{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.HEADER') }}</h4>
+            <p v-if="rebootDrainKey" class="settings-reboot-drain" role="status">{{ i18n.t(rebootDrainKey) }}</p>
+            <p v-if="drainState === 'draining'" class="settings-reboot-help">{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.DRAIN.DRAINING_HELP') }}</p>
+            <p>{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.EXPLANATION') }}</p>
+            <template v-if="rebootReasonItems.length">
+                <p class="settings-reboot-reason-label">{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.REASON_LABEL') }}</p>
+                <ul class="settings-reboot-reasons">
+                    <li v-for="item in rebootReasonItems" :key="item.id">{{ item.text }}</li>
+                </ul>
+            </template>
+            <p v-else>{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.REASON.GENERIC') }}</p>
+            <p class="settings-reboot-schedule">
+                <template v-if="rebootScheduledDisplay">
+                    <span>{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.SCHEDULED', { time: rebootScheduledDisplay }) }}</span>
+                    <span v-if="rebootCountdown" class="settings-reboot-countdown"> ({{ rebootCountdown }})</span>
+                </template>
+                <template v-else>{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.SCHEDULE_UNKNOWN') }}</template>
+            </p>
+            <p class="settings-reboot-help">{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.DRAIN_NOTE') }}</p>
+            <div class="settings-reboot-actions">
+                <button type="button" class="eb-button eb-button-danger" :disabled="rebootBusy"
+                        aria-describedby="update-reboot-action-hint" @click="requestRebootNow">
+                    <span v-if="rebootActionInFlight" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+                    {{ rebootActionLabel }}
+                </button>
+                <p v-if="rebootBlocked" id="update-reboot-action-hint" class="settings-reboot-hint settings-reboot-blocked" role="status">{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.ACTION_BLOCKED') }}</p>
+                <p v-else id="update-reboot-action-hint" class="settings-reboot-hint">{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.ACTION_HINT') }}</p>
+                <p v-if="rebootActionError" class="settings-field-error" role="alert">{{ rebootActionError }}</p>
+            </div>
+        </section>
         <div v-if="lastUpdateAttemptFailed" class="config-frame">
             <h4>{{ i18n.t('ADMINCONSOLE.UPDATE.UPDATES_FAILED.HEADER') }}</h4>
             <p>{{ i18n.t('ADMINCONSOLE.UPDATE.UPDATES_FAILED.TEXT') }}</p>
@@ -451,11 +613,12 @@ onBeforeUnmount(() => {
         <div v-if="!hasLicenseExpired" class="config-frame">
             <h4>{{ i18n.t('ADMINCONSOLE.UPDATE.LABEL_HEADER_AUTO_UPDATE') }}</h4>
             <label class="settings-switch-row">
-                <input v-model="automaticUpdates" type="checkbox" :disabled="!automaticUpdatesAllowed || !statusLoaded" @change="setAutomaticUpdateStatus">
+                <input v-model="automaticUpdates" type="checkbox" :disabled="!automaticUpdatesAllowed || !statusLoaded || rebootPending" @change="setAutomaticUpdateStatus">
                 <span>{{ i18n.t(automaticUpdates
                     ? 'ADMINCONSOLE.UPDATE.ACTION.AUTO_UPDATE_ENABLED'
                     : 'ADMINCONSOLE.UPDATE.ACTION.AUTO_UPDATE_DISABLED') }}</span>
             </label>
+            <p v-if="rebootPending" class="settings-quiet-update-help settings-reboot-disabled-hint">{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.UPDATE_DISABLED_AUTO') }}</p>
             <button v-if="automaticUpdates" type="button" class="settings-auto-update-edit" :disabled="!statusLoaded" @click="openSetUpdateTimeDialog">
                 <span>{{ beginTimeDisplay }} {{ i18n.t('ADMINCONSOLE.UPDATE.AUTO_UPDATE_EDIT.CONJ') }} {{ endTimeDisplay }} {{ i18n.t('ADMINCONSOLE.UPDATE.AUTO_UPDATE_EDIT.OCLOCK') }}</span>
                 <img src="/img/icons/ic_edit_black.svg" alt="" aria-hidden="true">
@@ -541,7 +704,7 @@ onBeforeUnmount(() => {
                     {{ i18n.t('ADMINCONSOLE.UPDATE.ACTION.CHECK_FOR_UPDATES') }}
                 </button>
                 <button v-else type="button" class="eb-button eb-button-primary"
-                        :disabled="!isDeviceReady" @click="openUpdateDialog">
+                        :disabled="!isDeviceReady || rebootPending" @click="openUpdateDialog">
                     {{ i18n.t('ADMINCONSOLE.UPDATE.ACTION.UPDATE') }}
                 </button>
                 <span v-if="isPreparingToCheck || isChecking || isUpdating || waitingForUpdateToStart" class="settings-update-progress">
@@ -556,6 +719,7 @@ onBeforeUnmount(() => {
                 <span v-else-if="isDeviceReady && !areUpdatesAvailable && alreadyCheckedForUpdates">
                     {{ i18n.t('ADMINCONSOLE.UPDATE.INFO.NO_UPDATES_AVAILABLE') }}
                 </span>
+                <span v-if="rebootPending" class="settings-reboot-disabled-hint">{{ i18n.t('ADMINCONSOLE.UPDATE.REBOOT.UPDATE_DISABLED_MANUAL') }}</span>
             </div>
         </div>
     </div>

@@ -11,6 +11,33 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Update menu: announce pending reboot and drain state, offer immediate reboot (issue #80, UI follow-up):**
+  the Update page shows a persistent pending-reboot banner with localized
+  reason classes from `rebootReason` (safe fallback for unknown sanitized
+  tokens), the latest `rebootScheduledAt` deadline formatted in the browser
+  locale/timezone with a live countdown, and an honest quiet-window/bounded
+  drain explanation; while `rebootPending` is true normal “Update now” and the
+  automatic-updates toggle are disabled with explanatory hints. `UpdatePage`
+  and `UpdatingView` map `drainState` (`waiting`, `draining`, `restarting`,
+  `rebooting`; unknown/transient states return to `idle`) with priority over
+  normal update/quiet-wait text, keep polling, and hold the updating view
+  while a reboot is pending. Both views offer “Reboot now” / “Jetzt neu
+  starten” behind an accessible confirmation dialog warning that active
+  streams and connections may be interrupted; the action reuses
+  `POST /api/adminconsole/updates/status {"updating":true}` (with a pending
+  reboot `updates-start` only signals/starts the reboot gate, never apt/dpkg)
+  with pending/disabled state, error + retry and no double-trigger. Existing
+  quiet-network settings and “Install now” behavior are preserved when no
+  reboot is pending. `UpdatingView` polls `GET
+  /api/adminconsole/updates/status` every 2 s while mounted and refreshes
+  immediately after a reboot request so live `drainState`/`rebootPending`
+  state is not frozen by the `/systemstatus` cache once the updater stops;
+  overlapping poll responses are sequence-guarded, the reboot action is
+  disabled with an explanation during checking/downloading/recovering, and an
+  unconfirmed request clears to a retryable error after 20 s. Adds DE/EN
+  strings, Vitest component/service tests, browser checks at 1280 (EN) and
+  390 (DE), and RUNBOOK/DEVELOPER_MODE notes; no backend/Java changes.
+
 - **Updater: PR #184 review/security hardening (issue #80, part 3 follow-up):**
   fixed Maven resource filtering corrupting `${file}` in packaged
   `updater-common.sh` (state writes now work from the built deb and a

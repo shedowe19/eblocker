@@ -2993,6 +2993,24 @@ changes:
   stopped frontends are restored on reboot failure/abort, updater-active
   markers carry/validate PIDs with stale cleanup, and recovery keeps its
   forced safety reboot.
+* The settings UI consumes the additive `UpdatingStatus` reboot/drain fields
+  without new backend endpoints or configuration keys: `UpdatePage.vue` and
+  `UpdatingView.vue` render localized pending-reboot reasons, the scheduled
+  deadline/countdown and mapped `drainState`, disable new update starts and
+  the automatic-updates toggle while `rebootPending`, and offer a confirmed
+  immediate reboot action via the existing
+  `POST /api/adminconsole/updates/status {"updating":true}` preemption
+  (`RebootNowDialog.vue`). `UpdatingView` polls
+  `GET /api/adminconsole/updates/status` every 2 s (and refreshes immediately
+  after a reboot request) because `/systemstatus` caches `updatingStatus`
+  once the updater stops; `/systemstatus` remains the source for
+  `executionState` and the fallback snapshot. Polls are sequence-guarded/stale
+  responses ignored, the reboot action is blocked with an explanation during
+  checking/downloading/recovering, and an unconfirmed request clears to a
+  retryable error after 20 s (`settings/useRebootAction.ts` shared by both
+  views). `getUpdatingStatus` normalizes unknown drain states to `idle`, and
+  `settings/services/update.ts` holds the reason/countdown/drain mapping
+  helpers.
 * `eblocker-icapserver/src/main/package/scripts/factory_reset` removes
   `/opt/eblocker-icap/developer/` (token, `debug.json`, state), stops and
   disables `ssh.service`/`ssh.socket`, removes
