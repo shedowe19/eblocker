@@ -207,6 +207,7 @@ public class ConfigurationBackupService {
 
     private DataSource dataSource;
     private Runnable restoreTeardownHook = () -> { };
+    private Runnable restoreReconcileHook = () -> { };
 
     @Inject
     public ConfigurationBackupService(DataSource dataSource, BackupProviderFactory providerFactory) {
@@ -226,6 +227,22 @@ public class ConfigurationBackupService {
             this.restoreTeardownHook = () -> {
                 previous.run();
                 wireGuardServerService.wipeForRestore();
+            };
+        }
+    }
+
+    /**
+     * Restoring a backup restores per-device torStrictMode flags. Reconcile
+     * strict-mode firewall/DNS/state-file enforcement after device import so
+     * restored strict flags are applied atomically before traffic resumes.
+     */
+    @Inject
+    public void setTorStrictRestoreTeardown(org.eblocker.server.common.tor.TorStrictModeService torStrictModeService) {
+        if (torStrictModeService != null) {
+            Runnable previous = this.restoreReconcileHook;
+            this.restoreReconcileHook = () -> {
+                previous.run();
+                torStrictModeService.reconcileAll("restore");
             };
         }
     }
@@ -465,6 +482,7 @@ public class ConfigurationBackupService {
             throw new IOException("Could not reset WireGuard state before restore", e);
         }
         processProviders(archiveBytes, entries, attribs, providerCryptoService, false, result);
+        restoreReconcileHook.run();
         return result;
     }
 

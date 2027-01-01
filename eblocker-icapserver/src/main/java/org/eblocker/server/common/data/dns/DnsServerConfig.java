@@ -26,6 +26,7 @@ public class DnsServerConfig {
     private SecureDnsConfig secureDns;
     private Map<String, ResolverConfig> resolverConfigs;
     private Map<String, String> resolverConfigNameByIp;
+    private List<String> strictTorBlockedIps = new ArrayList<>();
     private List<LocalDnsRecord> localDnsRecords;
     private List<LocalDnsZone> localDnsZones = new ArrayList<>();
     private Set<String> filteredPeers;
@@ -64,6 +65,14 @@ public class DnsServerConfig {
 
     public void setResolverConfigNameByIp(Map<String, String> resolverConfigNameByIp) {
         this.resolverConfigNameByIp = resolverConfigNameByIp;
+    }
+
+    public List<String> getStrictTorBlockedIps() {
+        return strictTorBlockedIps;
+    }
+
+    public void setStrictTorBlockedIps(List<String> strictTorBlockedIps) {
+        this.strictTorBlockedIps = strictTorBlockedIps != null ? strictTorBlockedIps : new ArrayList<>();
     }
 
     public List<LocalDnsRecord> getLocalDnsRecords() {

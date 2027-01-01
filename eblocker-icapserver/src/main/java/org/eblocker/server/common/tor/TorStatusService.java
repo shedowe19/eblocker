@@ -52,10 +52,25 @@ public class TorStatusService {
     private final EblockerDnsServer dnsServer;
     private final TorDisturbanceRing disturbanceRing;
     private final TorProbeHistory probeHistory;
+    private final TorStrictModeService strictModeService;
     private final Clock clock;
     private final long cacheSeconds;
     private final int torDnsPort;
     private final Map<String, CachedStatus> cache = new ConcurrentHashMap<>();
+
+    public TorStatusService(TorControlClient controlClient,
+                            TorController torController,
+                            TorGeoIpDatabase geoIp,
+                            DeviceService deviceService,
+                            EblockerDnsServer dnsServer,
+                            TorDisturbanceRing disturbanceRing,
+                            TorProbeHistory probeHistory,
+                            Clock clock,
+                            long cacheSeconds,
+                            int torDnsPort) {
+        this(controlClient, torController, geoIp, deviceService, dnsServer, disturbanceRing,
+                probeHistory, clock, cacheSeconds, torDnsPort, null);
+    }
 
     @Inject
     public TorStatusService(TorControlClient controlClient,
@@ -67,7 +82,8 @@ public class TorStatusService {
                             TorProbeHistory probeHistory,
                             Clock clock,
                             @Named("tor.status.cache.seconds") long cacheSeconds,
-                            @Named("tor.dns.port") int torDnsPort) {
+                            @Named("tor.dns.port") int torDnsPort,
+                            TorStrictModeService strictModeService) {
         this.controlClient = controlClient;
         this.torController = torController;
         this.geoIp = geoIp;
@@ -75,9 +91,13 @@ public class TorStatusService {
         this.dnsServer = dnsServer;
         this.disturbanceRing = disturbanceRing;
         this.probeHistory = probeHistory;
+        this.strictModeService = strictModeService;
         this.clock = clock;
         this.cacheSeconds = clampCacheSeconds(cacheSeconds);
         this.torDnsPort = torDnsPort > 0 ? torDnsPort : 9053;
+        if (strictModeService != null) {
+            strictModeService.setStatusInvalidator(this::invalidateAll);
+        }
     }
 
     public static long clampCacheSeconds(long value) {
@@ -142,11 +162,15 @@ public class TorStatusService {
         response.capabilities.controlProtocol = controlClient != null;
         response.capabilities.deviceBoundLeakProbe = false;
         response.capabilities.torTcpEgressProbe = false;
-        response.capabilities.strictModeEnforcement = false;
+        response.capabilities.strictModeEnforcement = strictModeService != null;
         response.notes.add("tls_quic_bypass_not_inspected");
         response.notes.add("ipv6_not_carried_by_tor");
         response.notes.add("probes_host_scope_only");
-        response.notes.add("strict_mode_enforcement_deferred");
+        if (strictModeService != null) {
+            response.notes.add("strict_mode_enforced");
+        } else {
+            response.notes.add("strict_mode_enforcement_deferred");
+        }
 
         List<String> configuredCountries = configuredCountries();
 
@@ -235,7 +259,7 @@ public class TorStatusService {
         fillDisturbance(response.disturbance, connectionState);
         fillDnsPath(response, device, usesTor, configuredCountries, strictNodes, actualExit,
                 response.status, controlAvailable);
-        fillStrictMode(response.strictMode, deviceId, strictNodes, configuredCountries);
+        fillStrictMode(response.strictMode, device, deviceId, strictNodes, configuredCountries);
 
         mergeWarnings(response);
         return response;
@@ -599,23 +623,79 @@ public class TorStatusService {
     }
 
     private void fillStrictMode(TorStatusResponse.StrictMode strictMode,
+                                Device device,
                                 String deviceId,
                                 Boolean strictNodes,
                                 List<String> configuredCountries) {
         strictMode.deviceId = deviceId;
-        strictMode.supported = false;
-        strictMode.available = false;
-        strictMode.enabled = false;
-        strictMode.enforced = false;
-        strictMode.failClosed = false;
-        strictMode.reason = "strict_mode_enforcement_deferred";
-        strictMode.noteKey = "adminconsole.doctor.tor.strictMode.deferred";
         strictMode.torStrictNodes = strictNodes;
         strictMode.exitNodesRestricted = configuredCountries != null && !configuredCountries.isEmpty();
-        strictMode.plannedBlocks.add("ipv4");
-        strictMode.plannedBlocks.add("ipv6");
-        strictMode.plannedBlocks.add("quic");
-        strictMode.plannedBlocks.add("lan");
+        if (strictModeService == null) {
+            strictMode.supported = false;
+            strictMode.available = false;
+            strictMode.enabled = false;
+            strictMode.enforced = false;
+            strictMode.failClosed = false;
+            strictMode.reason = "strict_mode_enforcement_deferred";
+            strictMode.noteKey = "adminconsole.doctor.tor.strictMode.deferred";
+            strictMode.plannedBlocks.add("ipv4");
+            strictMode.plannedBlocks.add("ipv6");
+            strictMode.plannedBlocks.add("quic");
+            strictMode.plannedBlocks.add("lan");
+            return;
+        }
+        strictMode.supported = true;
+        boolean usesTor = device.isEnabled() && device.isUseAnonymizationService() && device.isRoutedThroughTor();
+        boolean effective = TorStrictModeService.isStrictEffective(device);
+        boolean enforced = effective && strictModeService.isEnforcedFor(deviceId);
+        strictMode.available = device.isEnabled() && usesTor && strictModeService.isReady();
+        strictMode.enabled = effective;
+        strictMode.enforced = enforced;
+        strictMode.failClosed = enforced;
+        if (!effective) {
+            strictMode.state = "disabled";
+        } else {
+            strictMode.state = strictModeService.getState().token();
+        }
+        if (enforced) {
+            strictMode.reason = null;
+            strictMode.noteKey = "adminconsole.doctor.tor.strictMode.enforced";
+        } else if (!device.isTorStrictMode()) {
+            strictMode.reason = "strict_disabled";
+            strictMode.noteKey = "adminconsole.doctor.tor.strictMode.disabled";
+        } else if (!device.isEnabled()) {
+            strictMode.reason = "device_disabled";
+            strictMode.noteKey = "adminconsole.doctor.tor.strictMode.deviceDisabled";
+        } else if (!usesTor) {
+            strictMode.reason = "device_not_using_tor";
+            strictMode.noteKey = "adminconsole.doctor.tor.strictMode.notRouted";
+        } else if (strictModeService.isApplyFailed()) {
+            strictMode.reason = "enforcement_failed";
+            strictMode.noteKey = "adminconsole.doctor.tor.strictMode.enforcementFailed";
+        } else {
+            strictMode.reason = "enforcement_pending";
+            strictMode.noteKey = "adminconsole.doctor.tor.strictMode.enforcementPending";
+        }
+        strictMode.outageSince = iso(strictModeService.getOutageSince());
+        strictMode.lastTransitionAt = iso(strictModeService.getLastTransitionAt());
+        strictMode.appliedAt = iso(strictModeService.getAppliedAt());
+        strictMode.generation = strictModeService.getGeneration();
+        if (enforced) {
+            TorPathState appliedState = strictModeService.getAppliedState() != null
+                    ? strictModeService.getAppliedState() : strictModeService.getState();
+            if (appliedState == TorPathState.ACTIVE) {
+                strictMode.blocks.ipv4 = false;
+                strictMode.blocks.ipv6 = true;
+                strictMode.blocks.quic = true;
+                strictMode.blocks.lan = false;
+            } else {
+                strictMode.blocks.ipv4 = true;
+                strictMode.blocks.ipv6 = true;
+                strictMode.blocks.quic = true;
+                strictMode.blocks.lan = true;
+            }
+        }
+        strictMode.plannedBlocks.clear();
     }
 
     private void mergeWarnings(TorStatusResponse response) {

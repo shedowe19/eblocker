@@ -147,6 +147,7 @@ public class DevicesLegacyBackupProvider extends BackupProvider {
                 // The pause does not survive restoring the backup. It is
                 // reactivated at the end since that also updats the database
                 existingDevice.setRouteThroughTor(deviceToRestore.isRoutedThroughTor());
+                existingDevice.setTorStrictMode(deviceToRestore.isTorStrictMode());
                 existingDevice.setShowBookmarkDialog(deviceToRestore.isShowBookmarkDialog());
                 existingDevice.setShowDnsFilterInfoDialog(deviceToRestore.isShowDnsFilterInfoDialog());
                 existingDevice.setShowPauseDialog(deviceToRestore.isShowPauseDialog());

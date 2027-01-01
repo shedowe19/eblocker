@@ -35,9 +35,8 @@ public class TorProbeService {
     private final TorProbeHistory probeHistory;
     private final DeviceService deviceService;
     private final Clock clock;
-    private final Boolean strictModeEnforcedOverride;
+    private final TorStrictModeService strictModeService;
 
-    @Inject
     public TorProbeService(TorStatusService statusService,
                            TorPathProbeService pathProbeService,
                            TorStrictAbortVerifier abortVerifier,
@@ -47,24 +46,21 @@ public class TorProbeService {
         this(statusService, pathProbeService, abortVerifier, probeHistory, deviceService, clock, null);
     }
 
-    /**
-     * Test/override constructor; the override is used only by unit tests that
-     * prove the strict abort pass criteria when routing enforcement exists.
-     */
+    @Inject
     public TorProbeService(TorStatusService statusService,
                            TorPathProbeService pathProbeService,
                            TorStrictAbortVerifier abortVerifier,
                            TorProbeHistory probeHistory,
                            DeviceService deviceService,
                            Clock clock,
-                           Boolean strictModeEnforcedOverride) {
+                           TorStrictModeService strictModeService) {
         this.statusService = statusService;
         this.pathProbeService = pathProbeService;
         this.abortVerifier = abortVerifier;
         this.probeHistory = probeHistory;
         this.deviceService = deviceService;
         this.clock = clock;
-        this.strictModeEnforcedOverride = strictModeEnforcedOverride;
+        this.strictModeService = strictModeService;
     }
 
     public static String normalizeMode(String mode) {
@@ -89,7 +85,11 @@ public class TorProbeService {
         execution.notes.add("tls_quic_bypass_not_inspected");
         execution.notes.add("ipv6_not_carried_by_tor");
         execution.notes.add("probes_host_scope_only");
-        execution.notes.add("strict_mode_enforcement_deferred");
+        if (strictModeService != null) {
+            execution.notes.add("strict_mode_enforced");
+        } else {
+            execution.notes.add("strict_mode_enforcement_deferred");
+        }
 
         Device device = deviceService != null && deviceId != null ? deviceService.getDeviceById(deviceId) : null;
         TorStatusResponse status;
@@ -116,7 +116,7 @@ public class TorProbeService {
             execution.capabilities.controlProtocol = true;
             execution.capabilities.deviceBoundLeakProbe = false;
             execution.capabilities.torTcpEgressProbe = false;
-            execution.capabilities.strictModeEnforcement = false;
+            execution.capabilities.strictModeEnforcement = strictModeService != null;
         }
         if (device != null) {
             boolean usesTor = device.isEnabled() && device.isUseAnonymizationService() && device.isRoutedThroughTor();
@@ -144,8 +144,8 @@ public class TorProbeService {
             if (!execution.notes.contains("strict_abort_interrupts_tor_globally")) {
                 execution.notes.add("strict_abort_interrupts_tor_globally");
             }
-            boolean enforced = strictModeEnforcedOverride != null
-                    ? strictModeEnforcedOverride
+            boolean enforced = strictModeService != null
+                    ? strictModeService.isStrictModeEnforced(deviceId)
                     : execution.strictMode != null && execution.strictMode.enforced && execution.strictMode.supported;
             TorProbeExecution.StrictAbortOutcome outcome = abortVerifier != null
                     ? abortVerifier.verify(runId, deviceId, control, enforced)
@@ -379,6 +379,14 @@ public class TorProbeService {
             map.put("hostDirectEgressDetected", outcome.hostDirectEgressDetected);
         }
         map.put("strictModeEnforced", outcome.strictModeEnforced);
+        put(map, "strictState", outcome.strictState);
+        if (outcome.strictRestoreVerified != null) {
+            map.put("strictRestoreVerified", outcome.strictRestoreVerified);
+        }
+        if (outcome.ipv6Unsupported != null) {
+            map.put("ipv6Unsupported", outcome.ipv6Unsupported);
+        }
+        map.put("deviceBoundLeakProbe", false);
         map.put("passed", outcome.passed);
         put(map, "result", outcome.result);
         put(map, "reason", outcome.reason);
@@ -403,6 +411,13 @@ public class TorProbeService {
         map.put("failClosed", strictMode.failClosed);
         put(map, "reason", strictMode.reason);
         put(map, "noteKey", strictMode.noteKey);
+        put(map, "state", strictMode.state);
+        put(map, "outageSince", strictMode.outageSince);
+        put(map, "lastTransitionAt", strictMode.lastTransitionAt);
+        put(map, "appliedAt", strictMode.appliedAt);
+        if (strictMode.generation != null) {
+            map.put("generation", strictMode.generation);
+        }
         if (strictMode.torStrictNodes != null) {
             map.put("torStrictNodes", strictMode.torStrictNodes);
         }

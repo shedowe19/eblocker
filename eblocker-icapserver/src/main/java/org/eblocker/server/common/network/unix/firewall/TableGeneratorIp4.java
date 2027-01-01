@@ -505,6 +505,11 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
 
         final Rule jumpToVpnChain = new Rule().jumpToChain(vpnRouter.getName());
         output.rule(jumpToVpnChain);
+        if (torStrictState != null && torStrictState.hasStrictDevices()) {
+            Chain torStrict = mangleTable.chain("TOR-STRICT");
+            preRouting.rule(new Rule().jumpToChain(torStrict.getName()));
+            addTorStrictRules(torStrict);
+        }
         preRouting.rule(jumpToVpnChain);
 
         //do not route packets from the default gateway through any vpn tunnel -> FIXME this part has to be kept up-to-date, when the gateway IP address changes
@@ -577,6 +582,80 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
             }
         }
         return mangleTable;
+    }
+
+
+    private void addTorStrictRules(Chain torStrict) {
+        List<String> eblockerIps = new ArrayList<>(torStrictState.getEblockerIp4());
+        if (eblockerIps.isEmpty() && ownIpAddress != null && !ownIpAddress.trim().isEmpty()) {
+            eblockerIps.add(ownIpAddress);
+        }
+        // Known strict device IPv4 addresses first (IP-keyed rules also serve
+        // the slice-B device-bound probe path without a matching LAN MAC).
+        if (torStrictState.isActive()) {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                torStrict.rule(new Rule().sourceIp(ip).http3().drop());
+                torStrict.rule(new Rule().sourceIp(ip).returnFromChain());
+            }
+        } else {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                for (String eblockerIp : eblockerIps) {
+                    torStrict.rule(new Rule().sourceIp(ip).dns().destinationIp(eblockerIp).returnFromChain());
+                    torStrict.rule(new Rule().sourceIp(ip).dnsTcp().destinationIp(eblockerIp).returnFromChain());
+                }
+                torStrict.rule(new Rule().sourceIp(ip).drop());
+            }
+        }
+        // ACTIVE-only DHCP client exception before the MAC DROP so a strict
+        // device can obtain/renew its lease after reboot/lease expiry.
+        // Restricted to UDP src 68/dst 67 from 0.0.0.0 to broadcast/subnet
+        // broadcast/eBlocker/gateway destinations (no general egress).
+        // OUTAGE keeps drop-all (no DHCP during outage per Q1).
+        if (torStrictState.isActive()) {
+            for (String mac : torStrictState.getMacAddresses()) {
+                for (String destination : dhcpDestinations()) {
+                    torStrict.rule(new Rule().sourceIp("0.0.0.0").destinationIp(destination)
+                            .macSource(mac).udp().sourcePort(68).destinationPort(67).returnFromChain());
+                }
+            }
+        }
+        // Fail-closed per strict device MAC: any secondary/spoofed/new IPv4
+        // that is not one of the known addresses above is dropped in every
+        // state (incl. LAN). DNS for unknown IPv4 is deliberately not allowed
+        // by MAC because the CoreDNS blocked/resolver mapping is IP-keyed.
+        for (String mac : torStrictState.getMacAddresses()) {
+            torStrict.rule(new Rule().macSource(mac).drop());
+        }
+        torStrict.rule(new Rule().returnFromChain());
+    }
+
+    private List<String> dhcpDestinations() {
+        Set<String> destinations = new java.util.TreeSet<>();
+        destinations.add("255.255.255.255");
+        String subnetBroadcast = subnetBroadcast();
+        if (subnetBroadcast != null) {
+            destinations.add(subnetBroadcast);
+        }
+        if (ownIpAddress != null && !ownIpAddress.trim().isEmpty()) {
+            destinations.add(ownIpAddress.trim());
+        }
+        if (gatewayIpAddress != null && !gatewayIpAddress.trim().isEmpty()) {
+            destinations.add(gatewayIpAddress.trim());
+        }
+        return new ArrayList<>(destinations);
+    }
+
+    private String subnetBroadcast() {
+        if (ownIpAddress == null || ownIpAddress.trim().isEmpty() || networkMask == null || networkMask.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            int ip = Ip4Utils.convertIpStringToInt(ownIpAddress.trim());
+            int mask = Ip4Utils.convertIpStringToInt(networkMask.trim());
+            return Ip4Utils.convertIpIntToString((ip & mask) | ~mask);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private void addProviderGuardRules(Table table, Chain forward, IpAddressFilter ipAddressFilter,

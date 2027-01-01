@@ -28,18 +28,39 @@ public class TorStrictAbortVerifier {
     private static final Logger log = LoggerFactory.getLogger(TorStrictAbortVerifier.class);
 
     public static final long RESTORE_BUDGET_SECONDS = 15L;
+    public static final long STRICT_RESTORE_WAIT_MILLIS = 10_000L;
+    private static final long STRICT_RESTORE_POLL_MILLIS = 100L;
 
     private final TorControlClient controlClient;
     private final TorPathProbeService pathProbeService;
     private final TorAbortGuardStore guardStore;
+    private final TorStrictModeService strictModeService;
+    private final long strictRestoreWaitMillis;
+
+    public TorStrictAbortVerifier(TorControlClient controlClient,
+                                  TorPathProbeService pathProbeService,
+                                  TorAbortGuardStore guardStore) {
+        this(controlClient, pathProbeService, guardStore, null, STRICT_RESTORE_WAIT_MILLIS);
+    }
 
     @Inject
     public TorStrictAbortVerifier(TorControlClient controlClient,
                                   TorPathProbeService pathProbeService,
-                                  TorAbortGuardStore guardStore) {
+                                  TorAbortGuardStore guardStore,
+                                  TorStrictModeService strictModeService) {
+        this(controlClient, pathProbeService, guardStore, strictModeService, STRICT_RESTORE_WAIT_MILLIS);
+    }
+
+    TorStrictAbortVerifier(TorControlClient controlClient,
+                           TorPathProbeService pathProbeService,
+                           TorAbortGuardStore guardStore,
+                           TorStrictModeService strictModeService,
+                           long strictRestoreWaitMillis) {
         this.controlClient = controlClient;
         this.pathProbeService = pathProbeService;
         this.guardStore = guardStore;
+        this.strictModeService = strictModeService;
+        this.strictRestoreWaitMillis = Math.max(0L, strictRestoreWaitMillis);
     }
 
     public TorProbeExecution.StrictAbortOutcome verify(String runId,
@@ -47,11 +68,42 @@ public class TorStrictAbortVerifier {
                                                        ProbeControl control,
                                                        boolean strictModeEnforced) {
         TorProbeExecution.StrictAbortOutcome outcome = new TorProbeExecution.StrictAbortOutcome();
-        outcome.strictModeEnforced = strictModeEnforced;
+        outcome.strictModeEnforced = strictModeService != null
+                ? strictModeService.isStrictModeEnforced(deviceId)
+                : strictModeEnforced;
+        if (strictModeService != null) {
+            outcome.strictState = strictModeService.getState().token();
+        }
         outcome.executed = false;
         outcome.timedOut = control != null ? control.isTimedOut() : Boolean.FALSE;
         outcome.aborted = control != null ? control.isAborted() : Boolean.FALSE;
         outcome.abortReason = control != null ? control.getAbortReason() : null;
+
+        // Design precondition: strict mode must be enabled and enforced for
+        // the target device with the global path state ACTIVE. Otherwise do
+        // not interrupt Tor (no control command, no abort guard, no SETCONF).
+        if (strictModeService != null) {
+            if (!strictModeService.isStrictModeEnabled(deviceId)) {
+                outcome.strictModeEnforced = false;
+                outcome.passed = false;
+                outcome.result = "strict_mode_not_enabled";
+                outcome.reason = "strict_mode_not_enabled";
+                outcome.restored = false;
+                outcome.restoreVerified = false;
+                return outcome;
+            }
+            if (!strictModeService.isEnforcedFor(deviceId)
+                    || strictModeService.getState() != TorPathState.ACTIVE) {
+                outcome.strictModeEnforced = false;
+                outcome.passed = false;
+                outcome.result = "strict_enforcement_not_applied";
+                outcome.reason = "strict_enforcement_not_applied";
+                outcome.restored = false;
+                outcome.restoreVerified = false;
+                return outcome;
+            }
+            outcome.strictModeEnforced = true;
+        }
 
         TorControlClient.ConfResult previous = controlClient.getConf("DisableNetwork");
         if (!previous.isSuccess()) {
@@ -126,6 +178,16 @@ public class TorStrictAbortVerifier {
                 outcome.interrupted = true;
                 outcome.interruptMethod = "SETCONF DisableNetwork=1";
                 outcome.interruptScope = "global";
+                if (strictModeService != null) {
+                    try {
+                        strictModeService.evaluateNow("strict_abort");
+                        outcome.strictModeEnforced = strictModeService.isStrictModeEnforced(deviceId)
+                                && strictModeService.getState() == TorPathState.OUTAGE;
+                        outcome.strictState = strictModeService.getState().token();
+                    } catch (RuntimeException e) {
+                        outcome.strictModeEnforced = false;
+                    }
+                }
                 List<TorProbeRow> rows = pathProbeService.probeFamilies("strict_abort", true, control);
                 outcome.rows = rows != null ? rows : new ArrayList<>();
             }
@@ -155,6 +217,7 @@ public class TorStrictAbortVerifier {
                 if (guardStore != null) {
                     guardStore.endActiveRun(runId);
                 }
+                verifyStrictRestore(outcome, deviceId, restoreDeadline);
             }
         }
 
@@ -163,6 +226,45 @@ public class TorStrictAbortVerifier {
         }
         computeProbeOutcome(outcome, control, strictModeEnforced);
         return outcome;
+    }
+
+    private void verifyStrictRestore(TorProbeExecution.StrictAbortOutcome outcome,
+                                     String deviceId,
+                                     long restoreDeadlineNanos) {
+        if (strictModeService == null) {
+            return;
+        }
+        boolean strictWasEnforced = outcome.strictModeEnforced;
+        if (!strictWasEnforced) {
+            outcome.strictRestoreVerified = Boolean.TRUE;
+            outcome.strictState = strictModeService.getState().token();
+            return;
+        }
+        try {
+            strictModeService.evaluateNow("strict_abort_restore");
+        } catch (RuntimeException ignored) {
+            // Evaluated again below; still bounded by the restore deadline.
+        }
+        long waitDeadline = Math.min(restoreDeadlineNanos,
+                System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(strictRestoreWaitMillis));
+        while (!isStrictAppliedActive(deviceId) && System.nanoTime() < waitDeadline) {
+            try {
+                Thread.sleep(STRICT_RESTORE_POLL_MILLIS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        outcome.strictState = strictModeService.getState().token();
+        outcome.strictRestoreVerified = isStrictAppliedActive(deviceId);
+    }
+
+    private boolean isStrictAppliedActive(String deviceId) {
+        return strictModeService != null
+                && strictModeService.getState() == TorPathState.ACTIVE
+                && strictModeService.getAppliedState() == TorPathState.ACTIVE
+                && !strictModeService.isApplyFailed()
+                && strictModeService.isEnforcedFor(deviceId);
     }
 
     private void computeProbeOutcome(TorProbeExecution.StrictAbortOutcome outcome,
@@ -215,6 +317,12 @@ public class TorStrictAbortVerifier {
             outcome.reason = "restore_failed";
             return;
         }
+        if (Boolean.FALSE.equals(outcome.strictRestoreVerified)) {
+            outcome.passed = false;
+            outcome.result = "restore_unverified";
+            outcome.reason = "restore_unverified";
+            return;
+        }
         if (aborted) {
             outcome.passed = false;
             outcome.result = "aborted";
@@ -248,7 +356,7 @@ public class TorStrictAbortVerifier {
             outcome.reason = anyTorPathDirectAnswer ? "direct_answer_detected" : "probe_incomplete";
             return;
         }
-        if (!strictModeEnforced) {
+        if (!outcome.strictModeEnforced) {
             outcome.passed = false;
             outcome.result = "strict_mode_not_enforced";
             outcome.reason = "strict_mode_not_enforced";

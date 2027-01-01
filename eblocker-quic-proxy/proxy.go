@@ -37,6 +37,7 @@ type Config struct {
 	TunnelIdleTimeout     time.Duration
 	MaxTunnelStreams      int64
 	MaxTunnelDatagramSize int
+	StrictStatePath       string
 	Verbose               bool
 	Logger                *log.Logger
 
@@ -69,22 +70,24 @@ func DefaultConfig() Config {
 		TunnelIdleTimeout:     2 * time.Minute,
 		MaxTunnelStreams:      64,
 		MaxTunnelDatagramSize: 1200,
+		StrictStatePath:       defaultStrictStatePath,
 	}
 }
 
 // Proxy is the transparent HTTP/3-to-ICAP proxy.
 type Proxy struct {
-	cfg       Config
-	auth      *CertAuthority
-	icap      *ICAPClient
-	upstream  *http.Transport
-	logger    *log.Logger
-	server    *http3.Server
-	wtServer  *webtransport.Server
-	echKeys   *echKeyCache
-	rejectLog *rateLimitedLog
-	quicDial  func(ctx context.Context, addr string, tlsCfg *tls.Config, quicCfg *quic.Config) (*quic.Conn, error)
-	events    *deviceEventSink
+	cfg         Config
+	auth        *CertAuthority
+	icap        *ICAPClient
+	upstream    *http.Transport
+	logger      *log.Logger
+	server      *http3.Server
+	wtServer    *webtransport.Server
+	echKeys     *echKeyCache
+	rejectLog   *rateLimitedLog
+	quicDial    func(ctx context.Context, addr string, tlsCfg *tls.Config, quicCfg *quic.Config) (*quic.Conn, error)
+	events      *deviceEventSink
+	strictState *strictStateCache
 
 	tlsRejectMu   sync.Mutex
 	tlsRejections map[string]time.Time
@@ -190,6 +193,7 @@ func NewProxy(cfg Config) (*Proxy, error) {
 		events:   cfg.deviceEvents,
 	}
 	p.rejectLog = newRateLimitedLog(30*time.Second, p.logf)
+	p.strictState = newStrictStateCache(cfg.StrictStatePath)
 	// http3.Server + ConfigureTLSConfig + webtransport.Server pattern
 	// verified against quic-go v0.61.0 / webtransport-go v0.12.0 docs:
 	// https://github.com/quic-go/docs/blob/master/content/docs/http3/server.md
@@ -351,6 +355,17 @@ func (p *Proxy) getEncryptedClientHelloKeys(ch *tls.ClientHelloInfo) ([]tls.Encr
 }
 
 func (p *Proxy) getConfigForClient(ch *tls.ClientHelloInfo) (*tls.Config, error) {
+	if p.strictState != nil {
+		clientIP, rawHost := clientHelloAttribution(ch)
+		if clientIP != "" && p.strictState.IsStrictClientIP(clientIP) {
+			if p.rejectLog != nil {
+				p.rejectLog.logReject("strict_tor", "strict Tor mode client rejected")
+			}
+			p.noteTLSRejection(ch)
+			p.emitTLSHandshake(clientIP, rawHost, "quic", "blocked", nil)
+			return nil, fmt.Errorf("rejecting QUIC connection: strict Tor mode")
+		}
+	}
 	sni, err := validateClientHelloSNI(ch)
 	if err != nil {
 		detail := err.Error()

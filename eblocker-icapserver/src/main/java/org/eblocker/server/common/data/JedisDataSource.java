@@ -107,6 +107,7 @@ public class JedisDataSource implements DataSource {
     private static final int MAX_DATABASES = 16;
     private static final String KEY_USE_ANONYMIZATION_SERVICE = "useAnonymizationService";
     private static final String KEY_USE_TOR = "useTor";
+    private static final String KEY_TOR_STRICT_MODE = "torStrictMode";
     private static final String KEY_SHOW_WARNINGS = "showWarnings";
     private static final String KEY_TOR_CURRENT_EXIT_NODES = "torCurrentExitNodes";
     private static final String KEY_ICON_MODE = "display_icon_mode";
@@ -456,6 +457,7 @@ public class JedisDataSource implements DataSource {
         device.setShowPauseDialogDoNotShowAgain((pauseDialogDoNotShow == null || pauseDialogDoNotShow.equals(VALUE_TRUE)));
 
         device.setRouteThroughTor(VALUE_TRUE.equals(map.get(KEY_USE_TOR)));
+        device.setTorStrictMode(VALUE_TRUE.equals(map.get(KEY_TOR_STRICT_MODE)));
 
         String vpnProfileIDString = map.get(KEY_VPNPROFILE_ID);
         if (vpnProfileIDString != null) {
@@ -610,6 +612,7 @@ public class JedisDataSource implements DataSource {
             map.put(KEY_WIREGUARD_ENABLED, Boolean.toString(device.isWireGuardEnabled()));
             map.put(KEY_USE_ANONYMIZATION_SERVICE, device.isUseAnonymizationService() ? VALUE_TRUE : VALUE_FALSE);
             map.put(KEY_USE_TOR, device.isRoutedThroughTor() ? VALUE_TRUE : VALUE_FALSE);
+            map.put(KEY_TOR_STRICT_MODE, device.isTorStrictMode() ? VALUE_TRUE : VALUE_FALSE);
             map.put(KEY_MALWARE_FILTER_ENABLED, Boolean.toString(device.isMalwareFilterEnabled()));
             map.put(KEY_SSL_ENABLED, Boolean.toString(device.isSslEnabled()));
             map.put(KEY_SSL_RECORD_ERRORS, Boolean.toString(device.isSslRecordErrorsEnabled()));

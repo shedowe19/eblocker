@@ -788,6 +788,20 @@ public class SquidConfigController {
                 .collect(Collectors.joining());
     }
 
+    /**
+     * Synchronously writes the Tor client ACL file when changed and completes
+     * the Squid reload before returning. Used by strict Tor mode so a device
+     * is never reported enforced before Squid has the updated ACL.
+     */
+    public synchronized boolean ensureTorClientAclUpToDate() {
+        boolean changed = torClientsAcl.update();
+        if (!changed && !reloadingService.hasPendingReload()
+                && reloadingService.getLastReloadOutcome() == SquidReloadingService.ReloadOutcome.SUCCESS) {
+            return true;
+        }
+        return reloadingService.reloadNow();
+    }
+
     /* updates all acls and reload squid in case of changes */
     private void updateAcls() {
         boolean update = torClientsAcl.update();

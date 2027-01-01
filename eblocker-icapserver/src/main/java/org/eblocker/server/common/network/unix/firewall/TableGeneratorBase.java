@@ -46,6 +46,8 @@ public abstract class TableGeneratorBase {
     // eBlocker's IP address configuration
     protected String ownIpAddress;
 
+    protected TorStrictFirewallSnapshot torStrictState = TorStrictFirewallSnapshot.empty();
+
     public TableGeneratorBase(
             String standardInterface,
             String mobileVpnInterface,
@@ -102,5 +104,9 @@ public abstract class TableGeneratorBase {
 
     public void setOwnIpAddress(String ownIpAddress) {
         this.ownIpAddress = ownIpAddress;
+    }
+
+    public void setTorStrictState(TorStrictFirewallSnapshot torStrictState) {
+        this.torStrictState = torStrictState != null ? torStrictState : TorStrictFirewallSnapshot.empty();
     }
 }

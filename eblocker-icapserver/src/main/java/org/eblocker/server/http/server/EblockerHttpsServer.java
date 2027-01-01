@@ -2355,6 +2355,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/tor/newidentity", anonymousController)
                 .action("getNewTorIdentity", HttpMethod.PUT)
                 .name("adminconsole.tor.getNewTorIdentity.route");
+        server
+                .uri("/api/adminconsole/tor/strict/{deviceId}", anonymousController)
+                .action("setTorStrictMode", HttpMethod.PUT)
+                .name("adminconsole.tor.strict.set");
 
         // ** New Adminconsole: SSL Manual Recording (old experts tools)
         server

@@ -196,6 +196,24 @@ class ConfigurationBackupServiceWireGuardTest {
     }
 
     @Test
+    void restoreReconcilesTorStrictModeAfterDeviceImport() throws Exception {
+        byte[] archive = export(service);
+        org.eblocker.server.common.tor.TorStrictModeService strict =
+                Mockito.mock(org.eblocker.server.common.tor.TorStrictModeService.class);
+        ConfigurationBackupService importer = new ConfigurationBackupService(dataSource, factory(true));
+        importer.setTorStrictRestoreTeardown(strict);
+        ConfigBackupImportResult result = importer.importConfiguration(
+                new ByteArrayInputStream(archive), PASSWORD);
+        assertFalse(result.hasWarnings());
+        Mockito.verify(strict).reconcileAll("restore");
+
+        // Verification-only pass never triggers the restore reconcile hook.
+        Mockito.clearInvocations(strict);
+        importer.verifyConfiguration(new ByteArrayInputStream(archive), PASSWORD);
+        Mockito.verify(strict, Mockito.never()).reconcileAll(Mockito.anyString());
+    }
+
+    @Test
     void providerRuntimeStateTransitionsDoNotChangeFactoryResetFingerprint() throws Exception {
         byte[] archive = export(service);
         WireGuardProviderBackup changedRuntime = providerBackup();

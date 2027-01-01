@@ -431,7 +431,13 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
 
         final Rule jumpToVpnChain = new Rule().jumpToChain(vpnRoutingChain.getName());
         output.rule(jumpToVpnChain);
-        mangleTable.chain("PREROUTING").rule(jumpToVpnChain);
+        Chain preRouting = mangleTable.chain("PREROUTING");
+        if (torStrictState != null && torStrictState.hasStrictDevices()) {
+            Chain torStrict = mangleTable.chain("TOR-STRICT");
+            preRouting.rule(new Rule().jumpToChain(torStrict.getName()));
+            addTorStrictRules(torStrict);
+        }
+        preRouting.rule(jumpToVpnChain);
 
         if (providerMarksActive()) {
             Rule providerMark = new Rule().setMark(wireGuardProviderState.getRoute());
@@ -459,6 +465,62 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
             }
         }
         return mangleTable;
+    }
+
+
+    private void addTorStrictRules(Chain torStrict) {
+        List<String> eblockerIps = new ArrayList<>(torStrictState.getEblockerIp6());
+        if (eblockerIps.isEmpty() && ownIpAddress != null && !ownIpAddress.trim().isEmpty()) {
+            eblockerIps.add(ownIpAddress);
+        }
+        Set<String> ndDestinations = new java.util.TreeSet<>();
+        ndDestinations.add("fe80::/10");
+        ndDestinations.add("ff02::/16");
+        ndDestinations.addAll(eblockerIps);
+        Rule.Icmp6Type[] ndTypes = new Rule.Icmp6Type[]{
+                Rule.Icmp6Type.ROUTER_SOLICITATION,
+                Rule.Icmp6Type.ROUTER_ADVERTISEMENT,
+                Rule.Icmp6Type.NEIGHBOR_SOLICITATION,
+                Rule.Icmp6Type.NEIGHBOR_ADVERTISEMENT
+        };
+        // DNS to eBlocker only for the device's KNOWN IPv6 addresses, matching
+        // the IP-keyed StrictTorBlockedIps and resolver mapping in CoreDNS.
+        // A not-yet-known/rotating IPv6 address cannot use IPv6 DNS (the MAC
+        // drop below blocks it); IPv4 DNS remains available in ACTIVE.
+        for (String ip : torStrictState.getIp6Addresses()) {
+            for (String eblockerIp : eblockerIps) {
+                torStrict.rule(new Rule().sourceIp(ip).dns().destinationIp(eblockerIp).returnFromChain());
+                torStrict.rule(new Rule().sourceIp(ip).dnsTcp().destinationIp(eblockerIp).returnFromChain());
+            }
+        }
+        // ND/RS/NA is allowed by strict MAC (covers rotating addresses) and
+        // by known IPv6 addresses, but only to link-local, link-local
+        // multicast (ff02::/16) or eBlocker destinations.
+        for (String mac : torStrictState.getMacAddresses()) {
+            for (String destination : ndDestinations) {
+                for (Rule.Icmp6Type type : ndTypes) {
+                    torStrict.rule(new Rule().destinationIp(destination).macSource(mac)
+                            .icmpv6().icmpType(type).returnFromChain());
+                }
+            }
+        }
+        for (String ip : torStrictState.getIp6Addresses()) {
+            for (String destination : ndDestinations) {
+                for (Rule.Icmp6Type type : ndTypes) {
+                    torStrict.rule(new Rule().sourceIp(ip).destinationIp(destination)
+                            .icmpv6().icmpType(type).returnFromChain());
+                }
+            }
+        }
+        // Drop known IPv6 addresses first, then every other IPv6 packet from
+        // a strict device MAC (fail-closed in all states).
+        for (String ip : torStrictState.getIp6Addresses()) {
+            torStrict.rule(new Rule().sourceIp(ip).drop());
+        }
+        for (String mac : torStrictState.getMacAddresses()) {
+            torStrict.rule(new Rule().macSource(mac).drop());
+        }
+        torStrict.rule(new Rule().returnFromChain());
     }
 
     public void setPrefixes(Set<String> prefixes) {

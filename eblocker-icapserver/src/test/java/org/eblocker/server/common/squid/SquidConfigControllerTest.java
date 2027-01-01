@@ -610,6 +610,52 @@ public class SquidConfigControllerTest {
         return "classpath:test-data/squid/" + name;
     }
 
+    @Test
+    public void ensureTorClientAclUpToDateForcesReloadAfterUnknownOrFailedReload() {
+        Mockito.when(torClientsAcl.update()).thenReturn(false);
+        Mockito.when(reloadingService.hasPendingReload()).thenReturn(false);
+        Mockito.when(reloadingService.getLastReloadOutcome())
+                .thenReturn(SquidReloadingService.ReloadOutcome.UNKNOWN);
+        Mockito.when(reloadingService.reloadNow()).thenReturn(true);
+        Assertions.assertTrue(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService).reloadNow();
+
+        Mockito.clearInvocations(reloadingService);
+        Mockito.when(reloadingService.getLastReloadOutcome())
+                .thenReturn(SquidReloadingService.ReloadOutcome.FAILED);
+        Mockito.when(reloadingService.reloadNow()).thenReturn(false);
+        Assertions.assertFalse(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService).reloadNow();
+
+        Mockito.clearInvocations(reloadingService);
+        Mockito.when(reloadingService.reloadNow()).thenReturn(true);
+        Assertions.assertTrue(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService).reloadNow();
+
+        Mockito.clearInvocations(reloadingService);
+        Mockito.when(reloadingService.getLastReloadOutcome())
+                .thenReturn(SquidReloadingService.ReloadOutcome.SUCCESS);
+        Assertions.assertTrue(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService, Mockito.never()).reloadNow();
+    }
+
+    @Test
+    public void ensureTorClientAclUpToDateReloadsOnAclChangeOrPendingReload() {
+        Mockito.when(reloadingService.getLastReloadOutcome())
+                .thenReturn(SquidReloadingService.ReloadOutcome.SUCCESS);
+        Mockito.when(torClientsAcl.update()).thenReturn(true);
+        Mockito.when(reloadingService.reloadNow()).thenReturn(true);
+        Assertions.assertTrue(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService).reloadNow();
+
+        Mockito.clearInvocations(reloadingService);
+        Mockito.when(torClientsAcl.update()).thenReturn(false);
+        Mockito.when(reloadingService.hasPendingReload()).thenReturn(true);
+        Mockito.when(reloadingService.reloadNow()).thenReturn(false);
+        Assertions.assertFalse(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService).reloadNow();
+    }
+
     private void createController(boolean serverMode) {
         String confTemplateFilePath = squidTestdata("ssl-template.conf");
         String confStaticFilePath = squidTestdata("static.conf");
