@@ -1,8 +1,12 @@
 package org.eblocker.server.common.analysis;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -38,6 +42,7 @@ public class AnalysisContext {
     private Instant bootTime;
 
     private String scope;
+    private List<AnalysisSource> sources = new ArrayList<>();
 
     public AnalysisContext() {
     }
@@ -45,6 +50,14 @@ public class AnalysisContext {
     public AnalysisContext(Instant from, Instant to, Instant compareFrom, Instant compareTo,
                            long bucketSeconds, String timezone, String deviceId,
                            Instant captureStart, Instant bootTime, String scope) {
+        this(from, to, compareFrom, compareTo, bucketSeconds, timezone, deviceId,
+                captureStart, bootTime, scope, null);
+    }
+
+    public AnalysisContext(Instant from, Instant to, Instant compareFrom, Instant compareTo,
+                           long bucketSeconds, String timezone, String deviceId,
+                           Instant captureStart, Instant bootTime, String scope,
+                           List<AnalysisSource> sources) {
         this.from = from;
         this.to = to;
         this.compareFrom = compareFrom;
@@ -55,6 +68,7 @@ public class AnalysisContext {
         this.captureStart = captureStart;
         this.bootTime = bootTime;
         this.scope = scope;
+        setSources(sources);
     }
 
     public Instant getFrom() {
@@ -137,6 +151,34 @@ public class AnalysisContext {
         this.scope = scope;
     }
 
+    @JsonIgnore
+    public boolean isSinceBoot() {
+        return SCOPE_SINCE_BOOT.equals(scope);
+    }
+
+    @JsonIgnore
+    public boolean isWindow() {
+        return SCOPE_WINDOW.equals(scope);
+    }
+
+    public List<AnalysisSource> getSources() {
+        return sources == null ? Collections.emptyList() : Collections.unmodifiableList(sources);
+    }
+
+    public void setSources(List<AnalysisSource> sources) {
+        this.sources = sources == null ? new ArrayList<>() : new ArrayList<>(sources);
+    }
+
+    public AnalysisContext withSources(List<AnalysisSource> sources) {
+        setSources(sources);
+        return this;
+    }
+
+    public AnalysisContext withScope(String scope) {
+        this.scope = scope;
+        return this;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -155,12 +197,13 @@ public class AnalysisContext {
                 && Objects.equals(deviceId, that.deviceId)
                 && Objects.equals(captureStart, that.captureStart)
                 && Objects.equals(bootTime, that.bootTime)
-                && Objects.equals(scope, that.scope);
+                && Objects.equals(scope, that.scope)
+                && Objects.equals(getSources(), that.getSources());
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(from, to, compareFrom, compareTo, bucketSeconds, timezone, deviceId,
-                captureStart, bootTime, scope);
+                captureStart, bootTime, scope, getSources());
     }
 }

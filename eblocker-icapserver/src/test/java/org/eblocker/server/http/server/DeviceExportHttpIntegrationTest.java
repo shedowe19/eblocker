@@ -157,7 +157,7 @@ class DeviceExportHttpIntegrationTest {
         try (CSVParser parser = CSVParser.parse(new StringReader(text), CSVFormat.DEFAULT)) {
             List<CSVRecord> records = parser.getRecords();
             assertEquals(4, records.size());
-            assertEquals(19, records.get(0).size());
+            assertEquals(20, records.get(0).size());
             assertEquals("ID", records.get(0).get(0));
             assertEquals("Device name", records.get(0).get(1));
             assertEquals("IPv4 addresses", records.get(0).get(5));
@@ -257,7 +257,7 @@ class DeviceExportHttpIntegrationTest {
             }
             rowValues.add(values);
         }
-        assertEquals(19, rowValues.get(0).size());
+        assertEquals(20, rowValues.get(0).size());
         assertEquals("Device name", rowValues.get(0).get(1));
         List<String> laptop = rowValues.stream()
                 .filter(row -> "device:010203040506".equals(row.get(0)))
@@ -468,6 +468,7 @@ class DeviceExportHttpIntegrationTest {
                 Mockito.mock(DomainRecorderController.class),
                 Mockito.mock(DoctorController.class),
                 Mockito.mock(DiagnosticToolsController.class),
+                Mockito.mock(org.eblocker.server.http.controller.StatisticsController.class),
                 Mockito.mock(WireGuardServerController.class)
         );
     }

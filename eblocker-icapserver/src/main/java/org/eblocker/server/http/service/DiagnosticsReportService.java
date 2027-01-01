@@ -34,6 +34,7 @@ import org.eblocker.server.http.service.diagnostics.DiagnosticsProfile;
 import org.eblocker.server.http.service.diagnostics.DiagnosticsReportBuilder;
 import org.eblocker.server.http.service.diagnostics.DiagnosticsReportStatus;
 import org.eblocker.server.http.service.diagnostics.PreviewResponse;
+import org.eblocker.server.http.service.diagnostics.SystemHostname;
 import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.ConflictException;
 import org.eblocker.server.http.web.exception.NotFoundException;
@@ -61,6 +62,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -87,6 +89,7 @@ public class DiagnosticsReportService {
     private final EventService eventService;
     private final DataSource dataSource;
     private final Clock clock;
+    private final Supplier<String> systemHostnameSupplier;
     private final SecureRandom secureRandom = new SecureRandom();
 
     private Job currentJob;
@@ -102,7 +105,7 @@ public class DiagnosticsReportService {
                                     EventService eventService,
                                     DataSource dataSource) {
         this(diagnosticsReportFile, reportCreateScript, executorService, scriptRunner, tokenHandler,
-                tmpDir, systemLog, eventService, dataSource, Clock.systemUTC());
+                tmpDir, systemLog, eventService, dataSource, Clock.systemUTC(), SystemHostname::readDefault);
     }
 
     DiagnosticsReportService(String diagnosticsReportFile,
@@ -115,6 +118,21 @@ public class DiagnosticsReportService {
                              EventService eventService,
                              DataSource dataSource,
                              Clock clock) {
+        this(diagnosticsReportFile, reportCreateScript, executorService, scriptRunner, tokenHandler,
+                tmpDir, systemLog, eventService, dataSource, clock, () -> null);
+    }
+
+    DiagnosticsReportService(String diagnosticsReportFile,
+                             String reportCreateScript,
+                             ScheduledExecutorService executorService,
+                             ScriptRunner scriptRunner,
+                             JsonWebTokenHandler tokenHandler,
+                             String tmpDir,
+                             String systemLog,
+                             EventService eventService,
+                             DataSource dataSource,
+                             Clock clock,
+                             Supplier<String> systemHostnameSupplier) {
         this.tmpDirPath = Paths.get(tmpDir);
         this.reportFileName = diagnosticsReportFile;
         this.reportCreateScript = reportCreateScript;
@@ -125,6 +143,7 @@ public class DiagnosticsReportService {
         this.eventService = eventService;
         this.dataSource = dataSource;
         this.clock = clock;
+        this.systemHostnameSupplier = systemHostnameSupplier;
     }
 
     private static final class Job {
@@ -200,9 +219,15 @@ public class DiagnosticsReportService {
             }
             Instant generatedAt = clock.instant();
             String reportId = generateReportId();
+            String osHostname;
+            try {
+                osHostname = systemHostnameSupplier != null ? systemHostnameSupplier.get() : null;
+            } catch (RuntimeException e) {
+                osHostname = null;
+            }
             DiagnosticsReportBuilder.BuiltReport built = DiagnosticsReportBuilder.build(
                     job.profile, reportId, DateTimeFormatter.ISO_INSTANT.format(generatedAt),
-                    systemToken, entries);
+                    systemToken, entries, remoteAddress, osHostname);
             if (isStale(job)) {
                 return;
             }
@@ -223,10 +248,11 @@ public class DiagnosticsReportService {
             }
             scheduleExpiry(job);
             STATUS.info("Created diagnostics report!");
-            log.info("Diagnostics report finished job={} profile={} files={} bytes={} durationMs={} secretsExcluded={}",
+            log.info("Diagnostics report finished job={} profile={} files={} bytes={} durationMs={} secretsExcluded={} withheld={}",
                     job.jobId, job.profile, built.getFileCount(), built.getZipBytes().length,
                     elapsedMillis(submittedAtNanos),
-                    built.getManifest().getRedactionCounts().getOrDefault("secrets", 0));
+                    built.getManifest().getRedactionCounts().getOrDefault("secrets", 0),
+                    built.getManifest().getWithheld().size());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             failJob(job, e);
@@ -257,10 +283,14 @@ public class DiagnosticsReportService {
     private void runReportScript(Path reportOutputDir, String remoteAddress, String systemToken)
             throws InterruptedException {
         try {
+            // Runtime.exec rejects null argv elements; Doctor tool runs carry no
+            // client address, so pass an explicit empty argument and keep the
+            // manifest/redaction path null-safe (no client IP is recorded).
+            String clientAddressArg = remoteAddress == null ? "" : remoteAddress;
             int result = scriptRunner.runScript(reportCreateScript,
                     reportOutputDir.toString(),
                     systemToken,
-                    remoteAddress);
+                    clientAddressArg);
             if (result != 0) {
                 log.warn("Unexpected return code from report script: {}", result);
             }
@@ -485,6 +515,29 @@ public class DiagnosticsReportService {
         currentJob.artifactPath = null;
         cleanupJobDir(currentJob);
         log.info("Diagnostics report cancelled job={} profile={}", currentJob.jobId, currentJob.profile);
+    }
+
+    /**
+     * Cancels the current report job only when it matches {@code jobId}.
+     * Used by the Doctor DIAGNOSTICS_REPORT run so cancelling/expiring a run
+     * can never stop a newer report started through another path.
+     */
+    public synchronized boolean cancelIfJob(String jobId) {
+        expireIfNeeded();
+        if (currentJob == null || jobId == null || !currentJob.jobId.equals(jobId)) {
+            return false;
+        }
+        cancel();
+        return true;
+    }
+
+    /**
+     * Starts report generation without recording a client address (Doctor
+     * tool runs do not carry the admin-console client address into the
+     * report/manifest).
+     */
+    public synchronized DiagnosticsReportStatus startGeneration(DiagnosticsProfile profile) throws IOException {
+        return startGeneration(null, profile);
     }
 
     private void expireIfNeeded() {

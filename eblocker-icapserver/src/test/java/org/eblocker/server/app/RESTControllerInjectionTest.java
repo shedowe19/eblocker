@@ -5,8 +5,11 @@ import com.google.inject.Provides;
 import io.netty.handler.codec.http.HttpMethod;
 import org.eblocker.server.common.EblockerModule;
 import org.eblocker.server.common.exceptions.ServiceNotAvailableException;
+import org.eblocker.server.http.controller.WireGuardProviderController;
 import org.eblocker.server.http.controller.WireGuardServerController;
+import org.eblocker.server.http.controller.impl.WireGuardProviderControllerImpl;
 import org.eblocker.server.http.controller.impl.WireGuardServerControllerImpl;
+import org.eblocker.server.http.service.WireGuardProviderService;
 import org.eblocker.server.http.controller.wrapper.ControllerWrapper;
 import org.eblocker.server.http.server.EblockerHttpsServer;
 import org.eblocker.server.http.service.DeveloperModeService;
@@ -55,12 +58,15 @@ class RESTControllerInjectionTest {
 
     private static final String WIREGUARD_STATUS_PATH = "/api/adminconsole/developer/wireguard/status";
     private static final String WIREGUARD_ROUTING_PATH = "/api/adminconsole/developer/wireguard/peers/7/routing";
+    private static final String WIREGUARD_PROVIDER_STATUS_PATH =
+            "/api/adminconsole/developer/wireguard/provider/status";
 
     @TempDir
     Path tempDir;
 
     private final Map<Class<?>, Object> wrappedControllers = new LinkedHashMap<>();
     private WireGuardServerControllerImpl wireGuardControllerImpl;
+    private WireGuardProviderControllerImpl wireGuardProviderControllerImpl;
     private WebServer webServer;
     private WebServer.BoundConnector connector;
 
@@ -89,6 +95,8 @@ class RESTControllerInjectionTest {
         }
         assertTrue(wrappedControllers.containsKey(WireGuardServerController.class),
                 "EblockerModule must provide the WireGuardServerController wrapper");
+        assertTrue(wrappedControllers.containsKey(WireGuardProviderController.class),
+                "EblockerModule must provide the WireGuardProviderController wrapper");
 
         DeveloperModeService developerModeService = mock(DeveloperModeService.class);
         when(developerModeService.isActive()).thenReturn(false);
@@ -96,6 +104,8 @@ class RESTControllerInjectionTest {
                 mock(WireGuardServerService.class),
                 mock(WireGuardPeerService.class),
                 mock(WireGuardClientConfigurationService.class));
+        wireGuardProviderControllerImpl = new WireGuardProviderControllerImpl(developerModeService,
+                mock(WireGuardProviderService.class));
 
         Injector injector = mock(Injector.class);
         when(injector.getInstance(any(Class.class))).thenAnswer(invocation -> {
@@ -105,6 +115,9 @@ class RESTControllerInjectionTest {
             }
             if (type == WireGuardServerControllerImpl.class) {
                 return wireGuardControllerImpl;
+            }
+            if (type == WireGuardProviderControllerImpl.class) {
+                return wireGuardProviderControllerImpl;
             }
             return mock(type);
         });
@@ -154,6 +167,15 @@ class RESTControllerInjectionTest {
                         .invoke(wireGuardController, new Object[]{null, null}));
         assertInstanceOf(ForbiddenException.class, exception.getCause(),
                 "WireGuardServerController wrapper must delegate to WireGuardServerControllerImpl");
+
+        Object providerController = wrappedControllers.get(WireGuardProviderController.class);
+        InvocationTargetException providerException = assertThrows(InvocationTargetException.class,
+                () -> WireGuardProviderController.class
+                        .getMethod("getStatus", org.eblocker.server.http.web.Request.class,
+                                org.eblocker.server.http.web.Response.class)
+                        .invoke(providerController, new Object[]{null, null}));
+        assertInstanceOf(ForbiddenException.class, providerException.getCause(),
+                "WireGuardProviderController wrapper must delegate to WireGuardProviderControllerImpl");
     }
 
     @Test
@@ -179,6 +201,23 @@ class RESTControllerInjectionTest {
         assertEquals(403, routing.statusCode(), routing.body());
         assertTrue(routing.body().contains("adminconsole.developer.error.inactive"), routing.body());
         assertFalse(routing.body().contains("not yet available"), routing.body());
+    }
+
+    @Test
+    void wireGuardProviderRoutesReturn403ForInactiveDeveloperModeInsteadOf503() throws Exception {
+        Object providerController = wrappedControllers.get(WireGuardProviderController.class);
+        webServer = new WebServer(JsonHttpSerializer.standard())
+                .noCompression()
+                .mapException(ServiceNotAvailableException.class, ServiceNotAvailableServiceException.class);
+        webServer.uri(WIREGUARD_PROVIDER_STATUS_PATH, providerController)
+                .action("getStatus", HttpMethod.GET)
+                .name(EblockerHttpsServer.WIREGUARD_PROVIDER_STATUS_ROUTE);
+        connector = webServer.bind(0);
+
+        HttpResponse<String> status = send("GET", WIREGUARD_PROVIDER_STATUS_PATH, null);
+        assertEquals(403, status.statusCode(), status.body());
+        assertTrue(status.body().contains("adminconsole.developer.error.inactive"), status.body());
+        assertFalse(status.body().contains("not yet available"), status.body());
     }
 
     private byte[] testConfiguration() throws Exception {

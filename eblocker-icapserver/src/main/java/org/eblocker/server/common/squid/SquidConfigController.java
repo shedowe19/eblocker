@@ -30,6 +30,7 @@ import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
+import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.developer.DeveloperDebugSettings;
 import org.eblocker.server.common.network.Ip6PrefixMonitor;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
@@ -59,6 +60,10 @@ import java.io.BufferedWriter;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -104,7 +109,9 @@ public class SquidConfigController {
     private final SquidAcl sslClientsAcl;
     private final SquidAcl torClientsAcl;
     private final Map<Integer, ConfigurableDeviceFilterAcl> vpnAcls = new HashMap<>();
+    private final Map<Integer, ConfigurableDeviceFilterAcl> providerAcls = new HashMap<>();
     private final String vpnAclDirectoryPath;
+    private String installedProviderAclDirectoryPath = "/etc/squid";
     private final String sslKeyFilePath;
     private final String sslCertFilePath;
     private final String squidWorkers;
@@ -355,6 +362,111 @@ public class SquidConfigController {
         }
     }
 
+    /**
+     * Writes/updates the Squid ACL file for devices assigned to a WireGuard
+     * provider profile (used together with {@code tcp_outgoing_mark} so
+     * HTTP(S) traffic of selected devices egresses via wg1).
+     */
+    public void updateWireGuardProviderDevicesAcl(int profileId, Set<Device> devices) {
+        synchronized (providerAcls) {
+            ConfigurableDeviceFilterAcl acl = providerAcls.get(profileId);
+            if (acl == null) {
+                acl = squidAclFactory.create(providerAclPath(profileId));
+                providerAcls.put(profileId, acl);
+            }
+            updateAcl(acl, devices);
+        }
+    }
+
+    public void clearWireGuardProviderDevicesAcl(int profileId) {
+        synchronized (providerAcls) {
+            providerAcls.remove(profileId);
+        }
+        try {
+            Files.deleteIfExists(Paths.get(providerAclPath(profileId)));
+        } catch (IOException e) {
+            log.warn("Could not remove WireGuard provider ACL file for profile {}: {}",
+                    profileId, e.getClass().getSimpleName());
+        }
+        try {
+            Files.deleteIfExists(installedProviderAclPath(profileId));
+        } catch (AccessDeniedException e) {
+            // Installed copies are created by the root squid_reconfigure
+            // helper; it prunes stale provider ACLs on the next reload.
+            log.debug("Installed WireGuard provider ACL file for profile {} is root-owned; "
+                    + "squid_reconfigure will prune it", profileId);
+        } catch (IOException e) {
+            log.warn("Could not remove installed WireGuard provider ACL file for profile {}: {}",
+                    profileId, e.getClass().getSimpleName());
+        }
+    }
+
+    // Package-private test seam; production uses the /etc/squid directory
+    // referenced by the generated squid.conf ACL line.
+    void setInstalledProviderAclDirectoryPath(String path) {
+        this.installedProviderAclDirectoryPath = path;
+    }
+
+    /**
+     * Removes provider ACL files whose profile no longer exists and returns
+     * whether anything was removed (caller regenerates/reloads Squid config).
+     */
+    public boolean removeOrphanWireGuardProviderAcls(Set<Integer> validProfileIds) {
+        boolean removed = false;
+        synchronized (providerAcls) {
+            providerAcls.keySet().removeIf(id -> !validProfileIds.contains(id));
+        }
+        removed |= removeOrphanProviderAclFiles(Paths.get(vpnAclDirectoryPath), validProfileIds);
+        removed |= removeOrphanProviderAclFiles(Paths.get(installedProviderAclDirectoryPath), validProfileIds);
+        return removed;
+    }
+
+    private boolean removeOrphanProviderAclFiles(Path directory, Set<Integer> validProfileIds) {
+        if (!Files.isDirectory(directory)) {
+            return false;
+        }
+        boolean removed = false;
+        try (var stream = Files.list(directory)) {
+            List<Path> files = stream.collect(Collectors.toList());
+            for (Path file : files) {
+                String name = file.getFileName().toString();
+                if (!name.startsWith("wireguard-provider-") || !name.endsWith(".acl")) {
+                    continue;
+                }
+                String middle = name.substring("wireguard-provider-".length(), name.length() - ".acl".length());
+                try {
+                    int id = Integer.parseInt(middle);
+                    if (!validProfileIds.contains(id)) {
+                        try {
+                            Files.deleteIfExists(file);
+                        } catch (AccessDeniedException e) {
+                            // Root-owned /etc/squid copy; reload prunes it.
+                            log.debug("Could not delete root-owned provider ACL {}; "
+                                    + "squid_reconfigure will prune it", name);
+                        }
+                        removed = true;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Not a provider ACL file we manage.
+                } catch (IOException e) {
+                    log.warn("Could not remove orphan WireGuard provider ACL {}: {}",
+                            name, e.getClass().getSimpleName());
+                }
+            }
+        } catch (IOException e) {
+            log.warn("Could not scan WireGuard provider ACL directory: {}", e.getClass().getSimpleName());
+        }
+        return removed;
+    }
+
+    private String providerAclPath(int profileId) {
+        return vpnAclDirectoryPath + "/wireguard-provider-" + profileId + ".acl";
+    }
+
+    private Path installedProviderAclPath(int profileId) {
+        return Paths.get(installedProviderAclDirectoryPath, "wireguard-provider-" + profileId + ".acl");
+    }
+
     private synchronized void updateAcl(ConfigurableDeviceFilterAcl acl, Set<Device> devices) {
         acl.setDevices(devices);
         if (acl.update()) {
@@ -534,6 +646,7 @@ public class SquidConfigController {
         sb.append(createWorkersOption());
         sb.append(createIp6Options());
         sb.append(createVpnOptions(vpnClients));
+        sb.append(createWireGuardProviderOptions());
         sb.append(createDownloadProtectionOptions());
 
         return sb.toString();
@@ -599,6 +712,28 @@ public class SquidConfigController {
         return "";
     }
 
+    private String createWireGuardProviderOptions() {
+        WireGuardProviderRuntimeState runtime = dataSource == null
+                ? null : dataSource.get(WireGuardProviderRuntimeState.class);
+        if (runtime == null || !runtime.isMarksActive() || runtime.getActiveProfileId() == null
+                || runtime.getRoute() == null || runtime.getRoute() < 1 || runtime.getRoute() > 254) {
+            return "";
+        }
+        int id = runtime.getActiveProfileId();
+        StringBuilder sb = new StringBuilder();
+        sb.append("\n");
+        sb.append("#------------------------------------------------------------------------------\n");
+        sb.append("# WireGuard provider support\n");
+        sb.append("#------------------------------------------------------------------------------\n");
+        sb.append("# WireGuard provider ").append(id).append("\n");
+        sb.append(String.format("acl outbound_wgprovider_%d src \"%s/wireguard-provider-%d.acl\"",
+                id, installedProviderAclDirectoryPath, id)).append("\n");
+        sb.append(String.format("tcp_outgoing_mark 0x%x outbound_wgprovider_%d !disabledClients",
+                runtime.getRoute(), id)).append("\n");
+        sb.append("\n");
+        return sb.toString();
+    }
+
     // This puts the current IP address into the configuration directive "err_html_text".
     // In Squid's error templates, we can then use the placeholder %L to get the IP address.
     private String createErrHtmlOption() {
@@ -653,6 +788,20 @@ public class SquidConfigController {
                 .collect(Collectors.joining());
     }
 
+    /**
+     * Synchronously writes the Tor client ACL file when changed and completes
+     * the Squid reload before returning. Used by strict Tor mode so a device
+     * is never reported enforced before Squid has the updated ACL.
+     */
+    public synchronized boolean ensureTorClientAclUpToDate() {
+        boolean changed = torClientsAcl.update();
+        if (!changed && !reloadingService.hasPendingReload()
+                && reloadingService.getLastReloadOutcome() == SquidReloadingService.ReloadOutcome.SUCCESS) {
+            return true;
+        }
+        return reloadingService.reloadNow();
+    }
+
     /* updates all acls and reload squid in case of changes */
     private void updateAcls() {
         boolean update = torClientsAcl.update();
@@ -662,6 +811,9 @@ public class SquidConfigController {
         update |= mobileClientsAcl.update();
         update |= mobileClientsPrivateNetworkAccessAcl.update();
         for (SquidAcl acl : vpnAcls.values()) {
+            update |= acl.update();
+        }
+        for (SquidAcl acl : providerAcls.values()) {
             update |= acl.update();
         }
 

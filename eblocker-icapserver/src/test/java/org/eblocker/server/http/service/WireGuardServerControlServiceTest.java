@@ -35,30 +35,59 @@ class WireGuardServerControlServiceTest {
     @Test
     void lifecycleCommandsCheckSuccessfulExitCode() throws Exception {
         ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
-        Mockito.when(scriptRunner.runScript(COMMAND, "init")).thenReturn(0);
-        Mockito.when(scriptRunner.runScript(COMMAND, "start")).thenReturn(0);
+        Mockito.when(scriptRunner.runScript(COMMAND, "init", "ipv4")).thenReturn(0);
+        Mockito.when(scriptRunner.runScript(COMMAND, "start", "ipv4")).thenReturn(0);
         Mockito.when(scriptRunner.runScript(COMMAND, "stop")).thenReturn(0);
-        Mockito.when(scriptRunner.runScript(COMMAND, "restart")).thenReturn(0);
+        Mockito.when(scriptRunner.runScript(COMMAND, "restart", "ipv4")).thenReturn(0);
+        Mockito.when(scriptRunner.runScript(COMMAND, "init", "dual")).thenReturn(0);
+        Mockito.when(scriptRunner.runScript(COMMAND, "start", "dual")).thenReturn(0);
+        Mockito.when(scriptRunner.runScript(COMMAND, "restart", "dual")).thenReturn(0);
         Mockito.when(scriptRunner.runScript(COMMAND, "clear-private-key")).thenReturn(0);
 
         WireGuardServerControlService service = service(scriptRunner);
         service.init();
         service.start();
+        service.init(true);
+        service.start(true);
         service.stop();
         service.restart();
+        service.restart(true);
         service.clearPrivateKey();
 
-        Mockito.verify(scriptRunner).runScript(COMMAND, "init");
-        Mockito.verify(scriptRunner).runScript(COMMAND, "start");
+        Mockito.verify(scriptRunner).runScript(COMMAND, "init", "ipv4");
+        Mockito.verify(scriptRunner).runScript(COMMAND, "start", "ipv4");
+        Mockito.verify(scriptRunner).runScript(COMMAND, "init", "dual");
+        Mockito.verify(scriptRunner).runScript(COMMAND, "start", "dual");
         Mockito.verify(scriptRunner).runScript(COMMAND, "stop");
-        Mockito.verify(scriptRunner).runScript(COMMAND, "restart");
+        Mockito.verify(scriptRunner).runScript(COMMAND, "restart", "ipv4");
+        Mockito.verify(scriptRunner).runScript(COMMAND, "restart", "dual");
         Mockito.verify(scriptRunner).runScript(COMMAND, "clear-private-key");
+    }
+
+    @Test
+    void restoreUlaPrefixForBackupCallsImportUlaWithCanonicalPrefix() throws Exception {
+        ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
+        Mockito.when(scriptRunner.runScript(COMMAND, "import-ula", "fd12:3456:789a:1::/64")).thenReturn(0);
+
+        service(scriptRunner).restoreUlaPrefixForBackup("FD12:3456:789A:1::/64");
+
+        Mockito.verify(scriptRunner).runScript(COMMAND, "import-ula", "fd12:3456:789a:1::/64");
+    }
+
+    @Test
+    void restoreUlaPrefixForBackupRejectsInvalidPrefixWithoutCallingHelper() throws Exception {
+        ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
+        assertThrows(IllegalArgumentException.class,
+                () -> service(scriptRunner).restoreUlaPrefixForBackup("fc00::/64"));
+        assertThrows(IllegalArgumentException.class,
+                () -> service(scriptRunner).restoreUlaPrefixForBackup(null));
+        Mockito.verifyNoInteractions(scriptRunner);
     }
 
     @Test
     void nonzeroExitCodeIsRejectedWithoutLeakingOutput() throws Exception {
         ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
-        Mockito.when(scriptRunner.runScript(COMMAND, "start")).thenReturn(5);
+        Mockito.when(scriptRunner.runScript(COMMAND, "start", "ipv4")).thenReturn(5);
 
         IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> service(scriptRunner).start());
@@ -69,7 +98,7 @@ class WireGuardServerControlServiceTest {
     @Test
     void ioFailureIsNotSilentlyIgnored() throws Exception {
         ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
-        Mockito.when(scriptRunner.runScript(COMMAND, "restart")).thenThrow(new IOException("test"));
+        Mockito.when(scriptRunner.runScript(COMMAND, "restart", "ipv4")).thenThrow(new IOException("test"));
 
         IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> service(scriptRunner).restart());
@@ -101,6 +130,61 @@ class WireGuardServerControlServiceTest {
         assertEquals(1725000000L, status.getPeerTelemetry().get(0).getLatestHandshakeEpochSeconds());
         assertEquals(1234L, status.getPeerTelemetry().get(0).getRxBytes());
         assertEquals(5678L, status.getPeerTelemetry().get(0).getTxBytes());
+    }
+
+    @Test
+    void statusParsesUlaPrefixAndEnsureUlaReturnsCanonicalPrefix() throws Exception {
+        ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
+        LoggingProcess statusProcess = Mockito.mock(LoggingProcess.class);
+        Mockito.when(scriptRunner.startScript(COMMAND, "status-json")).thenReturn(statusProcess);
+        Mockito.when(statusProcess.waitFor()).thenReturn(0);
+        Mockito.when(statusProcess.pollStdout()).thenReturn(
+                "{\"iface\":\"wg0\",\"service\":\"inactive\",\"wg\":\"down\",\"peers\":0,"
+                        + "\"error\":\"\",\"ula\":\"fd12:3456:789a:1::/64\","
+                        + "\"moduleAvailable\":true,\"toolsAvailable\":true,\"peerTelemetry\":[]}",
+                null);
+        WireGuardStatus status = service(scriptRunner).getStatus();
+        assertEquals("fd12:3456:789a:1::/64", status.getUla());
+
+        LoggingProcess ensureProcess = Mockito.mock(LoggingProcess.class);
+        Mockito.when(scriptRunner.startScript(COMMAND, "ensure-ula")).thenReturn(ensureProcess);
+        Mockito.when(ensureProcess.waitFor()).thenReturn(0);
+        Mockito.when(ensureProcess.pollStdout()).thenReturn("FD12:3456:789A:1::/64", null);
+        assertEquals("fd12:3456:789a:1::/64", service(scriptRunner).ensureUla());
+
+        LoggingProcess ulaProcess = Mockito.mock(LoggingProcess.class);
+        Mockito.when(scriptRunner.startScript(COMMAND, "ula")).thenReturn(ulaProcess);
+        Mockito.when(ulaProcess.waitFor()).thenReturn(0);
+        Mockito.when(ulaProcess.pollStdout()).thenReturn("fd12:3456:789a:1::/64", null);
+        assertEquals("fd12:3456:789a:1::/64", service(scriptRunner).getUlaPrefix());
+    }
+
+    @Test
+    void invalidEnsureUlaAndInactiveLookupFailSafely() throws Exception {
+        ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
+        LoggingProcess invalid = Mockito.mock(LoggingProcess.class);
+        Mockito.when(scriptRunner.startScript(COMMAND, "ensure-ula")).thenReturn(invalid);
+        Mockito.when(invalid.waitFor()).thenReturn(0);
+        Mockito.when(invalid.pollStdout()).thenReturn("fc00::/64", null);
+        assertThrows(IllegalStateException.class, () -> service(scriptRunner).ensureUla());
+
+        LoggingProcess absent = Mockito.mock(LoggingProcess.class);
+        Mockito.when(scriptRunner.startScript(COMMAND, "ula")).thenReturn(absent);
+        Mockito.when(absent.waitFor()).thenReturn(4);
+        Mockito.when(absent.pollStdout()).thenReturn(null);
+        assertNull(service(scriptRunner).getUlaPrefix());
+
+        LoggingProcess invalidLookup = Mockito.mock(LoggingProcess.class);
+        Mockito.when(scriptRunner.startScript(COMMAND, "ula")).thenReturn(invalidLookup);
+        Mockito.when(invalidLookup.waitFor()).thenReturn(8);
+        Mockito.when(invalidLookup.pollStdout()).thenReturn(null);
+        assertThrows(IllegalArgumentException.class, () -> service(scriptRunner).getUlaPrefix());
+
+        LoggingProcess failed = Mockito.mock(LoggingProcess.class);
+        Mockito.when(scriptRunner.startScript(COMMAND, "ula")).thenReturn(failed);
+        Mockito.when(failed.waitFor()).thenReturn(2);
+        Mockito.when(failed.pollStdout()).thenReturn(null);
+        assertThrows(IllegalStateException.class, () -> service(scriptRunner).getUlaPrefix());
     }
 
     @Test

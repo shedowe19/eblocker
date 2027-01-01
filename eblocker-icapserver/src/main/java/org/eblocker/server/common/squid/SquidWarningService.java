@@ -70,6 +70,7 @@ public class SquidWarningService {
     private final SquidCacheLogReader cacheLogReader;
     private final SquidConfigController squidConfigController;
     private final List<FailedConnectionsListener> listeners = new ArrayList<>();
+    private final List<java.util.function.Consumer<Boolean>> recordingStateListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private final HistoryArchive archive;
     private List<FailedConnectionLogEntry> pending = Collections.emptyList();
@@ -114,6 +115,12 @@ public class SquidWarningService {
         listeners.add(listener);
     }
 
+    public void addRecordingStateListener(java.util.function.Consumer<Boolean> listener) {
+        if (listener != null) {
+            recordingStateListeners.add(listener);
+        }
+    }
+
     public boolean isEnabled() {
         return dataSource.getSslRecordErrors();
     }
@@ -141,6 +148,13 @@ public class SquidWarningService {
 
         dataSource.setSslRecordErrors(enabled);
         squidConfigController.updateSquidConfig();
+        for (java.util.function.Consumer<Boolean> listener : recordingStateListeners) {
+            try {
+                listener.accept(enabled);
+            } catch (RuntimeException e) {
+                log.warn("Recording state listener failed", e);
+            }
+        }
     }
 
     private void start() throws IOException {
@@ -277,13 +291,17 @@ public class SquidWarningService {
                             failedConnection.getErrors(), oldest));
                 }
                 occurrences.add(entry.getInstant());
-                FailedConnection newConnection = new FailedConnection(deviceIds, domains, errors, entry.getInstant(), occurrences);
+                Instant firstOccurrence = failedConnection.getFirstOccurrence() != null
+                        && failedConnection.getFirstOccurrence().isBefore(entry.getInstant())
+                        ? failedConnection.getFirstOccurrence() : entry.getInstant();
+                FailedConnection newConnection = new FailedConnection(deviceIds, domains, errors, entry.getInstant(),
+                        occurrences, failedConnection.getTotalCount() + 1, firstOccurrence);
                 i.set(newConnection);
             } else {
                 List<String> deviceIds = Lists.newArrayList(entry.getDeviceId());
                 List<String> errors = Lists.newArrayList(entry.getError());
                 FailedConnection newConnection = new FailedConnection(deviceIds, domains, errors, entry.getInstant(),
-                        Collections.singletonList(entry.getInstant()));
+                        Collections.singletonList(entry.getInstant()), 1, entry.getInstant());
                 failedConnections.add(newConnection);
             }
         }

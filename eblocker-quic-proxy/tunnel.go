@@ -19,30 +19,37 @@ const (
 )
 
 func (p *Proxy) serveConnect(w http.ResponseWriter, r *http.Request, sni string) {
+	started := time.Now()
+	clientIP, _ := clientIPFromRemoteAddr(r.RemoteAddr)
 	protocol := strings.ToLower(r.Proto)
 	isWebTransport := protocol == connectProtocolWebTransport || protocol == connectProtocolWebTransportH3
 	if protocol != connectProtocolWebSocket && !isWebTransport {
 		// Plain CONNECT (RFC 9114 section 4.4) and MASQUE/unknown extended
 		// CONNECT protocols would tunnel arbitrary TCP/UDP payload without
 		// content inspection. They stay rejected before ICAP/upstream.
+		p.emitQuic(clientIP, sni, "unsupported", latencySince(started))
 		w.Header().Set("Allow", "GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS")
 		writeHTTPError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
 	authorityHost, err := hostFromAuthority(r.Host)
 	if err != nil {
+		p.emitQuic(clientIP, sni, "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusBadRequest, "Bad Request")
 		return
 	}
 	if authorityHost != sni {
+		p.emitQuic(clientIP, sni, "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusMisdirectedRequest, "Misdirected Request")
 		return
 	}
 	if r.URL == nil || !strings.EqualFold(r.URL.Scheme, "https") || r.URL.User != nil || r.URL.Opaque != "" || r.URL.Fragment != "" || !strings.HasPrefix(r.URL.Path, "/") {
+		p.emitQuic(clientIP, sni, "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusBadRequest, "Bad Request")
 		return
 	}
 	if r.ContentLength > 0 || !validZeroContentLengthHeader(r.Header) {
+		p.emitQuic(clientIP, sni, "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusBadRequest, "Bad Request")
 		return
 	}
@@ -54,7 +61,7 @@ func (p *Proxy) serveConnect(w http.ResponseWriter, r *http.Request, sni string)
 		RawQuery:   r.URL.RawQuery,
 		ForceQuery: r.URL.ForceQuery,
 	}
-	clientIP, err := clientIPFromRemoteAddr(r.RemoteAddr)
+	clientIP, err = clientIPFromRemoteAddr(r.RemoteAddr)
 	if err != nil {
 		p.logf("cannot determine client IP for CONNECT %s", authorityHost)
 		writeHTTPError(w, http.StatusInternalServerError, "Internal Server Error")
@@ -69,20 +76,24 @@ func (p *Proxy) serveConnect(w http.ResponseWriter, r *http.Request, sni string)
 	}
 	decision, err := p.icap.REQMOD(r.Context(), reqMsg, clientIP)
 	if err != nil {
+		p.emitQuic(clientIP, sni, "error", latencySince(started))
 		p.logf("ICAP REQMOD failed for CONNECT %s (%s)", authorityHost, protocol)
 		writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
 		return
 	}
 	finalReq, prepared, err := p.applyREQMODDecision(reqMsg, decision, sni, authorityHost, true)
 	if err != nil {
+		p.emitQuic(clientIP, sni, "error", latencySince(started))
 		p.logf("ICAP REQMOD returned invalid CONNECT decision for %s (%s)", authorityHost, protocol)
 		writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
 		return
 	}
 	if prepared != nil {
+		p.emitQuic(clientIP, sni, classifyPreparedResponseDecision(prepared), latencySince(started))
 		p.writePreparedOrAbort(w, http.MethodConnect, authorityHost, prepared)
 		return
 	}
+	p.emitQuic(clientIP, sni, "allowed", latencySince(started))
 	switch {
 	case protocol == connectProtocolWebSocket:
 		p.serveWebSocketTunnel(w, r, finalReq, clientIP)

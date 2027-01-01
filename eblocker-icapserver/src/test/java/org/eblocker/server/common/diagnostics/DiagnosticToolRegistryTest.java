@@ -13,29 +13,53 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DiagnosticToolRegistryTest {
 
     @Test
-    void registersDeviceAnalysisAndTorProbeDescriptors() {
+    void registersFullToolInventoryFromDesign() {
         DiagnosticToolRegistry registry = new DiagnosticToolRegistry();
         List<DiagnosticToolDescriptor> descriptors = registry.getDescriptors();
 
-        assertEquals(2, descriptors.size());
+        assertEquals(11, descriptors.size());
+        assertEquals(List.of(
+                "DOCTOR_DIAGNOSIS", "PING", "TRACEROUTE", "DNS_QUERY", "SYSTEM_INFO",
+                "DIAGNOSTICS_REPORT", "MANUAL_RECORDING", "PF_DOMAIN_RECORDING",
+                "SSL_ERROR_RECORDING", "TOR_PROBE", "DEVICE_ANALYSIS"),
+                descriptors.stream().map(DiagnosticToolDescriptor::getId).toList());
+
         DiagnosticToolDescriptor deviceAnalysis = registry.find("DEVICE_ANALYSIS").orElseThrow();
-        assertEquals("DEVICE_ANALYSIS", deviceAnalysis.getId());
         assertEquals("adminconsole.diagnostics.tools.deviceAnalysis.name", deviceAnalysis.getNameKey());
         assertEquals("adminconsole.diagnostics.tools.deviceAnalysis.description", deviceAnalysis.getDescriptionKey());
         assertTrue(deviceAnalysis.isDeviceRequired());
         assertEquals(DiagnosticToolGating.DEVELOPER_MODE, deviceAnalysis.getGating());
         assertEquals(1800L, deviceAnalysis.getMaxDurationSeconds());
+        assertEquals(600L, deviceAnalysis.getDefaultDurationSeconds());
         assertEquals("EVENT_TIMELINE", deviceAnalysis.getResultType());
         assertTrue(deviceAnalysis.isCancelSupported());
         assertEquals(List.of("range", "compare", "unit", "deviceId"), deviceAnalysis.getContextFields());
 
         DiagnosticToolDescriptor torProbe = registry.find("TOR_PROBE").orElseThrow();
-        assertEquals("TOR_PROBE", torProbe.getId());
         assertTrue(torProbe.isDeviceRequired());
         assertEquals(DiagnosticToolGating.DEVELOPER_MODE, torProbe.getGating());
-        assertEquals(60L, torProbe.getMaxDurationSeconds());
+        assertEquals(30L, torProbe.getMaxDurationSeconds());
         assertEquals("PROBE_RESULT", torProbe.getResultType());
         assertTrue(torProbe.isCancelSupported());
+
+        DiagnosticToolDescriptor doctor = registry.find("DOCTOR_DIAGNOSIS").orElseThrow();
+        assertEquals(DiagnosticToolGating.EVERYONE, doctor.getGating());
+        assertEquals(30L, doctor.getMaxDurationSeconds());
+        assertFalse(doctor.isDeviceRequired());
+
+        assertEquals(DiagnosticToolGating.DEVELOPER_MODE, registry.find("PING").orElseThrow().getGating());
+        assertEquals(15L, registry.find("PING").orElseThrow().getMaxDurationSeconds());
+        assertEquals(60L, registry.find("TRACEROUTE").orElseThrow().getMaxDurationSeconds());
+        assertEquals(10L, registry.find("DNS_QUERY").orElseThrow().getMaxDurationSeconds());
+        assertEquals(DiagnosticToolGating.DEVELOPER_MODE, registry.find("SYSTEM_INFO").orElseThrow().getGating());
+        assertEquals(DiagnosticToolGating.EVERYONE, registry.find("DIAGNOSTICS_REPORT").orElseThrow().getGating());
+        assertEquals(120L, registry.find("DIAGNOSTICS_REPORT").orElseThrow().getMaxDurationSeconds());
+        DiagnosticToolDescriptor manual = registry.find("MANUAL_RECORDING").orElseThrow();
+        assertEquals(DiagnosticToolGating.EVERYONE, manual.getGating());
+        assertTrue(manual.isDeviceRequired());
+        assertEquals(600L, manual.getDefaultDurationSeconds());
+        assertEquals(DiagnosticToolGating.EVERYONE, registry.find("PF_DOMAIN_RECORDING").orElseThrow().getGating());
+        assertEquals(DiagnosticToolGating.EVERYONE, registry.find("SSL_ERROR_RECORDING").orElseThrow().getGating());
     }
 
     @Test
@@ -52,7 +76,7 @@ class DiagnosticToolRegistryTest {
         DiagnosticToolDescriptor custom = new DiagnosticToolDescriptor("CUSTOM", "name", "desc",
                 false, List.of(), DiagnosticToolGating.EVERYONE, 30, "TEXT", false);
         registry.register(custom);
-        assertEquals(3, registry.getDescriptors().size());
+        assertEquals(12, registry.getDescriptors().size());
         assertTrue(registry.find("CUSTOM").isPresent());
 
         assertThrows(IllegalArgumentException.class, () -> registry.register(custom));
@@ -65,6 +89,10 @@ class DiagnosticToolRegistryTest {
         assertThrows(IllegalArgumentException.class, () -> registry.register(
                 new DiagnosticToolDescriptor("NO_GATING", "n", "d", false, List.of(),
                         null, 10, "TEXT", false)));
+        DiagnosticToolDescriptor badDefault = new DiagnosticToolDescriptor("BAD_DEFAULT", "n", "d", false,
+                List.of(), DiagnosticToolGating.EVERYONE, 10, "TEXT", false);
+        badDefault.setDefaultDurationSeconds(20);
+        assertThrows(IllegalArgumentException.class, () -> registry.register(badDefault));
     }
 
     @Test

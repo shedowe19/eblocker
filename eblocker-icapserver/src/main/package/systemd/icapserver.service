@@ -5,6 +5,7 @@ Before=graphical.target
 After=network-online.target
 After=eblocker-reset.service
 After=redis-server.service
+After=eblocker-coredns.service
 After=arpread.service
 After=arpwrite.service
 Wants=network-online.target
@@ -15,6 +16,10 @@ ExecStartPre=-+/usr/bin/java -Xmx96m -XX:-UsePerfData -cp /usr/lib/eblocker-hist
 User=icapd
 StateDirectory=eblocker-history
 StateDirectoryMode=0700
+# Private runtime directory for the local P4.2 device-analysis event sink
+# (Unix socket and active-run registration file, 0700 icapd:icapd).
+RuntimeDirectory=eblocker-icap
+RuntimeDirectoryMode=0700
 Restart=on-failure
 RestartSec=5s
 TimeoutStartSec=5min

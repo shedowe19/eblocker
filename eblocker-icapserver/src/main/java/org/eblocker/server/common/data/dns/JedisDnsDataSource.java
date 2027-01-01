@@ -26,15 +26,19 @@ import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.Pipeline;
 import redis.clients.jedis.Response;
+import redis.clients.jedis.params.ScanParams;
+import redis.clients.jedis.resps.ScanResult;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 @Singleton
@@ -47,6 +51,11 @@ public class JedisDnsDataSource implements DnsDataSource {
     private static final String KEY_PREFIX_LOCAL_ZONE_STATS = "dns_localzone_stats:";
     private static final String KEY_PATTERN_LOCAL_ZONE_STATS = KEY_PREFIX_LOCAL_ZONE_STATS + "*";
     private static final String KEY_CACHE_STATS = "dns_cache_stats";
+    private static final String KEY_CACHE_BINS = "dns_cache_bins";
+    private static final int CACHE_BINS_SCAN_COUNT = 500;
+    private static final int MAX_CACHE_BINS_SCAN_ITERATIONS = 50;
+    private static final int MAX_CACHE_BIN_FIELDS = 6000;
+    private static final int MAX_CACHE_BINS = 3000;
 
     private final JedisPool jedisPool;
 
@@ -186,6 +195,98 @@ public class JedisDnsDataSource implements DnsDataSource {
         try (Jedis jedis = jedisPool.getResource()) {
             Map<String, String> values = jedis.hgetAll(KEY_CACHE_STATS);
             return values != null ? values : Collections.emptyMap();
+        }
+    }
+
+    @Override
+    public DnsCacheBins getCacheStatsBins() {
+        try (Jedis jedis = jedisPool.getResource()) {
+            Map<Long, long[]> binsByStart = new TreeMap<>();
+            ScanParams params = new ScanParams().count(CACHE_BINS_SCAN_COUNT);
+            String cursor = ScanParams.SCAN_POINTER_START;
+            int scannedFields = 0;
+            int iterations = 0;
+            boolean bounded = false;
+            do {
+                ScanResult<Map.Entry<String, String>> result = jedis.hscan(KEY_CACHE_BINS, cursor, params);
+                if (result == null) {
+                    break;
+                }
+                List<Map.Entry<String, String>> entries = result.getResult();
+                if (entries != null) {
+                    for (Map.Entry<String, String> entry : entries) {
+                        scannedFields++;
+                        if (scannedFields > MAX_CACHE_BIN_FIELDS) {
+                            bounded = true;
+                            break;
+                        }
+                        parseCacheBinField(entry, binsByStart);
+                        if (binsByStart.size() > MAX_CACHE_BINS) {
+                            bounded = true;
+                            break;
+                        }
+                    }
+                }
+                cursor = result.getCursor();
+                iterations++;
+                if (bounded || iterations >= MAX_CACHE_BINS_SCAN_ITERATIONS) {
+                    break;
+                }
+            } while (cursor != null && !cursor.equals(ScanParams.SCAN_POINTER_START));
+
+            List<DnsCacheBin> bins = new ArrayList<>(binsByStart.size());
+            for (Map.Entry<Long, long[]> entry : binsByStart.entrySet()) {
+                bins.add(new DnsCacheBin(entry.getKey(), entry.getValue()[0], entry.getValue()[1]));
+            }
+            return DnsCacheBins.ok(bins);
+        } catch (RuntimeException e) {
+            log.warn("Could not read DNS cache time bins from Redis: {}", e.getClass().getSimpleName());
+            return DnsCacheBins.failed();
+        }
+    }
+
+    private static void parseCacheBinField(Map.Entry<String, String> entry, Map<Long, long[]> binsByStart) {
+        if (entry == null || entry.getKey() == null || entry.getValue() == null) {
+            return;
+        }
+        String field = entry.getKey();
+        int idx = field.lastIndexOf(':');
+        if (idx <= 0 || idx == field.length() - 1) {
+            return;
+        }
+        String metric = field.substring(idx + 1);
+        if (!"hits".equals(metric) && !"misses".equals(metric)) {
+            return;
+        }
+        Long start = parseNonNegativeLong(field.substring(0, idx));
+        if (start == null || start % DnsCacheBin.BIN_MILLIS != 0) {
+            return;
+        }
+        Long value = parseNonNegativeLong(entry.getValue());
+        if (value == null || value == 0) {
+            return;
+        }
+        long[] counts = binsByStart.computeIfAbsent(start, key -> new long[2]);
+        if ("hits".equals(metric)) {
+            counts[0] = value;
+        } else {
+            counts[1] = value;
+        }
+    }
+
+    private static Long parseNonNegativeLong(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        try {
+            long parsed = Long.parseLong(trimmed);
+            return parsed >= 0 ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 

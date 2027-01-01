@@ -17,6 +17,7 @@
 package org.eblocker.server.http.service;
 
 import com.google.inject.Inject;
+import com.google.inject.Provider;
 import com.google.inject.Singleton;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.openvpn.VpnProfile;
@@ -40,13 +41,38 @@ public class AnonymousService {
     private final OpenVpnService openVpnService;
     private final TorController torController;
     private final NetworkStateMachine networkStateMachine;
+    private final Provider<WireGuardProviderService> wireGuardProviderServiceProvider;
+    private Provider<org.eblocker.server.common.tor.TorStrictModeService> torStrictModeServiceProvider;
+
+    public AnonymousService(DeviceService deviceService, OpenVpnService openVpnService, TorController torController, NetworkStateMachine networkStateMachine) {
+        this(deviceService, openVpnService, torController, networkStateMachine, null);
+    }
 
     @Inject
-    public AnonymousService(DeviceService deviceService, OpenVpnService openVpnService, TorController torController, NetworkStateMachine networkStateMachine) {
+    public AnonymousService(DeviceService deviceService, OpenVpnService openVpnService, TorController torController,
+                            NetworkStateMachine networkStateMachine,
+                            Provider<WireGuardProviderService> wireGuardProviderServiceProvider) {
         this.deviceService = deviceService;
         this.openVpnService = openVpnService;
         this.torController = torController;
         this.networkStateMachine = networkStateMachine;
+        this.wireGuardProviderServiceProvider = wireGuardProviderServiceProvider;
+    }
+
+    @Inject(optional = true)
+    public void setTorStrictModeServiceProvider(Provider<org.eblocker.server.common.tor.TorStrictModeService> provider) {
+        this.torStrictModeServiceProvider = provider;
+    }
+
+    private void reconcileStrictMode(String reason) {
+        if (torStrictModeServiceProvider == null) {
+            return;
+        }
+        try {
+            torStrictModeServiceProvider.get().reconcileAll(reason);
+        } catch (RuntimeException e) {
+            log.warn("Could not reconcile Tor strict mode after {}: {}", reason, e.getClass().getSimpleName());
+        }
     }
 
     @SubSystemInit
@@ -69,6 +95,7 @@ public class AnonymousService {
 
     public void enableTor(Device device) {
         log.info("enabling tor for {}", device.getId());
+        removeFromWireGuardProvider(device);
         openVpnService.restoreNormalRoutingForClient(device);
         torController.addDeviceUsingTor(device);
         device.setUseAnonymizationService(true);
@@ -76,25 +103,31 @@ public class AnonymousService {
         device.setUseVPNProfileID(null);
         deviceService.updateDevice(device);
         networkStateMachine.deviceStateChanged(device);
+        reconcileStrictMode("tor_enabled");
     }
 
     public void disableTor(Device device) {
         log.info("disabling tor for {}", device.getId());
         torController.removeDeviceNotUsingTor(device);
         device.setUseAnonymizationService(false);
+        device.setTorStrictMode(false);
         deviceService.updateDevice(device);
         networkStateMachine.deviceStateChanged(device);
+        reconcileStrictMode("tor_disabled");
     }
 
     public void enableVpn(Device device, VpnProfile profile) {
         log.info("enabling vpn {} for {}", profile.getId(), device.getId());
+        removeFromWireGuardProvider(device);
         torController.removeDeviceNotUsingTor(device);
         openVpnService.routeClientThroughVpnTunnel(device, profile);
         device.setUseAnonymizationService(true);
         device.setRouteThroughTor(false);
+        device.setTorStrictMode(false);
         device.setUseVPNProfileID(profile.getId());
         deviceService.updateDevice(device);
         networkStateMachine.deviceStateChanged(device);
+        reconcileStrictMode("vpn_enabled");
     }
 
     public void disableVpn(Device device) {
@@ -103,6 +136,19 @@ public class AnonymousService {
         device.setUseAnonymizationService(false);
         deviceService.updateDevice(device);
         networkStateMachine.deviceStateChanged(device);
+        reconcileStrictMode("vpn_disabled");
+    }
+
+    private void removeFromWireGuardProvider(Device device) {
+        if (wireGuardProviderServiceProvider == null || device == null) {
+            return;
+        }
+        try {
+            wireGuardProviderServiceProvider.get().removeDeviceFromAllProfiles(device.getId());
+        } catch (RuntimeException e) {
+            log.warn("Could not remove device {} from WireGuard provider profiles: {}",
+                    device.getId(), e.getClass().getSimpleName());
+        }
     }
 }
 

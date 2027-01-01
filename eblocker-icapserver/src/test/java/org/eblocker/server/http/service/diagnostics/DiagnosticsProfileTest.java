@@ -68,7 +68,8 @@ class DiagnosticsProfileTest {
         byte[] json = JsonHttpSerializer.standard().serialize(manifest);
         JsonNode root = new ObjectMapper().readTree(json);
 
-        assertEquals(1, root.get("schemaVersion").asInt());
+        assertEquals(DiagnosticsManifest.CURRENT_SCHEMA_VERSION, root.get("schemaVersion").asInt());
+        assertEquals(2, root.get("schemaVersion").asInt());
         assertEquals("report-1", root.get("reportId").asText());
         assertEquals("SHORT", root.get("profile").asText());
         assertEquals("MINIMAL", root.get("scope").asText());
@@ -85,6 +86,14 @@ class DiagnosticsProfileTest {
         assertEquals("abc123", sectionNode.get("sha256").asText());
         assertEquals(2, sectionNode.get("redactions").get("secrets").asInt());
         assertEquals(0, sectionNode.get("withheldCount").asInt());
+        SectionStatus curated = new SectionStatus("logs.journal", "System journal",
+                "eblocker-diagnostics-report/journal_catalog.log", 10, SectionStatus.Status.REDACTED,
+                "abc", Collections.singletonMap("secrets", 1), 0, 700, 500, 500, "tail+severity");
+        JsonNode curatedNode = new ObjectMapper().readTree(JsonHttpSerializer.standard().serialize(curated));
+        assertEquals(700, curatedNode.get("originalLines").asInt());
+        assertEquals(500, curatedNode.get("includedLines").asInt());
+        assertEquals(500, curatedNode.get("lineLimit").asInt());
+        assertEquals("tail+severity", curatedNode.get("curation").asText());
         JsonNode withheldNode = root.get("withheld").get(0);
         assertEquals("status", withheldNode.get("sectionId").asText());
         assertEquals("eblocker-diagnostics-report/eblocker-status.log", withheldNode.get("entryPath").asText());

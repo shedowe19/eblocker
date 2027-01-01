@@ -990,8 +990,24 @@ describe('Settings domain services', () => {
             const suggestions = await suggestionsService.loadSuggestions();
             expect(suggestions.domainsIps).toEqual([{
                 domainIp: 'example.com',
+                domain: 'example.com',
+                kind: 'HOST',
                 devices: 'Laptop (10.0.0.2)\n99',
-                lastOccurrence: 10000
+                deviceIds: ['1', '99'],
+                deviceList: [
+                    { id: '1', name: 'Laptop', sslEnabled: false, sslRecordErrorsEnabled: false },
+                    { id: '99', name: '99', sslEnabled: false, sslRecordErrorsEnabled: false }
+                ],
+                errors: [],
+                rawErrors: [],
+                occurrenceCount: 1,
+                occurrences: [],
+                firstOccurrence: 10000,
+                lastOccurrence: 10000,
+                windowDays: 7,
+                existingRules: [],
+                activeTest: null,
+                dismissed: false
             }]);
             expect(suggestions.modules).toEqual([{
                 id: '5',
@@ -999,7 +1015,19 @@ describe('Settings domain services', () => {
                 enabled: true,
                 devices: 'Laptop (10.0.0.2)',
                 domainsIps: 'a.com\nb.com',
-                lastOccurrence: 20000
+                deviceIds: ['1'],
+                deviceList: [
+                    { id: '1', name: 'Laptop', sslEnabled: false, sslRecordErrorsEnabled: false }
+                ],
+                errors: [],
+                rawErrors: [],
+                occurrenceCount: 1,
+                occurrences: [],
+                firstOccurrence: 20000,
+                lastOccurrence: 20000,
+                windowDays: 7,
+                existingRules: [],
+                dismissed: false
             }]);
         });
     });

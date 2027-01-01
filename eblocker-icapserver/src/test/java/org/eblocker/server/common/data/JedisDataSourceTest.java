@@ -156,6 +156,28 @@ public class JedisDataSourceTest {
     }
 
     @Test
+    public void testDeviceWireGuardAuthorizationSaveAndLoad() {
+        String deviceId = "device:112233445566";
+        Device device = new Device();
+        device.setId(deviceId);
+        device.setWireGuardEnabled(true);
+        dataSource.save(device);
+        ArgumentCaptor<Map<String, String>> captor = ArgumentCaptor.forClass(Map.class);
+        Mockito.verify(jedis).hmset(Mockito.eq(deviceId), captor.capture());
+        assertEquals("true", captor.getValue().get("wireGuardEnabled"));
+
+        Map<String, String> map = new HashMap<>();
+        map.put("wireGuardEnabled", "true");
+        Mockito.when(jedis.hgetAll(deviceId)).thenReturn(map);
+        assertTrue(dataSource.getDevice(deviceId).isWireGuardEnabled());
+
+        Map<String, String> legacy = new HashMap<>();
+        legacy.put("ipAddress", "10.10.10.10");
+        Mockito.when(jedis.hgetAll(deviceId)).thenReturn(legacy);
+        assertFalse(dataSource.getDevice(deviceId).isWireGuardEnabled());
+    }
+
+    @Test
     public void testDeviceGateway() {
         String deviceId = "device:fb1122334455";
 

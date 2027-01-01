@@ -133,6 +133,12 @@ if [ -x /opt/eblocker-icap/scripts/wireguard-server-control ]; then
     /opt/eblocker-icap/scripts/wireguard-server-control clear-private-key >/dev/null 2>&1 || true
 fi
 rm -f /etc/wireguard/wg0.conf /etc/wireguard/wg0.key /etc/wireguard/wg0.pub /etc/wireguard/wg0.ip6
+# Stop and wipe the developer WireGuard provider runtime/config.
+if [ -x /opt/eblocker-icap/scripts/wireguard-provider-control ]; then
+    /opt/eblocker-icap/scripts/wireguard-provider-control delete >/dev/null 2>&1 || true
+fi
+rm -f /etc/wireguard/wg1.conf
+rm -f /opt/eblocker-icap/tmp/eblocker-wireguard-provider-*.conf /opt/eblocker-icap/tmp/eblocker-wireguard-provider-key-*.key
 rm -f /etc/ssh/sshd_config.d/10-eblocker-developer.conf
 rm -rf /etc/ssh/eblocker-developer
 # This script can run inside the icapserver.service sandbox (ProtectSystem=strict
@@ -176,6 +182,11 @@ touch /etc/squid/sslclients
 
 rm -f /etc/squid/ssldomainwhitelist
 touch /etc/squid/ssldomainwhitelist
+rm -f /etc/squid/sslexactexceptions
+rm -f /etc/squid/sslexactips
+rm -f /etc/squid/ssl-temp-exceptions.conf
+rm -f /etc/squid/ssl-tmp-*
+touch /etc/squid/sslexactexceptions /etc/squid/sslexactips /etc/squid/ssl-temp-exceptions.conf
 
 rm -f /etc/squid/parentalcontroltime
 touch /etc/squid/parentalcontroltime
@@ -184,6 +195,7 @@ rm -f /etc/squid/parentalcontrolfilter
 touch /etc/squid/parentalcontrolfilter
 
 rm -f /etc/squid/openvpn/*
+rm -f /etc/squid/wireguard-provider-*.acl
 
 # Replace the generated squid configuration with a minimal valid placeholder.
 # The previous configuration references SSL certificates removed above; without

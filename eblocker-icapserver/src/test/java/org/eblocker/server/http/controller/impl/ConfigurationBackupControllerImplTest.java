@@ -34,6 +34,7 @@ import org.eblocker.server.http.backup.DecryptionFailedException;
 import org.eblocker.server.http.backup.IntegrityCheckFailedException;
 import org.eblocker.server.http.backup.PasswordRequiredException;
 import org.eblocker.server.http.backup.UnsignedBackupRejectedException;
+import org.eblocker.server.http.backup.UnsupportedBackupFormatException;
 import org.eblocker.server.http.backup.UnsupportedBackupVersionException;
 import org.eblocker.server.http.controller.ConfigurationBackupController;
 import org.eblocker.server.http.service.ConfigurationBackupFileService;
@@ -220,6 +221,7 @@ public class ConfigurationBackupControllerImplTest {
                 new PasswordRequiredException("password required"), "adminconsole.config_backup.error.password_required",
                 new CorruptedBackupException("corrupted"), "adminconsole.config_backup.error.corrupted",
                 new UnsupportedBackupVersionException(99), "adminconsole.config_backup.error.unsupported_version",
+                new UnsupportedBackupFormatException("format"), "adminconsole.config_backup.error.unsupported_format",
                 new IntegrityCheckFailedException("integrity"), "adminconsole.config_backup.error.integrity_failed",
                 new UnsignedBackupRejectedException("unsigned"), "adminconsole.config_backup.error.unsigned_backup",
                 new DecryptionFailedException("invalid password"), "adminconsole.config_backup.error.invalid_password"
@@ -273,6 +275,7 @@ public class ConfigurationBackupControllerImplTest {
                 new PasswordRequiredException("password required"), "adminconsole.config_backup.error.password_required",
                 new CorruptedBackupException("corrupted"), "adminconsole.config_backup.error.corrupted",
                 new UnsupportedBackupVersionException(99), "adminconsole.config_backup.error.unsupported_version",
+                new UnsupportedBackupFormatException("format"), "adminconsole.config_backup.error.unsupported_format",
                 new IntegrityCheckFailedException("integrity"), "adminconsole.config_backup.error.integrity_failed",
                 new UnsignedBackupRejectedException("unsigned"), "adminconsole.config_backup.error.unsigned_backup",
                 new DecryptionFailedException("invalid password"), "adminconsole.config_backup.error.invalid_password"

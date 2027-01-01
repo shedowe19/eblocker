@@ -21,6 +21,10 @@ import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import java.util.Set;
 
 public abstract class TableGeneratorBase {
+    // Must stay aligned with HOST_LINK in eblocker-tor-probe. Device-bound
+    // Tor probe packets enter the host on this root-helper-only veth.
+    public static final String TOR_PROBE_INTERFACE = "ebtorp0";
+
     protected final String standardInterface;
     protected final String mobileVpnInterface;
     protected final int httpPort;
@@ -34,7 +38,7 @@ public abstract class TableGeneratorBase {
     protected final int torMark;
 
     // rule templates
-    protected final Rule standardInput, mobileVpnInput, standardOutput;
+    protected final Rule standardInput, mobileVpnInput, standardOutput, probeInput;
 
     // flags
     protected boolean masqueradeEnabled;
@@ -45,6 +49,8 @@ public abstract class TableGeneratorBase {
     protected boolean serverEnvironment;
     // eBlocker's IP address configuration
     protected String ownIpAddress;
+
+    protected TorStrictFirewallSnapshot torStrictState = TorStrictFirewallSnapshot.empty();
 
     public TableGeneratorBase(
             String standardInterface,
@@ -70,6 +76,11 @@ public abstract class TableGeneratorBase {
         standardInput = new Rule().input(standardInterface);
         mobileVpnInput = new Rule().input(mobileVpnInterface);
         standardOutput = new Rule().output(standardInterface);
+        probeInput = new Rule().input(TOR_PROBE_INTERFACE);
+    }
+
+    protected boolean torProbeIngressActive() {
+        return torStrictState != null && torStrictState.hasStrictDevices();
     }
 
     abstract public Table generateNatTable(IpAddressFilter ipAddressFilter, Set<OpenVpnClientState> anonVpnClients);
@@ -102,5 +113,9 @@ public abstract class TableGeneratorBase {
 
     public void setOwnIpAddress(String ownIpAddress) {
         this.ownIpAddress = ownIpAddress;
+    }
+
+    public void setTorStrictState(TorStrictFirewallSnapshot torStrictState) {
+        this.torStrictState = torStrictState != null ? torStrictState : TorStrictFirewallSnapshot.empty();
     }
 }

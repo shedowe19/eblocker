@@ -139,6 +139,94 @@ class UsersBackupProviderTest extends BackupProviderTestBase {
     }
 
     @Test
+    void testWireGuardAuthorizationRoundTrip() throws IOException {
+        DBSystem exp = new DBSystem();
+        exp.start();
+        try {
+            UsersBackupProvider exportProvider = exp.createProvider();
+            exp.setUpDefaultData();
+            Device device = exp.addDevice("device:abcdef000021", "192.168.0.21");
+            exp.deviceService.updateWireGuardAuthorization(device, true);
+            UserModule parent = exp.addUser("ParentWG", UserRole.PARENT);
+            exp.userService.setWireGuardEnabled(parent.getId(), true);
+            UserModule other = exp.addUser("OtherWG", UserRole.OTHER);
+
+            byte[] backup = exportBackup(exportProvider);
+            exp.stop();
+
+            DBSystem imp = new DBSystem();
+            imp.start();
+            try {
+                UsersBackupProvider importProvider = imp.createProvider();
+                imp.setUpDefaultData();
+                verifyBackup(backup, importProvider);
+                importBackup(backup, importProvider);
+
+                Device restoredDevice = imp.deviceService.getDeviceById(device.getId());
+                assertNotNull(restoredDevice);
+                assertTrue(restoredDevice.isWireGuardEnabled());
+                assertTrue(imp.getUserByName("ParentWG").isWireGuardEnabled());
+                assertFalse(imp.getUserByName("OtherWG").isWireGuardEnabled());
+                UserModule restoredOther = imp.getUserByName("OtherWG");
+                assertNotNull(restoredOther);
+                assertEquals(other.getName(), restoredOther.getName());
+            } finally {
+                imp.stop();
+            }
+        } finally {
+            try {
+                exp.stop();
+            } catch (RuntimeException ignored) {
+                // already stopped
+            }
+        }
+    }
+
+    @Test
+    void testTorStrictModeRoundTripAndLegacyBackupDefaultsFalse() throws IOException {
+        DBSystem exp = new DBSystem();
+        exp.start();
+        try {
+            UsersBackupProvider exportProvider = exp.createProvider();
+            exp.setUpDefaultData();
+            Device strictDevice = exp.addDevice("device:abcdef000021", "192.168.0.21");
+            strictDevice.setUseAnonymizationService(true);
+            strictDevice.setRouteThroughTor(true);
+            strictDevice.setTorStrictMode(true);
+            exp.deviceService.updateDevice(strictDevice);
+            Device plainDevice = exp.addDevice("device:abcdef000022", "192.168.0.22");
+
+            byte[] backup = exportBackup(exportProvider);
+
+            DBSystem imp = new DBSystem();
+            imp.start();
+            try {
+                UsersBackupProvider importProvider = imp.createProvider();
+                imp.setUpDefaultData();
+                verifyBackup(backup, importProvider);
+                importBackup(backup, importProvider);
+
+                Device restoredStrict = imp.deviceService.getDeviceById(strictDevice.getId());
+                assertNotNull(restoredStrict);
+                assertTrue(restoredStrict.isTorStrictMode());
+                Device restoredPlain = imp.deviceService.getDeviceById(plainDevice.getId());
+                assertNotNull(restoredPlain);
+                assertFalse(restoredPlain.isTorStrictMode());
+            } finally {
+                imp.stop();
+            }
+        } finally {
+            exp.stop();
+        }
+
+        // Legacy v7 JSON without the field deserializes to false.
+        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        Device legacy = mapper.readValue("{\"id\":\"device:abcdef000021\",\"name\":\"Old\"}",
+                Device.class);
+        assertFalse(legacy.isTorStrictMode());
+    }
+
+    @Test
     void testRestoreWithUserAssignedToOnlineDeviceAndCustomProfile() throws IOException {
         DBSystem sys = new DBSystem();
         sys.start();

@@ -11,6 +11,7 @@ import org.eblocker.server.http.backup.FactoryResetVerificationException;
 import org.eblocker.server.http.backup.IntegrityCheckFailedException;
 import org.eblocker.server.http.backup.PasswordRequiredException;
 import org.eblocker.server.http.backup.UnsignedBackupRejectedException;
+import org.eblocker.server.http.backup.UnsupportedBackupFormatException;
 import org.eblocker.server.http.backup.UnsupportedBackupVersionException;
 import org.eblocker.server.http.controller.FactoryResetController;
 import org.eblocker.server.http.service.ConfigurationBackupFileService;
@@ -94,6 +95,9 @@ public class FactoryResetControllerImpl implements FactoryResetController {
         } catch (CorruptedBackupException e) {
             log.error("Could not verify corrupted backup for factory reset", e);
             throw new BadRequestException("adminconsole.config_backup.error.corrupted");
+        } catch (UnsupportedBackupFormatException e) {
+            log.error("Could not process backup with unsupported format", e);
+            throw new BadRequestException("adminconsole.config_backup.error.unsupported_format");
         } catch (UnsupportedBackupVersionException e) {
             log.error("Could not verify backup with unsupported version for factory reset", e);
             throw new BadRequestException("adminconsole.config_backup.error.unsupported_version");

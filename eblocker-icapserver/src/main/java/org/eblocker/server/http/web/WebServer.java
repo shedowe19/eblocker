@@ -203,8 +203,10 @@ public class WebServer {
         }
         ensureServerCreated();
         ServerConnector connector;
+        SslContextFactory.Server sslContextFactory = null;
         if (context != null) {
-            connector = createHttpsConnector(port, context);
+            sslContextFactory = createSslContextFactory(context);
+            connector = createHttpsConnector(port, sslContextFactory);
         } else {
             connector = createHttpConnector(port);
         }
@@ -217,7 +219,7 @@ public class WebServer {
         if (useSystemOut) {
             System.out.println("Web server listening on port " + port);
         }
-        return new BoundConnector(this, connector);
+        return new BoundConnector(this, connector, sslContextFactory);
     }
 
     public synchronized LifeCycle getServerLifeCycle() {
@@ -292,13 +294,17 @@ public class WebServer {
         return connector;
     }
 
-    private ServerConnector createHttpsConnector(int port, SSLContext context) {
-        HttpConfiguration httpConfig = createHttpConfiguration();
-        HttpConnectionFactory http = new HttpConnectionFactory(httpConfig);
+    private SslContextFactory.Server createSslContextFactory(SSLContext context) {
         SslContextFactory.Server sslContextFactory = new SslContextFactory.Server();
         sslContextFactory.setSslContext(context);
         sslContextFactory.setNeedClientAuth(false);
         sslContextFactory.setWantClientAuth(false);
+        return sslContextFactory;
+    }
+
+    private ServerConnector createHttpsConnector(int port, SslContextFactory.Server sslContextFactory) {
+        HttpConfiguration httpConfig = createHttpConfiguration();
+        HttpConnectionFactory http = new HttpConnectionFactory(httpConfig);
         SslConnectionFactory tls = new SslConnectionFactory(sslContextFactory, http.getProtocol());
         ServerConnector connector = new ServerConnector(jettyServer, tls, http);
         connector.setPort(port);
@@ -328,11 +334,14 @@ public class WebServer {
     public static final class BoundConnector {
         private final WebServer owner;
         private final ServerConnector connector;
+        private final SslContextFactory.Server sslContextFactory;
         private volatile boolean closed;
 
-        private BoundConnector(WebServer owner, ServerConnector connector) {
+        private BoundConnector(WebServer owner, ServerConnector connector,
+                               SslContextFactory.Server sslContextFactory) {
             this.owner = owner;
             this.connector = connector;
+            this.sslContextFactory = sslContextFactory;
         }
 
         public void close() {
@@ -340,6 +349,24 @@ public class WebServer {
                 closed = true;
                 owner.stopConnector(connector);
             }
+        }
+
+        /**
+         * Replaces the TLS context for new connections without stopping the
+         * connector, so already established connections (e.g. a long-running
+         * backup import request) can finish and deliver their response.
+         */
+        public void updateSslContext(SSLContext context) throws Exception {
+            if (context == null) {
+                throw new IllegalArgumentException("SSL context must not be null");
+            }
+            if (closed) {
+                throw new IllegalStateException("Connector is closed");
+            }
+            if (sslContextFactory == null) {
+                throw new IllegalStateException("Connector is not HTTPS");
+            }
+            sslContextFactory.reload(factory -> factory.setSslContext(context));
         }
 
         public int getLocalPort() {

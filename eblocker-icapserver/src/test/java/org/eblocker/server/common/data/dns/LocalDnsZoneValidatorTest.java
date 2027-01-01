@@ -102,7 +102,7 @@ class LocalDnsZoneValidatorTest {
                 () -> LocalDnsZoneValidator.validateAndNormalize(rule("fritz.box", "fd00::2"), Set.of("fd00::2")));
         assertEquals(LocalDnsZoneValidator.ERROR_TARGET_OWN_ADDRESS, own6.getCode());
 
-        for (int port : new int[]{53, 5300, 5354, 5355, 5360, 5400, 9053, 3128, 7443, 3140}) {
+        for (int port : new int[]{53, 5300, 5354, 5355, 5360, 5400, 9053, 3128, 7443, 3140, 12347}) {
             LocalDnsZone loopback = rule("fritz.box", "127.0.0.1");
             loopback.setPort(port);
             LocalDnsZoneValidationException e = assertThrows(LocalDnsZoneValidationException.class,

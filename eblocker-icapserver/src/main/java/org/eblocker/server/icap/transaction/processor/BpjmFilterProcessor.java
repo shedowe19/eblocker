@@ -24,6 +24,7 @@ import org.eblocker.server.common.data.UserModule;
 import org.eblocker.server.common.data.UserProfileModule;
 import org.eblocker.server.common.network.BaseURLs;
 import org.eblocker.server.common.session.Session;
+import org.eblocker.server.common.transaction.Decision;
 import org.eblocker.server.common.util.UrlUtils;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.ParentalControlService;
@@ -80,6 +81,8 @@ public class BpjmFilterProcessor implements TransactionProcessor {
         String url = transaction.getUrl();
         BpjmFilterDecision decision = bpjmFilterService.isBlocked(url);
         if (decision.isBlocked()) {
+            transaction.setDecision(Decision.BLOCK);
+            transaction.markAborted("block");
             transaction.redirect(baseUrls.selectURLForPage(url)
                     + redirectPage
                     + "?target=" + UrlUtils.urlEncode(url)

@@ -26,10 +26,13 @@ import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.exceptions.EblockerException;
+import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.network.ArpSpoofer;
 import org.eblocker.server.common.network.DhcpServerConfiguration;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.common.network.NetworkServicesBase;
+import org.eblocker.server.common.network.unix.firewall.TorStrictFirewallSnapshot;
+import org.eblocker.server.common.tor.TorStrictModeService;
 import org.eblocker.server.common.service.FeatureToggleRouter;
 import org.eblocker.server.common.system.ScriptRunner;
 import org.eblocker.server.http.service.DeviceService;
@@ -61,6 +64,7 @@ public class NetworkServicesUnix extends NetworkServicesBase {
     private final String enableIp6Command;
     private final ScriptRunner scriptRunner;
     private final FeatureToggleRouter featureToggleRouter;
+    private volatile TorStrictModeService torStrictModeService;
 
     @Inject
     public NetworkServicesUnix(
@@ -94,6 +98,47 @@ public class NetworkServicesUnix extends NetworkServicesBase {
         this.applyFirewallConfigurationCommand = applyFirewallConfigurationCommand;
         this.enableIp6Command = enableIp6Command;
         this.featureToggleRouter = featureToggleRouter;
+    }
+
+    @Inject(optional = true)
+    public void setTorStrictModeService(TorStrictModeService torStrictModeService) {
+        this.torStrictModeService = torStrictModeService;
+    }
+
+    private TorStrictFirewallSnapshot buildTorStrictSnapshot(Set<Device> allDevices) {
+        TorStrictModeService service = torStrictModeService;
+        List<String> eblockerIp4 = new ArrayList<>();
+        List<String> eblockerIp6 = new ArrayList<>();
+        try {
+            NetworkInterfaceWrapper networkInterface = getNetworkInterface();
+            if (networkInterface != null) {
+                if (networkInterface.getFirstIPv4Address() != null) {
+                    eblockerIp4.add(networkInterface.getFirstIPv4Address().toString());
+                }
+                List<IpAddress> addresses = networkInterface.getAddresses();
+                if (addresses != null) {
+                    for (IpAddress address : addresses) {
+                        if (address != null && address.isIpv6() && !eblockerIp6.contains(address.toString())) {
+                            eblockerIp6.add(address.toString());
+                        }
+                    }
+                }
+                if (networkInterface.getIp6LinkLocalAddress() != null
+                        && !eblockerIp6.contains(networkInterface.getIp6LinkLocalAddress().toString())) {
+                    eblockerIp6.add(networkInterface.getIp6LinkLocalAddress().toString());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not resolve eBlocker addresses for Tor strict snapshot: {}", e.getClass().getSimpleName());
+        }
+        if (service == null) {
+            // Fail-closed fallback if injection is missing: strict devices get
+            // outage rules under UNKNOWN rather than silently no rules.
+            return TorStrictModeService.buildFirewallSnapshot(
+                    org.eblocker.server.common.tor.TorPathState.UNKNOWN,
+                    allDevices, eblockerIp4, eblockerIp6);
+        }
+        return service.buildFirewallSnapshot(allDevices, eblockerIp4, eblockerIp6);
     }
 
     @Override
@@ -216,7 +261,7 @@ public class NetworkServicesUnix extends NetworkServicesBase {
                                                   boolean masquerade, boolean enableSSL, boolean enableEblockerDns,
                                                   boolean enableEblockerMobile, boolean enableMalwareSet) {
         return enableFirewall(allDevices, vpnClients, Collections.emptyList(), masquerade, enableSSL,
-                enableEblockerDns, enableEblockerMobile, false, enableMalwareSet);
+                enableEblockerDns, enableEblockerMobile, false, false, null, enableMalwareSet);
     }
 
     @Override
@@ -228,21 +273,30 @@ public class NetworkServicesUnix extends NetworkServicesBase {
                                                   boolean enableEblockerDns,
                                                   boolean enableEblockerMobile,
                                                   boolean enableWireGuardServer,
+                                                  boolean enableWireGuardIpv6,
+                                                  String wireGuardIpv6Prefix,
                                                   boolean enableMalwareSet) {
+        TorStrictFirewallSnapshot torStrictSnapshot = buildTorStrictSnapshot(allDevices);
         boolean ipv4Applied = false;
         try {
+            firewallConfiguration.setWireGuardProviderState(getWireGuardProviderRuntimeState());
+            firewallConfiguration.setTorStrictState(torStrictSnapshot);
             ipv4Applied = firewallConfiguration.enable(allDevices, vpnClients, wireGuardPeers, masquerade, enableSSL,
                     enableEblockerDns, enableEblockerMobile, enableWireGuardServer, enableMalwareSet,
                     () -> executeCommand(applyFirewallConfigurationCommand, "IPv4") == 0);
         } catch (IOException e) {
             log.error("i/o error applying firewall rules for IPv4", e);
         }
-        // Phase 2a (Lite and Full) is IPv4-only at the firewall layer: IPv6
-        // receives no WireGuard rules/NAT66 until the IPv6 tunnel in Phase 2b.
+        // IPv6 receives WireGuard DNS DNAT/NAT66/FORWARD policy only in Full
+        // (Lite and AUS never add WG rules to ip6tables).
         boolean ipv6Applied = false;
         try {
-            ipv6Applied = firewallConfigurationIp6.enable(allDevices, vpnClients, masquerade, enableSSL, enableEblockerDns,
-                    enableEblockerMobile, enableMalwareSet, () -> executeCommand(applyFirewallConfigurationCommand, "IPv6") == 0);
+            firewallConfigurationIp6.setWireGuardProviderState(getWireGuardProviderRuntimeState());
+            firewallConfigurationIp6.setTorStrictState(torStrictSnapshot);
+            ipv6Applied = firewallConfigurationIp6.enable(allDevices, vpnClients, wireGuardPeers,
+                    masquerade, enableSSL, enableEblockerDns, enableEblockerMobile,
+                    enableWireGuardServer, enableWireGuardIpv6, wireGuardIpv6Prefix, enableMalwareSet,
+                    () -> executeCommand(applyFirewallConfigurationCommand, "IPv6") == 0);
         } catch (IOException e) {
             log.error("i/o error applying firewall rules for IPv6", e);
         }

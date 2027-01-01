@@ -17,6 +17,7 @@
 package org.eblocker.server.http.service;
 
 import com.google.inject.Inject;
+import com.google.inject.Provider;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.DataSource;
@@ -71,6 +72,8 @@ public class DeviceService {
     private final ConcurrentMap<String, Device> devicesById = new ConcurrentHashMap<>(64, 0.75f, 2);
     private final ConcurrentMap<IpAddress, Device> devicesByIp = new ConcurrentHashMap<>(64, 0.75f, 2);
     private final List<DeviceChangeListener> listeners = new ArrayList<>();
+    private Provider<WireGuardPeerService> wireGuardPeerServiceProvider;
+    private Provider<WireGuardServerService> wireGuardServerServiceProvider;
     private final NetworkInterfaceWrapper networkInterfaceWrapper;
     private final DeviceFactory deviceFactory;
 
@@ -98,6 +101,16 @@ public class DeviceService {
         this.macPrefix = macPrefix;
     }
 
+    @Inject(optional = true)
+    public void setWireGuardPeerServiceProvider(Provider<WireGuardPeerService> wireGuardPeerServiceProvider) {
+        this.wireGuardPeerServiceProvider = wireGuardPeerServiceProvider;
+    }
+
+    @Inject(optional = true)
+    public void setWireGuardServerServiceProvider(Provider<WireGuardServerService> wireGuardServerServiceProvider) {
+        this.wireGuardServerServiceProvider = wireGuardServerServiceProvider;
+    }
+
     @SubSystemInit
     public void init() {
         networkInterfaceWrapper.addIpAddressChangeListener(this::onIpAddressChange);
@@ -114,31 +127,78 @@ public class DeviceService {
     }
 
     public void updateDevice(Device device) {
-        // Check ID of operating user actually references an existing user
-        if (datasource.get(UserModule.class, device.getOperatingUser()) == null
-                || datasource.get(UserModule.class, device.getAssignedUser()) == null) {
-            throw new BadRequestException("Device "
-                    + device.getUserFriendlyName()
-                    + " references non-existing operating user "
-                    + device.getOperatingUser()
-                    + " or non-existing assigned user "
-                    + device.getAssignedUser());
+        updateDevice(device, null);
+    }
+
+    /**
+     * Persists a WireGuard device authorization grant. On validation or
+     * persistence failure the in-memory flag is rolled back before the
+     * exception propagates. Listener/runtime failures after persistence must
+     * not roll a saved revocation or grant back (fail-closed runtime handling
+     * is owned by WireGuardAuthorizationManagementService).
+     */
+    public void updateWireGuardAuthorization(Device device, boolean enabled) {
+        boolean previousWireGuardEnabled = device.isWireGuardEnabled();
+        device.setWireGuardEnabled(enabled);
+        updateDevice(device, previousWireGuardEnabled);
+    }
+
+    private void updateDevice(Device device, Boolean previousWireGuardEnabled) {
+        Object lock = wireGuardPeerLock();
+        if (lock == null) {
+            updateDeviceInternal(device, previousWireGuardEnabled);
+            return;
+        }
+        RuntimeException failure = null;
+        synchronized (lock) {
+            try {
+                updateDeviceInternal(device, previousWireGuardEnabled);
+            } catch (RuntimeException e) {
+                failure = e;
+            }
+        }
+        if (failure != null) {
+            finishWireGuardListenerFailure(failure);
+            throw failure;
+        }
+    }
+
+    private void updateDeviceInternal(Device device, Boolean previousWireGuardEnabled) {
+        Device prepared;
+        try {
+            // Check ID of operating user actually references an existing user
+            if (datasource.get(UserModule.class, device.getOperatingUser()) == null
+                    || datasource.get(UserModule.class, device.getAssignedUser()) == null) {
+                throw new BadRequestException("Device "
+                        + device.getUserFriendlyName()
+                        + " references non-existing operating user "
+                        + device.getOperatingUser()
+                        + " or non-existing assigned user "
+                        + device.getAssignedUser());
+            }
+
+            normalizeEnabledPausedState(device);
+
+            // handle icon visibility (if in auto mode) depending on device and global SSL status
+            prepared = updateIconStatus(device);
+
+            if (!prepared.isSslEnabled()) {
+                userAgentService.turnOffCloakingForDevice(prepared.getAssignedUser(), prepared.getId());
+            }
+
+            datasource.save(prepared);
+        } catch (RuntimeException persistenceException) {
+            if (previousWireGuardEnabled != null) {
+                device.setWireGuardEnabled(previousWireGuardEnabled);
+            }
+            throw persistenceException;
         }
 
-        normalizeEnabledPausedState(device);
-
-        // handle icon visibility (if in auto mode) depending on device and global SSL status
-        device = updateIconStatus(device);
-
-        if (!device.isSslEnabled()) {
-            userAgentService.turnOffCloakingForDevice(device.getAssignedUser(), device.getId());
-        }
-
-        datasource.save(device);
-
-        resolveIpAddressConflicts(device);
-        cacheDevice(device);
-        notifyListeners(device);
+        // Listener failures happen after persistence: never undo a saved grant
+        // or revocation merely because runtime reconciliation failed.
+        resolveIpAddressConflicts(prepared);
+        cacheDevice(prepared);
+        notifyListeners(prepared);
         // ip may have been changed
         removeStaleIpAddressEntries();
     }
@@ -227,6 +287,27 @@ public class DeviceService {
      * @return the deleted device or null (if the given device is online)
      */
     public Device delete(Device device) {
+        Object lock = wireGuardPeerLock();
+        if (lock == null) {
+            return deleteInternal(device);
+        }
+        RuntimeException failure = null;
+        Device result = null;
+        synchronized (lock) {
+            try {
+                result = deleteInternal(device);
+            } catch (RuntimeException e) {
+                failure = e;
+            }
+        }
+        if (failure != null) {
+            finishWireGuardListenerFailure(failure);
+            throw failure;
+        }
+        return result;
+    }
+
+    private Device deleteInternal(Device device) {
         if (device == null || device.getId() == null) {
             return null;
         }
@@ -433,11 +514,61 @@ public class DeviceService {
         Device resetDevice = deviceFactory.createDevice(deviceId, ipAddresses, false);
         resetDevice.setVendor(vendor);
         // This calls UserService to set the Assigned User / Default System User / Operating User
-        listeners.forEach(listener -> listener.onReset(resetDevice));
+        notifyResetListeners(resetDevice);
 
         // Save new device
         updateDevice(resetDevice);
 
         return resetDevice;
+    }
+
+    private void notifyResetListeners(Device resetDevice) {
+        Object lock = wireGuardPeerLock();
+        if (lock == null) {
+            listeners.forEach(listener -> listener.onReset(resetDevice));
+            return;
+        }
+        RuntimeException failure = null;
+        synchronized (lock) {
+            try {
+                listeners.forEach(listener -> listener.onReset(resetDevice));
+            } catch (RuntimeException e) {
+                failure = e;
+            }
+        }
+        if (failure != null) {
+            finishWireGuardListenerFailure(failure);
+            throw failure;
+        }
+    }
+
+    private Object wireGuardPeerLock() {
+        if (wireGuardPeerServiceProvider == null) {
+            return null;
+        }
+        try {
+            WireGuardPeerService peerService = wireGuardPeerServiceProvider.get();
+            return peerService == null ? null : peerService;
+        } catch (RuntimeException e) {
+            log.warn("Could not resolve WireGuard peer lock: {}", e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private void finishWireGuardListenerFailure(RuntimeException failure) {
+        if (!(failure instanceof WireGuardReconcileException)
+                || wireGuardServerServiceProvider == null) {
+            return;
+        }
+        try {
+            WireGuardServerService serverService = wireGuardServerServiceProvider.get();
+            if (serverService != null) {
+                serverService.failClosedAfterAuthorizationReconcileFailure("authorization_reconcile_failed");
+            }
+        } catch (RuntimeException e) {
+            if (e != failure) {
+                failure.addSuppressed(e);
+            }
+        }
     }
 }

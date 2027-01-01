@@ -37,6 +37,8 @@ import type {
 } from './services/registration';
 import type { UpdateService } from './services/update';
 import type { DeveloperService } from './services/developer';
+import type { StatisticsService } from './services/statistics';
+import type { DiagnosticToolsService } from './services/diagnosticTools';
 import type {
     ConfigBackupService,
     DiagnosticsService,
@@ -70,6 +72,7 @@ import type { HttpsShieldService } from './services/httpsShield';
 import type { DnsService, NetworkService } from './services/network';
 import type { LocalDnsZonesService } from './services/localDnsZones';
 import type { CentralDomainRulesService } from './services/centralDomainRules';
+import type { SslExceptionsService } from './services/sslExceptions';
 import type {
     DoctorService,
     TorService,
@@ -125,6 +128,7 @@ export interface SettingsContext {
     dnsStatistics: DnsStatisticsService;
     ssl: SslService;
     sslSuggestions: SslSuggestionsService;
+    sslExceptions: SslExceptionsService;
     trustedApps: TrustedAppsService;
     trustedDomains: TrustedDomainsService;
     httpsShield: HttpsShieldService;
@@ -138,6 +142,8 @@ export interface SettingsContext {
     upnp: UpnpService;
     doctor: DoctorService;
     developer: DeveloperService;
+    statistics?: StatisticsService;
+    diagnosticTools?: DiagnosticToolsService;
     pageComponents: Record<string, Component>;
     navOpen: Ref<boolean>;
     activeViewState: Ref<string | undefined>;

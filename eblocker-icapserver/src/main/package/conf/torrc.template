@@ -5,6 +5,9 @@ CookieAuthFile /run/tor-instances/eblocker/control.authcookie
 CookieAuthFileGroupReadable 1
 TransPort 0.0.0.0:12346
 TransPort [::]:12346
+# Loopback-only HTTP CONNECT listener used by the TOR_PROBE TCP-over-Tor
+# egress check (TransPort only handles NAT/transparent connections).
+HTTPTunnelPort 127.0.0.1:12347
 
 # Number of seconds Tor waits for a circuit before it closes the socks connection
 # (which leads to the ERR_ZERO_SIZE_OBJECT error in Squid):

@@ -6,6 +6,8 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import type { RecordedUrl } from '../../services/filters';
+import { createDefaultAnalysisContext, relativeCurrentRoute, isSafeReturnTo, openInDoctor } from '../../services/analysisContext';
+import { openInDoctorLabel } from '../doctor/doctorContext';
 import type { DeviceData, TrustedAppModule } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
 
@@ -27,6 +29,20 @@ const editMode = ref(false);
 const appModules = ref<TrustedAppModule[]>([]);
 const testingRuleSet = ref<Record<string, any>>({ id: 0, enabled: false });
 let whitelistedDomainsIps: Record<string, string[]> = {};
+
+const doctorLink = computed(() => {
+    const context = createDefaultAnalysisContext();
+    const deviceId = selectedDevice.value && selectedDevice.value.id !== undefined && selectedDevice.value.id !== null
+        ? String(selectedDevice.value.id)
+        : undefined;
+    if (deviceId) {
+        context.deviceId = deviceId;
+    }
+    const returnTo = relativeCurrentRoute();
+    return openInDoctor('MANUAL_RECORDING', context, {
+        returnTo: isSafeReturnTo(returnTo) ? returnTo : undefined
+    });
+});
 
 const filteredRows = computed(() => {
     const term = searchTerm.value.trim().toLowerCase();
@@ -357,6 +373,11 @@ onBeforeUnmount(() => {
         <HelpIcon template="app/components/ssl/manualRecording/help-ssl-record.template.html" />
         <div class="config-frame">
             <h3>{{ i18n.t('ADMINCONSOLE.MANUAL_RECORDING.TITLE_RECORD') }}</h3>
+            <p class="settings-info-text manual-recording-doctor-link">
+                <a class="settings-orange-link" :href="doctorLink" data-open-doctor="MANUAL_RECORDING">
+                    {{ openInDoctorLabel(i18n) }}
+                </a>
+            </p>
             <div class="settings-inline-fields">
                 <label class="settings-field">
                     <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.MANUAL_RECORDING.LABEL_SELECT_DEVICE') }}</span>

@@ -41,7 +41,7 @@ export interface LocalDnsZoneValidationError {
 export const LOCAL_DNS_ZONE_RESERVED_LOOPBACK_PORTS = new Set<number>([
     53, 80, 443, 1194, 1344, 3000, 3001, 3002, 3003, 3004,
     3128, 3130, 3132, 3140, 3443, 5300, 5354, 5355, 6379, 7443,
-    7777, 9000, 9051, 9053, 12346
+    7777, 9000, 9051, 9053, 12346, 12347
 ]);
 
 export const LOCAL_DNS_ZONE_ERROR_CODES = [

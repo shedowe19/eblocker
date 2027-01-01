@@ -63,6 +63,66 @@ public class CentralDomainRuleService {
     public record ResolvedRule(String domain, CentralDomainRule.Action action, boolean includeSubdomains) {
     }
 
+    public record LocalAllowMatch(String domain, Integer userId, String userName, Integer whitelistId,
+                                  List<String> deviceIds) {
+    }
+
+    /**
+     * Finds local (user-scoped) custom allowlist entries that cover the given
+     * host for the supplied devices. Used read-only for suggestions metadata.
+     */
+    public List<LocalAllowMatch> findLocalAllows(String host, Collection<String> deviceIds) {
+        String normalizedHost = normalizeMatchDomain(host);
+        if (normalizedHost == null) {
+            return Collections.emptyList();
+        }
+        Map<Integer, List<String>> devicesByOperatingUser = new LinkedHashMap<>();
+        if (deviceIds != null) {
+            for (String deviceId : deviceIds) {
+                Device device = findDevice(deviceId);
+                if (device == null) {
+                    continue;
+                }
+                Integer operatingUser = device.getOperatingUser();
+                if (operatingUser == null || operatingUser <= 0) {
+                    continue;
+                }
+                devicesByOperatingUser.computeIfAbsent(operatingUser, key -> new ArrayList<>()).add(device.getId());
+            }
+        }
+        List<LocalAllowMatch> matches = new ArrayList<>();
+        for (Map.Entry<Integer, List<String>> entry : devicesByOperatingUser.entrySet()) {
+            int localUserId = entry.getKey();
+            CustomDomainFilterConfig localConfig;
+            try {
+                localConfig = customDomainFilterConfigService.getCustomDomainFilterConfig(localUserId);
+            } catch (RuntimeException e) {
+                log.warn("Failed to read local domain filter for user {}", localUserId, e);
+                continue;
+            }
+            if (localConfig == null || localConfig.getWhitelistedDomains() == null) {
+                continue;
+            }
+            for (String rawEntry : localConfig.getWhitelistedDomains()) {
+                String normalizedEntry = localNormalize(rawEntry);
+                if (normalizedEntry == null) {
+                    continue;
+                }
+                if (domainsOverlap(normalizedHost, false, normalizedEntry, true)) {
+                    UserModule localUser = userService.getUserById(localUserId);
+                    String userName = localUser != null
+                            ? (localUser.getName() != null ? localUser.getName() : localUser.getNameKey())
+                            : null;
+                    Integer whitelistId = localUser != null ? localUser.getCustomWhitelistId() : null;
+                    matches.add(new LocalAllowMatch(normalizedEntry, localUserId, userName, whitelistId,
+                            new ArrayList<>(entry.getValue())));
+                    break;
+                }
+            }
+        }
+        return matches;
+    }
+
     @Inject
     public CentralDomainRuleService(DataSource dataSource,
                                     DeviceService deviceService,

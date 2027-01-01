@@ -173,7 +173,7 @@ func IsReservedLoopbackPort(port int) bool {
 	switch port {
 	case 53, 80, 443, 1194, 1344, 3000, 3001, 3002, 3003, 3004,
 		3128, 3130, 3132, 3140, 3443, 5300, 5354, 5355, 6379, 7443,
-		7777, 9000, 9051, 9053, 12346:
+		7777, 9000, 9051, 9053, 12346, 12347:
 		return true
 	}
 	// DoT/DoH upstream listeners (5360+) and plain DNSSEC aggregator (5400+).

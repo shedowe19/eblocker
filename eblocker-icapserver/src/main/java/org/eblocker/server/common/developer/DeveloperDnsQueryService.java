@@ -73,7 +73,7 @@ public class DeveloperDnsQueryService {
         this(DEFAULT_HOST, port, DEFAULT_TIMEOUT_MILLIS);
     }
 
-    DeveloperDnsQueryService(String host, int port, int timeoutMillis) {
+    public DeveloperDnsQueryService(String host, int port, int timeoutMillis) {
         this.host = host;
         this.port = port;
         this.timeoutMillis = timeoutMillis;
@@ -139,7 +139,12 @@ public class DeveloperDnsQueryService {
         }
     }
 
-    private static String validateName(String name) {
+    /**
+     * Validates a single DNS query name and returns it without a trailing dot.
+     *
+     * @throws IllegalArgumentException for empty, oversized or syntactically invalid names
+     */
+    public static String validateName(String name) {
         if (name == null) {
             throw new IllegalArgumentException("Invalid DNS query name");
         }

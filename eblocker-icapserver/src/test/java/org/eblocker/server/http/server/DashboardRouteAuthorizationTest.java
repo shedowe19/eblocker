@@ -84,6 +84,14 @@ public class DashboardRouteAuthorizationTest {
                 "/api/adminconsole/diagnostic-tools/runs/{id}/end");
         assertDiagnosticRoute(routes, HttpMethod.POST, "adminconsole.diagnosticTools.runs.cancel.route",
                 "/api/adminconsole/diagnostic-tools/runs/{id}/cancel");
+        assertDiagnosticRoute(routes, HttpMethod.GET, "adminconsole.diagnosticTools.runs.markers.get.route",
+                "/api/adminconsole/diagnostic-tools/runs/{id}/markers");
+        assertDiagnosticRoute(routes, HttpMethod.POST, "adminconsole.diagnosticTools.runs.markers.add.route",
+                "/api/adminconsole/diagnostic-tools/runs/{id}/markers");
+        assertDiagnosticRoute(routes, HttpMethod.GET, "adminconsole.diagnosticTools.runs.events.route",
+                "/api/adminconsole/diagnostic-tools/runs/{id}/events");
+        assertDiagnosticRoute(routes, HttpMethod.GET, "adminconsole.diagnosticTools.audit.route",
+                "/api/adminconsole/diagnostic-tools/audit");
     }
 
     private static void assertDiagnosticRoute(List<Route> routes, HttpMethod method, String name, String pattern) {
@@ -281,6 +289,7 @@ public class DashboardRouteAuthorizationTest {
                 Mockito.mock(DomainRecorderController.class),
                 Mockito.mock(DoctorController.class),
                 Mockito.mock(DiagnosticToolsController.class),
+                Mockito.mock(org.eblocker.server.http.controller.StatisticsController.class),
                 Mockito.mock(WireGuardServerController.class)
         );
     }

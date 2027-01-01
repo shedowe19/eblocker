@@ -26,6 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.params.SetParams;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -107,17 +108,19 @@ public class JedisDomainRecordingDataSource implements DomainRecordingDataSource
         String key = KEY_PREFIX + deviceId + ":" + bin.getBegin().toEpochMilli();
         Instant expiresAt = getExpiration(bin);
         try (Jedis jedis = jedisPool.getResource()) {
-            jedis.set(key, objectMapper.writeValueAsString(bin));
-            // SET removed the old TTL. Only expire the hot copy after durable publication.
+            String value = objectMapper.writeValueAsString(bin);
             if (archive != null) {
                 try {
                     archive.firewall(deviceId, bin.getBegin(), bin);
                 } catch (RuntimeException e) {
+                    // Durable publication failed: keep the hot copy in Redis for a later retry.
                     LOG.error("Cannot archive firewall interval. Keeping it in Redis.", e);
+                    jedis.set(key, value);
                     return;
                 }
             }
-            jedis.pexpireAt(key, expiresAt.toEpochMilli());
+            // Atomic write+expiry (Redis >= 6.2) so a failed write cannot leave an immortal key.
+            jedis.set(key, value, SetParams.setParams().pxAt(expiresAt.toEpochMilli()));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not persist recorded domains", e);
         }

@@ -114,6 +114,23 @@ public class IpAddressFilter {
                 .filter(Device::isRoutedThroughTor));
     }
 
+    public List<String> getStrictTorDevicesIps() {
+        return collectIpAddresses(devices.stream()
+                .filter(Device::isEnabled)
+                .filter(Device::isUseAnonymizationService)
+                .filter(Device::isRoutedThroughTor)
+                .filter(Device::isTorStrictMode)
+                .filter(device -> !device.isGateway() && !device.isEblocker()));
+    }
+
+    public List<String> getStrictTorDevicesMacs() {
+        return collectDeviceMacs(devices.stream()
+                .filter(Device::isEnabled)
+                .filter(Device::isUseAnonymizationService)
+                .filter(Device::isRoutedThroughTor)
+                .filter(Device::isTorStrictMode));
+    }
+
     public List<String> getMalwareDevicesIps() {
         return collectIpAddresses(devices.stream()
                 .filter(Device::isEnabled)
@@ -150,6 +167,16 @@ public class IpAddressFilter {
 
     public List<String> getDevicesIps(Set<String> deviceIds) {
         return collectIpAddresses(devices.stream()
+                .filter(device -> deviceIds.contains(device.getId())));
+    }
+
+    /**
+     * MAC addresses of the given tracked devices, used for MAC-based IPv6
+     * provider policies (QUIC blocking) that must also cover untracked
+     * privacy/temporary addresses of a selected device.
+     */
+    public List<String> getDevicesMacs(Set<String> deviceIds) {
+        return collectDeviceMacs(devices.stream()
                 .filter(device -> deviceIds.contains(device.getId())));
     }
 }

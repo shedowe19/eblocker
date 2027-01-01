@@ -21,9 +21,19 @@ public final class SectionStatus {
     private final String sha256;
     private final Map<String, Integer> redactions;
     private final int withheldCount;
+    private final Integer originalLines;
+    private final Integer includedLines;
+    private final Integer lineLimit;
+    private final String curation;
 
     public SectionStatus(String id, String title, String entryPath, long bytes, Status status,
                          String sha256, Map<String, Integer> redactions, int withheldCount) {
+        this(id, title, entryPath, bytes, status, sha256, redactions, withheldCount, null, null, null, null);
+    }
+
+    public SectionStatus(String id, String title, String entryPath, long bytes, Status status,
+                         String sha256, Map<String, Integer> redactions, int withheldCount,
+                         Integer originalLines, Integer includedLines, Integer lineLimit, String curation) {
         this.id = id;
         this.title = title;
         this.entryPath = entryPath;
@@ -34,6 +44,10 @@ public final class SectionStatus {
                 ? Collections.emptyMap()
                 : Collections.unmodifiableMap(new LinkedHashMap<>(redactions));
         this.withheldCount = withheldCount;
+        this.originalLines = originalLines;
+        this.includedLines = includedLines;
+        this.lineLimit = lineLimit;
+        this.curation = curation;
     }
 
     public String getId() {
@@ -66,5 +80,21 @@ public final class SectionStatus {
 
     public int getWithheldCount() {
         return withheldCount;
+    }
+
+    public Integer getOriginalLines() {
+        return originalLines;
+    }
+
+    public Integer getIncludedLines() {
+        return includedLines;
+    }
+
+    public Integer getLineLimit() {
+        return lineLimit;
+    }
+
+    public String getCuration() {
+        return curation;
     }
 }

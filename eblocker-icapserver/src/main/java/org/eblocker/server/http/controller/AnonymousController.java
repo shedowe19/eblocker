@@ -28,6 +28,8 @@ public interface AnonymousController {
 
     Object putConfigById(Request request, Response response);
 
+    Object setTorStrictMode(Request request, Response response);
+
     void getNewTorIdentity(Request req, Response resp);
 
     Object getTorCountries(Request req, Response resp);

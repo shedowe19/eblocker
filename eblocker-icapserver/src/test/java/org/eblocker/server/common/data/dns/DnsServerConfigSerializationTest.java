@@ -64,6 +64,18 @@ class DnsServerConfigSerializationTest {
     }
 
     @Test
+    void serializesStrictTorBlockedIpsAndDefaultsLegacyConfigToEmpty() throws Exception {
+        DnsServerConfig config = new DnsServerConfig();
+        config.setStrictTorBlockedIps(Arrays.asList("192.168.1.50", "2a00:1111::50"));
+        JsonNode json = objectMapper.readTree(objectMapper.writeValueAsString(config));
+        assertEquals("192.168.1.50", json.get("strictTorBlockedIps").get(0).asText());
+        assertEquals("2a00:1111::50", json.get("strictTorBlockedIps").get(1).asText());
+
+        DnsServerConfig legacy = objectMapper.readValue("{\"defaultResolver\":\"tor\"}", DnsServerConfig.class);
+        assertTrue(legacy.getStrictTorBlockedIps().isEmpty());
+    }
+
+    @Test
     void deserializesExistingConfigurationWithoutSecureDns() throws Exception {
         DnsServerConfig config = objectMapper.readValue(
                 "{\"defaultResolver\":\"dhcp\",\"resolverConfigs\":{\"custom\":{\"nameServers\":[],\"options\":{}}}}",

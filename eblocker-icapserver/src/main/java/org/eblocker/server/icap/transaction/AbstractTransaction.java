@@ -59,6 +59,7 @@ public abstract class AbstractTransaction implements Transaction, TransactionIde
     private String userAgent = null;
     private String redirectTarget = null;
     private Decision decision = Decision.NO_DECISION;
+    private String abortReason = null;
     private String baseUrl = null;
     private String controlBarUrl = null;
     private String cspNonce = null;
@@ -262,10 +263,23 @@ public abstract class AbstractTransaction implements Transaction, TransactionIde
     }
 
     @Override
+    public void markAborted(String reason) {
+        if (this.abortReason == null && reason != null && !reason.isBlank()) {
+            this.abortReason = reason;
+        }
+    }
+
+    @Override
+    public String getAbortReason() {
+        return abortReason;
+    }
+
+    @Override
     public void block() {
         if (session.isWhatIfMode()) {
             return;
         }
+        markAborted("block");
 
         if (log.isDebugEnabled()) {
             logHeaders();
@@ -348,6 +362,7 @@ public abstract class AbstractTransaction implements Transaction, TransactionIde
 
     @Override
     public void noContent() {
+        markAborted("no_content");
         if (log.isDebugEnabled()) {
             logHeaders();
         }
@@ -363,6 +378,7 @@ public abstract class AbstractTransaction implements Transaction, TransactionIde
         if (session.isWhatIfMode()) {
             return;
         }
+        markAborted("redirect");
         if (log.isDebugEnabled()) {
             logHeaders();
         }

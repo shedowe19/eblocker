@@ -109,7 +109,7 @@ public class DiagnosticsReportServiceTest {
             "EBMARK-Device-Laptop-Alice", "EBMARK-DEV-001", "203.0.113.17",
             "EBMARK-List-Name", "EBMARK-list-source.example", "EBMARK-DNS", "EBMARK-DNS-RAW",
             "RAW-STATUS-LINE", "RAW-JOURNAL-LINE", "RAW-APT-RAW", "RAW-APT-TERM-RAW",
-            "EBMARK-SYSSTAT-RAW", "RAW-UNKNOWN-MARKER-42", "EBMARK-KEY-FILE-MATERIAL",
+            "RAW-SYSSTAT-RAW", "RAW-UNKNOWN-MARKER-42", "EBMARK-KEY-FILE-MATERIAL",
             "EBMARK-ONLY-PEM-MATERIAL", "RAW-ERROR-LINE", "RAW-WARN-LINE"
     };
 
@@ -142,7 +142,7 @@ public class DiagnosticsReportServiceTest {
                 .thenReturn(new JsonWebToken(SYSTEM_TOKEN, AppContext.SYSTEM, Long.MAX_VALUE, false));
 
         tmpDir = Files.createTempDirectory(null);
-        clock = new MutableClock(Instant.parse("2026-12-31T12:00:00Z"));
+        clock = new MutableClock(Instant.parse("2026-12-31T12:00:00.123456789Z"));
 
         eventService = Mockito.mock(EventService.class);
         Mockito.when(eventService.getEvents()).thenReturn(List.of(Events.serverIcapServerStarted()));
@@ -257,6 +257,7 @@ public class DiagnosticsReportServiceTest {
         Assertions.assertEquals(DiagnosticsJobState.FINISHED, reportService.getStatus().getState());
 
         PreviewResponse preview = reportService.getPreview();
+        Assertions.assertEquals("2026-12-31T12:00:00.123456789Z", preview.getManifest().getGeneratedAt());
         Assertions.assertEquals("DETAIL", preview.getProfile().name());
         Assertions.assertEquals("FULL", preview.getManifest().getScope().name());
         Assertions.assertEquals("NONE", preview.getManifest().getAnonymization().name());
@@ -266,6 +267,8 @@ public class DiagnosticsReportServiceTest {
         byte[] report = reportService.downloadReport(jobId);
         Map<String, byte[]> entries = readZip(report);
 
+        Assertions.assertTrue(text(entries.get(DiagnosticsReportBuilder.MANIFEST_ENTRY))
+                .contains("\"generatedAt\":\"2026-12-31T12:00:00.123456789Z\""));
         Assertions.assertEquals(8, entries.size());
         Assertions.assertTrue(text(entries.get(DiagnosticsReportService.CUSTOM_LISTS_ENTRY)).contains("blank_lines"));
         Assertions.assertNull(entries.get(DiagnosticsReportService.PREFIX));
@@ -275,7 +278,7 @@ public class DiagnosticsReportServiceTest {
         Assertions.assertTrue(text(entries.get(DiagnosticsReportService.NETTY_POOL_ENTRY)).contains("heap arena(s):"));
         Assertions.assertTrue(text(entries.get(DiagnosticsReportService.EVENTS_LOG_ENTRY)).contains("ICAP_SERVER_STARTED"));
         Assertions.assertTrue(text(entries.get(DiagnosticsReportBuilder.README_ENTRY)).contains("SecretGuard"));
-        Assertions.assertTrue(text(entries.get(DiagnosticsReportBuilder.MANIFEST_ENTRY)).contains("\"schemaVersion\":1"));
+        Assertions.assertTrue(text(entries.get(DiagnosticsReportBuilder.MANIFEST_ENTRY)).contains("\"schemaVersion\":2"));
 
         assertArchiveIntegrity(entries, preview);
         assertSnippetsSafe(preview);
@@ -287,6 +290,53 @@ public class DiagnosticsReportServiceTest {
         Assertions.assertThrows(NotFoundException.class, () -> reportService.downloadReport(jobId));
         Assertions.assertTrue(listDiagnosticDirs().isEmpty());
         Assertions.assertFalse(Files.exists(tmpDir.resolve("diag-raw-")));
+    }
+
+    @Test
+    public void supportProfileRedactsInjectedOsHostnameFromSyslogLogs() throws Exception {
+        String osHostname = "fixture-os-host";
+        DiagnosticsReportService serviceWithHost = new DiagnosticsReportService(REPORT_FILE, REPORT_CREATE_SCRIPT,
+                executorService, scriptRunner, tokenHandler, tmpDir.toString(), systemLogPath.toString(),
+                eventService, dataSource, clock, () -> osHostname);
+        Mockito.when(scriptRunner.runScript(Mockito.eq(REPORT_CREATE_SCRIPT), Mockito.anyString(),
+                Mockito.eq(SYSTEM_TOKEN), Mockito.eq(CLIENT_IP))).thenAnswer(invocation -> {
+            Path dir = Paths.get((String) invocation.getArgument(1));
+            Files.writeString(dir.resolve("dns-service-errors.log"),
+                    "2026-12-31T12:00:00.123Z fixture-os-host eblocker-coredns[57132]: [ERROR] lookup 203.0.113.17\n"
+                            + "2026-12-31T12:00:01.987654321Z fixture-os-host eblocker-coredns[57132]: "
+                            + "[ERROR] timeout 198.51.100.23\n",
+                    StandardCharsets.UTF_8);
+            Files.writeString(dir.resolve("journal_catalog.log"),
+                    "Dec 31 12:00:02 fixture-os-host systemd[1]: message\n", StandardCharsets.UTF_8);
+            Files.writeString(dir.resolve("eblocker-status.log"),
+                    "Created by: 192.0.2.250\nunit eblocker-icap.service running\n", StandardCharsets.UTF_8);
+            return 0;
+        });
+        Mockito.clearInvocations(executorService);
+        serviceWithHost.startGeneration(CLIENT_IP, DiagnosticsProfile.SUPPORT);
+        ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
+        Mockito.verify(executorService).execute(captor.capture());
+        captor.getValue().run();
+        DiagnosticsReportStatus status = serviceWithHost.getStatus();
+        Assertions.assertEquals(DiagnosticsJobState.FINISHED, status.getState());
+        PreviewResponse preview = serviceWithHost.getPreview();
+        byte[] archive = serviceWithHost.downloadReport(status.getJobId());
+        Map<String, byte[]> entries = readZip(archive);
+        java.util.regex.Pattern standalone = java.util.regex.Pattern.compile(
+                "(?<![A-Za-z0-9_-])" + java.util.regex.Pattern.quote(osHostname) + "(?![A-Za-z0-9_-])");
+        for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+            String text = text(entry.getValue());
+            Assertions.assertFalse(standalone.matcher(text).find(), entry.getKey() + " leaked OS hostname");
+        }
+        String dnsErrors = text(entries.get(DiagnosticsReportService.PREFIX + "dns-service-errors.log"));
+        Assertions.assertNotNull(dnsErrors);
+        Assertions.assertTrue(dnsErrors.matches("(?s).*host-\\d+ eblocker-coredns\\[57132\\]:.*"), dnsErrors);
+        Assertions.assertFalse(standalone.matcher(dnsErrors).find());
+        Assertions.assertTrue(preview.getManifest().getRedactionCounts().get("host") >= 3);
+        Assertions.assertEquals(0, preview.getManifest().getWithheld().stream()
+                .filter(w -> SectionPlanner.REASON_VERIFICATION_FAILED.equals(w.getReason())).count());
+        String previewJson = new String(JsonHttpSerializer.standard().serialize(preview), StandardCharsets.UTF_8);
+        Assertions.assertFalse(standalone.matcher(previewJson).find(), previewJson);
     }
 
     @Test
@@ -345,7 +395,7 @@ public class DiagnosticsReportServiceTest {
     }
 
     @Test
-    public void shortProfileIsFailClosedAndContainsNoRawContent() throws Exception {
+    public void shortProfileContainsOnlySafeSummariesAndNoRawContent() throws Exception {
         installFixture();
         PreviewResponse preview = generateAndPreview(DiagnosticsProfile.SHORT);
         byte[] archive = downloadCurrent();
@@ -365,11 +415,13 @@ public class DiagnosticsReportServiceTest {
         Assertions.assertTrue(names.contains(DiagnosticsReportService.PREFIX + "devices.json"));
         Assertions.assertTrue(names.contains(DiagnosticsReportService.PREFIX + "iptables.txt"));
         Assertions.assertTrue(names.contains(DiagnosticsReportService.PREFIX + "custom-list-diagnostics.tsv"));
+        Assertions.assertTrue(names.contains(DiagnosticsReportService.PREFIX + "eblocker-status.log"));
+        Assertions.assertTrue(names.contains(DiagnosticsReportService.PREFIX + "dns-settings.json"));
         Assertions.assertTrue(names.contains(DiagnosticsReportService.SYSTEM_LOG_ENTRY));
-        Assertions.assertFalse(names.contains(DiagnosticsReportService.PREFIX + "eblocker-status.log"));
         Assertions.assertFalse(names.contains(DiagnosticsReportService.PREFIX + "journal_catalog.log"));
-        Assertions.assertFalse(names.contains(DiagnosticsReportService.PREFIX + "dns-settings.json"));
+        Assertions.assertFalse(names.contains(DiagnosticsReportService.PREFIX + "last.txt"));
         Assertions.assertFalse(names.contains(DiagnosticsReportService.PREFIX + "apt/history.log"));
+        Assertions.assertFalse(names.contains(DiagnosticsReportService.PREFIX + "apt/term.log"));
         Assertions.assertFalse(names.contains(DiagnosticsReportService.PREFIX + "sysstat/sa01"));
         Assertions.assertFalse(names.contains(DiagnosticsReportService.PREFIX + "unknown.bin"));
         Assertions.assertFalse(names.contains(DiagnosticsReportService.PREFIX + "private.key"));
@@ -386,22 +438,30 @@ public class DiagnosticsReportServiceTest {
                 .contains("UNIVERSAL_RULE\t1"));
         Assertions.assertTrue(text(entries.get(DiagnosticsReportService.PREFIX + "iptables.txt"))
                 .contains("rules: 1"));
+        Assertions.assertTrue(text(entries.get(DiagnosticsReportService.PREFIX + "eblocker-status.log"))
+                .contains("date: 2026-12-31"));
+        Assertions.assertTrue(text(entries.get(DiagnosticsReportService.PREFIX + "eblocker-status.log"))
+                .contains("raw_content: withheld"));
+        Assertions.assertTrue(text(entries.get(DiagnosticsReportService.PREFIX + "dns-settings.json"))
+                .contains("resolvers: 1"));
         Assertions.assertTrue(text(entries.get(DiagnosticsReportService.SYSTEM_LOG_ENTRY))
                 .contains("error_lines: 1"));
         Assertions.assertTrue(text(entries.get(DiagnosticsReportService.SYSTEM_LOG_ENTRY))
                 .contains("warn_lines: 1"));
 
         assertStatus(preview, DiagnosticsReportService.PREFIX + "eblocker-status.log",
-                SectionStatus.Status.WITHHELD);
+                SectionStatus.Status.SUMMARY);
         assertStatus(preview, DiagnosticsReportService.PREFIX + "devices.json", SectionStatus.Status.SUMMARY);
-        assertStatus(preview, DiagnosticsReportService.PREFIX + "journal_catalog.log", SectionStatus.Status.WITHHELD);
+        assertStatus(preview, DiagnosticsReportService.PREFIX + "dns-settings.json", SectionStatus.Status.SUMMARY);
+        assertStatus(preview, DiagnosticsReportService.PREFIX + "journal_catalog.log",
+                SectionStatus.Status.WITHHELD);
         assertStatus(preview, DiagnosticsReportService.PREFIX + "network-packet-info.log",
                 SectionStatus.Status.INCLUDED);
         assertStatus(preview, DiagnosticsReportService.PREFIX + "sysstat/sa01", SectionStatus.Status.WITHHELD);
         assertStatus(preview, DiagnosticsReportService.PREFIX + "unknown.bin", SectionStatus.Status.WITHHELD);
         assertStatus(preview, DiagnosticsReportService.PREFIX + "private.key", SectionStatus.Status.WITHHELD);
-        assertWithheldReason(preview, "eblocker-diagnostics-report/eblocker-status.log",
-                SectionPlanner.REASON_PENDING_REDACTION);
+        assertWithheldReason(preview, "eblocker-diagnostics-report/journal_catalog.log",
+                SectionPlanner.REASON_WITHHELD);
         assertWithheldReason(preview, "eblocker-diagnostics-report/sysstat/sa01",
                 SectionPlanner.REASON_WITHHELD);
         assertWithheldReason(preview, "eblocker-diagnostics-report/unknown.bin",
@@ -410,19 +470,22 @@ public class DiagnosticsReportServiceTest {
                 SectionPlanner.REASON_KEY_MATERIAL);
         assertWithheldReason(preview, "eblocker-diagnostics-report/only-pem.log",
                 SectionPlanner.REASON_KEY_MATERIAL);
+        Assertions.assertFalse(preview.getManifest().getWithheld().stream()
+                .anyMatch(w -> SectionPlanner.REASON_PENDING_REDACTION.equals(w.getReason())));
 
         Assertions.assertTrue(preview.getManifest().getRedactionCounts().get("secrets") > 0);
-        Assertions.assertTrue(preview.getWarnings().stream().anyMatch(w -> w.contains("pending")));
+        Assertions.assertTrue(preview.getWarnings().stream().anyMatch(w -> w.contains("Withheld entries")));
         Assertions.assertTrue(preview.getWarnings().stream().anyMatch(w -> w.contains("SecretGuard")));
 
         assertArchiveIntegrity(entries, preview);
         assertSnippetsSafe(preview, concat(RAW_MARKERS, SECRET_VALUES));
         assertNoForbiddenInJson(preview, concat(RAW_MARKERS, SECRET_VALUES));
+        assertNoMarkerEverywhere(entries, archive, preview, "EBMARK-");
         Assertions.assertTrue(text(entries.get(DiagnosticsReportBuilder.README_ENTRY)).contains("SHORT"));
     }
 
     @Test
-    public void supportProfileIsFailClosedAndContainsNoRawContent() throws Exception {
+    public void supportProfileRedactsSensitiveDataAndWithholdsTheRest() throws Exception {
         installFixture();
         PreviewResponse preview = generateAndPreview(DiagnosticsProfile.SUPPORT);
         byte[] archive = downloadCurrent();
@@ -433,33 +496,53 @@ public class DiagnosticsReportServiceTest {
         Assertions.assertEquals(DiagnosticsProfile.SUPPORT, preview.getProfile());
         Assertions.assertEquals("EXTENDED", preview.getManifest().getScope().name());
         Assertions.assertEquals("PSEUDONYMIZE", preview.getManifest().getAnonymization().name());
-        Assertions.assertEquals(4, entries.size());
+        Assertions.assertEquals(15, entries.size());
         Assertions.assertTrue(entries.containsKey(DiagnosticsReportBuilder.README_ENTRY));
         Assertions.assertTrue(entries.containsKey(DiagnosticsReportBuilder.MANIFEST_ENTRY));
         Assertions.assertTrue(entries.containsKey(DiagnosticsReportService.PREFIX + "network-packet-info.log"));
         Assertions.assertTrue(entries.containsKey(DiagnosticsReportService.NETTY_POOL_ENTRY));
-        Assertions.assertFalse(entries.containsKey(DiagnosticsReportService.PREFIX + "eblocker-status.log"));
-        Assertions.assertFalse(entries.containsKey(DiagnosticsReportService.PREFIX + "devices.json"));
-        Assertions.assertFalse(entries.containsKey(DiagnosticsReportService.SYSTEM_LOG_ENTRY));
+        Assertions.assertTrue(entries.containsKey(DiagnosticsReportService.PREFIX + "eblocker-status.log"));
+        Assertions.assertTrue(entries.containsKey(DiagnosticsReportService.PREFIX + "devices.json"));
+        Assertions.assertTrue(entries.containsKey(DiagnosticsReportService.PREFIX + "iptables.txt"));
+        Assertions.assertTrue(entries.containsKey(DiagnosticsReportService.PREFIX + "journal_catalog.log"));
+        Assertions.assertTrue(entries.containsKey(DiagnosticsReportService.SYSTEM_LOG_ENTRY));
+        Assertions.assertTrue(entries.containsKey(DiagnosticsReportService.PREFIX + "apt/history.log"));
+        Assertions.assertFalse(entries.containsKey(DiagnosticsReportService.PREFIX + "sysstat/sa01"));
+        Assertions.assertFalse(entries.containsKey(DiagnosticsReportService.PREFIX + "unknown.bin"));
+        Assertions.assertFalse(entries.containsKey(DiagnosticsReportService.PREFIX + "private.key"));
+        Assertions.assertFalse(entries.containsKey(DiagnosticsReportService.PREFIX + "only-pem.log"));
 
-        assertNoForbiddenInArchive(entries, RAW_MARKERS);
+        // No EBMARK marker and no secret survives anywhere (archive entries, raw ZIP bytes,
+        // manifest, README, preview JSON). Non-sensitive raw log lines remain redacted-safe.
         assertNoForbiddenInArchive(entries, SECRET_VALUES);
-        Assertions.assertFalse(anyEntryContains(entries, "EBMARK-"));
+        assertNoMarkerEverywhere(entries, archive, preview, "EBMARK-");
+        assertNoForbiddenInArchive(entries, new String[]{"EBMARK-Device-Laptop-Alice", "EBMARK-DEV-001",
+                "203.0.113.17", "EBMARK-List-Name", "EBMARK-list-source.example", "EBMARK-DNS", "EBMARK-DNS-RAW",
+                "EBMARK-JOURNAL-TOKEN", CLIENT_IP});
+        Assertions.assertFalse(anyEntryContains(entries, "203.0.113.17"));
+        Assertions.assertFalse(anyEntryContains(entries, CLIENT_IP));
+
+        String status = text(entries.get(DiagnosticsReportService.PREFIX + "eblocker-status.log"));
+        Assertions.assertTrue(status.contains("Created by: client-1"), status);
+        Assertions.assertTrue(status.contains("Gateway: gw-1"), status);
+        Assertions.assertTrue(status.contains("RAW-STATUS-LINE"), status);
+        Assertions.assertTrue(text(entries.get(DiagnosticsReportService.PREFIX + "devices.json"))
+                .contains("\"name\":\"device-1\""), text(entries.get(DiagnosticsReportService.PREFIX + "devices.json")));
+        Assertions.assertTrue(text(entries.get(DiagnosticsReportService.PREFIX + "devices.json"))
+                .contains("net-"), text(entries.get(DiagnosticsReportService.PREFIX + "devices.json")));
 
         assertStatus(preview, DiagnosticsReportService.PREFIX + "eblocker-status.log",
-                SectionStatus.Status.WITHHELD);
-        assertStatus(preview, DiagnosticsReportService.PREFIX + "devices.json", SectionStatus.Status.WITHHELD);
-        assertStatus(preview, DiagnosticsReportService.PREFIX + "iptables.txt", SectionStatus.Status.WITHHELD);
-        assertStatus(preview, DiagnosticsReportService.SYSTEM_LOG_ENTRY, SectionStatus.Status.WITHHELD);
+                SectionStatus.Status.REDACTED);
+        assertStatus(preview, DiagnosticsReportService.PREFIX + "devices.json", SectionStatus.Status.REDACTED);
+        assertStatus(preview, DiagnosticsReportService.PREFIX + "iptables.txt", SectionStatus.Status.REDACTED);
+        assertStatus(preview, DiagnosticsReportService.PREFIX + "journal_catalog.log",
+                SectionStatus.Status.REDACTED);
+        assertStatus(preview, DiagnosticsReportService.SYSTEM_LOG_ENTRY, SectionStatus.Status.REDACTED);
         assertStatus(preview, DiagnosticsReportService.PREFIX + "network-packet-info.log",
                 SectionStatus.Status.INCLUDED);
         assertStatus(preview, DiagnosticsReportService.PREFIX + "sysstat/sa01", SectionStatus.Status.WITHHELD);
         assertStatus(preview, DiagnosticsReportService.PREFIX + "unknown.bin", SectionStatus.Status.WITHHELD);
         assertStatus(preview, DiagnosticsReportService.PREFIX + "private.key", SectionStatus.Status.WITHHELD);
-        assertWithheldReason(preview, "eblocker-diagnostics-report/eblocker-status.log",
-                SectionPlanner.REASON_PENDING_REDACTION);
-        assertWithheldReason(preview, "eblocker-diagnostics-report/devices.json",
-                SectionPlanner.REASON_PENDING_REDACTION);
         assertWithheldReason(preview, "eblocker-diagnostics-report/sysstat/sa01",
                 SectionPlanner.REASON_WITHHELD);
         assertWithheldReason(preview, "eblocker-diagnostics-report/unknown.bin",
@@ -468,7 +551,8 @@ public class DiagnosticsReportServiceTest {
                 SectionPlanner.REASON_KEY_MATERIAL);
 
         Assertions.assertTrue(preview.getManifest().getRedactionCounts().get("secrets") > 0);
-        Assertions.assertTrue(preview.getWarnings().stream().anyMatch(w -> w.contains("pending")));
+        Assertions.assertTrue(preview.getManifest().getRedactionCounts().get("ipv4") > 0);
+        Assertions.assertTrue(preview.getWarnings().stream().anyMatch(w -> w.contains("500 lines")));
         assertArchiveIntegrity(entries, preview);
         assertSnippetsSafe(preview, concat(RAW_MARKERS, SECRET_VALUES));
         assertNoForbiddenInJson(preview, concat(RAW_MARKERS, SECRET_VALUES));
@@ -527,6 +611,9 @@ public class DiagnosticsReportServiceTest {
         // Preview snippets never contain raw content, not even in DETAIL
         assertSnippetsSafe(preview, concat(RAW_MARKERS, SECRET_VALUES));
         assertNoForbiddenInJson(preview, concat(RAW_MARKERS, SECRET_VALUES));
+        Assertions.assertFalse(serializePreview(preview).contains("EBMARK-"));
+        Assertions.assertFalse(text(entries.get(DiagnosticsReportBuilder.MANIFEST_ENTRY)).contains("EBMARK-"));
+        Assertions.assertFalse(text(entries.get(DiagnosticsReportBuilder.README_ENTRY)).contains("EBMARK-"));
         Assertions.assertTrue(text(entries.get(DiagnosticsReportBuilder.README_ENTRY)).contains("DETAIL"));
         Assertions.assertTrue(text(entries.get(DiagnosticsReportBuilder.README_ENTRY)).contains("WARNING"));
     }
@@ -591,6 +678,21 @@ public class DiagnosticsReportServiceTest {
         Assertions.assertEquals(1, listDiagnosticDirs().size());
         fifthRunnable.run();
         Assertions.assertThrows(NotFoundException.class, () -> reportService.downloadReport(fourth.getJobId()));
+    }
+
+    @Test
+    public void cancelIfJobOnlyCancelsMatchingJob() throws Exception {
+        Runnable runnable = startAndCapture(DiagnosticsProfile.SHORT);
+        DiagnosticsReportStatus status = reportService.getStatus();
+        Assertions.assertFalse(reportService.cancelIfJob("other-job"));
+        Assertions.assertFalse(reportService.cancelIfJob(null));
+        Assertions.assertEquals(DiagnosticsJobState.RUNNING, reportService.getStatus().getState());
+        Assertions.assertTrue(reportService.cancelIfJob(status.getJobId()));
+        Assertions.assertEquals(DiagnosticsJobState.CANCELLED, reportService.getStatus().getState());
+        Assertions.assertTrue(reportService.cancelIfJob(status.getJobId()));
+        Assertions.assertEquals(DiagnosticsJobState.CANCELLED, reportService.getStatus().getState());
+        runnable.run();
+        Assertions.assertEquals(DiagnosticsJobState.CANCELLED, reportService.getStatus().getState());
     }
 
     @Test
@@ -717,11 +819,11 @@ public class DiagnosticsReportServiceTest {
             Files.writeString(dir.resolve("network-packet-info.log"),
                     "Ip:\n    1 total packets received\n", StandardCharsets.UTF_8);
             Path apt = Files.createDirectories(dir.resolve("apt"));
-            Files.writeString(apt.resolve("history.log"), "Start-Date: 2026-12-31 EBMARK-APT-RAW\n",
+            Files.writeString(apt.resolve("history.log"), "Start-Date: 2026-12-31 RAW-APT-RAW\n",
                     StandardCharsets.UTF_8);
-            Files.writeString(apt.resolve("term.log"), "EBMARK-APT-TERM-RAW\n", StandardCharsets.UTF_8);
+            Files.writeString(apt.resolve("term.log"), "RAW-APT-TERM-RAW\n", StandardCharsets.UTF_8);
             Path sysstat = Files.createDirectories(dir.resolve("sysstat"));
-            Files.write(sysstat.resolve("sa01"), "EBMARK-SYSSTAT-RAW".getBytes(StandardCharsets.UTF_8));
+            Files.write(sysstat.resolve("sa01"), "RAW-SYSSTAT-RAW".getBytes(StandardCharsets.UTF_8));
             Files.writeString(dir.resolve("unknown.bin"), "RAW-UNKNOWN-MARKER-42\n", StandardCharsets.UTF_8);
             Files.writeString(dir.resolve("private.key"),
                     "-----BEGIN PRIVATE KEY-----\nEBMARK-KEY-FILE-MATERIAL\n-----END PRIVATE KEY-----\n",
@@ -851,7 +953,7 @@ public class DiagnosticsReportServiceTest {
         Assertions.assertNotNull(manifestBytes);
         String manifestJson = new String(manifestBytes, StandardCharsets.UTF_8);
         JsonNode root = new ObjectMapper().readTree(manifestJson);
-        Assertions.assertEquals(1, root.get("schemaVersion").asInt());
+        Assertions.assertEquals(DiagnosticsManifest.CURRENT_SCHEMA_VERSION, root.get("schemaVersion").asInt());
         String manifestSha = root.get("manifestSha256").asText();
         String marker = "\"manifestSha256\":\"" + manifestSha + "\"";
         Assertions.assertTrue(manifestJson.contains(marker), "manifestSha256 field not serialized as expected");
@@ -895,6 +997,19 @@ public class DiagnosticsReportServiceTest {
         for (WithheldEntry withheld : preview.getManifest().getWithheld()) {
             Assertions.assertTrue(sectionPaths.contains(withheld.getEntryPath()), withheld.getEntryPath());
         }
+    }
+
+    private void assertNoMarkerEverywhere(Map<String, byte[]> entries, byte[] archive,
+                                          PreviewResponse preview, String marker) {
+        for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+            String utf8 = new String(entry.getValue(), StandardCharsets.UTF_8);
+            String latin1 = new String(entry.getValue(), StandardCharsets.ISO_8859_1);
+            Assertions.assertFalse(utf8.contains(marker) || latin1.contains(marker),
+                    entry.getKey() + " contains " + marker);
+        }
+        Assertions.assertFalse(new String(archive, StandardCharsets.ISO_8859_1).contains(marker),
+                "raw ZIP bytes contain " + marker);
+        Assertions.assertFalse(serializePreview(preview).contains(marker), "preview JSON contains " + marker);
     }
 
     // Reads a binary zip file from bytes, verifies CRC-32 per entry, returns entry bytes.

@@ -130,6 +130,14 @@ jobs:
           bash tests/ci/test-developer-scripts.sh
           bash tests/ci/test-apply-network-configuration.sh
 
+      - name: Test tor-probe helper watchdog ownership
+        shell: bash
+        run: sudo bash tests/ci/test-tor-probe-watchdog.sh
+
+      - name: Test tor-probe helper probe ingress firewall
+        shell: bash
+        run: sudo bash tests/ci/test-tor-probe-ingress.sh
+
       - name: Test updater scripts
         shell: bash
         run: |
@@ -152,6 +160,36 @@ jobs:
           mvn -B -ntp verify 2>&1 | tee /tmp/ci-reports/mvn-verify.log || status=$?
           printf '%s\n' "$status" > /tmp/ci-reports/mvn-verify.exit
           exit "$status"
+
+      - name: Verify diagnostics anonymization fixtures with independent scanner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ci-reports
+          python3 -B -m unittest discover -s tools/diagnostics-anonymization-scan -p 'test_*.py'
+          status=0
+          mvn -B -ntp -pl eblocker-icapserver \
+            -Dtest=DiagnosticsAnonymizationProfileTest \
+            -Ddiagnostics.export.dir=target/diagnostics-anonymization \
+            test 2>&1 | tee /tmp/ci-reports/mvn-diagnostics-anonymization.log || status=$?
+          if [ "$status" -ne 0 ]; then
+            printf '%s\n' "$status" > /tmp/ci-reports/mvn-diagnostics-anonymization.exit
+            exit "$status"
+          fi
+          python3 -B tools/diagnostics-anonymization-scan/scan_archive.py \
+            --rules tools/diagnostics-anonymization-scan/rules.json \
+            --export-dir eblocker-icapserver/target/diagnostics-anonymization \
+            --report-dir eblocker-icapserver/target/diagnostics-anonymization/scan
+
+      - name: Upload diagnostics anonymization scan report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: diagnostics-anonymization-scan
+          path: |
+            eblocker-icapserver/target/diagnostics-anonymization/scan/scan-report.json
+            eblocker-icapserver/target/diagnostics-anonymization/scan/scan-report.md
+          if-no-files-found: warn
 
       - name: Verify eblocker-icapserver package contains TLS forwarder and QUIC proxy
         shell: bash

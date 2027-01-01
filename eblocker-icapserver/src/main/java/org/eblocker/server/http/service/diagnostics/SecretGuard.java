@@ -22,7 +22,7 @@ public final class SecretGuard {
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern AUTHORIZATION_BEARER = Pattern.compile(
-            "(?i)(Authorization\\s*:\\s*Bearer\\s+)(?!\\[excluded-secret\\])([^\\s\"']+)");
+            "(?i)(Authorization\\s*:\\s*(?:Bearer|Basic)\\s+)(?!\\[excluded-secret\\])([^\\s\"']+)");
 
     private static final Pattern JWT = Pattern.compile(
             "\\beyJ[A-Za-z0-9_-]*\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
@@ -35,6 +35,11 @@ public final class SecretGuard {
             "client[\\s_-]*secret",
             "device[\\s_-]*registration[\\s_-]*(?:key|secret|token)",
             "registration[\\s_-]*(?:secret|key|token)",
+            "device[\\s_-]*credentials",
+            "license[\\s_-]*credentials",
+            "key[\\s_-]*store[\\s_-]*password",
+            "keystore[\\s_-]*password",
+            "api[\\s_-]*secret",
             "device[\\s_-]*secret",
             "license[\\s_-]*(?:key|secret)",
             "wpa[\\s_-]*passphrase",

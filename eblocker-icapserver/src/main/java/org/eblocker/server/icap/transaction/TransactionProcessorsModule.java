@@ -54,6 +54,7 @@ import org.eblocker.server.icap.transaction.processor.SetBaseUrlProcessor;
 import org.eblocker.server.icap.transaction.processor.SetDntHeaderProcessor;
 import org.eblocker.server.icap.transaction.processor.SetInjectionsProcessor;
 import org.eblocker.server.icap.transaction.processor.SuccessfulSSLDetector;
+import org.eblocker.server.icap.transaction.processor.TemporaryExceptionProcessor;
 import org.eblocker.server.icap.transaction.processor.TrackingBlockerProcessor;
 import org.eblocker.server.icap.transaction.processor.UpstreamTlsForwarderProcessor;
 import org.eblocker.server.icap.transaction.processor.UserAgentSpoofProcessor;
@@ -93,7 +94,8 @@ public class TransactionProcessorsModule extends AbstractModule {
                                                            SuccessfulSSLDetector successfulSSLDetector,
                                                            CaptivePortalCheckProcessor captivePortalCheckProcessor,
                                                            HttpsShieldRequestProcessor httpsShieldRequestProcessor,
-                                                           HttpsShieldMediaAdblockRequestProcessor httpsShieldMediaAdblockRequestProcessor) {
+                                                           HttpsShieldMediaAdblockRequestProcessor httpsShieldMediaAdblockRequestProcessor,
+                                                           TemporaryExceptionProcessor temporaryExceptionProcessor) {
         return Arrays.asList(
                 successfulSSLDetector,
                 sessionProcessor,
@@ -105,6 +107,7 @@ public class TransactionProcessorsModule extends AbstractModule {
                 redirectToInternalWebsiteProcessor,
                 malwareFilterProcessor,
                 malwarePatternFilterProcessor,
+                temporaryExceptionProcessor,
                 forwardDecisionProcessor,
                 userAgentSpoofProcessor,
                 patternFilterStatisticsProcessor,

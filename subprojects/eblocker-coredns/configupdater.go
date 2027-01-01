@@ -124,6 +124,7 @@ type DnsServerConfig struct {
 	ResolverConfigs           map[string]ResolverConfig
 	SecureDns                 *SecureDnsConfig
 	ResolverConfigNameByIp    map[string]string
+	StrictTorBlockedIps       []string
 	LocalDnsRecords           []LocalDnsRecord
 	LocalDnsZones             []LocalDnsZone
 	FilteredPeers             []string
@@ -583,6 +584,9 @@ func generateCorefile(hostsFile string, dnsConfig DnsServerConfig) (string, erro
 		resolverNames = append(resolverNames, mode)
 	}
 	slices.Sort(resolverNames)
+	if len(nonEmptyStrings(dnsConfig.StrictTorBlockedIps)) > 0 {
+		fmt.Fprintf(&buf, "(resolver_%s) {\n\t# strict Tor outage: rcode REFUSED\n\tstrictrefuse\n}\n", torStrictBlockedResolver)
+	}
 	for _, name := range resolverNames {
 		if name == "dot" || name == "doh" {
 			if dnsConfig.SecureDns.ValidateDnssec {
@@ -981,6 +985,21 @@ func writeSecureForward(file io.Writer, serverBlock string, upstreams []string, 
 	fmt.Fprint(file, "}\n")
 }
 
+const torStrictBlockedResolver = "tor_strict_blocked"
+
+func nonEmptyStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			result = append(result, strings.TrimSpace(value))
+		}
+	}
+	return result
+}
+
 func getFilterConfigs(resolverNames []string, dnsConfig DnsServerConfig) []FilterConfig {
 	capacity := 3 * len(resolverNames)
 	cfgs := make([]FilterConfig, 0, capacity)
@@ -998,6 +1017,16 @@ func getFilterConfigs(resolverNames []string, dnsConfig DnsServerConfig) []Filte
 	for ip := range dnsConfig.ResolverConfigNameByIp {
 		if ip2action[ip] == "" {
 			ip2action[ip] = "pass"
+		}
+	}
+	blockedIps := nonEmptyStrings(dnsConfig.StrictTorBlockedIps)
+	if len(blockedIps) > 0 {
+		// Strict Tor clients in outage must be answered REFUSED without any
+		// forward, overriding whatever resolver mapping exists for their IP.
+		resolverNames = append(slices.Clone(resolverNames), torStrictBlockedResolver)
+		for _, ip := range blockedIps {
+			ip2action[ip] = "pass"
+			ip2resolver[ip] = torStrictBlockedResolver
 		}
 	}
 	// map filtered peers to the default resolver (unless mapped already)

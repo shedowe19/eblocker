@@ -2,6 +2,7 @@ import { reactive } from 'vue';
 import { ApiError, type ApiResponse } from '../../shared/api/http';
 import type { AdminApiClient } from './AdminApi';
 import type { Logger } from '../logger';
+import { extractFilename } from './FileDownloadService';
 
 export const DEVELOPER_STATUS_PATH = '/api/adminconsole/developer/status';
 export const DEVELOPER_ACTIVATE_PATH = '/api/adminconsole/developer/activate';
@@ -30,7 +31,17 @@ export const DEVELOPER_WIREGUARD_MODE_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/m
 export const DEVELOPER_WIREGUARD_PREFLIGHT_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/preflight';
 export const DEVELOPER_WIREGUARD_ENDPOINT_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/endpoint';
 export const DEVELOPER_WIREGUARD_PEERS_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/peers';
+export const DEVELOPER_WIREGUARD_AUTHORIZATION_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/authorization';
+export const DEVELOPER_WIREGUARD_AUTHORIZATION_DEVICES_PATH = DEVELOPER_WIREGUARD_AUTHORIZATION_PATH + '/devices';
+export const DEVELOPER_WIREGUARD_AUTHORIZATION_USERS_PATH = DEVELOPER_WIREGUARD_AUTHORIZATION_PATH + '/users';
 export const DEVELOPER_WIREGUARD_RESET_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/reset';
+
+export const DEVELOPER_WIREGUARD_PROVIDER_BASE_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/provider';
+export const DEVELOPER_WIREGUARD_PROVIDER_STATUS_PATH = DEVELOPER_WIREGUARD_PROVIDER_BASE_PATH + '/status';
+export const DEVELOPER_WIREGUARD_PROVIDER_PROFILES_PATH = DEVELOPER_WIREGUARD_PROVIDER_BASE_PATH + '/profiles';
+export const DEVELOPER_WIREGUARD_PROVIDER_IMPORT_PATH = DEVELOPER_WIREGUARD_PROVIDER_PROFILES_PATH + '/import';
+export const DEVELOPER_WIREGUARD_PROVIDER_PREFLIGHT_PATH = DEVELOPER_WIREGUARD_PROVIDER_BASE_PATH + '/preflight';
+export const DEVELOPER_WIREGUARD_PROVIDER_RESET_PATH = DEVELOPER_WIREGUARD_PROVIDER_BASE_PATH + '/reset';
 
 export const SSL_CA_DOWNLOAD_PATH = '/api/ssl/caCertificate.crt';
 export const SSL_CA_FIREFOX_DOWNLOAD_PATH = '/api/ssl/firefox/caCertificate.crt';
@@ -205,6 +216,8 @@ export interface WireGuardServerStatus {
     runtime?: WireGuardStatus | null;
     serverPublicKey?: string | null;
     peerCount?: number;
+    authorizedPeerCount?: number;
+    deniedPeerCount?: number;
     lastError?: string | null;
     ipv6?: WireGuardIpv6Status;
     capabilities?: WireGuardCapabilities;
@@ -241,11 +254,50 @@ export interface WireGuardPeer {
     name?: string;
     publicKey?: string;
     allowedIp?: string;
+    allowedIp6?: string | null;
     deviceId?: string | null;
     allowLanAccess?: boolean;
     tunnelMode?: string;
     customAllowedIps?: string[];
     resolvedAllowedIps?: string[];
+    authorized?: boolean;
+    authorizationReason?: string | null;
+    assignedUserId?: number | null;
+}
+
+export const WIREGUARD_AUTHORIZATION_REASONS = [
+    'UNBOUND',
+    'ALLOWED',
+    'ALLOWED_NO_ASSIGNED_USER',
+    'GLOBAL_DISABLED',
+    'DEVICE_DISABLED',
+    'DEVICE_NOT_FOUND',
+    'USER_NOT_FOUND',
+    'USER_INCONSISTENT',
+    'USER_DISABLED'
+] as const;
+
+export interface WireGuardDeviceAuthorization {
+    deviceId: string;
+    globalEnabled: boolean;
+    deviceEnabled: boolean;
+    deviceWireGuardEnabled: boolean;
+    assignedUserId: number | null;
+    userPermissionRequired: boolean;
+    userEnabled: boolean | null;
+    allowed: boolean;
+    reason: string;
+}
+
+export interface WireGuardAuthorizationOverview {
+    globalEnabled: boolean;
+    devices: WireGuardDeviceAuthorization[];
+}
+
+export interface WireGuardAuthorizationCheckValue {
+    allowed: number;
+    unbound: number;
+    denied: number;
 }
 
 export interface WireGuardPeerRoutingRequest {
@@ -256,6 +308,233 @@ export interface WireGuardPeerRoutingRequest {
 export interface WireGuardClientConfiguration {
     peerId?: number;
     configuration: string;
+}
+
+export type WireGuardProviderState =
+    | 'DISABLED'
+    | 'STARTING'
+    | 'CONNECTED'
+    | 'DEGRADED'
+    | 'SWITCHING'
+    | 'ERROR'
+    | 'STOPPING';
+
+export type WireGuardProviderRoutingMode = 'FULL_TUNNEL' | 'LAN_ONLY' | 'CUSTOM';
+export type WireGuardProviderDnsMode = 'PROFILE' | 'DEFAULT';
+
+export const WIREGUARD_PROVIDER_STATES: WireGuardProviderState[] = [
+    'DISABLED', 'STARTING', 'CONNECTED', 'DEGRADED', 'SWITCHING', 'ERROR', 'STOPPING'
+];
+export const WIREGUARD_PROVIDER_ROUTING_MODES: WireGuardProviderRoutingMode[] = ['FULL_TUNNEL', 'LAN_ONLY', 'CUSTOM'];
+export const WIREGUARD_PROVIDER_DNS_MODES: WireGuardProviderDnsMode[] = ['PROFILE', 'DEFAULT'];
+
+export const WIREGUARD_PROVIDER_SECRET_MASK = '************';
+export const WIREGUARD_PROVIDER_MAX_BODY_BYTES = 64 * 1024;
+export const WIREGUARD_PROVIDER_MAX_NAME_LENGTH = 64;
+export const WIREGUARD_PROVIDER_MAX_DESCRIPTION_LENGTH = 256;
+export const WIREGUARD_PROVIDER_MAX_ADDRESSES = 8;
+export const WIREGUARD_PROVIDER_MAX_DNS_SERVERS = 4;
+export const WIREGUARD_PROVIDER_MAX_PEERS = 8;
+export const WIREGUARD_PROVIDER_MIN_MTU = 1280;
+export const WIREGUARD_PROVIDER_MAX_MTU = 1500;
+export const WIREGUARD_PROVIDER_DEFAULT_MTU_IPV4 = 1420;
+export const WIREGUARD_PROVIDER_DEFAULT_MTU_IPV6 = 1280;
+export const WIREGUARD_PROVIDER_LAN_ONLY_IPV4 = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16'];
+export const WIREGUARD_PROVIDER_LAN_ONLY_IPV6 = ['fc00::/7', 'fe80::/10'];
+export const WIREGUARD_PROVIDER_KEY_PATTERN = /^[A-Za-z0-9+/]{43}=$/;
+
+export const WIREGUARD_PROVIDER_CHECK_IDS = [
+    'developer_mode', 'server_mode_exclusion', 'profile_validation', 'endpoint_resolution',
+    'wireguard_helper', 'wireguard_module', 'wireguard_tools', 'ipv4_runtime', 'mtu',
+    'dns_mode', 'dns_runtime', 'dns_leak_risk', 'device_conflicts', 'ipv6_feature',
+    'ipv6_forwarding', 'ipv6_nat66', 'ipv6_dns', 'ipv6_readiness', 'openvpn_mobile',
+    'fwmark_available', 'stale_wg1'
+];
+
+export interface WireGuardProviderCapabilities {
+    phase?: string;
+    ipv4Tunnel?: boolean;
+    ipv6Tunnel?: boolean;
+    dnsResolver?: boolean;
+    dnsLeakValidation?: boolean;
+    killSwitchPolicy?: boolean;
+    degradedRetry?: boolean;
+    profileSwitching?: boolean;
+    deviceAssignment?: boolean;
+    clientConfigExport?: boolean;
+    deferred?: string[];
+}
+
+export interface WireGuardProviderHelperStatus {
+    iface?: string;
+    wg?: string;
+    peers?: number;
+    error?: string | null;
+    moduleAvailable?: boolean;
+    toolsAvailable?: boolean;
+    peerTelemetry?: Array<{
+        publicKey?: string;
+        latestHandshakeEpochSeconds?: number;
+        rxBytes?: number;
+        txBytes?: number;
+    }>;
+}
+
+export interface WireGuardProviderStatus {
+    state: string;
+    enabled?: boolean;
+    activeProfileId?: number | null;
+    activeProfileName?: string | null;
+    interfaceName?: string | null;
+    route?: number | null;
+    addresses: string[];
+    endpointHost?: string | null;
+    endpointResolvedIp?: string | null;
+    endpointPort?: number | null;
+    latestHandshakeEpochSeconds?: number | null;
+    latestHandshakeAgeSeconds?: number | null;
+    rxBytes?: number;
+    txBytes?: number;
+    guardActive?: boolean;
+    killSwitchActive?: boolean;
+    killSwitchConfigured?: boolean;
+    ipv6Blocked?: boolean;
+    assignedDeviceIds: string[];
+    dnsMode?: string | null;
+    dnsResolverAttached?: boolean;
+    lastError?: string | null;
+    serverMode?: string | null;
+    retryAttempt?: number;
+    retryInSeconds?: number | null;
+    helper?: WireGuardProviderHelperStatus | null;
+    capabilities?: WireGuardProviderCapabilities;
+}
+
+export interface WireGuardProviderPeerView {
+    publicKey?: string;
+    hasPresharedKey?: boolean;
+    endpoint?: string;
+    port?: number;
+    persistentKeepalive?: number;
+}
+
+export interface WireGuardProviderPeerInput {
+    publicKey: string;
+    presharedKey?: string;
+    clearPresharedKey?: boolean;
+    endpoint: string;
+    port: number;
+    persistentKeepalive: number;
+}
+
+export interface WireGuardProviderProfile {
+    id: number;
+    name?: string;
+    description?: string;
+    enabled?: boolean;
+    hasPrivateKey?: boolean;
+    hasPresharedKey?: boolean;
+    publicKey?: string | null;
+    addresses: string[];
+    dnsServers: string[];
+    dnsMode?: string | null;
+    mtu?: number | null;
+    effectiveMtu?: number | null;
+    routingMode?: string | null;
+    customAllowedIps: string[];
+    effectiveAllowedIps: string[];
+    killSwitch?: boolean;
+    acceptDnsLeak?: boolean;
+    deviceIds: string[];
+    peers: WireGuardProviderPeerView[];
+}
+
+export interface WireGuardProviderProfileInput {
+    name: string;
+    description: string;
+    privateKey?: string;
+    addresses: string[];
+    dnsServers: string[];
+    dnsMode?: WireGuardProviderDnsMode;
+    mtu?: number | null;
+    routingMode: WireGuardProviderRoutingMode;
+    customAllowedIps: string[];
+    killSwitch: boolean;
+    acceptDnsLeak: boolean;
+    deviceIds: string[];
+    peers: WireGuardProviderPeerInput[];
+    clearPresharedKey?: boolean;
+    force?: boolean;
+}
+
+export interface WireGuardProviderFieldError {
+    field?: string | null;
+    line?: number | null;
+    code?: string | null;
+    message?: string | null;
+}
+
+export interface WireGuardProviderImportWarning {
+    code?: string | null;
+    line?: number | null;
+    field?: string | null;
+    message?: string | null;
+}
+
+export interface WireGuardProviderImportResult {
+    valid: boolean;
+    committed: boolean;
+    errors: WireGuardProviderFieldError[];
+    warnings: WireGuardProviderImportWarning[];
+    preview?: WireGuardProviderProfile | null;
+    profile?: WireGuardProviderProfile | null;
+}
+
+export interface WireGuardProviderDeviceConflict {
+    deviceId?: string;
+    deviceName?: string;
+    reason?: string;
+}
+
+export interface WireGuardProviderPreflightReport {
+    profileId?: number | null;
+    passed?: boolean;
+    blocked?: boolean;
+    requiresConfirmation?: boolean;
+    warnings?: number;
+    error?: string | null;
+    checks: WireGuardPreflightCheck[];
+}
+
+export interface WireGuardProviderKeypairResponse {
+    profileId: number;
+    publicKey: string;
+}
+
+export interface WireGuardProviderRoutingView {
+    profileId: number;
+    routingMode?: string | null;
+    customAllowedIps: string[];
+    effectiveAllowedIps: string[];
+    effectiveMtu?: number | null;
+}
+
+export interface WireGuardProviderClientConfigView {
+    profileId: number;
+    configuration: string;
+}
+
+export interface WireGuardProviderErrorInfo {
+    key: string;
+    params: Record<string, unknown>;
+    status?: number;
+    errorCode?: string;
+    reason?: string;
+    reasonDetail?: { key: string; params?: Record<string, unknown>; checkKey?: string };
+    errors: WireGuardProviderFieldError[];
+    conflicts: WireGuardProviderDeviceConflict[];
+    preflight?: WireGuardProviderPreflightReport;
+    profileId?: number;
 }
 
 export interface DeveloperState {
@@ -292,6 +571,12 @@ const ERROR_SUFFIX_BY_CODE: Record<string, string> = {
     wireguardinvalidmode: 'WIREGUARD_INVALID_MODE',
     wireguardinvalidendpoint: 'WIREGUARD_INVALID_ENDPOINT',
     wireguardinvalidpeername: 'WIREGUARD_INVALID_PEER_NAME',
+    wireguardinvaliddevice: 'WIREGUARD_INVALID_DEVICE',
+    wireguarddevicenotfound: 'WIREGUARD_DEVICE_NOT_FOUND',
+    wireguardinvalidauthorization: 'WIREGUARD_INVALID_AUTHORIZATION',
+    wireguardusernotfound: 'WIREGUARD_USER_NOT_FOUND',
+    wireguardusersystemnotallowed: 'WIREGUARD_USER_SYSTEM_NOT_ALLOWED',
+    wireguardauthorizationfailed: 'WIREGUARD_AUTHORIZATION_FAILED',
     wireguardpeercreatefailed: 'WIREGUARD_PEER_CREATE_FAILED',
     wireguardpeerdeletefailed: 'WIREGUARD_PEER_DELETE_FAILED',
     wireguardpeerupdatefailed: 'WIREGUARD_PEER_UPDATE_FAILED',
@@ -304,7 +589,24 @@ const ERROR_SUFFIX_BY_CODE: Record<string, string> = {
     wireguardendpointsavefailed: 'WIREGUARD_ENDPOINT_SAVE_FAILED',
     wireguardinvalidtunnelmode: 'WIREGUARD_INVALID_TUNNEL_MODE',
     wireguardinvalidcustomroutes: 'WIREGUARD_INVALID_CUSTOM_ROUTES',
-    wireguardmodeswitchfailed: 'WIREGUARD_MODE_SWITCH_FAILED'
+    wireguardmodeswitchfailed: 'WIREGUARD_MODE_SWITCH_FAILED',
+    wireguardipv6prerequisitesmissing: 'WIREGUARD_IPV6_PREREQUISITES_MISSING',
+    wireguardproviderinvalidprofile: 'WIREGUARD_PROVIDER_INVALID_PROFILE',
+    wireguardprovidernotfound: 'WIREGUARD_PROVIDER_NOT_FOUND',
+    wireguardproviderserveractive: 'WIREGUARD_PROVIDER_SERVER_ACTIVE',
+    wireguardproviderprofileinvalid: 'WIREGUARD_PROVIDER_PROFILE_INVALID',
+    wireguardproviderhandshakefailed: 'WIREGUARD_PROVIDER_HANDSHAKE_FAILED',
+    wireguardproviderenablefailed: 'WIREGUARD_PROVIDER_ENABLE_FAILED',
+    wireguardproviderdisablefailed: 'WIREGUARD_PROVIDER_DISABLE_FAILED',
+    wireguardproviderkeypairfailed: 'WIREGUARD_PROVIDER_KEYPAIR_FAILED',
+    wireguardproviderdeviceconflict: 'WIREGUARD_PROVIDER_DEVICE_CONFLICT',
+    wireguardproviderprofileactive: 'WIREGUARD_PROVIDER_PROFILE_ACTIVE',
+    wireguardproviderconfirmationrequired: 'WIREGUARD_PROVIDER_CONFIRMATION_REQUIRED',
+    wireguardproviderdeviceinvalid: 'WIREGUARD_PROVIDER_DEVICE_INVALID',
+    wireguardproviderinvalidrequest: 'WIREGUARD_PROVIDER_INVALID_REQUEST',
+    wireguardproviderimportfailed: 'WIREGUARD_PROVIDER_IMPORT_FAILED',
+    wireguardprovidersavefailed: 'WIREGUARD_PROVIDER_SAVE_FAILED',
+    wireguardproviderclientconfigunavailable: 'WIREGUARD_PROVIDER_CLIENT_CONFIG_UNAVAILABLE'
 };
 
 function normalizeErrorCode(value: string): string {
@@ -467,7 +769,8 @@ const WIREGUARD_CONFLICT_CODES = [
     'mode_full_not_supported',
     'warnings_require_confirmation',
     'preflight_failed',
-    'endpoint_invalid'
+    'endpoint_invalid',
+    'wireguard_provider_active'
 ];
 
 export function normalizeWireGuardMode(value: unknown): WireGuardMode {
@@ -724,7 +1027,7 @@ export type WireGuardRouteValidationReason =
     | 'controlCharacter'
     | 'emptyEntry'
     | 'invalidEntry'
-    | 'ipv4Required';
+    | 'ambiguousFullTunnel';
 
 export interface WireGuardRouteValidationResult {
     ok: boolean;
@@ -735,9 +1038,10 @@ export interface WireGuardRouteValidationResult {
 
 /*
  * UX mirror of WireGuardCustomRouteValidator.validateAndNormalize for
- * CUSTOM routing: mixed IPv4/IPv6 CIDRs, canonical network form,
- * stable-order deduplication, at most 64 entries and 4096 input characters,
- * and at least one IPv4 CIDR in Phase 2a. The backend remains authoritative.
+ * CUSTOM routing in Phase 2b: IPv4-only, IPv6-only and mixed CIDRs are
+ * valid (including ::/0), canonical network form, stable-order
+ * deduplication, at most 64 entries and 4096 input characters. The backend
+ * remains authoritative.
  */
 export function validateWireGuardCustomRoutes(entries: unknown): WireGuardRouteValidationResult {
     const input = Array.isArray(entries) ? entries : [];
@@ -753,7 +1057,6 @@ export function validateWireGuardCustomRoutes(entries: unknown): WireGuardRouteV
         };
     }
     let totalChars = 0;
-    let hasIpv4 = false;
     const canonical: string[] = [];
     for (const raw of input) {
         if (typeof raw !== 'string') {
@@ -784,18 +1087,12 @@ export function validateWireGuardCustomRoutes(entries: unknown): WireGuardRouteV
                 params: { entry: trimmed.length > 80 ? trimmed.slice(0, 77) + '...' : trimmed }
             };
         }
-        if (normalized.indexOf('.') >= 0) {
-            hasIpv4 = true;
-        }
         if (canonical.indexOf(normalized) === -1) {
             canonical.push(normalized);
         }
     }
     if (canonical.length === 0) {
         return { ok: false, entries: [], reason: 'empty' };
-    }
-    if (!hasIpv4) {
-        return { ok: false, entries: [], reason: 'ipv4Required' };
     }
     return { ok: true, entries: canonical };
 }
@@ -810,28 +1107,56 @@ export function normalizeWireGuardEndpointType(value: unknown): WireGuardEndpoin
     return 'FIXED_IP';
 }
 
-export function isValidWireGuardEndpointHost(host: unknown): boolean {
+/*
+ * Mirrors WireGuardEndpointValidator: accepts a canonicalizable IPv4 literal,
+ * an IPv6 literal (bare or [bracketed], normalized to the bare RFC 5952 form)
+ * or a bare DNS name; rejects schemes, ports, paths, whitespace, zone
+ * identifiers and mismatched brackets. Returns null when invalid.
+ */
+export function normalizeWireGuardEndpointHost(host: unknown): string | null {
     if (typeof host !== 'string') {
-        return false;
+        return null;
     }
-    const value = host.trim();
-    if (value.length === 0 || value !== host || value.length > 253) {
-        return false;
+    if (host.length === 0 || host.length > 253 || host !== host.trim()) {
+        return null;
     }
-    if (/[\s:/\\%@?#\[\]]/.test(value)) {
-        return false;
+    if (/[\s/\\%@?#]/.test(host)) {
+        return null;
     }
-    const ipv4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
-    if (ipv4.test(value)) {
-        return true;
+    const bracketed = host.indexOf('[') >= 0 || host.indexOf(']') >= 0;
+    let candidate = host;
+    if (bracketed) {
+        if (!host.startsWith('[') || !host.endsWith(']')) {
+            return null;
+        }
+        candidate = host.slice(1, -1);
+        if (candidate.length === 0 || candidate.indexOf('[') >= 0 || candidate.indexOf(']') >= 0) {
+            return null;
+        }
     }
-    if (/^[\d.]+$/.test(value)) {
-        return false;
+    if (candidate.indexOf(':') >= 0) {
+        const groups = parseIpv6Address(candidate);
+        return groups === null ? null : formatIpv6Groups(groups);
     }
-    const labels = value.split('.');
-    return labels.every((label) =>
+    if (bracketed || host.indexOf(':') >= 0) {
+        return null;
+    }
+    const ipv4 = parseIpv4Address(host);
+    if (ipv4 !== null) {
+        return formatIpv4Address(ipv4);
+    }
+    if (/^[\d.]+$/.test(host)) {
+        return null;
+    }
+    const labels = host.split('.');
+    const valid = labels.every((label) =>
         label.length >= 1 && label.length <= 63
         && /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label));
+    return valid ? host.toLowerCase() : null;
+}
+
+export function isValidWireGuardEndpointHost(host: unknown): boolean {
+    return normalizeWireGuardEndpointHost(host) !== null;
 }
 
 export function isValidWireGuardPeerName(name: unknown): boolean {
@@ -905,8 +1230,12 @@ export function wireGuardRoutingErrorKey(error: unknown): string {
 }
 
 export function wireGuardErrorKey(error: unknown): string {
-    if (typeof error === 'string' && error.indexOf(DEVELOPER_ERROR_PREFIX) === 0) {
-        return error;
+    if (typeof error === 'string') {
+        const key = error.trim();
+        if (key.indexOf(DEVELOPER_ERROR_PREFIX) === 0
+            || key.indexOf('ADMINCONSOLE.DEVELOPER.WIREGUARD.') === 0) {
+            return key;
+        }
     }
     if (error instanceof ApiError && (error.status === 0 || error.status === 503)) {
         return 'ADMINCONSOLE.DEVELOPER.WIREGUARD.ERROR.OFFLINE';
@@ -929,6 +1258,740 @@ export function wireGuardCheckLabelKey(check: WireGuardPreflightCheck): string |
     return 'ADMINCONSOLE.DEVELOPER.WIREGUARD.CHECK.' + suffix.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
 }
 
+const AUTHORIZATION_KEY_PREFIX = 'ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.';
+
+export function normalizeWireGuardDeviceAuthorization(value: unknown): WireGuardDeviceAuthorization | null {
+    const raw = value && typeof value === 'object' && !Array.isArray(value)
+        ? value as Record<string, unknown>
+        : null;
+    if (!raw || typeof raw.deviceId !== 'string' || raw.deviceId.trim().length === 0) {
+        return null;
+    }
+    const assignedUserId = typeof raw.assignedUserId === 'number' && Number.isFinite(raw.assignedUserId)
+        ? Math.trunc(raw.assignedUserId)
+        : null;
+    const userEnabled = typeof raw.userEnabled === 'boolean' ? raw.userEnabled : null;
+    const reason = typeof raw.reason === 'string' && raw.reason.trim().length > 0
+        ? raw.reason.trim().toUpperCase()
+        : '';
+    return {
+        deviceId: raw.deviceId.trim(),
+        globalEnabled: raw.globalEnabled === true,
+        deviceEnabled: raw.deviceEnabled === true,
+        deviceWireGuardEnabled: raw.deviceWireGuardEnabled === true,
+        assignedUserId,
+        userPermissionRequired: raw.userPermissionRequired === true,
+        userEnabled,
+        allowed: raw.allowed === true,
+        reason
+    };
+}
+
+export function normalizeWireGuardAuthorizationOverview(value: unknown): WireGuardAuthorizationOverview {
+    const raw = value && typeof value === 'object' && !Array.isArray(value)
+        ? value as Record<string, unknown>
+        : {};
+    const list = Array.isArray(raw.devices) ? raw.devices : [];
+    const devices: WireGuardDeviceAuthorization[] = [];
+    list.forEach((entry) => {
+        const normalized = normalizeWireGuardDeviceAuthorization(entry);
+        if (normalized) {
+            devices.push(normalized);
+        }
+    });
+    return {
+        globalEnabled: raw.globalEnabled === true,
+        devices
+    };
+}
+
+export function wireGuardAuthorizationReasonKey(reason: unknown): string {
+    const normalized = typeof reason === 'string' ? reason.trim().toUpperCase() : '';
+    if ((WIREGUARD_AUTHORIZATION_REASONS as readonly string[]).indexOf(normalized) !== -1) {
+        return AUTHORIZATION_KEY_PREFIX + 'REASON.' + normalized;
+    }
+    return AUTHORIZATION_KEY_PREFIX + 'REASON.UNKNOWN';
+}
+
+export function parseWireGuardAuthorizationCheckValue(value: unknown): WireGuardAuthorizationCheckValue | null {
+    if (typeof value !== 'string') {
+        return null;
+    }
+    const match = /(?:^|,)\s*allowed=(\d+)\s*,\s*unbound=(\d+)\s*,\s*denied=(\d+)\s*(?:,|$)/.exec(value.trim());
+    if (!match) {
+        return null;
+    }
+    return {
+        allowed: Number(match[1]),
+        unbound: Number(match[2]),
+        denied: Number(match[3])
+    };
+}
+
+const PROVIDER_KEY_PREFIX = 'ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.';
+
+function providerStringArray(value: unknown): string[] {
+    return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
+}
+
+function providerRecord(value: unknown): Record<string, unknown> {
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function providerNumberOrNull(value: unknown): number | null {
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function providerBoolean(value: unknown): boolean | undefined {
+    return typeof value === 'boolean' ? value : undefined;
+}
+
+export function normalizeWireGuardProviderState(value: unknown): string {
+    if (typeof value === 'string') {
+        const normalized = value.trim().toUpperCase();
+        if (normalized.length > 0) {
+            return normalized;
+        }
+    }
+    return 'DISABLED';
+}
+
+export function normalizeWireGuardProviderDnsMode(value: unknown): WireGuardProviderDnsMode {
+    return typeof value === 'string' && value.trim().toUpperCase() === 'DEFAULT' ? 'DEFAULT' : 'PROFILE';
+}
+
+export function parseWireGuardProviderRoutingMode(value: unknown): WireGuardProviderRoutingMode | null {
+    if (typeof value !== 'string') {
+        return null;
+    }
+    const normalized = value.trim().toUpperCase();
+    if (normalized === 'FULL_TUNNEL' || normalized === 'LAN_ONLY' || normalized === 'CUSTOM') {
+        return normalized;
+    }
+    return null;
+}
+
+export function normalizeWireGuardProviderRoutingMode(value: unknown): WireGuardProviderRoutingMode {
+    return parseWireGuardProviderRoutingMode(value) || 'FULL_TUNNEL';
+}
+
+export function isValidWireGuardProviderKey(value: unknown): boolean {
+    return typeof value === 'string' && WIREGUARD_PROVIDER_KEY_PATTERN.test(value);
+}
+
+/*
+ * Mirrors WireGuardProviderValidator.canonicalizeTunnelAddress: host prefixes
+ * only (/32 or /128), canonical network form, no unsupported hosts.
+ */
+export function canonicalizeWireGuardProviderAddress(value: unknown): string | null {
+    if (typeof value !== 'string') {
+        return null;
+    }
+    const trimmed = value.trim();
+    if (trimmed.length === 0 || /[\s\u0000-\u001f\u007f-\u009f]/.test(trimmed)) {
+        return null;
+    }
+    const canonical = canonicalizeWireGuardCidr(trimmed);
+    if (canonical === null) {
+        return null;
+    }
+    if (canonical.indexOf(':') >= 0) {
+        if (!canonical.endsWith('/128')) {
+            return null;
+        }
+        const address = canonical.slice(0, -4);
+        if (address === '::' || address === '::1' || /^fe[89ab]/.test(address) || address.startsWith('ff')) {
+            return null;
+        }
+        return canonical;
+    }
+    if (!canonical.endsWith('/32')) {
+        return null;
+    }
+    const address = canonical.slice(0, -3);
+    const parsed = parseIpv4Address(address);
+    if (parsed === null) {
+        return null;
+    }
+    const first = (parsed >>> 24) & 0xff;
+    if (address === '0.0.0.0' || address.startsWith('127.') || address.startsWith('169.254.')
+        || address === '255.255.255.255' || first >= 224) {
+        return null;
+    }
+    return canonical;
+}
+
+/*
+ * Mirrors WireGuardProviderValidator.canonicalizeDnsServer: IPv4 or IPv6
+ * literal only, no prefix, brackets, zone id or whitespace.
+ */
+export function canonicalizeWireGuardProviderDnsServer(value: unknown): string | null {
+    if (typeof value !== 'string') {
+        return null;
+    }
+    const trimmed = value.trim();
+    if (trimmed.length === 0 || /[\s/%\[\]\u0000-\u001f\u007f-\u009f]/.test(trimmed)) {
+        return null;
+    }
+    if (trimmed.indexOf(':') >= 0) {
+        const groups = parseIpv6Address(trimmed);
+        return groups === null ? null : formatIpv6Groups(groups);
+    }
+    const ipv4 = parseIpv4Address(trimmed);
+    return ipv4 === null ? null : formatIpv4Address(ipv4);
+}
+
+export function validateWireGuardProviderCustomRoutes(entries: unknown): WireGuardRouteValidationResult {
+    const base = validateWireGuardCustomRoutes(entries);
+    if (!base.ok) {
+        return base;
+    }
+    if (base.entries.indexOf('0.0.0.0/0') !== -1) {
+        return { ok: false, entries: [], reason: 'ambiguousFullTunnel' };
+    }
+    return base;
+}
+
+export function wireGuardProviderHasIpv6Address(addresses: unknown): boolean {
+    return Array.isArray(addresses)
+        && addresses.some((entry) => typeof entry === 'string' && entry.indexOf(':') >= 0);
+}
+
+export function wireGuardProviderEffectiveAllowedIps(
+    addresses: unknown,
+    routingMode: WireGuardProviderRoutingMode,
+    customAllowedIps: unknown
+): string[] {
+    const ipv6 = wireGuardProviderHasIpv6Address(addresses);
+    if (routingMode === 'LAN_ONLY') {
+        return [
+            ...WIREGUARD_PROVIDER_LAN_ONLY_IPV4,
+            ...(ipv6 ? WIREGUARD_PROVIDER_LAN_ONLY_IPV6 : [])
+        ];
+    }
+    if (routingMode === 'CUSTOM') {
+        return Array.isArray(customAllowedIps)
+            ? customAllowedIps.filter((entry): entry is string => typeof entry === 'string')
+            : [];
+    }
+    return ipv6 ? ['0.0.0.0/0', '::/0'] : ['0.0.0.0/0'];
+}
+
+export function wireGuardProviderEffectiveMtu(
+    addresses: unknown,
+    mtu: unknown,
+    routingMode: WireGuardProviderRoutingMode,
+    customAllowedIps: unknown
+): number {
+    if (typeof mtu === 'number' && Number.isFinite(mtu)) {
+        return mtu;
+    }
+    const ipv6Route = routingMode === 'CUSTOM' && Array.isArray(customAllowedIps)
+        && customAllowedIps.indexOf('::/0') !== -1;
+    return wireGuardProviderHasIpv6Address(addresses) || ipv6Route
+        ? WIREGUARD_PROVIDER_DEFAULT_MTU_IPV6
+        : WIREGUARD_PROVIDER_DEFAULT_MTU_IPV4;
+}
+
+export function normalizeWireGuardProviderPeer(raw: unknown): WireGuardProviderPeerView {
+    const record = providerRecord(raw);
+    return {
+        publicKey: typeof record.publicKey === 'string' ? record.publicKey : '',
+        hasPresharedKey: record.hasPresharedKey === true,
+        endpoint: typeof record.endpoint === 'string' ? record.endpoint : '',
+        port: typeof record.port === 'number' && Number.isFinite(record.port) ? record.port : 0,
+        persistentKeepalive: typeof record.persistentKeepalive === 'number'
+            && Number.isFinite(record.persistentKeepalive) ? record.persistentKeepalive : 0
+    };
+}
+
+export function normalizeWireGuardProviderProfile(raw: unknown): WireGuardProviderProfile {
+    const record = providerRecord(raw);
+    const id = typeof record.id === 'number' && Number.isFinite(record.id) ? record.id : 0;
+    return {
+        id,
+        name: typeof record.name === 'string' ? record.name : '',
+        description: typeof record.description === 'string' ? record.description : '',
+        enabled: record.enabled === true,
+        hasPrivateKey: record.hasPrivateKey === true,
+        hasPresharedKey: record.hasPresharedKey === true,
+        publicKey: typeof record.publicKey === 'string' ? record.publicKey : null,
+        addresses: providerStringArray(record.addresses),
+        dnsServers: providerStringArray(record.dnsServers),
+        dnsMode: typeof record.dnsMode === 'string' ? record.dnsMode : null,
+        mtu: providerNumberOrNull(record.mtu),
+        effectiveMtu: providerNumberOrNull(record.effectiveMtu),
+        routingMode: typeof record.routingMode === 'string' ? record.routingMode : null,
+        customAllowedIps: providerStringArray(record.customAllowedIps),
+        effectiveAllowedIps: providerStringArray(record.effectiveAllowedIps),
+        killSwitch: providerBoolean(record.killSwitch),
+        acceptDnsLeak: record.acceptDnsLeak === true,
+        deviceIds: providerStringArray(record.deviceIds),
+        peers: Array.isArray(record.peers) ? record.peers.map(normalizeWireGuardProviderPeer) : []
+    };
+}
+
+export function normalizeWireGuardProviderCapabilities(raw: unknown): WireGuardProviderCapabilities {
+    const record = providerRecord(raw);
+    return {
+        phase: typeof record.phase === 'string' ? record.phase : undefined,
+        ipv4Tunnel: providerBoolean(record.ipv4Tunnel),
+        ipv6Tunnel: providerBoolean(record.ipv6Tunnel),
+        dnsResolver: providerBoolean(record.dnsResolver),
+        dnsLeakValidation: providerBoolean(record.dnsLeakValidation),
+        killSwitchPolicy: providerBoolean(record.killSwitchPolicy),
+        degradedRetry: providerBoolean(record.degradedRetry),
+        profileSwitching: providerBoolean(record.profileSwitching),
+        deviceAssignment: providerBoolean(record.deviceAssignment),
+        clientConfigExport: providerBoolean(record.clientConfigExport),
+        deferred: providerStringArray(record.deferred)
+    };
+}
+
+export function normalizeWireGuardProviderHelper(raw: unknown): WireGuardProviderHelperStatus | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return null;
+    }
+    const record = raw as Record<string, unknown>;
+    return {
+        iface: typeof record.iface === 'string' ? record.iface : undefined,
+        wg: typeof record.wg === 'string' ? record.wg : undefined,
+        peers: typeof record.peers === 'number' && Number.isFinite(record.peers) ? record.peers : undefined,
+        error: typeof record.error === 'string' ? record.error : null,
+        moduleAvailable: providerBoolean(record.moduleAvailable),
+        toolsAvailable: providerBoolean(record.toolsAvailable),
+        peerTelemetry: Array.isArray(record.peerTelemetry)
+            ? record.peerTelemetry.map((entry) => {
+                const telemetry = providerRecord(entry);
+                return {
+                    publicKey: typeof telemetry.publicKey === 'string' ? telemetry.publicKey : undefined,
+                    latestHandshakeEpochSeconds: providerNumberOrNull(telemetry.latestHandshakeEpochSeconds) ?? undefined,
+                    rxBytes: providerNumberOrNull(telemetry.rxBytes) ?? undefined,
+                    txBytes: providerNumberOrNull(telemetry.txBytes) ?? undefined
+                };
+            })
+            : []
+    };
+}
+
+export function normalizeWireGuardProviderStatus(raw: unknown): WireGuardProviderStatus {
+    const record = providerRecord(raw);
+    return {
+        state: normalizeWireGuardProviderState(record.state),
+        enabled: providerBoolean(record.enabled),
+        activeProfileId: providerNumberOrNull(record.activeProfileId),
+        activeProfileName: typeof record.activeProfileName === 'string' ? record.activeProfileName : null,
+        interfaceName: typeof record.interfaceName === 'string' ? record.interfaceName : null,
+        route: providerNumberOrNull(record.route),
+        addresses: providerStringArray(record.addresses),
+        endpointHost: typeof record.endpointHost === 'string' ? record.endpointHost : null,
+        endpointResolvedIp: typeof record.endpointResolvedIp === 'string' ? record.endpointResolvedIp : null,
+        endpointPort: providerNumberOrNull(record.endpointPort),
+        latestHandshakeEpochSeconds: providerNumberOrNull(record.latestHandshakeEpochSeconds),
+        latestHandshakeAgeSeconds: providerNumberOrNull(record.latestHandshakeAgeSeconds),
+        rxBytes: providerNumberOrNull(record.rxBytes) ?? undefined,
+        txBytes: providerNumberOrNull(record.txBytes) ?? undefined,
+        guardActive: providerBoolean(record.guardActive),
+        killSwitchActive: providerBoolean(record.killSwitchActive),
+        killSwitchConfigured: providerBoolean(record.killSwitchConfigured),
+        ipv6Blocked: providerBoolean(record.ipv6Blocked),
+        assignedDeviceIds: providerStringArray(record.assignedDeviceIds),
+        dnsMode: typeof record.dnsMode === 'string' ? record.dnsMode : null,
+        dnsResolverAttached: providerBoolean(record.dnsResolverAttached),
+        lastError: typeof record.lastError === 'string' ? record.lastError : null,
+        serverMode: typeof record.serverMode === 'string' ? record.serverMode : null,
+        retryAttempt: typeof record.retryAttempt === 'number' && Number.isFinite(record.retryAttempt)
+            ? record.retryAttempt : 0,
+        retryInSeconds: providerNumberOrNull(record.retryInSeconds),
+        helper: normalizeWireGuardProviderHelper(record.helper),
+        capabilities: normalizeWireGuardProviderCapabilities(record.capabilities)
+    };
+}
+
+export function normalizeWireGuardProviderFieldError(raw: unknown): WireGuardProviderFieldError {
+    const record = providerRecord(raw);
+    return {
+        field: typeof record.field === 'string' ? record.field : null,
+        line: providerNumberOrNull(record.line),
+        code: typeof record.code === 'string' ? record.code : null,
+        message: typeof record.message === 'string' ? record.message : null
+    };
+}
+
+export function normalizeWireGuardProviderPreflightReport(raw: unknown): WireGuardProviderPreflightReport {
+    const record = providerRecord(raw);
+    const checks = Array.isArray(record.checks) ? record.checks.map((entry) => {
+        const check = providerRecord(entry);
+        return {
+            id: typeof check.id === 'string' ? check.id : '',
+            status: typeof check.status === 'string' ? check.status.trim().toUpperCase() : '',
+            messageKey: typeof check.messageKey === 'string' ? check.messageKey : undefined,
+            value: typeof check.value === 'string' ? check.value : ''
+        } as WireGuardPreflightCheck;
+    }) : [];
+    return {
+        profileId: providerNumberOrNull(record.profileId),
+        passed: record.passed === true,
+        blocked: record.blocked === true,
+        requiresConfirmation: record.requiresConfirmation === true,
+        warnings: typeof record.warnings === 'number' && Number.isFinite(record.warnings) ? record.warnings : 0,
+        error: typeof record.error === 'string' ? record.error : null,
+        checks
+    };
+}
+
+export function normalizeWireGuardProviderImportResult(raw: unknown): WireGuardProviderImportResult {
+    const record = providerRecord(raw);
+    return {
+        valid: record.valid === true,
+        committed: record.committed === true,
+        errors: Array.isArray(record.errors) ? record.errors.map(normalizeWireGuardProviderFieldError) : [],
+        warnings: Array.isArray(record.warnings) ? record.warnings.map((entry) => {
+            const warning = providerRecord(entry);
+            return {
+                code: typeof warning.code === 'string' ? warning.code : null,
+                line: providerNumberOrNull(warning.line),
+                field: typeof warning.field === 'string' ? warning.field : null,
+                message: typeof warning.message === 'string' ? warning.message : null
+            };
+        }) : [],
+        preview: record.preview && typeof record.preview === 'object' && !Array.isArray(record.preview)
+            ? normalizeWireGuardProviderProfile(record.preview) : null,
+        profile: record.profile && typeof record.profile === 'object' && !Array.isArray(record.profile)
+            ? normalizeWireGuardProviderProfile(record.profile) : null
+    };
+}
+
+export function normalizeWireGuardProviderKeypairResponse(raw: unknown, fallbackProfileId: number): WireGuardProviderKeypairResponse {
+    const record = providerRecord(raw);
+    return {
+        profileId: providerNumberOrNull(record.profileId) ?? fallbackProfileId,
+        publicKey: typeof record.publicKey === 'string' ? record.publicKey : ''
+    };
+}
+
+export function normalizeWireGuardProviderRoutingView(raw: unknown, fallbackProfileId: number): WireGuardProviderRoutingView {
+    const record = providerRecord(raw);
+    return {
+        profileId: providerNumberOrNull(record.profileId) ?? fallbackProfileId,
+        routingMode: typeof record.routingMode === 'string' ? record.routingMode : null,
+        customAllowedIps: providerStringArray(record.customAllowedIps),
+        effectiveAllowedIps: providerStringArray(record.effectiveAllowedIps),
+        effectiveMtu: providerNumberOrNull(record.effectiveMtu)
+    };
+}
+
+export function normalizeWireGuardProviderClientConfig(raw: unknown, fallbackProfileId: number): WireGuardProviderClientConfigView {
+    const record = providerRecord(raw);
+    return {
+        profileId: providerNumberOrNull(record.profileId) ?? fallbackProfileId,
+        configuration: typeof record.configuration === 'string' ? record.configuration : ''
+    };
+}
+
+export function wireGuardProviderCheckLabelKey(check: WireGuardPreflightCheck | string): string {
+    const rawId = typeof check === 'string' ? check : (check && check.id) || '';
+    const normalized = rawId.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    if (WIREGUARD_PROVIDER_CHECK_IDS.indexOf(normalized) !== -1) {
+        return PROVIDER_KEY_PREFIX + 'CHECK.' + normalized.toUpperCase();
+    }
+    return PROVIDER_KEY_PREFIX + 'CHECK.UNKNOWN';
+}
+
+export function wireGuardProviderFieldErrorKey(code: unknown): string {
+    if (typeof code === 'string' && /^[a-z0-9_]+$/.test(code.trim())) {
+        return PROVIDER_KEY_PREFIX + 'FIELD_ERRORS.' + code.trim().toUpperCase();
+    }
+    return PROVIDER_KEY_PREFIX + 'FIELD_ERRORS.GENERIC';
+}
+
+export function wireGuardProviderImportWarningKey(code: unknown): string {
+    const normalized = typeof code === 'string' ? code.trim().toLowerCase() : '';
+    if (normalized === 'listen_port_ignored') {
+        return PROVIDER_KEY_PREFIX + 'IMPORT.WARNING_LISTEN_PORT_IGNORED';
+    }
+    if (normalized === 'persistent_keepalive_zero') {
+        return PROVIDER_KEY_PREFIX + 'IMPORT.WARNING_KEEPALIVE_ZERO';
+    }
+    return PROVIDER_KEY_PREFIX + 'IMPORT.WARNING_GENERIC';
+}
+
+export interface WireGuardProviderReasonDetail {
+    key: string;
+    params?: Record<string, unknown>;
+    checkKey?: string;
+}
+
+const PROVIDER_REASON_KEYS: Record<string, string> = {
+    ipv6_address_required: 'IPV6_ADDRESS_REQUIRED',
+    stored_profile_invalid: 'STORED_PROFILE_INVALID',
+    fwmark_exhausted: 'FWMARK_EXHAUSTED',
+    profile_switch_failed: 'PROFILE_SWITCH_FAILED',
+    enable_failed: 'ENABLE_FAILED',
+    handshake_timeout: 'HANDSHAKE_TIMEOUT',
+    firewall_failed: 'FIREWALL_FAILED',
+    helper_up_failed: 'HELPER_UP_FAILED',
+    route_failed: 'ROUTE_FAILED',
+    squid_failed: 'SQUID_FAILED',
+    probe_failed: 'PROBE_FAILED',
+    dns_failed: 'DNS_FAILED',
+    interrupted: 'INTERRUPTED',
+    server_mode_LITE: 'SERVER_MODE_LITE',
+    server_mode_FULL: 'SERVER_MODE_FULL',
+    server_transition_active: 'SERVER_TRANSITION',
+    profile_restart_failed: 'PROFILE_RESTART_FAILED',
+    wireguard_server_active: 'WIREGUARD_SERVER_ACTIVE',
+    preflight_failed: 'PREFLIGHT_FAILED'
+};
+
+export function wireGuardProviderReasonDetail(reason: unknown): WireGuardProviderReasonDetail | undefined {
+    if (typeof reason !== 'string') {
+        return undefined;
+    }
+    const trimmed = reason.trim();
+    if (trimmed.length === 0) {
+        return undefined;
+    }
+    if (trimmed === 'dns_leak_risk:dns_leak_requires_profile_or_accept') {
+        return { key: PROVIDER_KEY_PREFIX + 'REASON.DNS_LEAK_REQUIRED' };
+    }
+    const known = PROVIDER_REASON_KEYS[trimmed];
+    if (known) {
+        return { key: PROVIDER_KEY_PREFIX + 'REASON.' + known };
+    }
+    const separator = trimmed.indexOf(':');
+    if (separator > 0) {
+        const checkId = trimmed.slice(0, separator).trim().toLowerCase();
+        const value = trimmed.slice(separator + 1).trim();
+        if (WIREGUARD_PROVIDER_CHECK_IDS.indexOf(checkId) !== -1) {
+            return {
+                key: PROVIDER_KEY_PREFIX + 'REASON.CHECK_FAILED',
+                params: { value },
+                checkKey: PROVIDER_KEY_PREFIX + 'CHECK.' + checkId.toUpperCase()
+            };
+        }
+    }
+    return undefined;
+}
+
+const PROVIDER_ERROR_CODE_KEYS: Record<string, string> = {
+    wireguard_server_active: 'WIREGUARD_SERVER_ACTIVE',
+    wireguard_provider_active: 'WIREGUARD_PROVIDER_ACTIVE',
+    device_conflict: 'DEVICE_CONFLICT',
+    confirmation_required: 'CONFIRMATION_REQUIRED',
+    body_too_large: 'BODY_TOO_LARGE',
+    masked_secret_without_existing: 'MASKED_SECRET_WITHOUT_EXISTING',
+    profile_active: 'PROFILE_ACTIVE_LEGACY'
+};
+
+function providerProfileInvalidKey(reason: string, errors: WireGuardProviderFieldError[]): string {
+    if (reason === 'ipv6_address_required') {
+        return PROVIDER_KEY_PREFIX + 'ERROR.IPV6_ADDRESS_REQUIRED';
+    }
+    if (reason === 'dns_leak_risk:dns_leak_requires_profile_or_accept') {
+        return PROVIDER_KEY_PREFIX + 'ERROR.DNS_LEAK_REQUIRED';
+    }
+    if (reason === 'fwmark_exhausted') {
+        return PROVIDER_KEY_PREFIX + 'ERROR.FWMARK_EXHAUSTED';
+    }
+    if (reason === 'stored_profile_invalid') {
+        return PROVIDER_KEY_PREFIX + 'ERROR.STORED_PROFILE_INVALID';
+    }
+    if (reason === 'wireguard_server_active') {
+        return PROVIDER_KEY_PREFIX + 'ERROR.WIREGUARD_SERVER_ACTIVE';
+    }
+    if (reason === 'preflight_failed') {
+        return PROVIDER_KEY_PREFIX + 'ERROR.PREFLIGHT_BLOCKED';
+    }
+    if (errors.some((entry) => entry.code === 'masked_secret_without_existing')) {
+        return PROVIDER_KEY_PREFIX + 'ERROR.MASKED_SECRET_WITHOUT_EXISTING';
+    }
+    if (reason.indexOf(':') > 0) {
+        return PROVIDER_KEY_PREFIX + 'ERROR.PREFLIGHT_BLOCKED';
+    }
+    return PROVIDER_KEY_PREFIX + 'ERROR.PROFILE_INVALID';
+}
+
+function providerHandshakeFailedKey(reason: string): string {
+    switch (reason) {
+    case 'profile_switch_failed':
+        return PROVIDER_KEY_PREFIX + 'ERROR.SWITCH_FAILED';
+    case 'profile_restart_failed':
+        return PROVIDER_KEY_PREFIX + 'ERROR.RESTART_FAILED';
+    case 'enable_failed':
+        return PROVIDER_KEY_PREFIX + 'ERROR.ENABLE_FAILED';
+    case 'handshake_timeout':
+        return PROVIDER_KEY_PREFIX + 'ERROR.HANDSHAKE_TIMEOUT';
+    case 'fwmark_exhausted':
+        return PROVIDER_KEY_PREFIX + 'ERROR.FWMARK_EXHAUSTED';
+    case 'firewall_failed':
+        return PROVIDER_KEY_PREFIX + 'ERROR.FIREWALL_FAILED';
+    case 'helper_up_failed':
+        return PROVIDER_KEY_PREFIX + 'ERROR.HELPER_UP_FAILED';
+    case 'route_failed':
+        return PROVIDER_KEY_PREFIX + 'ERROR.ROUTE_FAILED';
+    case 'squid_failed':
+        return PROVIDER_KEY_PREFIX + 'ERROR.SQUID_FAILED';
+    case 'probe_failed':
+        return PROVIDER_KEY_PREFIX + 'ERROR.PROBE_FAILED';
+    case 'dns_failed':
+        return PROVIDER_KEY_PREFIX + 'ERROR.DNS_FAILED';
+    case 'interrupted':
+        return PROVIDER_KEY_PREFIX + 'ERROR.INTERRUPTED';
+    default:
+        return PROVIDER_KEY_PREFIX + 'ERROR.HANDSHAKE_FAILED';
+    }
+}
+
+/*
+ * Maps a provider API error (structured 400/409 error envelope, plain
+ * developer error key, BadRequest/NotFound message key or network failure)
+ * to a localized UI key plus structured field errors, device conflicts,
+ * preflight report and reason detail. Never leaks raw backend keys.
+ */
+export function wireGuardProviderErrorInfo(error: unknown): WireGuardProviderErrorInfo {
+    const info: WireGuardProviderErrorInfo = {
+        key: PROVIDER_KEY_PREFIX + 'ERROR.UNKNOWN',
+        params: {},
+        errors: [],
+        conflicts: []
+    };
+    if (typeof error === 'string') {
+        const trimmed = error.trim();
+        if (trimmed.indexOf(PROVIDER_KEY_PREFIX) === 0 || trimmed.indexOf(DEVELOPER_ERROR_PREFIX) === 0) {
+            info.key = trimmed;
+            return info;
+        }
+        if (trimmed.toLowerCase() === 'invalidrequest') {
+            info.key = PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST';
+            return info;
+        }
+        const mapped = errorKeyForCode(trimmed);
+        if (mapped) {
+            info.key = mapped === DEVELOPER_ERROR_PREFIX + 'INVALID_REQUEST'
+                ? PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST'
+                : mapped;
+            return info;
+        }
+        return info;
+    }
+    if (!error || typeof error !== 'object') {
+        return info;
+    }
+    const record = error as Record<string, unknown>;
+    const status = typeof record.status === 'number' ? record.status : undefined;
+    info.status = status;
+    const data = 'data' in record ? record.data : record;
+    let envelope: Record<string, unknown> = {};
+    let messageKey: string | undefined;
+    if (typeof data === 'string') {
+        messageKey = data.trim();
+    } else if (data && typeof data === 'object' && !Array.isArray(data)) {
+        envelope = data as Record<string, unknown>;
+        if (typeof envelope.messageKey === 'string') {
+            messageKey = envelope.messageKey.trim();
+        }
+        info.errors = Array.isArray(envelope.errors)
+            ? envelope.errors.map(normalizeWireGuardProviderFieldError) : [];
+        info.conflicts = Array.isArray(envelope.conflicts)
+            ? envelope.conflicts.map((entry) => {
+                const conflict = providerRecord(entry);
+                return {
+                    deviceId: typeof conflict.deviceId === 'string' ? conflict.deviceId : '',
+                    deviceName: typeof conflict.deviceName === 'string' ? conflict.deviceName : '',
+                    reason: typeof conflict.reason === 'string' ? conflict.reason : ''
+                };
+            })
+            : [];
+        if (envelope.preflight && typeof envelope.preflight === 'object' && !Array.isArray(envelope.preflight)) {
+            info.preflight = normalizeWireGuardProviderPreflightReport(envelope.preflight);
+        }
+        const profileId = providerNumberOrNull(envelope.profileId);
+        if (profileId !== null) {
+            info.profileId = profileId;
+        }
+        if (typeof envelope.reason === 'string' && envelope.reason.trim().length > 0) {
+            info.reason = envelope.reason.trim();
+            info.reasonDetail = wireGuardProviderReasonDetail(info.reason);
+            if (info.reason === 'preflight_failed' && info.preflight) {
+                const failed = info.preflight.checks.find((check) => check.status === 'FAIL');
+                if (failed) {
+                    info.reasonDetail = {
+                        key: PROVIDER_KEY_PREFIX + 'REASON.CHECK_FAILED',
+                        params: { value: failed.value || '' },
+                        checkKey: wireGuardProviderCheckLabelKey(failed)
+                    };
+                }
+            }
+        }
+    }
+    const rawCode = envelope.error;
+    let errorCode = typeof rawCode === 'string' ? rawCode.trim() : '';
+    if (messageKey === undefined && errorCode.indexOf('.error.') !== -1) {
+        messageKey = errorCode;
+    }
+    if (!messageKey && typeof envelope.message === 'string' && envelope.message.trim().length > 0) {
+        messageKey = envelope.message.trim();
+    }
+    info.errorCode = errorCode || undefined;
+    info.reason = info.reason || (typeof envelope.reason === 'string' ? envelope.reason : undefined);
+
+    let key: string | undefined;
+    if (status === 0 || status === 503) {
+        key = PROVIDER_KEY_PREFIX + 'ERROR.OFFLINE';
+    } else if (status === 403) {
+        key = DEVELOPER_ERROR_PREFIX + 'INACTIVE';
+    }
+    if (!key && errorCode) {
+        const lower = errorCode.toLowerCase();
+        const reason = info.reason || '';
+        if (lower === 'profile_invalid') {
+            key = providerProfileInvalidKey(reason, info.errors);
+        } else if (lower === 'handshake_failed') {
+            key = providerHandshakeFailedKey(reason);
+        } else if (lower === 'invalid_request' || lower === 'invalidrequest') {
+            key = PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST';
+        } else if (lower === 'not_found') {
+            key = PROVIDER_KEY_PREFIX + 'ERROR.NOT_FOUND';
+        } else if (PROVIDER_ERROR_CODE_KEYS[lower]) {
+            key = PROVIDER_KEY_PREFIX + 'ERROR.' + PROVIDER_ERROR_CODE_KEYS[lower];
+        }
+    }
+    if (!key && messageKey) {
+        const normalizedMessage = normalizeErrorCode(messageKey);
+        if (normalizedMessage === 'invalidrequest') {
+            key = PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST';
+        } else {
+            const mapped = developerErrorKey(messageKey);
+            if (mapped !== DEVELOPER_ERROR_PREFIX + 'UNKNOWN') {
+                key = mapped;
+            }
+        }
+    }
+    if (!key && info.errors.length > 0) {
+        key = providerProfileInvalidKey(info.reason || '', info.errors);
+    }
+    if (!key) {
+        const mapped = developerErrorKey(error);
+        if (mapped !== DEVELOPER_ERROR_PREFIX + 'UNKNOWN') {
+            key = mapped;
+        }
+    }
+    info.key = key || PROVIDER_KEY_PREFIX + 'ERROR.UNKNOWN';
+    return info;
+}
+
+export function wireGuardProviderErrorKey(error: unknown): string {
+    return wireGuardProviderErrorInfo(error).key;
+}
+
+export function wireGuardProviderTextBytes(text: string): number {
+    if (typeof TextEncoder !== 'undefined') {
+        return new TextEncoder().encode(text).length;
+    }
+    return text.length;
+}
+
 const STATUS_TIMEOUT_MS = 5000;
 const ACTIVATE_TIMEOUT_MS = 20000;
 const DEACTIVATE_TIMEOUT_MS = 15000;
@@ -942,6 +2005,11 @@ const WIREGUARD_ACTION_TIMEOUT_MS = 30000;
 const WIREGUARD_MODE_TIMEOUT_MS = 45000;
 const WIREGUARD_PREFLIGHT_TIMEOUT_MS = 30000;
 const WIREGUARD_QR_TIMEOUT_MS = 20000;
+const WIREGUARD_PROVIDER_STATUS_TIMEOUT_MS = 15000;
+const WIREGUARD_PROVIDER_ACTION_TIMEOUT_MS = 30000;
+const WIREGUARD_PROVIDER_SWITCH_TIMEOUT_MS = 90000;
+const WIREGUARD_PROVIDER_PREFLIGHT_TIMEOUT_MS = 30000;
+const WIREGUARD_PROVIDER_EXPORT_TIMEOUT_MS = 20000;
 
 function createInitialState(): DeveloperState {
     return {
@@ -1313,13 +2381,20 @@ export class DeveloperService {
         })).catch((error) => this.wireGuardFail(error, 'Unable to load WireGuard peers'));
     }
 
-    createWireGuardPeer(name: string): Promise<ApiResponse<WireGuardPeer>> {
+    createWireGuardPeer(name: string, deviceId?: string | null): Promise<ApiResponse<WireGuardPeer>> {
         if (!isValidWireGuardPeerName(name)) {
             return Promise.reject(DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_PEER_NAME');
         }
+        const normalizedDeviceId = typeof deviceId === 'string' && deviceId.trim().length > 0
+            ? deviceId.trim()
+            : null;
+        const body: Record<string, unknown> = { name: name.trim() };
+        if (normalizedDeviceId) {
+            body.deviceId = normalizedDeviceId;
+        }
         return this.api.post<WireGuardPeer>(
             DEVELOPER_WIREGUARD_PEERS_PATH,
-            { name: name.trim() },
+            body,
             { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
         ).catch((error) => this.wireGuardFail(error, 'Unable to create WireGuard peer'));
     }
@@ -1343,6 +2418,70 @@ export class DeveloperService {
             allowLanAccess === true,
             { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
         ).catch((error) => this.wireGuardFail(error, 'Unable to update WireGuard LAN access'));
+    }
+
+    setWireGuardPeerDevice(peerId: number, deviceId: string | null): Promise<ApiResponse<WireGuardPeer>> {
+        if (!Number.isInteger(peerId) || peerId <= 0) {
+            return Promise.reject(DEVELOPER_ERROR_PREFIX + 'INVALID_REQUEST');
+        }
+        if (deviceId !== null && typeof deviceId !== 'string') {
+            return Promise.reject(DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_DEVICE');
+        }
+        const normalizedDeviceId = typeof deviceId === 'string' && deviceId.trim().length > 0
+            ? deviceId.trim()
+            : null;
+        return this.api.put<WireGuardPeer>(
+            DEVELOPER_WIREGUARD_PEERS_PATH + '/' + peerId + '/device',
+            { deviceId: normalizedDeviceId },
+            { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: response.data && typeof response.data === 'object'
+                ? response.data
+                : ({} as WireGuardPeer)
+        })).catch((error) => this.wireGuardFail(error, 'Unable to update WireGuard peer device binding'));
+    }
+
+    getWireGuardAuthorization(): Promise<ApiResponse<WireGuardAuthorizationOverview>> {
+        return this.api.get<unknown>(
+            DEVELOPER_WIREGUARD_AUTHORIZATION_DEVICES_PATH,
+            { timeoutMs: WIREGUARD_STATUS_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardAuthorizationOverview(response.data)
+        })).catch((error) => this.wireGuardFail(error, 'Unable to load WireGuard device authorizations'));
+    }
+
+    setWireGuardDeviceAuthorization(deviceId: string, enabled: boolean): Promise<ApiResponse<WireGuardDeviceAuthorization>> {
+        if (typeof deviceId !== 'string' || deviceId.trim().length === 0) {
+            return Promise.reject(DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_DEVICE');
+        }
+        const normalizedDeviceId = deviceId.trim();
+        return this.api.put<unknown>(
+            DEVELOPER_WIREGUARD_AUTHORIZATION_DEVICES_PATH + '/' + encodeURIComponent(normalizedDeviceId),
+            enabled === true,
+            { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
+        ).then((response) => {
+            const view = normalizeWireGuardDeviceAuthorization(response.data);
+            if (!view) {
+                throw DEVELOPER_ERROR_PREFIX + 'INVALID_RESPONSE';
+            }
+            return { ...response, data: view };
+        }).catch((error) => this.wireGuardFail(error, 'Unable to update WireGuard device authorization'));
+    }
+
+    setWireGuardUserAuthorization(userId: number, enabled: boolean): Promise<ApiResponse<boolean>> {
+        if (!Number.isInteger(userId) || userId < 0) {
+            return Promise.reject(DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_AUTHORIZATION');
+        }
+        return this.api.put<unknown>(
+            DEVELOPER_WIREGUARD_AUTHORIZATION_USERS_PATH + '/' + userId,
+            enabled === true,
+            { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: response.data === true
+        })).catch((error) => this.wireGuardFail(error, 'Unable to update WireGuard user authorization'));
     }
 
     setWireGuardPeerRouting(
@@ -1435,6 +2574,312 @@ export class DeveloperService {
                 ? response.data
                 : {} as WireGuardServerStatus
         })).catch((error) => this.wireGuardFail(error, 'Unable to reset WireGuard data'));
+    }
+
+    getWireGuardProviderStatus(): Promise<ApiResponse<WireGuardProviderStatus>> {
+        return this.api.get<unknown>(
+            DEVELOPER_WIREGUARD_PROVIDER_STATUS_PATH,
+            { timeoutMs: WIREGUARD_PROVIDER_STATUS_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardProviderStatus(response.data)
+        })).catch((error) => this.wireGuardProviderFail(error, 'Unable to load WireGuard provider status'));
+    }
+
+    getWireGuardProviderProfiles(): Promise<ApiResponse<WireGuardProviderProfile[]>> {
+        return this.api.get<unknown>(
+            DEVELOPER_WIREGUARD_PROVIDER_PROFILES_PATH,
+            { timeoutMs: WIREGUARD_PROVIDER_STATUS_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: Array.isArray(response.data)
+                ? response.data.map(normalizeWireGuardProviderProfile)
+                : []
+        })).catch((error) => this.wireGuardProviderFail(error, 'Unable to load WireGuard provider profiles'));
+    }
+
+    getWireGuardProviderProfile(profileId: number): Promise<ApiResponse<WireGuardProviderProfile>> {
+        if (!Number.isInteger(profileId) || profileId <= 0) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST');
+        }
+        return this.api.get<unknown>(
+            this.wireGuardProviderProfilePath(profileId),
+            { timeoutMs: WIREGUARD_PROVIDER_STATUS_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardProviderProfile(response.data)
+        })).catch((error) => this.wireGuardProviderFail(error, 'Unable to load WireGuard provider profile'));
+    }
+
+    createWireGuardProviderProfile(
+        input: WireGuardProviderProfileInput
+    ): Promise<ApiResponse<WireGuardProviderProfile>> {
+        return this.api.post<unknown>(
+            DEVELOPER_WIREGUARD_PROVIDER_PROFILES_PATH,
+            input,
+            { timeoutMs: WIREGUARD_PROVIDER_SWITCH_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardProviderProfile(response.data)
+        })).catch((error) => this.wireGuardProviderFail(error, 'Unable to create WireGuard provider profile'));
+    }
+
+    updateWireGuardProviderProfile(
+        profileId: number,
+        input: WireGuardProviderProfileInput
+    ): Promise<ApiResponse<WireGuardProviderProfile>> {
+        if (!Number.isInteger(profileId) || profileId <= 0) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST');
+        }
+        return this.api.put<unknown>(
+            this.wireGuardProviderProfilePath(profileId),
+            input,
+            { timeoutMs: WIREGUARD_PROVIDER_SWITCH_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardProviderProfile(response.data)
+        })).catch((error) => this.wireGuardProviderFail(error, 'Unable to update WireGuard provider profile'));
+    }
+
+    deleteWireGuardProviderProfile(profileId: number): Promise<ApiResponse<unknown>> {
+        if (!Number.isInteger(profileId) || profileId <= 0) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST');
+        }
+        return this.api.delete<unknown>(
+            this.wireGuardProviderProfilePath(profileId),
+            { timeoutMs: WIREGUARD_PROVIDER_ACTION_TIMEOUT_MS }
+        ).catch((error) => this.wireGuardProviderFail(error, 'Unable to delete WireGuard provider profile'));
+    }
+
+    getWireGuardProviderRouting(profileId: number): Promise<ApiResponse<WireGuardProviderRoutingView>> {
+        if (!Number.isInteger(profileId) || profileId <= 0) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST');
+        }
+        return this.api.get<unknown>(
+            this.wireGuardProviderProfilePath(profileId) + '/routing',
+            { timeoutMs: WIREGUARD_PROVIDER_STATUS_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardProviderRoutingView(response.data, profileId)
+        })).catch((error) => this.wireGuardProviderFail(error, 'Unable to load WireGuard provider routing'));
+    }
+
+    updateWireGuardProviderRouting(
+        profileId: number,
+        routingMode: WireGuardProviderRoutingMode | string,
+        customAllowedIps: string[] = []
+    ): Promise<ApiResponse<WireGuardProviderRoutingView>> {
+        if (!Number.isInteger(profileId) || profileId <= 0) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST');
+        }
+        const mode = parseWireGuardProviderRoutingMode(routingMode);
+        if (!mode) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_ROUTING');
+        }
+        let normalizedEntries: string[] = [];
+        if (mode === 'CUSTOM') {
+            const validation = validateWireGuardProviderCustomRoutes(customAllowedIps);
+            if (!validation.ok) {
+                return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_ROUTING');
+            }
+            normalizedEntries = validation.entries;
+        } else if (Array.isArray(customAllowedIps) && customAllowedIps.length > 0) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_ROUTING');
+        }
+        return this.api.put<unknown>(
+            this.wireGuardProviderProfilePath(profileId) + '/routing',
+            { routingMode: mode, customAllowedIps: normalizedEntries },
+            { timeoutMs: WIREGUARD_PROVIDER_SWITCH_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardProviderRoutingView(response.data, profileId)
+        })).catch((error) => this.wireGuardProviderFail(error, 'Unable to update WireGuard provider routing'));
+    }
+
+    setWireGuardProviderDevices(
+        profileId: number,
+        deviceIds: string[],
+        force: boolean = false
+    ): Promise<ApiResponse<WireGuardProviderProfile>> {
+        if (!Number.isInteger(profileId) || profileId <= 0) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST');
+        }
+        const ids = Array.isArray(deviceIds)
+            ? deviceIds.filter((entry): entry is string => typeof entry === 'string')
+            : [];
+        return this.api.put<unknown>(
+            this.wireGuardProviderProfilePath(profileId) + '/devices',
+            { deviceIds: ids, force: force === true },
+            { timeoutMs: WIREGUARD_PROVIDER_ACTION_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardProviderProfile(response.data)
+        })).catch((error) => this.wireGuardProviderFail(error, 'Unable to update WireGuard provider devices'));
+    }
+
+    setWireGuardProviderEnabled(
+        profileId: number,
+        enabled: boolean
+    ): Promise<ApiResponse<WireGuardProviderStatus>> {
+        if (!Number.isInteger(profileId) || profileId <= 0) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST');
+        }
+        return this.api.put<unknown>(
+            this.wireGuardProviderProfilePath(profileId) + '/enabled',
+            { enabled: enabled === true },
+            { timeoutMs: enabled === true
+                ? WIREGUARD_PROVIDER_SWITCH_TIMEOUT_MS
+                : WIREGUARD_PROVIDER_ACTION_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardProviderStatus(response.data)
+        })).catch((error) => this.wireGuardProviderFail(error, 'Unable to update WireGuard provider state'));
+    }
+
+    getWireGuardProviderPreflight(profileId?: number | null): Promise<ApiResponse<WireGuardProviderPreflightReport>> {
+        let path = DEVELOPER_WIREGUARD_PROVIDER_PREFLIGHT_PATH;
+        if (typeof profileId === 'number' && Number.isInteger(profileId) && profileId > 0) {
+            path += '?profileId=' + profileId;
+        }
+        return this.api.get<unknown>(path, { timeoutMs: WIREGUARD_PROVIDER_PREFLIGHT_TIMEOUT_MS })
+            .then((response) => ({
+                ...response,
+                data: normalizeWireGuardProviderPreflightReport(response.data)
+            })).catch((error) => this.wireGuardProviderFail(error, 'Unable to run WireGuard provider preflight'));
+    }
+
+    importWireGuardProviderConf(
+        conf: string,
+        name: string,
+        commit: boolean
+    ): Promise<ApiResponse<WireGuardProviderImportResult>> {
+        if (typeof conf !== 'string' || conf.length === 0) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST');
+        }
+        if (wireGuardProviderTextBytes(conf) > WIREGUARD_PROVIDER_MAX_BODY_BYTES) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.BODY_TOO_LARGE');
+        }
+        const query: string[] = [];
+        if (commit === true) {
+            query.push('commit=true');
+        }
+        if (typeof name === 'string' && name.trim().length > 0) {
+            query.push('name=' + encodeURIComponent(name.trim()));
+        }
+        const path = DEVELOPER_WIREGUARD_PROVIDER_IMPORT_PATH + (query.length > 0 ? '?' + query.join('&') : '');
+        return this.api.post<unknown>(
+            path,
+            conf,
+            {
+                headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                timeoutMs: commit === true
+                    ? WIREGUARD_PROVIDER_SWITCH_TIMEOUT_MS
+                    : WIREGUARD_PROVIDER_PREFLIGHT_TIMEOUT_MS
+            }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardProviderImportResult(response.data)
+        })).catch((error) => {
+            // Invalid /conf previews are returned as HTTP 400 with the import
+            // result envelope (valid=false, errors, warnings, preview).
+            if (error instanceof ApiError && error.status === 400 && error.data
+                && typeof error.data === 'object' && !Array.isArray(error.data)) {
+                const record = error.data as Record<string, unknown>;
+                if ('valid' in record || Array.isArray(record.errors)) {
+                    return {
+                        data: normalizeWireGuardProviderImportResult(record),
+                        status: 400,
+                        statusText: error.statusText || 'Bad Request',
+                        headers: new Headers()
+                    };
+                }
+            }
+            return this.wireGuardProviderFail(error, 'Unable to import WireGuard provider configuration');
+        });
+    }
+
+    generateWireGuardProviderKeypair(
+        profileId: number,
+        confirm: boolean = false
+    ): Promise<ApiResponse<WireGuardProviderKeypairResponse>> {
+        if (!Number.isInteger(profileId) || profileId <= 0) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST');
+        }
+        const path = this.wireGuardProviderProfilePath(profileId) + '/keypair'
+            + (confirm === true ? '?confirm=true' : '');
+        return this.api.post<unknown>(path, {}, { timeoutMs: WIREGUARD_PROVIDER_ACTION_TIMEOUT_MS })
+            .then((response) => ({
+                ...response,
+                data: normalizeWireGuardProviderKeypairResponse(response.data, profileId)
+            })).catch((error) => this.wireGuardProviderFail(error, 'Unable to generate WireGuard provider key pair'));
+    }
+
+    resetWireGuardProvider(): Promise<ApiResponse<WireGuardProviderStatus>> {
+        return this.api.post<unknown>(
+            DEVELOPER_WIREGUARD_PROVIDER_RESET_PATH,
+            {},
+            { timeoutMs: WIREGUARD_PROVIDER_SWITCH_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardProviderStatus(response.data)
+        })).catch((error) => this.wireGuardProviderFail(error, 'Unable to reset WireGuard provider data'));
+    }
+
+    getWireGuardProviderClientConfig(profileId: number): Promise<ApiResponse<WireGuardProviderClientConfigView>> {
+        if (!Number.isInteger(profileId) || profileId <= 0) {
+            return Promise.reject(PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST');
+        }
+        return this.api.get<unknown>(
+            this.wireGuardProviderProfilePath(profileId) + '/client-config',
+            { timeoutMs: WIREGUARD_PROVIDER_EXPORT_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardProviderClientConfig(response.data, profileId)
+        })).catch((error) => this.wireGuardProviderFail(error, 'Unable to load WireGuard provider client configuration'));
+    }
+
+    async getWireGuardProviderQrCode(
+        profileId: number
+    ): Promise<{ blob: Blob; filename: string; contentType: string }> {
+        if (!Number.isInteger(profileId) || profileId <= 0) {
+            throw PROVIDER_KEY_PREFIX + 'ERROR.INVALID_REQUEST';
+        }
+        const path = this.wireGuardProviderProfilePath(profileId) + '/qrcode';
+        try {
+            const result = await this.api.downloadBlob(path, WIREGUARD_PROVIDER_EXPORT_TIMEOUT_MS);
+            const contentType = (result.contentType || '').toLowerCase();
+            if (!contentType.startsWith('image/png') || !result.blob || result.blob.size === 0) {
+                const key = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_PROVIDER_CLIENT_CONFIG_UNAVAILABLE';
+                this.logger.warn('Unable to load WireGuard provider QR code', key);
+                throw key;
+            }
+            const disposition = result.response && result.response.headers
+                && typeof result.response.headers.get === 'function'
+                ? result.response.headers.get('Content-Disposition')
+                : null;
+            const filename = extractFilename(disposition, 'wireguard-provider-' + profileId + '.png');
+            return { blob: result.blob, filename, contentType: result.contentType };
+        } catch (error) {
+            if (typeof error === 'string' && error.indexOf(DEVELOPER_ERROR_PREFIX) === 0) {
+                throw error;
+            }
+            if (typeof error === 'string' && error.indexOf(PROVIDER_KEY_PREFIX) === 0) {
+                throw error;
+            }
+            const key = wireGuardProviderErrorKey(error);
+            this.logger.warn('Unable to load WireGuard provider QR code', key);
+            throw key;
+        }
+    }
+
+    private wireGuardProviderProfilePath(profileId: number): string {
+        return DEVELOPER_WIREGUARD_PROVIDER_PROFILES_PATH + '/' + profileId;
+    }
+
+    private wireGuardProviderFail(error: unknown, message: string): never {
+        const key = wireGuardProviderErrorKey(error);
+        this.logger.warn(message, key);
+        throw error;
     }
 
     getConsoleTicket(): Promise<ApiResponse<DeveloperConsoleTicket>> {

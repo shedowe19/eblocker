@@ -62,8 +62,30 @@ import org.eblocker.server.common.network.NetworkStateMachine;
 import org.eblocker.server.common.network.TelnetConnection;
 import org.eblocker.server.common.network.TelnetConnectionImpl;
 import org.eblocker.server.common.network.TorController;
+import org.eblocker.server.common.tor.TorAbortGuardRecovery;
+import org.eblocker.server.common.tor.TorAbortGuardStore;
+import org.eblocker.server.common.tor.TorControlClient;
+import org.eblocker.server.common.tor.TorDisturbanceMonitor;
+import org.eblocker.server.common.tor.TorDisturbanceRing;
+import org.eblocker.server.common.tor.TorDeviceLeakProbeService;
+import org.eblocker.server.common.tor.TorDeviceProbeService;
+import org.eblocker.server.common.tor.TorTcpEgressProbeService;
+import org.eblocker.server.common.tor.TorGeoIpDatabase;
+import org.eblocker.server.common.tor.TorPathProbeService;
+import org.eblocker.server.common.tor.TorProbeHistory;
+import org.eblocker.server.common.tor.TorProbeService;
+import org.eblocker.server.common.tor.TorStatusService;
+import org.eblocker.server.common.tor.TorStrictModeService;
+import org.eblocker.server.common.tor.TorStrictStateFile;
+import org.eblocker.server.common.tor.TorStrictAbortVerifier;
 import org.eblocker.server.common.network.TorExitNodeCountries;
+import org.eblocker.server.common.diagnostics.DeviceAnalysisService;
 import org.eblocker.server.common.diagnostics.DiagnosticRunService;
+import org.eblocker.server.common.diagnostics.TemporaryExceptionService;
+import org.eblocker.server.common.diagnostics.DoctorToolRunnerRegistrar;
+import org.eblocker.server.common.recorder.DeviceEventInstrumentationRegistry;
+import org.eblocker.server.common.recorder.DeviceEventRecorder;
+import org.eblocker.server.common.recorder.DeviceEventSinkServer;
 import org.eblocker.server.common.network.TrafficAccounter;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
 import org.eblocker.server.common.network.unix.IpSetConfig;
@@ -113,6 +135,7 @@ import org.eblocker.server.http.controller.DashboardCardController;
 import org.eblocker.server.http.controller.DeveloperConsoleController;
 import org.eblocker.server.http.controller.DeveloperController;
 import org.eblocker.server.http.controller.DiagnosticToolsController;
+import org.eblocker.server.http.controller.StatisticsController;
 import org.eblocker.server.http.controller.DeviceController;
 import org.eblocker.server.http.controller.DeviceRegistrationController;
 import org.eblocker.server.http.controller.DnsController;
@@ -151,6 +174,7 @@ import org.eblocker.server.http.controller.TransactionRecorderController;
 import org.eblocker.server.http.controller.UpdateController;
 import org.eblocker.server.http.controller.UserAgentController;
 import org.eblocker.server.http.controller.UserController;
+import org.eblocker.server.http.controller.WireGuardProviderController;
 import org.eblocker.server.http.controller.WireGuardServerController;
 import org.eblocker.server.http.controller.wrapper.ControllerWrapperFactory;
 import org.eblocker.server.http.security.DashboardAuthorizationProcessor;
@@ -173,11 +197,17 @@ import org.eblocker.server.http.service.ParentalControlSearchEngineConfigService
 import org.eblocker.server.http.service.ParentalControlService;
 import org.eblocker.server.http.service.ParentalControlUsageService;
 import org.eblocker.server.http.service.ProductInfoService;
+import org.eblocker.server.http.service.RecordingService;
 import org.eblocker.server.http.service.RegistrationServiceAvailabilityCheck;
 import org.eblocker.server.http.service.RestoreFromBackupService;
 import org.eblocker.server.http.service.ShutdownExecutorService;
 import org.eblocker.server.http.service.SystemStatusService;
 import org.eblocker.server.http.service.UserService;
+import org.eblocker.server.http.service.WireGuardAuthorizationManagementService;
+import org.eblocker.server.http.service.WireGuardAuthorizationService;
+import org.eblocker.server.http.service.WireGuardAuthorizedRuntimePeerSelector;
+import org.eblocker.server.http.service.WireGuardPeerService;
+import org.eblocker.server.http.service.WireGuardProviderService;
 import org.eblocker.server.http.service.WireGuardServerService;
 import org.eblocker.server.icap.filter.FilterManager;
 import org.eblocker.server.icap.filter.bpjm.BpjmFilterService;
@@ -274,6 +304,13 @@ public class EblockerModule extends BaseModule {
         bind(DashboardAuthorizationProcessor.class);
         bind(AnalysisWindow.class);
         bind(DiagnosticRunService.class);
+        bind(DeviceAnalysisService.class);
+        bind(TemporaryExceptionService.class);
+        bind(DoctorToolRunnerRegistrar.class);
+        bind(RecordingService.class).in(com.google.inject.Singleton.class);
+        bind(DeviceEventRecorder.class);
+        bind(DeviceEventInstrumentationRegistry.class);
+        bind(DeviceEventSinkServer.class);
         bind(DeveloperModeService.class);
         bind(DeviceService.class);
         bind(DhcpBindListener.class);
@@ -310,9 +347,30 @@ public class EblockerModule extends BaseModule {
         bind(SystemRequirements.class);
         bind(TorController.class);
         bind(TorExitNodeCountries.class);
+        bind(TorControlClient.class);
+        bind(TorGeoIpDatabase.class);
+        bind(TorDisturbanceRing.class);
+        bind(TorDisturbanceMonitor.class);
+        bind(TorAbortGuardStore.class);
+        bind(TorAbortGuardRecovery.class);
+        bind(TorProbeHistory.class);
+        bind(TorPathProbeService.class);
+        bind(TorTcpEgressProbeService.class);
+        bind(TorDeviceProbeService.class);
+        bind(TorDeviceLeakProbeService.class);
+        bind(TorStrictAbortVerifier.class);
+        bind(TorProbeService.class);
+        bind(TorStatusService.class);
+        bind(TorStrictModeService.class);
+        bind(TorStrictStateFile.class);
         bind(TrafficAccounter.class);
         bind(UserService.class);
         bind(WireGuardServerService.class);
+        bind(WireGuardProviderService.class);
+        bind(WireGuardAuthorizationService.class);
+        bind(WireGuardAuthorizedRuntimePeerSelector.class);
+        bind(WireGuardAuthorizationManagementService.class);
+        bind(WireGuardPeerService.class);
 
         install(new FactoryModuleBuilder().build(OpenVpnChannelFactory.class));
         install(new FactoryModuleBuilder().build(OpenVpnClientFactory.class));
@@ -564,8 +622,20 @@ public class EblockerModule extends BaseModule {
 
     @Provides
     @Singleton
+    public WireGuardProviderController wireGuardProviderController() {
+        return ControllerWrapperFactory.wrap(WireGuardProviderController.class);
+    }
+
+    @Provides
+    @Singleton
     public DiagnosticToolsController diagnosticToolsController() {
         return ControllerWrapperFactory.wrap(DiagnosticToolsController.class);
+    }
+
+    @Provides
+    @Singleton
+    public StatisticsController statisticsController() {
+        return ControllerWrapperFactory.wrap(StatisticsController.class);
     }
 
     @Provides

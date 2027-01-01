@@ -82,6 +82,8 @@ public class DeveloperPrivilegedService {
 
     private static final long DEFAULT_TIMEOUT_SECONDS = 15;
     private static final long STATUS_TIMEOUT_SECONDS = 10;
+    private static final long MIN_DIAG_TIMEOUT_SECONDS = 1;
+    private static final long MAX_DIAG_TIMEOUT_SECONDS = 120;
 
     private final ScriptRunner scriptRunner;
     private final String scriptWrapperPath;
@@ -277,19 +279,109 @@ public class DeveloperPrivilegedService {
         return service == null ? null : DEBUG_SERVICE_ALIASES.get(service);
     }
 
+    /**
+     * Strict hostname / IPv4 validation shared by the developer tools and the
+     * #98 Doctor command runs. Rejects shell/option injection shapes.
+     */
+    public static boolean isValidDiagHost(String host) {
+        return host != null && !host.startsWith("-") && HOST_PATTERN.matcher(host).matches();
+    }
+
     public String runDiag(String kind, String host) {
-        if (kind == null || !DIAG_KINDS.contains(kind)) {
-            throw new IllegalArgumentException("Invalid diagnostic type");
-        }
-        if (host == null || host.startsWith("-") || !HOST_PATTERN.matcher(host).matches()) {
-            throw new IllegalArgumentException("Invalid host");
-        }
+        validateDiagArguments(kind, host);
         CommandResult result = runWrapper(SCRIPT_DIAG, List.of(kind, host), null, DEFAULT_TIMEOUT_SECONDS);
         if (result.exitCode != 0 && result.stdout.isEmpty()) {
             throw new IllegalStateException("Developer helper failed: " + SCRIPT_DIAG
                     + " (exit " + result.exitCode + ")");
         }
         return result.stdout;
+    }
+
+    /**
+     * Runs ping/traceroute with an explicit timeout budget passed to the
+     * helper script and exposes the started process so a run cancellation can
+     * abort it.
+     */
+    public DiagResult runDiagControlled(String kind, String host, long timeoutSeconds,
+                                        java.util.function.Consumer<Process> processObserver) {
+        validateDiagArguments(kind, host);
+        if (timeoutSeconds < MIN_DIAG_TIMEOUT_SECONDS || timeoutSeconds > MAX_DIAG_TIMEOUT_SECONDS) {
+            throw new IllegalArgumentException("Invalid diagnostic timeout");
+        }
+        RawResult result = executeWrapper(SCRIPT_DIAG,
+                List.of(kind, host, Long.toString(timeoutSeconds)), null, timeoutSeconds, processObserver);
+        // GNU timeout exits 124 when the script's timeout fired; treat that
+        // deterministically as timed out even if the Java waitFor returned just
+        // after the process exited.
+        boolean timedOut = result.timedOut || result.exitCode == 124;
+        return new DiagResult(result.stdout, result.exitCode, timedOut, result.truncated);
+    }
+
+    private static void validateDiagArguments(String kind, String host) {
+        if (kind == null || !DIAG_KINDS.contains(kind)) {
+            throw new IllegalArgumentException("Invalid diagnostic type");
+        }
+        if (!isValidDiagHost(host)) {
+            throw new IllegalArgumentException("Invalid host");
+        }
+    }
+
+    /**
+     * Destroys a helper process and its descendants (best effort, non-blocking).
+     */
+    public static void destroyProcessTree(Process process) {
+        if (process == null) {
+            return;
+        }
+        try (java.util.stream.Stream<ProcessHandle> descendants = process.descendants()) {
+            descendants.forEach(handle -> {
+                try {
+                    handle.destroyForcibly();
+                } catch (RuntimeException ignored) {
+                    // process already gone
+                }
+            });
+        } catch (RuntimeException ignored) {
+            // descendant enumeration unsupported or failed
+        }
+        try {
+            process.destroyForcibly();
+        } catch (RuntimeException ignored) {
+            // process already gone
+        }
+    }
+
+    /**
+     * Result of a controlled diagnostic helper invocation.
+     */
+    public static final class DiagResult {
+        private final String stdout;
+        private final int exitCode;
+        private final boolean timedOut;
+        private final boolean truncated;
+
+        public DiagResult(String stdout, int exitCode, boolean timedOut, boolean truncated) {
+            this.stdout = stdout == null ? "" : stdout;
+            this.exitCode = exitCode;
+            this.timedOut = timedOut;
+            this.truncated = truncated;
+        }
+
+        public String getStdout() {
+            return stdout;
+        }
+
+        public int getExitCode() {
+            return exitCode;
+        }
+
+        public boolean isTimedOut() {
+            return timedOut;
+        }
+
+        public boolean isTruncated() {
+            return truncated;
+        }
     }
 
     public void teardown() {
@@ -349,6 +441,16 @@ public class DeveloperPrivilegedService {
 
     private CommandResult runWrapper(String scriptName, List<String> arguments,
                                      byte[] stdin, long timeoutSeconds) {
+        RawResult result = executeWrapper(scriptName, arguments, stdin, timeoutSeconds, null);
+        if (result.timedOut) {
+            throw new IllegalStateException("Developer helper timed out: " + scriptName);
+        }
+        return new CommandResult(result.exitCode, result.stdout);
+    }
+
+    private RawResult executeWrapper(String scriptName, List<String> arguments,
+                                     byte[] stdin, long timeoutSeconds,
+                                     java.util.function.Consumer<Process> processObserver) {
         List<String> command = new ArrayList<>(arguments.size() + 2);
         command.add(scriptWrapperPath);
         command.add(scriptName);
@@ -366,7 +468,7 @@ public class DeveloperPrivilegedService {
                     outputStream.write(stdin);
                 }
             } catch (IOException e) {
-                process.destroyForcibly();
+                destroyProcessTree(process);
                 throw new UncheckedIOException("Could not write developer helper input", e);
             }
 
@@ -378,26 +480,38 @@ public class DeveloperPrivilegedService {
             stderrThread.setDaemon(true);
             stdoutThread.start();
             stderrThread.start();
+            if (processObserver != null) {
+                try {
+                    processObserver.accept(process);
+                } catch (RuntimeException ignored) {
+                    // observer failures must not leak helper processes
+                }
+            }
 
             boolean finished;
             try {
                 finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
                 if (!finished) {
-                    process.destroyForcibly();
-                    throw new IllegalStateException("Developer helper timed out: " + scriptName);
+                    destroyProcessTree(process);
+                    try {
+                        process.waitFor(1, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
                 }
                 stdoutThread.join(TimeUnit.SECONDS.toMillis(5));
                 stderrThread.join(TimeUnit.SECONDS.toMillis(5));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                process.destroyForcibly();
+                destroyProcessTree(process);
                 throw new IllegalStateException("Interrupted while running developer helper " + scriptName);
             }
             String stdout = new String(stdoutCollector.toByteArray(), StandardCharsets.UTF_8);
-            return new CommandResult(process.exitValue(), stdout);
+            int exitCode = finished ? process.exitValue() : -1;
+            return new RawResult(exitCode, stdout, !finished, stdoutCollector.isTruncated());
         } finally {
             if (process.isAlive()) {
-                process.destroyForcibly();
+                destroyProcessTree(process);
             }
         }
     }
@@ -412,10 +526,25 @@ public class DeveloperPrivilegedService {
         }
     }
 
+    private static final class RawResult {
+        private final int exitCode;
+        private final String stdout;
+        private final boolean timedOut;
+        private final boolean truncated;
+
+        private RawResult(int exitCode, String stdout, boolean timedOut, boolean truncated) {
+            this.exitCode = exitCode;
+            this.stdout = stdout;
+            this.timedOut = timedOut;
+            this.truncated = truncated;
+        }
+    }
+
     private static final class StreamCollector implements Runnable {
         private final InputStream inputStream;
         private final int maxBytes;
         private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        private volatile boolean truncated;
 
         private StreamCollector(InputStream inputStream, int maxBytes) {
             this.inputStream = inputStream;
@@ -429,6 +558,9 @@ public class DeveloperPrivilegedService {
                 int read;
                 while ((read = stream.read(chunk)) != -1) {
                     int keep = Math.min(read, maxBytes - buffer.size());
+                    if (keep < read) {
+                        truncated = true;
+                    }
                     if (keep > 0) {
                         buffer.write(chunk, 0, keep);
                     }
@@ -440,6 +572,10 @@ public class DeveloperPrivilegedService {
 
         private byte[] toByteArray() {
             return buffer.toByteArray();
+        }
+
+        private boolean isTruncated() {
+            return truncated;
         }
     }
 }

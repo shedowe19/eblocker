@@ -19,14 +19,19 @@ package org.eblocker.server.common.network.unix.firewall;
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
+import org.eblocker.server.common.data.wireguard.Ipv4Cidr;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.exceptions.EblockerException;
 import org.eblocker.server.common.network.NetworkUtils;
 import org.eblocker.server.common.util.Ip4Utils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -36,7 +41,10 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
 
     // Must stay aligned with wireguard-server-control.
     private static final String WIREGUARD_INTERFACE = "wg0";
+    // Must stay aligned with wireguard-provider-control.
+    private static final String WIREGUARD_PROVIDER_INTERFACE = "wg1";
     private static final String WIREGUARD_SUBNET = "10.13.13.0/24";
+    private static final String WIREGUARD_SERVER_ADDRESS = "10.13.13.1";
     private static final int WIREGUARD_SERVER_PORT = 51820;
 
     // fixed configuration parameters
@@ -55,6 +63,8 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
     private String networkMask;
 
     private boolean wireGuardServerEnabled;
+
+    private WireGuardProviderRuntimeState wireGuardProviderState;
 
     private final Set<String> wireGuardLanAccessIps = new TreeSet<>();
 
@@ -107,10 +117,42 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
                 .rule(new Rule(standardInput).dns().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort))
                 .rule(new Rule(standardInput).dnsTcp().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort));
 
+        // Device-bound Tor probe traffic enters on the root-helper veth
+        // ebtorp0 without a LAN MAC. Redirect only known strict-device source
+        // addresses to CoreDNS exactly like LAN DNS directed at eBlocker; no
+        // interface-wide redirect.
+        if (torProbeIngressActive() && ownIpAddress != null) {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                preRouting
+                        .rule(new Rule(probeInput).sourceIp(ip).dns().destinationIp(ownIpAddress)
+                                .redirectTo(ownIpAddress, localDnsPort))
+                        .rule(new Rule(probeInput).sourceIp(ip).dnsTcp().destinationIp(ownIpAddress)
+                                .redirectTo(ownIpAddress, localDnsPort));
+            }
+        }
+
         if (mobileVpnServerActive()) {
             preRouting
                     .rule(new Rule(mobileVpnInput).dns().destinationIp(mobileVpnIpAddress).redirectTo(mobileVpnIpAddress, localDnsPort))
                     .rule(new Rule(mobileVpnInput).dnsTcp().destinationIp(mobileVpnIpAddress).redirectTo(mobileVpnIpAddress, localDnsPort));
+        }
+
+        // WireGuard tunnel peers get routed/NAT and DNS only (no Squid/Tor
+        // redirects). DNS to the tunnel resolver is always answered by CoreDNS;
+        // when the DNS firewall is enabled all wg0 DNS is redirected.
+        if (wireGuardServerEnabled) {
+            preRouting
+                    .rule(new Rule(wireGuardInput).dns().destinationIp(WIREGUARD_SERVER_ADDRESS)
+                            .redirectTo(WIREGUARD_SERVER_ADDRESS, localDnsPort))
+                    .rule(new Rule(wireGuardInput).dnsTcp().destinationIp(WIREGUARD_SERVER_ADDRESS)
+                            .redirectTo(WIREGUARD_SERVER_ADDRESS, localDnsPort));
+            if (dnsEnabled) {
+                preRouting
+                        .rule(new Rule(wireGuardInput).dns()
+                                .redirectTo(WIREGUARD_SERVER_ADDRESS, localDnsPort))
+                        .rule(new Rule(wireGuardInput).dnsTcp()
+                                .redirectTo(WIREGUARD_SERVER_ADDRESS, localDnsPort));
+            }
         }
 
         // Redirect port 80 & 443 to icapserver backend for user friendly URLs if not running in server mode
@@ -180,6 +222,16 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
             preRouting.rule(new Rule(mobileVpnInput).http().redirectTo(mobileVpnIpAddress, proxyPort));
         }
 
+        // Provider-selected devices must not use the local QUIC proxy (its
+        // upstream sockets are unmarked and bypass tunnel/guard routing).
+        // Skip the HTTP/3 redirect for them and reject UDP/443 in FORWARD
+        // below, so clients fall back to TCP/Squid (marked/tunneled).
+        if (providerQuicBlockActive()) {
+            for (String ip : providerQuicBlockedIps(ipAddressFilter, anonVpnClients)) {
+                preRouting.rule(autoInputForSource(ip).http3().returnFromChain());
+            }
+        }
+
         if (sslEnabled) {
             //Redirect only devices, which are enabled and SSL is enabled
             ipAddressFilter.getSslEnabledDevicesIps().stream()
@@ -240,6 +292,17 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
                     preRouting.rule(autoInputForSource(ip).tcp().redirectTo(selectTargetIp(ip), torPort));
                 });
 
+        // The probe ingress veth must follow the device's Tor routing for TCP
+        // (no direct path), scoped to known strict-device source addresses
+        // only. DNS was already redirected to CoreDNS above; all other
+        // probe-ingress traffic is dropped/rejected in the filter table.
+        if (torProbeIngressActive() && ownIpAddress != null) {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                preRouting.rule(new Rule(probeInput).sourceIp(ip).tcp()
+                        .redirectTo(ownIpAddress, torPort));
+            }
+        }
+
         // nat local traffic to dns-server (UDP and TCP)
         Rule loopback = new Rule().output("lo");
         String localhost = "127.0.0.1";
@@ -287,6 +350,16 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
                 output.rule(new Rule(outputVirtualInterface).accept());
             }
         }
+
+        // Outgoing WireGuard provider: source-NAT selected device traffic to
+        // the tunnel address assigned by the provider and accept locally
+        // generated tunnel-bound traffic (DNS probes). Only active once the
+        // first handshake verified and marks/routes are installed.
+        if (providerMarksActive()) {
+            Rule outputProviderInterface = new Rule().output(WIREGUARD_PROVIDER_INTERFACE);
+            postRouting.rule(new Rule(outputProviderInterface).masquerade());
+            output.rule(new Rule(outputProviderInterface).accept());
+        }
         return natTable;
     }
 
@@ -295,7 +368,7 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
 
         Chain input = filterTable.chain("INPUT").accept();
         Chain forward = filterTable.chain("FORWARD").accept();
-        filterTable.chain("OUTPUT").accept();
+        Chain output = filterTable.chain("OUTPUT").accept();
 
         // Reject client DNS-over-TLS/DoQ on port 853 to prevent bypassing the eBlocker DNS firewall.
         // Only forwarded and input traffic from clients is filtered; eBlocker's own outgoing DoT/DoH
@@ -306,6 +379,34 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
         input
                 .rule(new Rule().dot().rejectWithTcpReset())
                 .rule(new Rule().doq().reject());
+
+        // Probe ingress (root-helper veth) is fail-closed: only redirected
+        // DNS to CoreDNS and Tor TCP for known strict-device source addresses
+        // may reach local services; all other input is dropped and all
+        // forwarding rejected. This keeps ebtorp0 from becoming a bypass for
+        // strict or non-strict device traffic.
+        if (torProbeIngressActive() && ownIpAddress != null) {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                input
+                        .rule(new Rule(probeInput).sourceIp(ip).destinationIp(ownIpAddress)
+                                .udp().destinationPort(localDnsPort).accept())
+                        .rule(new Rule(probeInput).sourceIp(ip).destinationIp(ownIpAddress)
+                                .tcp().destinationPort(localDnsPort).accept())
+                        .rule(new Rule(probeInput).sourceIp(ip).destinationIp(ownIpAddress)
+                                .tcp().destinationPort(torPort).accept());
+            }
+        }
+        input.rule(new Rule(probeInput).drop());
+        forward.rule(new Rule(probeInput).reject());
+
+        // Provider kill-switch guard scaffolding (Phase 3a: STARTING guard
+        // hold-down). Inserted before the private-destination accepts so
+        // RFC1918 destinations cannot bypass the drop; DoT/DoQ rejects stay
+        // ahead of it.
+        if (providerGuardActive()) {
+            addProviderGuardRules(filterTable, forward, ipAddressFilter, anonVpnClients);
+            addProviderGuardOutputRules(filterTable, output);
+        }
 
         // WireGuard is UDP only. Allow UDP/51820 before generic server-mode
         // restrictions so TCP/51820 remains closed.
@@ -370,6 +471,16 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
                 .rule(new Rule(standardInput).destinationIp(NetworkUtils.privateClassC).accept())
                 .rule(new Rule(standardInput).destinationIp(NetworkUtils.privateClassB).accept())
                 .rule(new Rule(standardInput).destinationIp(NetworkUtils.privateClassA).accept());
+
+        // Provider-selected devices' HTTP/3 (UDP/443) is rejected so QUIC
+        // cannot bypass the provider tunnel/kill-switch via the unmarked QUIC
+        // proxy; clients fall back to TCP/Squid. Local/private destinations
+        // were already accepted above.
+        if (providerQuicBlockActive()) {
+            for (String ip : providerQuicBlockedIps(ipAddressFilter, anonVpnClients)) {
+                forward.rule(new Rule(standardInput).sourceIp(ip).http3().reject());
+            }
+        }
 
         // Drop all traffic which has not been diverted to redsocks / tor here
         ipAddressFilter.getTorDevicesIps()
@@ -438,6 +549,11 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
 
         final Rule jumpToVpnChain = new Rule().jumpToChain(vpnRouter.getName());
         output.rule(jumpToVpnChain);
+        if (torStrictState != null && torStrictState.hasStrictDevices()) {
+            Chain torStrict = mangleTable.chain("TOR-STRICT");
+            preRouting.rule(new Rule().jumpToChain(torStrict.getName()));
+            addTorStrictRules(torStrict);
+        }
         preRouting.rule(jumpToVpnChain);
 
         //do not route packets from the default gateway through any vpn tunnel -> FIXME this part has to be kept up-to-date, when the gateway IP address changes
@@ -476,6 +592,26 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
         preRouting.rule(new Rule().jumpToChain(accountIn.getName()));
         postRouting.rule(new Rule().jumpToChain(accountOut.getName()));
 
+        // Outgoing WireGuard provider: mark selected device traffic and the
+        // tunnel-bound locally generated traffic with the provider fwmark.
+        // Marking is unconditional per source IP; CUSTOM/LAN_ONLY tables only
+        // hold explicit CIDR routes so unlisted destinations fall through to
+        // the main table (WAN). Conflicting Tor/VPN Connect devices are
+        // excluded so no device is ever marked by two providers.
+        if (providerMarksActive()) {
+            vpnRouter
+                    .rule(new Rule().destinationIp(NetworkUtils.linkLocal).returnFromChain())
+                    .rule(new Rule().destinationIp("224.0.0.0/4").returnFromChain())
+                    .rule(new Rule().destinationIp("240.0.0.0/4").returnFromChain());
+            Rule providerMark = new Rule().setMark(wireGuardProviderState.getRoute());
+            for (String ip : providerDeviceIps(ipAddressFilter, anonVpnClients)) {
+                vpnRouter.rule(new Rule(providerMark).sourceIp(ip));
+            }
+            for (String tunnelAddress : providerTunnelIpv4Addresses()) {
+                output.rule(new Rule(providerMark).sourceIp(tunnelAddress));
+            }
+        }
+
         for (OpenVpnClientState client : anonVpnClients) {
             List<String> clientIps = ipAddressFilter.getDevicesIps(client.getDevices());
             if (client.getState() == OpenVpnClientState.State.ACTIVE) {
@@ -490,6 +626,311 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
             }
         }
         return mangleTable;
+    }
+
+
+    private void addTorStrictRules(Chain torStrict) {
+        List<String> eblockerIps = new ArrayList<>(torStrictState.getEblockerIp4());
+        if (eblockerIps.isEmpty() && ownIpAddress != null && !ownIpAddress.trim().isEmpty()) {
+            eblockerIps.add(ownIpAddress);
+        }
+        // Known strict device IPv4 addresses first (IP-keyed rules also serve
+        // the slice-B device-bound probe path without a matching LAN MAC).
+        if (torStrictState.isActive()) {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                torStrict.rule(new Rule().sourceIp(ip).http3().drop());
+                torStrict.rule(new Rule().sourceIp(ip).returnFromChain());
+            }
+        } else {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                for (String eblockerIp : eblockerIps) {
+                    torStrict.rule(new Rule().sourceIp(ip).dns().destinationIp(eblockerIp).returnFromChain());
+                    torStrict.rule(new Rule().sourceIp(ip).dnsTcp().destinationIp(eblockerIp).returnFromChain());
+                }
+                torStrict.rule(new Rule().sourceIp(ip).drop());
+            }
+        }
+        // ACTIVE-only DHCP client exception before the MAC DROP so a strict
+        // device can obtain/renew its lease after reboot/lease expiry.
+        // Restricted to UDP src 68/dst 67 from 0.0.0.0 to broadcast/subnet
+        // broadcast/eBlocker/gateway destinations (no general egress).
+        // OUTAGE keeps drop-all (no DHCP during outage per Q1).
+        if (torStrictState.isActive()) {
+            for (String mac : torStrictState.getMacAddresses()) {
+                for (String destination : dhcpDestinations()) {
+                    torStrict.rule(new Rule().sourceIp("0.0.0.0").destinationIp(destination)
+                            .macSource(mac).udp().sourcePort(68).destinationPort(67).returnFromChain());
+                }
+            }
+        }
+        // Fail-closed per strict device MAC: any secondary/spoofed/new IPv4
+        // that is not one of the known addresses above is dropped in every
+        // state (incl. LAN). DNS for unknown IPv4 is deliberately not allowed
+        // by MAC because the CoreDNS blocked/resolver mapping is IP-keyed.
+        for (String mac : torStrictState.getMacAddresses()) {
+            torStrict.rule(new Rule().macSource(mac).drop());
+        }
+        torStrict.rule(new Rule().returnFromChain());
+    }
+
+    private List<String> dhcpDestinations() {
+        Set<String> destinations = new java.util.TreeSet<>();
+        destinations.add("255.255.255.255");
+        String subnetBroadcast = subnetBroadcast();
+        if (subnetBroadcast != null) {
+            destinations.add(subnetBroadcast);
+        }
+        if (ownIpAddress != null && !ownIpAddress.trim().isEmpty()) {
+            destinations.add(ownIpAddress.trim());
+        }
+        if (gatewayIpAddress != null && !gatewayIpAddress.trim().isEmpty()) {
+            destinations.add(gatewayIpAddress.trim());
+        }
+        return new ArrayList<>(destinations);
+    }
+
+    private String subnetBroadcast() {
+        if (ownIpAddress == null || ownIpAddress.trim().isEmpty() || networkMask == null || networkMask.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            int ip = Ip4Utils.convertIpStringToInt(ownIpAddress.trim());
+            int mask = Ip4Utils.convertIpStringToInt(networkMask.trim());
+            return Ip4Utils.convertIpIntToString((ip & mask) | ~mask);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private void addProviderGuardRules(Table table, Chain forward, IpAddressFilter ipAddressFilter,
+                                       Set<OpenVpnClientState> anonVpnClients) {
+        Chain guard = table.chain("provider-guard");
+        forward.rule(new Rule().jumpToChain(guard.getName()));
+        List<String> deviceIps = providerGuardDeviceIps(ipAddressFilter, anonVpnClients);
+        String localnetString = providerLocalnet();
+        boolean fullTunnel = providerGuardFullTunnel();
+        List<String> cidrs = fullTunnel ? List.of() : providerGuardCidrs();
+        for (String ip : deviceIps) {
+            if (localnetString != null) {
+                guard.rule(new Rule().sourceIp(ip).destinationIp(localnetString).returnFromChain());
+            }
+            if (gatewayIpAddress != null) {
+                guard.rule(new Rule().sourceIp(ip).destinationIp(gatewayIpAddress).returnFromChain());
+            }
+            if (fullTunnel) {
+                guard.rule(new Rule().sourceIp(ip).drop());
+            } else {
+                for (String cidr : cidrs) {
+                    guard.rule(new Rule().sourceIp(ip).destinationIp(cidr).drop());
+                }
+            }
+        }
+    }
+
+    /**
+     * Kill-switch guard for locally generated tunnel-bound traffic (Squid
+     * HTTP(S) marked with tcp_outgoing_mark and eBlocker DNS queries marked
+     * in OUTPUT because their source is the tunnel address). Only packets
+     * carrying the provider fwmark are affected so eBlocker management,
+     * updates, NTP and local services stay on WAN; localnet/gateway
+     * destinations remain reachable.
+     */
+    private void addProviderGuardOutputRules(Table table, Chain output) {
+        if (wireGuardProviderState == null || !validProviderRoute(wireGuardProviderState.getRoute())) {
+            return;
+        }
+        Rule marked = new Rule().matchMark(wireGuardProviderState.getRoute());
+        String localnetString = providerLocalnet();
+        if (localnetString != null) {
+            output.rule(new Rule(marked).destinationIp(localnetString).returnFromChain());
+        }
+        output.rule(new Rule(marked).destinationIp("127.0.0.0/8").returnFromChain());
+        if (gatewayIpAddress != null) {
+            output.rule(new Rule(marked).destinationIp(gatewayIpAddress).returnFromChain());
+        }
+        // CoreDNS queries to profile DNS resolvers are routed by destination
+        // policy rules (unmarked); fail them closed while the kill-switch
+        // guard is active so a missing tunnel cannot leak DNS over WAN.
+        for (String dnsServer : providerGuardDnsServers()) {
+            output.rule(new Rule().destinationIp(dnsServer).dns().drop());
+            output.rule(new Rule().destinationIp(dnsServer).dnsTcp().drop());
+        }
+        if (providerGuardFullTunnel()) {
+            output.rule(new Rule(marked).drop());
+        } else {
+            for (String cidr : providerGuardCidrs()) {
+                output.rule(new Rule(marked).destinationIp(cidr).drop());
+            }
+        }
+    }
+
+    private String providerLocalnet() {
+        return ownIpAddress != null && networkMask != null
+                ? Ip4Utils.getSubnet(ownIpAddress, networkMask) : null;
+    }
+
+    private boolean providerGuardFullTunnel() {
+        if (wireGuardProviderState == null) {
+            return false;
+        }
+        Boolean override = wireGuardProviderState.getGuardFullTunnel();
+        if (override != null) {
+            return override;
+        }
+        return "FULL_TUNNEL".equals(wireGuardProviderState.getRoutingMode());
+    }
+
+    private List<String> providerGuardDeviceIps(IpAddressFilter ipAddressFilter,
+                                                Set<OpenVpnClientState> anonVpnClients) {
+        if (wireGuardProviderState == null) {
+            return List.of();
+        }
+        List<String> guardDeviceIds = wireGuardProviderState.getGuardDeviceIds();
+        if (guardDeviceIds.isEmpty()) {
+            return providerDeviceIps(ipAddressFilter, anonVpnClients);
+        }
+        return providerDeviceIpsForIds(ipAddressFilter, anonVpnClients, guardDeviceIds);
+    }
+
+    private boolean providerMarksActive() {
+        return wireGuardProviderState != null
+                && wireGuardProviderState.isMarksActive()
+                && validProviderRoute(wireGuardProviderState.getRoute());
+    }
+
+    private boolean providerQuicBlockActive() {
+        return providerMarksActive() || providerGuardActive();
+    }
+
+    private List<String> providerQuicBlockedIps(IpAddressFilter ipAddressFilter,
+                                                Set<OpenVpnClientState> anonVpnClients) {
+        Set<String> result = new LinkedHashSet<>(providerDeviceIps(ipAddressFilter, anonVpnClients));
+        result.addAll(providerGuardDeviceIps(ipAddressFilter, anonVpnClients));
+        return new ArrayList<>(result);
+    }
+
+    private List<String> providerGuardDnsServers() {
+        if (wireGuardProviderState == null) {
+            return List.of();
+        }
+        List<String> source = wireGuardProviderState.getGuardDnsServerAddresses();
+        if (source.isEmpty()) {
+            source = wireGuardProviderState.getDnsServerAddresses();
+        }
+        List<String> result = new ArrayList<>();
+        for (String raw : source) {
+            if (raw == null) {
+                continue;
+            }
+            String value = raw.trim();
+            if (!value.matches("^[0-9.]+$")) {
+                continue;
+            }
+            try {
+                result.add(Ipv4Cidr.parse(value + "/32").getNetworkAddress());
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed runtime entries; the service validates them.
+            }
+        }
+        return result;
+    }
+
+    private boolean providerGuardActive() {
+        return wireGuardProviderState != null
+                && wireGuardProviderState.isGuardActive()
+                && validProviderRoute(wireGuardProviderState.getRoute());
+    }
+
+    private static boolean validProviderRoute(Integer route) {
+        return route != null && route >= 1 && route <= 254;
+    }
+
+    /**
+     * Resolves the tracked device IPs assigned to the provider and removes any
+     * device currently routed through Tor or VPN Connect (defense in depth for
+     * the per-device mutual exclusion invariant).
+     */
+    private List<String> providerDeviceIps(IpAddressFilter ipAddressFilter,
+                                           Set<OpenVpnClientState> anonVpnClients) {
+        if (wireGuardProviderState == null) {
+            return List.of();
+        }
+        return providerDeviceIpsForIds(ipAddressFilter, anonVpnClients,
+                wireGuardProviderState.getDeviceIds());
+    }
+
+    private List<String> providerDeviceIpsForIds(IpAddressFilter ipAddressFilter,
+                                                 Set<OpenVpnClientState> anonVpnClients,
+                                                 List<String> runtimeDeviceIds) {
+        if (runtimeDeviceIds == null || runtimeDeviceIds.isEmpty()) {
+            return List.of();
+        }
+        Set<String> deviceIds = new LinkedHashSet<>(runtimeDeviceIds);
+        List<String> ips = ipAddressFilter.getDevicesIps(deviceIds);
+        if (ips == null || ips.isEmpty()) {
+            return List.of();
+        }
+        Set<String> excluded = new HashSet<>();
+        List<String> torIps = ipAddressFilter.getTorDevicesIps();
+        if (torIps != null) {
+            excluded.addAll(torIps);
+        }
+        if (anonVpnClients != null) {
+            for (OpenVpnClientState client : anonVpnClients) {
+                if (client == null || client.getDevices() == null || client.getDevices().isEmpty()) {
+                    continue;
+                }
+                List<String> vpnIps = ipAddressFilter.getDevicesIps(client.getDevices());
+                if (vpnIps != null) {
+                    excluded.addAll(vpnIps);
+                }
+            }
+        }
+        Set<String> result = new TreeSet<>();
+        for (String ip : ips) {
+            if (ip != null && !excluded.contains(ip)) {
+                result.add(ip);
+            }
+        }
+        return new ArrayList<>(result);
+    }
+
+    private List<String> providerGuardCidrs() {
+        List<String> result = new ArrayList<>();
+        List<String> source = wireGuardProviderState.getGuardEffectiveIpv4Cidrs();
+        if (source.isEmpty()) {
+            source = wireGuardProviderState.getEffectiveIpv4Cidrs();
+        }
+        for (String raw : source) {
+            if (raw == null) {
+                continue;
+            }
+            try {
+                result.add(Ipv4Cidr.parse(raw.trim()).toString());
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed runtime entries; the service validates them.
+            }
+        }
+        return result;
+    }
+
+    private List<String> providerTunnelIpv4Addresses() {
+        List<String> result = new ArrayList<>();
+        for (String raw : wireGuardProviderState.getTunnelIpv4Addresses()) {
+            if (raw == null) {
+                continue;
+            }
+            String value = raw.trim();
+            if (!value.contains("/")) {
+                value = value + "/32";
+            }
+            try {
+                result.add(Ipv4Cidr.parse(value).getNetworkAddress());
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed runtime entries; the service validates them.
+            }
+        }
+        return result;
     }
 
     /**
@@ -551,6 +992,10 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
 
     public void setWireGuardServerEnabled(boolean wireGuardServerEnabled) {
         this.wireGuardServerEnabled = wireGuardServerEnabled;
+    }
+
+    public void setWireGuardProviderState(WireGuardProviderRuntimeState wireGuardProviderState) {
+        this.wireGuardProviderState = wireGuardProviderState;
     }
 
     public void setMobileVpnIpAddress(String mobileVpnIpAddress) {

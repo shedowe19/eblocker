@@ -146,6 +146,22 @@ class SecretGuardTest {
     }
 
     @Test
+    void redactsDeviceAndLicenseCredentialsAndBasicAuthorization() {
+        String[] lines = {
+                "deviceCredentials=EBMARK-DEV-CRED-1",
+                "licenseCredentials=EBMARK-LIC-CRED-2",
+                "keyStorePassword=EBMARK-KEYSTORE-PW-3",
+                "api_secret=EBMARK-API-SECRET-4",
+                "Authorization: Basic EBMARK-BASIC-TOKEN"
+        };
+        for (String line : lines) {
+            String output = sanitize(line);
+            assertFalse(output.contains("EBMARK-"), line + " -> " + output);
+            assertTrue(output.contains("[excluded-secret]"), line + " -> " + output);
+        }
+    }
+
+    @Test
     void identifiesKeyMaterialFileNamesAndContent() {
         assertTrue(SecretGuard.isKeyMaterialFileName("server.key"));
         assertTrue(SecretGuard.isKeyMaterialFileName("dir/client.PEM"));

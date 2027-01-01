@@ -12,10 +12,12 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -231,7 +233,9 @@ class AnalysisWindowTest {
 
         JsonNode node = mapper.readTree(mapper.writeValueAsString(context));
 
-        assertEquals(10, node.size());
+        assertEquals(11, node.size());
+        assertTrue(node.get("sources").isArray());
+        assertEquals(0, node.get("sources").size());
         assertEquals("2026-12-31T09:00:00Z", node.get("from").asText());
         assertEquals("2026-12-31T10:00:00Z", node.get("to").asText());
         assertEquals("2026-12-31T08:00:00Z", node.get("compareFrom").asText());
@@ -243,5 +247,139 @@ class AnalysisWindowTest {
         assertEquals("2026-12-28T03:11:00Z", node.get("bootTime").asText());
         assertEquals("window", node.get("scope").asText());
         assertNotNull(node.get("from").textValue());
+    }
+
+    @Test
+    void nestedJsonContractRoundTripsWithRangeAndMarker() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String json = "{\"range\":{\"from\":\"2026-12-31T08:00:00Z\",\"to\":\"2026-12-31T09:30:00Z\","
+                + "\"preset\":\"1h\"},\"compare\":\"none\",\"unit\":\"hour\","
+                + "\"deviceId\":\"device-1\",\"marker\":{\"at\":\"2026-12-31T09:42:10Z\","
+                + "\"label\":\"Wiedergabestart\"}}";
+
+        AnalysisContextRequest request = mapper.readValue(json, AnalysisContextRequest.class);
+        assertEquals("2026-12-31T08:00:00Z", request.getFrom());
+        assertEquals("2026-12-31T09:30:00Z", request.getTo());
+        assertEquals("none", request.getCompare());
+        assertEquals("hour", request.getUnit());
+        assertEquals("device-1", request.getDeviceId());
+        assertEquals("2026-12-31T09:42:10Z", request.getMarker().getAt());
+        assertEquals("Wiedergabestart", request.getMarker().getLabel());
+
+        AnalysisContext context = window().resolve(request);
+        assertEquals(Instant.parse("2026-12-31T08:00:00Z"), context.getFrom());
+        assertEquals(Instant.parse("2026-12-31T09:30:00Z"), context.getTo());
+        assertNull(context.getCompareFrom());
+        assertEquals(3600L, context.getBucketSeconds());
+
+        JsonNode serialized = mapper.readTree(mapper.writeValueAsString(request));
+        assertEquals("1h", serialized.get("range").get("preset").asText());
+        assertEquals("Wiedergabestart", serialized.get("marker").get("label").asText());
+        assertFalse(serialized.has("from"));
+        assertFalse(serialized.has("to"));
+        assertFalse(serialized.has("preset"));
+    }
+
+    @Test
+    void acceptsAndValidatesMarkerInQueryAndRequest() {
+        AnalysisWindow window = window();
+        Map<String, String> query = Map.of(
+                "preset", "1h",
+                "deviceId", "device-1",
+                "markerAt", "2026-12-31T09:42:10Z",
+                "markerLabel", "Wiedergabestart");
+        AnalysisContext context = window.resolve(query);
+        assertEquals("device-1", context.getDeviceId());
+
+        AnalysisContextRequest request = AnalysisContextRequest.fromQuery(query);
+        assertNotNull(request.getMarker());
+        assertEquals("Wiedergabestart", request.getMarker().getLabel());
+
+        String[][] invalidMarkers = {
+                { "markerAt", "not-a-date", "markerLabel", "x" },
+                { "markerAt", "2027-01-01T00:00:00Z", "markerLabel", "future" },
+                { "markerAt", "2026-12-01T00:00:00Z", "markerLabel", "beforeCapture" },
+                { "markerAt", "2026-12-31T09:42:10Z", "markerLabel", "x".repeat(201) },
+                { "markerAt", "2026-12-31T09:42:10Z", "markerLabel", "bad\nlabel" },
+                { "markerLabel", "missingAt" }
+        };
+        for (String[] params : invalidMarkers) {
+            Map<String, String> invalid = new HashMap<>();
+            for (int i = 0; i < params.length; i += 2) {
+                invalid.put(params[i], params[i + 1]);
+            }
+            assertThrows(BadRequestException.class, () -> window.resolve(invalid),
+                    "expected marker rejection for " + invalid);
+        }
+    }
+
+    @Test
+    void populatesSourcesCaptureDescriptorsOnEcho() throws Exception {
+        AnalysisSource dns = new AnalysisSource("dns", AnalysisSource.STATUS_MEASURED, null,
+                Instant.parse("2026-12-30T14:02:00Z"));
+        AnalysisSource quic = new AnalysisSource("quic", AnalysisSource.STATUS_MISSING, "not_instrumented", null);
+        AnalysisContext context = window().resolve(Map.of("preset", "1h"), List.of(dns, quic));
+
+        assertEquals(List.of(dns, quic), context.getSources());
+        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        JsonNode node = mapper.readTree(mapper.writeValueAsString(context));
+        JsonNode sources = node.get("sources");
+        assertEquals(2, sources.size());
+        assertEquals("dns", sources.get(0).get("id").asText());
+        assertEquals("measured", sources.get(0).get("status").asText());
+        assertEquals("2026-12-30T14:02:00Z", sources.get(0).get("captureStart").asText());
+        assertEquals("quic", sources.get(1).get("id").asText());
+        assertEquals("missing", sources.get(1).get("status").asText());
+        assertEquals("not_instrumented", sources.get(1).get("reason").asText());
+    }
+
+    @Test
+    void resolveSinceBootUsesBootReferenceAndMarksScope() {
+        AnalysisWindow window = window();
+        AnalysisContext context = window.resolveSinceBoot(AnalysisContextRequest.fromQuery(
+                Map.of("deviceId", "device-1", "compare", "previous")));
+
+        assertEquals(AnalysisContext.SCOPE_SINCE_BOOT, context.getScope());
+        assertTrue(context.isSinceBoot());
+        assertFalse(context.isWindow());
+        assertEquals(BOOT, context.getFrom());
+        assertEquals(NOW, context.getTo());
+        assertNull(context.getCompareFrom());
+        assertNull(context.getCompareTo());
+        assertEquals("device-1", context.getDeviceId());
+        assertEquals(BOOT, context.getBootTime());
+        assertEquals(NOW.minus(Duration.ofDays(7)), context.getCaptureStart());
+        assertTrue(context.getBucketSeconds() >= Math.ceil(
+                Duration.between(BOOT, NOW).getSeconds() / 240.0));
+    }
+
+    @Test
+    void nullOrInvalidTimezoneFallsBackToUtc() {
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        AnalysisWindow nullZone = new AnalysisWindow(clock, () -> null,
+                t -> t.minus(Duration.ofDays(7)), () -> BOOT, DEVICES::contains);
+        assertEquals("UTC", nullZone.resolve(Map.of("preset", "1h")).getTimezone());
+
+        AnalysisWindow invalidZone = new AnalysisWindow(clock, () -> {
+            throw new IllegalArgumentException("invalid timezone");
+        }, t -> t.minus(Duration.ofDays(7)), () -> BOOT, DEVICES::contains);
+        assertEquals("UTC", invalidZone.resolve(Map.of("preset", "1h")).getTimezone());
+    }
+
+    @Test
+    void deviceIdLengthAndNestedRangeValidationAreEnforced() {
+        AnalysisWindow window = window();
+        assertThrows(BadRequestException.class,
+                () -> window.resolve(Map.of("deviceId", "d".repeat(129))));
+
+        AnalysisContextRequest request = new AnalysisContextRequest();
+        AnalysisRange range = new AnalysisRange();
+        range.setFrom("2026-12-31T08:00:00Z");
+        range.setTo("2026-12-31T10:00:00Z");
+        range.setPreset("bogus");
+        request.setRange(range);
+        AnalysisContext context = window.resolve(request);
+        assertEquals(Instant.parse("2026-12-31T08:00:00Z"), context.getFrom());
+        assertEquals(Instant.parse("2026-12-31T10:00:00Z"), context.getTo());
     }
 }
