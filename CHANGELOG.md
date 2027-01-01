@@ -39,8 +39,28 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   ordering/lock/plan-change/download-failure, managed-settings parser and
   runtime override) and Java tests for configuration, storage, controller and
   preemption; docs updated. No configuration.properties keys change
-  (reference stays 457); no UI changes (follow-up PRs cover update-menu UI and
-  restart bundling).
+  (reference stays 457); update-menu UI and restart bundling are covered by
+  follow-up PRs.
+
+- **Update menu: configure quiet-network installation and start immediate install (issue #80, UI follow-up):**
+  The Update page now exposes the quiet-update settings (enable/disable,
+  maximum wait, quiet window, sample interval and traffic threshold in
+  KiB/s, bounds 1–86400) loaded from the effective status values and saved via
+  `automaticUpdatesConfig` while preserving the existing automatic-update time
+  window (begin/end). Invalid inputs are blocked with accessible inline errors
+  before any request; failed saves show an alert and roll back the draft to the
+  last persisted values. Automatic-update configuration controls (toggle,
+  set-time dialog and quiet form) are gated on a successful status load: a
+  failed or pending initial status request disables them, shows an error with
+  retry, and never posts default values over persisted settings. The existing
+  automatic-update toggle and set-time dialog semantics remain unchanged
+  (time-only posts keep persisted quiet values). The Updating view now shows
+  an “Install now” / “Jetzt installieren” action while
+  an automatic update is waiting for a quiet network (`waitingForQuietNetwork`);
+  it posts `{updating:true}` to preempt the wait, disables the button while
+  pending, reports errors inline, keeps polling, and is not shown for
+  downloading/checking/recovery or other states. Adds DE/EN strings, Vitest
+  component/service tests and browser checks at 1280 (EN) and 390 (DE).
 
 - **History archive, protected cleanup and USB-verified factory reset (#109 / PR #134):**
   device history is preserved outside Redis under `/var/lib/eblocker-history`

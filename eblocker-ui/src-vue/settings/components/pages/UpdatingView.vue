@@ -3,7 +3,7 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { settingsContextKey } from '../../context';
 
 const ctx = inject(settingsContextKey)!;
@@ -12,6 +12,8 @@ const systemStatus = ref<Record<string, any>>({});
 const updatingStatus = ref<Record<string, any> | undefined>(undefined);
 const noUpdate = ref(true);
 const exeState = ref('');
+const immediatePending = ref(false);
+const immediateError = ref('');
 let counter = 0;
 let inter: ReturnType<typeof setInterval> | undefined;
 const TIMEOUT_STABLE_STATE = 2;
@@ -21,6 +23,30 @@ const canShowProgress = computed(() => {
     return !!u && typeof u.progress === 'number' && !String((u as any).progress).includes('NaN');
 });
 const waitingForQuietNetwork = computed(() => updatingStatus.value?.waitingForQuietNetwork === true);
+
+watch(waitingForQuietNetwork, (waiting) => {
+    immediateError.value = '';
+    if (!waiting) {
+        immediatePending.value = false;
+    }
+});
+
+async function installImmediately(): Promise<void> {
+    if (immediatePending.value || !waitingForQuietNetwork.value) {
+        return;
+    }
+    immediatePending.value = true;
+    immediateError.value = '';
+    try {
+        const response = await ctx.update.setStatus({ updating: true });
+        if (!response || !response.data) {
+            throw new Error('Immediate installation was not accepted');
+        }
+    } catch (e) {
+        immediatePending.value = false;
+        immediateError.value = i18n.t('ADMINCONSOLE.UPDATING.CARD.INSTALL_NOW_ERROR');
+    }
+}
 
 function poll(): void {
     ctx.system.getStatusPromise().then((response: any) => {
@@ -74,6 +100,14 @@ onBeforeUnmount(stopPolling);
                 </template>
             </p>
             <p v-if="waitingForQuietNetwork">{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.WAITING_FOR_QUIET_NETWORK_REASON') }}</p>
+            <div v-if="waitingForQuietNetwork" class="settings-update-immediate">
+                <button type="button" class="eb-button eb-button-primary" :disabled="immediatePending" @click="installImmediately">
+                    <span v-if="immediatePending" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+                    {{ i18n.t(immediatePending ? 'ADMINCONSOLE.UPDATING.CARD.INSTALL_NOW_PENDING' : 'ADMINCONSOLE.UPDATING.CARD.INSTALL_NOW') }}
+                </button>
+                <p class="settings-update-immediate-hint">{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.INSTALL_NOW_HINT') }}</p>
+                <p v-if="immediateError" class="settings-field-error" role="alert">{{ immediateError }}</p>
+            </div>
             <p class="settings-bold">{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.UPDATING_DO_NOT_SHUTDOWN_WARNING') }}</p>
         </div>
     </div>

@@ -438,9 +438,11 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   `POST /api/adminconsole/updates/status` with `{"updating":true}` while
   `getUpdateStatus()` is `UPDATING` now calls `requestImmediateUpdate()`, which
   invokes `updates-start` so an explicit immediate installation also preempts a
-  waiting automatic run at the next sample; the current UI still disables the
-  update button while an update is running (the update menu follow-up exposes
-  the immediate-install action based on the waiting status).
+  waiting automatic run at the next sample. The Updating view exposes this as
+  an “Install now” / “Jetzt installieren” button while
+  `waitingForQuietNetwork` is true (disabled pending state, error alert,
+  polling continues; no action is shown for downloading, checking or recovery
+  states).
   `EBLOCKER_QUIET_UPDATE=0` disables the wait for automatic updates as well.
 * **Log/UI:** the install log (`/var/log/eblocker/install-eblocker-updates.log`)
   contains `Update: waiting for quiet network: active traffic, deferring
@@ -475,8 +477,12 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   (`GET /api/adminconsole/updates/status` / `autoupdate`,
   `POST /api/adminconsole/updates/automaticUpdatesConfig`, optional fields
   `quietUpdateEnabled`, `quietUpdateMaxWait`, `quietUpdateWindow`,
-  `quietUpdateInterval`, `quietUpdateThresholdKib`) are persisted in Redis and
-  written atomically to `/opt/eblocker-icap/updater/settings.conf`
+  `quietUpdateInterval`, `quietUpdateThresholdKib`) or through the Update page
+  under Settings → System → Update (quiet-network section; effective values
+  loaded from status, bounded 1–86400, saved together with the unchanged
+  update time window; the set-time dialog still posts only the time window)
+  are persisted in Redis and written atomically to
+  `/opt/eblocker-icap/updater/settings.conf`
   (`0644 icapd:icapd`, directory `0750 icapd:icapd`, outside package-managed
   conffiles). The root updater reads this file at run time with a strict
   whitelist parser (regular file, max 4 KiB, only known keys and integers in
