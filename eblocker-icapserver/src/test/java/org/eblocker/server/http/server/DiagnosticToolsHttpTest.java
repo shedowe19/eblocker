@@ -13,6 +13,7 @@ import org.eblocker.server.common.diagnostics.DiagnosticRunService;
 import org.eblocker.server.common.diagnostics.DiagnosticRunStore;
 import org.eblocker.server.common.diagnostics.DiagnosticToolRegistry;
 import org.eblocker.server.common.network.BaseURLs;
+import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.status.StartupStatusReporter;
 import org.eblocker.server.http.controller.*;
 import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
@@ -52,12 +53,15 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -79,6 +83,8 @@ class DiagnosticToolsHttpTest {
     private AtomicBoolean developerModeActive;
     private DiagnosticToolRegistry registry;
     private DiagnosticRunService runService;
+    private DeviceEventRecorder eventRecorder;
+    private ExecutorService recorderExecutor;
     private EblockerHttpsServer server;
     private WebServer.BoundConnector connector;
     private int port;
@@ -119,8 +125,15 @@ class DiagnosticToolsHttpTest {
                 () -> clock.instant().minus(Duration.ofDays(3)),
                 DEVICES::contains);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        recorderExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "diagnostic-tools-http-recorder-test");
+            t.setDaemon(true);
+            return t;
+        });
+        eventRecorder = new DeviceEventRecorder(store, mapper, clock, recorderExecutor,
+                5000, 2097152L, 500, 120L);
         runService = new DiagnosticRunService(registry, store, analysisWindow, deviceService, modeService,
-                new DiagnosticRunAuditLog(), auditStore, clock, 3600L, 2, 30L, 20, 120L, scheduler);
+                new DiagnosticRunAuditLog(), auditStore, eventRecorder, clock, 3600L, 2, 30L, 20, 120L, scheduler);
         DiagnosticToolsController controller = new DiagnosticToolsControllerImpl(
                 modeService, registry, runService);
 
@@ -210,6 +223,12 @@ class DiagnosticToolsHttpTest {
         if (server != null) {
             server.stop();
         }
+        if (eventRecorder != null) {
+            eventRecorder.shutdown();
+        }
+        if (recorderExecutor != null) {
+            recorderExecutor.shutdownNow();
+        }
     }
 
     @Test
@@ -224,6 +243,7 @@ class DiagnosticToolsHttpTest {
                 "adminconsole.diagnosticTools.runs.get.route",
                 "adminconsole.diagnosticTools.runs.one.route",
                 "adminconsole.diagnosticTools.runs.markers.get.route",
+                "adminconsole.diagnosticTools.runs.events.route",
                 "adminconsole.diagnosticTools.audit.route");
         int staticIndex = getRoutes.size() - 1;
         for (String name : diagnosticGetNames) {
@@ -251,6 +271,10 @@ class DiagnosticToolsHttpTest {
                 mapping.getAllowedMethods(BASE + "/runs/run-1/cancel"));
         assertEquals(List.of(HttpMethod.GET, HttpMethod.POST),
                 mapping.getAllowedMethods(BASE + "/runs/run-1/markers"));
+        assertEquals(List.of(HttpMethod.GET), mapping.getAllowedMethods(BASE + "/runs/run-1/events"));
+        assertEquals("/api/adminconsole/diagnostic-tools/runs/{id}/events",
+                mapping.getNamedRoute("adminconsole.diagnosticTools.runs.events.route", HttpMethod.GET)
+                        .getPattern());
         assertEquals(List.of(HttpMethod.GET), mapping.getAllowedMethods(BASE + "/audit"));
         assertFalse(mapping.getAllowedMethods(BASE + "/runs").contains(HttpMethod.DELETE));
         assertFalse(mapping.getAllowedMethods(BASE + "/audit").contains(HttpMethod.POST));
@@ -267,6 +291,7 @@ class DiagnosticToolsHttpTest {
                 { "POST", BASE + "/runs/run-000000000000000000000000/cancel" },
                 { "GET", BASE + "/runs/run-000000000000000000000000/markers" },
                 { "POST", BASE + "/runs/run-000000000000000000000000/markers" },
+                { "GET", BASE + "/runs/run-000000000000000000000000/events" },
                 { "GET", BASE + "/audit" }
         };
         for (String[] route : routes) {
@@ -549,6 +574,133 @@ class DiagnosticToolsHttpTest {
         assertEquals(400, invalidQuery.status, invalidQuery.body());
         assertTrue(invalidQuery.body().contains("adminconsole.diagnostics.error.invalidRequest"), invalidQuery.body());
         assertNoRawJackson(invalidQuery.body());
+    }
+
+    @Test
+    void eventsEndpointPagesFiltersReportsMissingStagesAndEnforcesErrors() throws Exception {
+        HttpResult start = send("POST", BASE + "/runs",
+                "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\"}", TOKEN);
+        assertEquals(200, start.status, start.body());
+        String runId = new ObjectMapper().readTree(start.body()).get("id").asText();
+
+        eventRecorder.recordDnsQuery("device-1", "Example.COM", "A", "request-handler");
+        eventRecorder.recordFilterDecision("device-1", "example.com", "blocked", "pattern",
+                "||example.com^", 7, "Ads", 3, null, "pattern");
+        eventRecorder.recordDnsQuery("device-2", "unrelated.example", "A", "request-handler");
+        eventRecorder.recordAbort("device-1", "example.com", "timeout", "icap");
+        HttpResult marker = send("POST", BASE + "/runs/" + runId + "/markers",
+                "{\"label\":\"SECRET_MARKER_LABEL\"}", TOKEN);
+        assertEquals(200, marker.status, marker.body());
+
+        HttpResult progress = send("GET", BASE + "/runs/" + runId, null, TOKEN);
+        assertEquals(200, progress.status, progress.body());
+        JsonNode progressJson = new ObjectMapper().readTree(progress.body()).get("progress");
+        assertEquals(4, progressJson.get("events").asInt());
+        assertEquals(0, progressJson.get("dropped").asInt());
+
+        HttpResult page1 = send("GET", BASE + "/runs/" + runId + "/events?limit=2", null, TOKEN);
+        assertEquals(200, page1.status, page1.body());
+        assertNoRawJackson(page1.body());
+        JsonNode page1Json = new ObjectMapper().readTree(page1.body());
+        assertEquals(runId, page1Json.get("runId").asText());
+        assertNotNull(page1Json.get("context"));
+        assertEquals(2, page1Json.get("events").size());
+        assertTrue(page1Json.get("hasMore").asBoolean());
+        assertEquals(2L, page1Json.get("nextAfterSeq").asLong());
+        assertEquals(0, page1Json.get("dropped").asInt());
+        assertEquals(1L, page1Json.get("events").get(0).get("seq").asLong());
+        assertTrue(page1Json.get("events").get(0).get("ts").isTextual());
+        assertTrue(page1Json.get("events").get(0).get("ts").asText().endsWith("Z"));
+        assertEquals("DNS_QUERY", page1Json.get("events").get(0).get("stage").asText());
+        assertEquals("example.com", page1Json.get("events").get(0).get("domain").asText());
+        assertFalse(page1.body().contains("SECRET_MARKER_LABEL"), page1.body());
+        assertFalse(page1.body().contains("unrelated.example"), page1.body());
+        assertFalse(page1.body().contains("https://"), page1.body());
+
+        Map<String, String> availability = new java.util.HashMap<>();
+        for (JsonNode entry : page1Json.get("availability")) {
+            availability.put(entry.get("stage").asText(), entry.get("availability").asText());
+        }
+        assertEquals("measured", availability.get("DNS_QUERY"));
+        assertEquals("measured", availability.get("FILTER_DECISION"));
+        assertEquals("not_instrumented", availability.get("DNS_CNAME"));
+        assertEquals("not_instrumented", availability.get("QUIC"));
+        assertEquals("not_instrumented", availability.get("TLS_HANDSHAKE"));
+
+        HttpResult page2 = send("GET", BASE + "/runs/" + runId + "/events?afterSeq=2&limit=2", null, TOKEN);
+        assertEquals(200, page2.status, page2.body());
+        JsonNode page2Json = new ObjectMapper().readTree(page2.body());
+        assertEquals(2, page2Json.get("events").size());
+        assertEquals(3L, page2Json.get("events").get(0).get("seq").asLong());
+        assertEquals(4L, page2Json.get("events").get(1).get("seq").asLong());
+        assertFalse(page2Json.get("hasMore").asBoolean());
+        assertFalse(page2Json.has("nextAfterSeq"));
+
+        HttpResult decisions = send("GET", BASE + "/runs/" + runId + "/events?stage=FILTER_DECISION", null, TOKEN);
+        assertEquals(200, decisions.status, decisions.body());
+        JsonNode decisionsJson = new ObjectMapper().readTree(decisions.body());
+        assertEquals(1, decisionsJson.get("events").size());
+        JsonNode rule = decisionsJson.get("events").get(0).get("rule");
+        assertEquals("||example.com^", rule.get("ruleId").asText());
+        assertEquals(7, rule.get("listId").asInt());
+        assertEquals(3, rule.get("profileId").asInt());
+
+        HttpResult domainFilter = send("GET", BASE + "/runs/" + runId + "/events?domain=EXAMPLE.COM", null, TOKEN);
+        assertEquals(200, domainFilter.status, domainFilter.body());
+        assertEquals(3, new ObjectMapper().readTree(domainFilter.body()).get("events").size());
+
+        HttpResult unknown = send("GET", BASE + "/runs/run-000000000000000000000000/events", null, TOKEN);
+        assertEquals(404, unknown.status, unknown.body());
+        assertTrue(unknown.body().contains("adminconsole.diagnostics.error.notFound"), unknown.body());
+
+        String[][] invalidQueries = {
+                { "unknown=1" },
+                { "afterSeq=abc" }, { "afterSeq=-1" }, { "afterSeq=" },
+                { "afterSeq=1&afterSeq=2" }, { "afterSeq=%2B1" },
+                { "stage=UNKNOWN" }, { "stage=" }, { "stage=dns_query" },
+                { "stage=DNS_QUERY&stage=ABORT" },
+                { "domain=" }, { "domain=bad%20domain" }, { "domain=https%3A%2F%2Fexample.com" },
+                { "limit=0" }, { "limit=501" }, { "limit=abc" }, { "limit=" },
+                { "limit=1&limit=2" }, { "limit=%2B5" }
+        };
+        for (String[] query : invalidQueries) {
+            HttpResult bad = send("GET", BASE + "/runs/" + runId + "/events?" + query[0], null, TOKEN);
+            assertEquals(400, bad.status, query[0] + " -> " + bad.body());
+            assertTrue(bad.body().contains("adminconsole.diagnostics.error.invalidRequest"), bad.body());
+            assertNoRawJackson(bad.body());
+        }
+
+        developerModeActive.set(false);
+        HttpResult inactive = send("GET", BASE + "/runs/" + runId + "/events", null, TOKEN);
+        assertEquals(403, inactive.status, inactive.body());
+        assertTrue(inactive.body().contains("adminconsole.developer.error.inactive"), inactive.body());
+        developerModeActive.set(true);
+
+        HttpResult doctor = send("POST", BASE + "/runs", "{\"tool\":\"DOCTOR_DIAGNOSIS\"}", TOKEN);
+        assertEquals(200, doctor.status, doctor.body());
+        String doctorId = new ObjectMapper().readTree(doctor.body()).get("id").asText();
+        HttpResult doctorMarker = send("POST", BASE + "/runs/" + doctorId + "/markers",
+                "{\"label\":\"ignored-for-events\"}", TOKEN);
+        assertEquals(200, doctorMarker.status, doctorMarker.body());
+        HttpResult doctorRun = send("GET", BASE + "/runs/" + doctorId, null, TOKEN);
+        assertEquals(0, new ObjectMapper().readTree(doctorRun.body()).get("progress").get("events").asInt());
+        HttpResult doctorEvents = send("GET", BASE + "/runs/" + doctorId + "/events", null, TOKEN);
+        assertEquals(200, doctorEvents.status, doctorEvents.body());
+        JsonNode doctorJson = new ObjectMapper().readTree(doctorEvents.body());
+        assertEquals(0, doctorJson.get("events").size());
+        assertEquals(0, doctorJson.get("availability").size());
+        assertEquals(0, doctorJson.get("dropped").asInt());
+        try (Jedis jedis = pool.getResource()) {
+            assertNull(jedis.get("analysis:run:" + doctorId + ":events"));
+        }
+
+        clock.advanceSeconds(5000);
+        HttpResult pastTtl = send("GET", BASE + "/runs/" + runId + "/events", null, TOKEN);
+        assertEquals(404, pastTtl.status, pastTtl.body());
+        assertTrue(pastTtl.body().contains("adminconsole.diagnostics.error.notFound"), pastTtl.body());
+        try (Jedis jedis = pool.getResource()) {
+            assertNull(jedis.get("analysis:run:" + runId + ":events"));
+        }
     }
 
     private void assertNoRawJackson(String body) {

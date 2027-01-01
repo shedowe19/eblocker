@@ -66,6 +66,17 @@ public interface Transaction extends TransactionContext, TransactionIdentifier {
 
     void block();
 
+    /**
+     * Records that an abort/block decision was actually applied to this
+     * transaction (used by the diagnostic event recorder; metadata only).
+     */
+    default void markAborted(String reason) {
+    }
+
+    default String getAbortReason() {
+        return null;
+    }
+
     void noContent();
 
     void redirect(String targetUrl);

@@ -64,6 +64,7 @@ import org.eblocker.server.common.network.TelnetConnectionImpl;
 import org.eblocker.server.common.network.TorController;
 import org.eblocker.server.common.network.TorExitNodeCountries;
 import org.eblocker.server.common.diagnostics.DiagnosticRunService;
+import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.network.TrafficAccounter;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
 import org.eblocker.server.common.network.unix.IpSetConfig;
@@ -281,6 +282,7 @@ public class EblockerModule extends BaseModule {
         bind(DashboardAuthorizationProcessor.class);
         bind(AnalysisWindow.class);
         bind(DiagnosticRunService.class);
+        bind(DeviceEventRecorder.class);
         bind(DeveloperModeService.class);
         bind(DeviceService.class);
         bind(DhcpBindListener.class);

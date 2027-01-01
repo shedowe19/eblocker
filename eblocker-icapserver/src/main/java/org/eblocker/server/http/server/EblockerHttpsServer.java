@@ -1004,6 +1004,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .action("addMarker", HttpMethod.POST)
                 .name("adminconsole.diagnosticTools.runs.markers.add.route");
         server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/events", diagnosticToolsController)
+                .action("getEvents", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.events.route");
+        server
                 .uri("/api/adminconsole/diagnostic-tools/audit", diagnosticToolsController)
                 .action("getAudit", HttpMethod.GET)
                 .name("adminconsole.diagnosticTools.audit.route");

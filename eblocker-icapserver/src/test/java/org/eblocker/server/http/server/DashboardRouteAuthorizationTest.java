@@ -88,6 +88,8 @@ public class DashboardRouteAuthorizationTest {
                 "/api/adminconsole/diagnostic-tools/runs/{id}/markers");
         assertDiagnosticRoute(routes, HttpMethod.POST, "adminconsole.diagnosticTools.runs.markers.add.route",
                 "/api/adminconsole/diagnostic-tools/runs/{id}/markers");
+        assertDiagnosticRoute(routes, HttpMethod.GET, "adminconsole.diagnosticTools.runs.events.route",
+                "/api/adminconsole/diagnostic-tools/runs/{id}/events");
         assertDiagnosticRoute(routes, HttpMethod.GET, "adminconsole.diagnosticTools.audit.route",
                 "/api/adminconsole/diagnostic-tools/audit");
     }
