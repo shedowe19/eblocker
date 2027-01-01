@@ -156,8 +156,11 @@ grep -Fq 'systemctl start eblocker-updater.service' "$START_AUTO_SCRIPT" \
     || fail "updates-start-automatic does not start eblocker-updater.service"
 grep -Fq 'REBOOT_NOW_MARKER' "$START_SCRIPT" \
     || fail "manual updates-start lacks reboot-pending preemption branch"
-grep -Fq 'systemctl start eblocker-reboot.service' "$START_SCRIPT" \
-    || fail "manual updates-start reboot-pending branch does not start gated reboot"
+grep -Fq 'systemctl --no-block start eblocker-reboot.service' "$START_SCRIPT" \
+    || fail "manual updates-start reboot-pending branch does not start gated reboot non-blocking"
+if grep -Eq 'systemctl[[:space:]]+start[[:space:]]+eblocker-reboot\.service' "$START_SCRIPT"; then
+    fail "manual updates-start reboot-pending branch starts gated reboot synchronously"
+fi
 if grep -Fq 'systemctl start eblocker-updater.service' "$START_SCRIPT"; then :; else
     fail "manual updates-start normal branch lost updater start"
 fi
