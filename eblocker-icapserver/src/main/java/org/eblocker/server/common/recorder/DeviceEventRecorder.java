@@ -66,6 +66,14 @@ public class DeviceEventRecorder {
     public static final int DEFAULT_PERSISTENCE_QUEUE_CAPACITY = 256;
     public static final int MAX_PERSISTENCE_QUEUE_CAPACITY = 4096;
     public static final long FLUSH_TIMEOUT_MILLIS = 5000L;
+    /**
+     * Upper bounds for one active persistence append. Larger unpersisted
+     * backlogs are drained in multiple bounded Redis commands so a burst in
+     * the event ring cannot exceed the Jedis socket timeout on a single huge
+     * command.
+     */
+    public static final int MAX_PERSIST_BATCH_EVENTS = 200;
+    public static final long MAX_PERSIST_BATCH_BYTES = 128L * 1024;
     public static final int DEFAULT_PRE_ROLL_MAX_EVENTS = 500;
     public static final long DEFAULT_PRE_ROLL_SECONDS = 120L;
     public static final long MAX_PRE_ROLL_SECONDS = 600L;
@@ -1385,12 +1393,15 @@ public class DeviceEventRecorder {
 
     private void processPersistRequest(PersistRequest request) {
         synchronized (writeLock) {
+            if (request.kind == PersistRequest.KIND_ACTIVE) {
+                processActivePersistRequest(request);
+                return;
+            }
             int kind = request.kind;
             List<String> batch;
             String markerJson = null;
             int retainCount;
             Instant expiresAt;
-            long batchMaxSeq = 0;
             String runId = request.runId;
             boolean hasFinishedMeta;
             synchronized (lock) {
@@ -1411,24 +1422,7 @@ public class DeviceEventRecorder {
                     retainCount = request.retainCount;
                     expiresAt = request.expiresAt;
                 } else {
-                    RunBuffer buffer = activeRuns.get(runId);
-                    if (buffer == null) {
-                        return;
-                    }
-                    buffer.persistScheduled = false;
-                    List<String> pending = new ArrayList<>();
-                    for (StoredEvent stored : buffer.events) {
-                        if (stored.event.getSeq() > buffer.persistedSeq) {
-                            pending.add(stored.json);
-                            batchMaxSeq = Math.max(batchMaxSeq, stored.event.getSeq());
-                        }
-                    }
-                    if (pending.isEmpty()) {
-                        return;
-                    }
-                    batch = pending;
-                    retainCount = buffer.events.size();
-                    expiresAt = buffer.expiresAt;
+                    return;
                 }
             }
             try {
@@ -1438,19 +1432,67 @@ public class DeviceEventRecorder {
                 }
                 if (kind == PersistRequest.KIND_FINAL_SNAPSHOT) {
                     store.replaceEvents(runId, batch, expiresAt);
-                } else if (kind == PersistRequest.KIND_MARKER) {
-                    store.appendEvents(runId, List.of(markerJson), retainCount, expiresAt);
                 } else {
-                    store.appendEvents(runId, batch, retainCount, expiresAt);
-                    synchronized (lock) {
-                        RunBuffer buffer = activeRuns.get(runId);
-                        if (buffer != null) {
-                            buffer.persistedSeq = Math.max(buffer.persistedSeq, batchMaxSeq);
-                        }
-                    }
+                    store.appendEvents(runId, List.of(markerJson), retainCount, expiresAt);
                 }
             } catch (RuntimeException e) {
                 warnFailure("persist", e);
+            }
+        }
+    }
+
+    private void processActivePersistRequest(PersistRequest request) {
+        String runId = request.runId;
+        boolean firstBatch = true;
+        while (true) {
+            List<String> batch = new ArrayList<>();
+            long batchBytes = 0;
+            long batchMaxSeq = 0;
+            int retainCount;
+            Instant expiresAt;
+            synchronized (lock) {
+                if (request.epoch != epoch) {
+                    return;
+                }
+                RunBuffer buffer = activeRuns.get(runId);
+                if (buffer == null) {
+                    return;
+                }
+                if (firstBatch) {
+                    buffer.persistScheduled = false;
+                    firstBatch = false;
+                }
+                for (StoredEvent stored : buffer.events) {
+                    long seq = stored.event.getSeq();
+                    if (seq <= buffer.persistedSeq) {
+                        continue;
+                    }
+                    if (!batch.isEmpty()
+                            && (batch.size() >= MAX_PERSIST_BATCH_EVENTS
+                            || batchBytes + stored.bytes > MAX_PERSIST_BATCH_BYTES)) {
+                        break;
+                    }
+                    batch.add(stored.json);
+                    batchBytes += stored.bytes;
+                    batchMaxSeq = Math.max(batchMaxSeq, seq);
+                }
+                if (batch.isEmpty()) {
+                    return;
+                }
+                retainCount = buffer.events.size();
+                expiresAt = buffer.expiresAt;
+            }
+            try {
+                store.appendEvents(runId, batch, retainCount, expiresAt);
+            } catch (RuntimeException e) {
+                warnFailure("persist", e);
+                return;
+            }
+            synchronized (lock) {
+                RunBuffer buffer = activeRuns.get(runId);
+                if (buffer != null) {
+                    buffer.persistedSeq = Math.max(buffer.persistedSeq, batchMaxSeq);
+                }
             }
         }
     }

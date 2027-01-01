@@ -726,6 +726,71 @@ class DeviceEventRecorderTest {
     }
 
     @Test
+    void activePersistenceDrainsBurstInBoundedOrderedBatches() throws Exception {
+        DiagnosticRunStore spyStore = org.mockito.Mockito.spy(store);
+        List<List<String>> appendedBatches = new java.util.concurrent.CopyOnWriteArrayList<>();
+        CountDownLatch firstAppendEntered = new CountDownLatch(1);
+        CountDownLatch releaseFirstAppend = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicBoolean firstAppend = new java.util.concurrent.atomic.AtomicBoolean(true);
+        doAnswer(inv -> {
+            List<String> jsons = new ArrayList<>(inv.getArgument(1));
+            appendedBatches.add(jsons);
+            if (firstAppend.compareAndSet(true, false)) {
+                firstAppendEntered.countDown();
+                if (!releaseFirstAppend.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("append not released");
+                }
+            }
+            return inv.callRealMethod();
+        }).when(spyStore).appendEvents(anyString(), any(), anyInt(), any());
+
+        recorder.shutdown();
+        executor.shutdownNow();
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "device-event-recorder-batch-test");
+            t.setDaemon(true);
+            return t;
+        });
+        recorder = new DeviceEventRecorder(spyStore, mapper, clock, executor, 5000, 2097152L, 500, 120L);
+        DiagnosticRun run = run("run-000000000000000000000037", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        recorder.recordDnsQuery("device-1", "bootstrap.example", "A", "test");
+        assertTrue(firstAppendEntered.await(5, TimeUnit.SECONDS));
+        int burst = DeviceEventRecorder.MAX_PERSIST_BATCH_EVENTS * 3 + 17;
+        for (int i = 0; i < burst; i++) {
+            recorder.recordDnsQuery("device-1", "burst-" + i + ".example", "A", "test");
+        }
+        releaseFirstAppend.countDown();
+        assertTrue(recorder.flush());
+
+        int total = burst + 1;
+        List<String> raw = spyStore.listEventJson(run.getId());
+        assertEquals(total, raw.size());
+        List<Long> seqs = raw.stream().map(this::seqOf).collect(Collectors.toList());
+        for (int i = 0; i < seqs.size(); i++) {
+            assertEquals(i + 1L, seqs.get(i));
+        }
+        int expectedMinBatches = (total + DeviceEventRecorder.MAX_PERSIST_BATCH_EVENTS - 1)
+                / DeviceEventRecorder.MAX_PERSIST_BATCH_EVENTS;
+        assertTrue(appendedBatches.size() >= expectedMinBatches,
+                "batches=" + appendedBatches.size());
+        int appendedEvents = 0;
+        for (List<String> batch : appendedBatches) {
+            assertFalse(batch.isEmpty());
+            assertTrue(batch.size() <= DeviceEventRecorder.MAX_PERSIST_BATCH_EVENTS,
+                    "batch size " + batch.size());
+            long bytes = 0;
+            for (String json : batch) {
+                bytes += json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            }
+            assertTrue(batch.size() == 1 || bytes <= DeviceEventRecorder.MAX_PERSIST_BATCH_BYTES,
+                    "batch bytes " + bytes);
+            appendedEvents += batch.size();
+        }
+        assertEquals(total, appendedEvents);
+    }
+
+    @Test
     void nonDeviceAnalysisRunHasEmptyAvailabilityAndIgnoresMarkers() {
         DiagnosticRun run = run("run-000000000000000000000013", "device-1", DiagnosticRunState.RUNNING, clock.instant());
         run.setTool("DOCTOR_DIAGNOSIS");
