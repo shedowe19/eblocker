@@ -18,9 +18,6 @@ import org.eblocker.server.common.diagnostics.DiagnosticRunsResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticToolDescriptor;
 import org.eblocker.server.common.diagnostics.DiagnosticToolGating;
 import org.eblocker.server.common.diagnostics.DiagnosticToolRegistry;
-import org.eblocker.server.common.session.Session;
-import org.eblocker.server.common.session.SessionStore;
-import org.eblocker.server.common.transaction.TransactionIdentifier;
 import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
@@ -54,7 +51,6 @@ class DiagnosticToolsControllerImplTest {
     private DeveloperModeService modeService;
     private DiagnosticToolRegistry registry;
     private DiagnosticRunService runService;
-    private SessionStore sessionStore;
     private DiagnosticToolDescriptor deviceAnalysisDescriptor;
     private DiagnosticToolDescriptor doctorDescriptor;
     private DiagnosticToolsControllerImpl controller;
@@ -65,7 +61,6 @@ class DiagnosticToolsControllerImplTest {
         when(modeService.isActive()).thenReturn(true);
         registry = mock(DiagnosticToolRegistry.class);
         runService = mock(DiagnosticRunService.class);
-        sessionStore = mock(SessionStore.class);
         deviceAnalysisDescriptor = new DiagnosticToolDescriptor("DEVICE_ANALYSIS", "name", "desc", true,
                 List.of("range"), DiagnosticToolGating.DEVELOPER_MODE, 1800, "EVENT_TIMELINE", true);
         doctorDescriptor = new DiagnosticToolDescriptor("DOCTOR_DIAGNOSIS", "name", "desc", false,
@@ -74,7 +69,7 @@ class DiagnosticToolsControllerImplTest {
         when(registry.find("TOR_PROBE")).thenReturn(Optional.of(new DiagnosticToolDescriptor("TOR_PROBE",
                 "name", "desc", true, List.of(), DiagnosticToolGating.DEVELOPER_MODE, 30, "PROBE_RESULT", true)));
         when(registry.find("DOCTOR_DIAGNOSIS")).thenReturn(Optional.of(doctorDescriptor));
-        controller = new DiagnosticToolsControllerImpl(modeService, registry, runService, sessionStore);
+        controller = new DiagnosticToolsControllerImpl(modeService, registry, runService);
     }
 
     private static DiagnosticRun run(String id, DiagnosticRunState state) {
@@ -147,22 +142,16 @@ class DiagnosticToolsControllerImplTest {
     }
 
     @Test
-    void startRunDeserializesBodyStrictlyAndPassesResolvedActor() {
+    void startRunDeserializesBodyStrictlyAndPassesAdminConsoleActor() {
         DiagnosticRun expected = run("run-1", DiagnosticRunState.RUNNING);
         when(runService.startRun(any(DiagnosticRunRequest.class), any(DiagnosticActor.class))).thenReturn(expected);
-
-        TransactionIdentifier transactionIdentifier = mock(TransactionIdentifier.class);
-        Session session = mock(Session.class);
-        when(session.getUserId()).thenReturn(7);
-        when(session.getShortId()).thenReturn("abc12345");
-        when(sessionStore.getSession(transactionIdentifier)).thenReturn(session);
 
         String body = "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\","
                 + "\"params\":{\"preset\":\"1h\",\"durationSeconds\":300},"
                 + "\"origin\":{\"view\":\"statistics:dns\",\"url\":\"/developer?tab=statistics&view=dns\"}}";
         Request request = ControllerTestUtils.createRequest(body, HttpMethod.POST,
                 "/api/adminconsole/diagnostic-tools/runs");
-        request.putAttachment("transactionIdentifier", transactionIdentifier);
+        request.putAttachment("transactionIdentifier", mock(Object.class));
 
         Object result = controller.startRun(request, new Response());
 
@@ -175,8 +164,8 @@ class DiagnosticToolsControllerImplTest {
         assertEquals(Map.of("preset", "1h", "durationSeconds", 300L), requestCaptor.getValue().getParams());
         assertEquals("statistics:dns", requestCaptor.getValue().getOrigin().getView());
         assertEquals("/developer?tab=statistics&view=dns", requestCaptor.getValue().getOrigin().getUrl());
-        assertEquals("user:7", actorCaptor.getValue().getUser());
-        assertEquals("abc12345", actorCaptor.getValue().getSession());
+        assertEquals("admin", actorCaptor.getValue().getUser());
+        assertEquals("adminconsole", actorCaptor.getValue().getSession());
     }
 
     @Test
@@ -198,7 +187,11 @@ class DiagnosticToolsControllerImplTest {
                 { "{\"tool\":\"DEVICE_ANALYSIS\",\"params\":{\"durationSeconds\":1.5}}", "adminconsole.diagnostics.error.invalidParams" },
                 { "{\"tool\":\"DEVICE_ANALYSIS\",\"origin\":[]}", "adminconsole.diagnostics.error.invalidOrigin" },
                 { "{\"tool\":\"DEVICE_ANALYSIS\",\"origin\":{\"view\":123}}", "adminconsole.diagnostics.error.invalidOrigin" },
-                { "{\"tool\":\"DEVICE_ANALYSIS\",\"origin\":{\"view\":\"statistics:dns\",\"url\":123}}", "adminconsole.diagnostics.error.invalidOrigin" }
+                { "{\"tool\":\"DEVICE_ANALYSIS\",\"origin\":{\"view\":\"statistics:dns\",\"url\":123}}", "adminconsole.diagnostics.error.invalidOrigin" },
+                { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"unknown\":true}", "adminconsole.diagnostics.error.invalidRequest" },
+                { "{\"tool\":\"DOCTOR_DIAGNOSIS\",\"tool\":\"PING\"}", "adminconsole.diagnostics.error.invalidRequest" },
+                { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"origin\":{\"view\":\"statistics:dns\",\"extra\":1}}", "adminconsole.diagnostics.error.invalidOrigin" },
+                { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"origin\":{\"view\":\"statistics:dns\",\"view\":\"other\"}}", "adminconsole.diagnostics.error.invalidRequest" }
         };
         for (String[] entry : invalid) {
             Request request = ControllerTestUtils.createRequest(entry[0], HttpMethod.POST,
@@ -291,7 +284,9 @@ class DiagnosticToolsControllerImplTest {
                 { "[]", "adminconsole.diagnostics.error.invalidRequest" },
                 { "{\"at\":123}", "adminconsole.diagnostics.error.invalidMarker" },
                 { "{\"label\":123}", "adminconsole.diagnostics.error.invalidMarker" },
-                { "{} trailing", "adminconsole.diagnostics.error.invalidRequest" }
+                { "{} trailing", "adminconsole.diagnostics.error.invalidRequest" },
+                { "{\"label\":\"x\",\"extra\":1}", "adminconsole.diagnostics.error.invalidRequest" },
+                { "{\"label\":\"a\",\"label\":\"b\"}", "adminconsole.diagnostics.error.invalidRequest" }
         };
         for (String[] entry : invalidMarkerBodies) {
             Request invalid = ControllerTestUtils.createRequest(entry[0], HttpMethod.POST,
@@ -322,14 +317,12 @@ class DiagnosticToolsControllerImplTest {
     }
 
     @Test
-    void sessionLookupFailuresFallBackToAdminActorWithoutLeakingIp() {
+    void startRunNeverRecordsDeviceSessionAsAdminActor() {
         when(runService.startRun(any(), any())).thenReturn(run("run-1", DiagnosticRunState.RUNNING));
-        TransactionIdentifier transactionIdentifier = mock(TransactionIdentifier.class);
-        when(sessionStore.getSession(transactionIdentifier)).thenThrow(new RuntimeException("unknown device"));
         Request request = ControllerTestUtils.createRequest(
                 "{\"tool\":\"DOCTOR_DIAGNOSIS\"}", HttpMethod.POST,
                 "/api/adminconsole/diagnostic-tools/runs");
-        request.putAttachment("transactionIdentifier", transactionIdentifier);
+        request.putAttachment("transactionIdentifier", mock(Object.class));
 
         controller.startRun(request, new Response());
 

@@ -17,11 +17,11 @@ class DiagnosticToolRegistryTest {
         DiagnosticToolRegistry registry = new DiagnosticToolRegistry();
         List<DiagnosticToolDescriptor> descriptors = registry.getDescriptors();
 
-        assertEquals(12, descriptors.size());
+        assertEquals(11, descriptors.size());
         assertEquals(List.of(
                 "DOCTOR_DIAGNOSIS", "PING", "TRACEROUTE", "DNS_QUERY", "SYSTEM_INFO",
                 "DIAGNOSTICS_REPORT", "MANUAL_RECORDING", "PF_DOMAIN_RECORDING",
-                "SSL_ERROR_RECORDING", "UPDATE_CHECK", "TOR_PROBE", "DEVICE_ANALYSIS"),
+                "SSL_ERROR_RECORDING", "TOR_PROBE", "DEVICE_ANALYSIS"),
                 descriptors.stream().map(DiagnosticToolDescriptor::getId).toList());
 
         DiagnosticToolDescriptor deviceAnalysis = registry.find("DEVICE_ANALYSIS").orElseThrow();
@@ -60,8 +60,6 @@ class DiagnosticToolRegistryTest {
         assertEquals(600L, manual.getDefaultDurationSeconds());
         assertEquals(DiagnosticToolGating.EVERYONE, registry.find("PF_DOMAIN_RECORDING").orElseThrow().getGating());
         assertEquals(DiagnosticToolGating.EVERYONE, registry.find("SSL_ERROR_RECORDING").orElseThrow().getGating());
-        assertEquals(DiagnosticToolGating.EVERYONE, registry.find("UPDATE_CHECK").orElseThrow().getGating());
-        assertEquals(120L, registry.find("UPDATE_CHECK").orElseThrow().getMaxDurationSeconds());
     }
 
     @Test
@@ -78,7 +76,7 @@ class DiagnosticToolRegistryTest {
         DiagnosticToolDescriptor custom = new DiagnosticToolDescriptor("CUSTOM", "name", "desc",
                 false, List.of(), DiagnosticToolGating.EVERYONE, 30, "TEXT", false);
         registry.register(custom);
-        assertEquals(13, registry.getDescriptors().size());
+        assertEquals(12, registry.getDescriptors().size());
         assertTrue(registry.find("CUSTOM").isPresent());
 
         assertThrows(IllegalArgumentException.class, () -> registry.register(custom));

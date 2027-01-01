@@ -354,6 +354,19 @@ class AnalysisWindowTest {
     }
 
     @Test
+    void nullOrInvalidTimezoneFallsBackToUtc() {
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        AnalysisWindow nullZone = new AnalysisWindow(clock, () -> null,
+                t -> t.minus(Duration.ofDays(7)), () -> BOOT, DEVICES::contains);
+        assertEquals("UTC", nullZone.resolve(Map.of("preset", "1h")).getTimezone());
+
+        AnalysisWindow invalidZone = new AnalysisWindow(clock, () -> {
+            throw new IllegalArgumentException("invalid timezone");
+        }, t -> t.minus(Duration.ofDays(7)), () -> BOOT, DEVICES::contains);
+        assertEquals("UTC", invalidZone.resolve(Map.of("preset", "1h")).getTimezone());
+    }
+
+    @Test
     void deviceIdLengthAndNestedRangeValidationAreEnforced() {
         AnalysisWindow window = window();
         assertThrows(BadRequestException.class,

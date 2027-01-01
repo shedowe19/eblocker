@@ -1,6 +1,6 @@
 package org.eblocker.server.http.controller.impl;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
@@ -20,9 +20,6 @@ import org.eblocker.server.common.diagnostics.DiagnosticRunsResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticToolDescriptor;
 import org.eblocker.server.common.diagnostics.DiagnosticToolGating;
 import org.eblocker.server.common.diagnostics.DiagnosticToolRegistry;
-import org.eblocker.server.common.session.Session;
-import org.eblocker.server.common.session.SessionStore;
-import org.eblocker.server.common.transaction.TransactionIdentifier;
 import org.eblocker.server.http.controller.DiagnosticToolsController;
 import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.web.Request;
@@ -33,6 +30,7 @@ import org.eblocker.server.http.web.exception.ServiceException;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,17 +51,14 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
     private final DeveloperModeService modeService;
     private final DiagnosticToolRegistry registry;
     private final DiagnosticRunService runService;
-    private final SessionStore sessionStore;
 
     @Inject
     public DiagnosticToolsControllerImpl(DeveloperModeService modeService,
                                          DiagnosticToolRegistry registry,
-                                         DiagnosticRunService runService,
-                                         SessionStore sessionStore) {
+                                         DiagnosticRunService runService) {
         this.modeService = modeService;
         this.registry = registry;
         this.runService = runService;
-        this.sessionStore = sessionStore;
     }
 
     @Override
@@ -104,6 +99,7 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
     @Override
     public Object startRun(Request request, Response response) {
         JsonNode body = readJsonObjectBody(request);
+        rejectUnknownFields(body, Set.of("tool", "deviceId", "params", "origin"), ERROR_INVALID_REQUEST);
         String tool = requireText(body, "tool", DiagnosticRunService.ERROR_INVALID_TOOL);
         String deviceId = optionalText(body, "deviceId", DiagnosticRunService.ERROR_INVALID_DEVICE);
         Map<String, Object> params = readParams(body);
@@ -150,6 +146,7 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
     @Override
     public DiagnosticMarkersResponse addMarker(Request request, Response response) {
         JsonNode body = readJsonObjectBody(request);
+        rejectUnknownFields(body, Set.of("at", "label"), ERROR_INVALID_REQUEST);
         String at = optionalText(body, "at", DiagnosticRunService.ERROR_INVALID_MARKER);
         String label = optionalText(body, "label", DiagnosticRunService.ERROR_INVALID_MARKER);
         return runService.addMarker(request.getHeader("id"),
@@ -198,9 +195,15 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
             ObjectMapper mapper = request.getSerializer() != null
                     ? request.getSerializer().getMapper()
                     : new ObjectMapper();
-            node = mapper.reader()
-                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                    .readTree(bytes);
+            try (JsonParser parser = mapper.getFactory().createParser(bytes)) {
+                parser.enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+                node = mapper.readTree(parser);
+                if (parser.nextToken() != null) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST);
+                }
+            }
+        } catch (BadRequestException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             throw new BadRequestException(ERROR_INVALID_REQUEST, e);
         }
@@ -208,6 +211,15 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
             throw new BadRequestException(ERROR_INVALID_REQUEST);
         }
         return node;
+    }
+
+    private void rejectUnknownFields(JsonNode body, Set<String> allowed, String errorKey) {
+        Iterator<String> names = body.fieldNames();
+        while (names.hasNext()) {
+            if (!allowed.contains(names.next())) {
+                throw new BadRequestException(errorKey);
+            }
+        }
     }
 
     private String requireText(JsonNode body, String field, String errorKey) {
@@ -290,6 +302,7 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
         if (!originNode.isObject()) {
             throw new BadRequestException(DiagnosticRunService.ERROR_INVALID_ORIGIN);
         }
+        rejectUnknownFields(originNode, Set.of("view", "url"), DiagnosticRunService.ERROR_INVALID_ORIGIN);
         String view = requireText(originNode, "view", DiagnosticRunService.ERROR_INVALID_ORIGIN);
         String url = optionalText(originNode, "url", DiagnosticRunService.ERROR_INVALID_ORIGIN);
         return new DiagnosticRunOrigin(view, url);
@@ -317,18 +330,8 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
     }
 
     private DiagnosticActor resolveActor(Request request) {
-        try {
-            Object attachment = request.getAttachment("transactionIdentifier");
-            if (attachment instanceof TransactionIdentifier && sessionStore != null) {
-                Session session = sessionStore.getSession((TransactionIdentifier) attachment);
-                if (session != null) {
-                    String user = session.getUserId() != null ? "user:" + session.getUserId() : "admin";
-                    return new DiagnosticActor(user, session.getShortId());
-                }
-            }
-        } catch (RuntimeException ignored) {
-            // Synthetic admin requests (or unknown devices) fall back to the app context actor.
-        }
+        // The admin-console JWT carries no user or session claim, and device sessions
+        // are not admin identities: record the app-context actor only.
         return DiagnosticActor.adminconsole();
     }
 }

@@ -236,8 +236,12 @@ public class AnalysisWindow {
     }
 
     private ZoneId resolveZone() {
-        ZoneId zone = timeZoneSupplier != null ? timeZoneSupplier.get() : null;
-        return zone != null ? zone : FALLBACK_ZONE;
+        try {
+            ZoneId zone = timeZoneSupplier != null ? timeZoneSupplier.get() : null;
+            return zone != null ? zone : FALLBACK_ZONE;
+        } catch (RuntimeException e) {
+            return FALLBACK_ZONE;
+        }
     }
 
     private Instant resolveCaptureStart(Instant now) {

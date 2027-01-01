@@ -29,7 +29,6 @@ public class DiagnosticToolRegistry {
     public static final String MANUAL_RECORDING = "MANUAL_RECORDING";
     public static final String PF_DOMAIN_RECORDING = "PF_DOMAIN_RECORDING";
     public static final String SSL_ERROR_RECORDING = "SSL_ERROR_RECORDING";
-    public static final String UPDATE_CHECK = "UPDATE_CHECK";
 
     private static final String KEY_PREFIX = "adminconsole.diagnostics.tools.";
 
@@ -129,16 +128,6 @@ public class DiagnosticToolRegistry {
                 3600L,
                 "RECORDING_METADATA",
                 true));
-        register(new DiagnosticToolDescriptor(
-                UPDATE_CHECK,
-                KEY_PREFIX + "updateCheck.name",
-                KEY_PREFIX + "updateCheck.description",
-                false,
-                List.of(),
-                DiagnosticToolGating.EVERYONE,
-                120L,
-                "UPDATE_STATUS",
-                false));
         register(new DiagnosticToolDescriptor(
                 TOR_PROBE,
                 KEY_PREFIX + "torProbe.name",

@@ -13,7 +13,6 @@ import org.eblocker.server.common.diagnostics.DiagnosticRunService;
 import org.eblocker.server.common.diagnostics.DiagnosticRunStore;
 import org.eblocker.server.common.diagnostics.DiagnosticToolRegistry;
 import org.eblocker.server.common.network.BaseURLs;
-import org.eblocker.server.common.session.SessionStore;
 import org.eblocker.server.common.status.StartupStatusReporter;
 import org.eblocker.server.http.controller.*;
 import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
@@ -123,7 +122,7 @@ class DiagnosticToolsHttpTest {
         runService = new DiagnosticRunService(registry, store, analysisWindow, deviceService, modeService,
                 new DiagnosticRunAuditLog(), auditStore, clock, 3600L, 2, 30L, 20, 120L, scheduler);
         DiagnosticToolsController controller = new DiagnosticToolsControllerImpl(
-                modeService, registry, runService, mock(SessionStore.class));
+                modeService, registry, runService);
 
         JsonWebTokenHandler tokenHandler = mock(JsonWebTokenHandler.class);
         when(tokenHandler.verifyToken(TOKEN)).thenReturn(
@@ -322,13 +321,13 @@ class DiagnosticToolsHttpTest {
         HttpResult tools = send("GET", BASE + "/tools", null, TOKEN);
         assertEquals(200, tools.status, tools.body());
         JsonNode toolsJson = new ObjectMapper().readTree(tools.body());
-        assertEquals(12, toolsJson.size());
+        assertEquals(11, toolsJson.size());
         assertTrue(tools.body().contains("adminconsole.diagnostics.tools.deviceAnalysis.name"), tools.body());
 
         String startBody = "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\","
                 + "\"params\":{\"preset\":\"1h\",\"compare\":\"previous\",\"unit\":\"auto\"},"
                 + "\"origin\":{\"view\":\"statistics:dns\","
-                + "\"url\":\"/developer?tab=statistics&view=dns&token=ORIGINSECRET\"}}";
+                + "\"url\":\"/developer?tab=statistics&view=dns&preset=1h\"}}";
         HttpResult start = send("POST", BASE + "/runs", startBody, TOKEN);
         assertEquals(200, start.status, start.body());
         assertNoRawJackson(start.body());
@@ -356,7 +355,7 @@ class DiagnosticToolsHttpTest {
         assertTrue(context.get("sources").isArray());
         assertEquals(0, context.get("sources").size());
         assertEquals("statistics:dns", run.get("origin").get("view").asText());
-        assertEquals("/developer?tab=statistics&view=dns&token=ORIGINSECRET", run.get("origin").get("url").asText());
+        assertEquals("/developer?tab=statistics&view=dns&preset=1h", run.get("origin").get("url").asText());
 
         HttpResult active = send("GET", BASE + "/runs?active=true", null, TOKEN);
         assertEquals(200, active.status, active.body());
@@ -420,7 +419,6 @@ class DiagnosticToolsHttpTest {
         assertTrue(audit.body().contains("\"CANCEL\""), audit.body());
         assertTrue(audit.body().contains("\"admin\""), audit.body());
         assertTrue(audit.body().contains("\"adminconsole\""), audit.body());
-        assertFalse(audit.body().contains("ORIGINSECRET"), audit.body());
         assertFalse(audit.body().contains("SECRETMARKERLABEL"), audit.body());
         assertFalse(audit.body().contains("/developer"), audit.body());
         assertFalse(audit.body().contains("preset"), audit.body());
@@ -476,6 +474,22 @@ class DiagnosticToolsHttpTest {
                 { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"origin\":{\"view\":\"statistics:dns\",\"url\":\"https://evil.example/\"}}",
                         "adminconsole.diagnostics.error.invalidOrigin" },
                 { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"origin\":{\"view\":\"statistics:dns\",\"url\":\"/developer/../admin\"}}",
+                        "adminconsole.diagnostics.error.invalidOrigin" },
+                { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"unknown\":true}",
+                        "adminconsole.diagnostics.error.invalidRequest" },
+                { "{\"tool\":\"DOCTOR_DIAGNOSIS\",\"tool\":\"PING\"}",
+                        "adminconsole.diagnostics.error.invalidRequest" },
+                { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"origin\":{\"view\":\"statistics:dns\",\"extra\":1}}",
+                        "adminconsole.diagnostics.error.invalidOrigin" },
+                { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"origin\":{\"view\":\"statistics:dns\",\"view\":\"other\"}}",
+                        "adminconsole.diagnostics.error.invalidRequest" },
+                { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"origin\":{\"view\":\"statistics:dns\",\"url\":\"/developer?token=secret\"}}",
+                        "adminconsole.diagnostics.error.invalidOrigin" },
+                { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"origin\":{\"view\":\"statistics:dns\",\"url\":\"/developer?deviceId=bad%20id\"}}",
+                        "adminconsole.diagnostics.error.invalidOrigin" },
+                { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"origin\":{\"view\":\"statistics:dns\",\"url\":\"/developer?preset=30d\"}}",
+                        "adminconsole.diagnostics.error.invalidOrigin" },
+                { "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"origin\":{\"view\":\"statistics:dns\",\"url\":\"/developer?from=not-a-date\"}}",
                         "adminconsole.diagnostics.error.invalidOrigin" }
         };
         for (String[] entry : invalidStartBodies) {
@@ -513,7 +527,9 @@ class DiagnosticToolsHttpTest {
                 { "{\"at\":123}", "adminconsole.diagnostics.error.invalidMarker" },
                 { "{\"label\":123}", "adminconsole.diagnostics.error.invalidMarker" },
                 { "{\"at\":\"not-a-date\"}", "adminconsole.diagnostics.error.invalidMarker" },
-                { "{\"at\":\"2027-01-01T00:00:00Z\"}", "adminconsole.diagnostics.error.invalidMarker" }
+                { "{\"at\":\"2027-01-01T00:00:00Z\"}", "adminconsole.diagnostics.error.invalidMarker" },
+                { "{\"label\":\"x\",\"extra\":1}", "adminconsole.diagnostics.error.invalidRequest" },
+                { "{\"label\":\"a\",\"label\":\"b\"}", "adminconsole.diagnostics.error.invalidRequest" }
         };
         for (String[] entry : invalidMarkerBodies) {
             HttpResult result = send("POST", BASE + "/runs/" + runId + "/markers", entry[0], TOKEN);
