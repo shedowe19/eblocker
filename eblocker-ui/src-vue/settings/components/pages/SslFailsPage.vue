@@ -559,9 +559,12 @@ async function loadDevices(): Promise<void> {
     }
 }
 
+let suggestionsInFlight = 0;
+
 async function loadSuggestionsData(resetPages: boolean): Promise<void> {
     const seq = ++suggestionsSeq;
     suggestionsError.value = '';
+    suggestionsInFlight++;
     try {
         if (!ctx.sslSuggestions || typeof ctx.sslSuggestions.loadSuggestions !== 'function') {
             suggestions.value = { domainsIps: [], modules: [] };
@@ -591,6 +594,8 @@ async function loadSuggestionsData(resetPages: boolean): Promise<void> {
             return;
         }
         suggestionsError.value = sslExceptionErrorText(i18n, error, 'ADMINCONSOLE.SSL_FAILS.ERROR.LOAD_FAILED');
+    } finally {
+        suggestionsInFlight--;
     }
 }
 
@@ -651,7 +656,7 @@ async function toggleSslErrorRecording(): Promise<void> {
         sync();
         suggestionsSeq++;
         suggestionsError.value = '';
-        if (requestedEnabled) {
+        if (requestedEnabled && suggestionsInFlight === 0) {
             await loadAll();
         } else {
             if (ctx.sslSuggestions && typeof ctx.sslSuggestions.resetSuggestions === 'function') {
@@ -665,7 +670,9 @@ async function toggleSslErrorRecording(): Promise<void> {
             pendingUndo.value = null;
             updateDynamicFlags();
             await loadOverview();
-            pageNotice.value = i18n.t('ADMINCONSOLE.SSL_FAILS.NOTICE.RECORDING_DISABLED_REVOKES_TESTS');
+            if (!requestedEnabled) {
+                pageNotice.value = i18n.t('ADMINCONSOLE.SSL_FAILS.NOTICE.RECORDING_DISABLED_REVOKES_TESTS');
+            }
         }
     } catch (error) {
         if (requestId !== recordingRequestId) {

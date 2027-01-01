@@ -543,17 +543,23 @@ data. There is no undo.
   /api/adminconsole/factoryreset/cancel`; unused tokens also expire after five
   minutes. The informational local-license notice
   (`LICENSE_LOCAL_ONLY_NOT_BACKED_UP`) does not block reset; all other export
-  warnings do. On success `FactoryResetController` → `factory_reset_start`
-  launches `factory_reset` in the background. The device powers off after
-  reset; the next boot presents the activation wizard.
-* **Via USB:**
-  1. Create an empty file `eblocker-factory-reset.txt` in the root of a
-     vfat/exfat USB drive. Do **not** put `eblocker-config.eblcfg` on the
-     same drive (backup takes precedence).
-  2. Boot the eBlocker with the drive attached. `eblocker-reset.service`
-     moves the trigger file to `eblocker-factory-reset-log.txt`, runs
-     `/opt/eblocker-icap/scripts/factory_reset`, and powers off.
-  3. Remove the drive. The log remains on the USB drive.
+  warnings do. In addition, the reset now requires an active Developer
+  Mode, a password-protected administrator account, a connected vfat/exfat
+  USB drive with free space, and the backup password entered again plus an
+  explicit confirmation. Verification writes the encrypted V7 export to USB
+  first (`history_usb prepare`); `POST
+  /api/adminconsole/factoryreset` then commits the encrypted history archive
+  (`history_usb reset` → transient `eblocker-history-reset.service`), which
+  re-checks the archive, stops writers/proxies/Redis in order, commits and
+  reads back the USB security copy, and only then runs `factory_reset`. The
+  device powers off after reset; the next boot presents the activation
+  wizard. `POST /api/adminconsole/factoryreset/history/restore` imports the
+  latest USB history archive separately under `/var/lib/eblocker-restored`.
+* **Via USB:** the legacy `eblocker-factory-reset.txt` marker and other
+  direct launches of `factory_reset` are blocked: the script exits 77 unless
+  started as the verified transient `eblocker-history-reset.service` with
+  the matching `EB_HISTORY_VERIFIED` invocation id. Use the UI/API reset
+  flow with the verified USB archive instead.
 * **What the reset script removes** (`src/main/package/scripts/factory_reset`):
   rewrites `/etc/network/interfaces` to DHCP eth0 + emergency/alias IPv4
   addresses (`169.254.94.109`, `169.254.7.53`), stops services, removes

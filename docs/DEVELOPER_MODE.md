@@ -1759,8 +1759,33 @@ the existing CA download endpoints, regenerate CA (confirmation warning that
 clients must re-trust the new CA) and clear certificate cache (existing
 `clear_certificate_cache` script).
 
+### History archive and protected cleanup (#109)
+
+History is preserved outside Redis under `/var/lib/eblocker-history` with
+configurable segment windows (1/6/12/24 h, 1/7/30 d per group), a storage
+reserve check and a warning when space is low or the archive is unavailable;
+rotation never deletes existing segments. Raw captures and analysis outputs
+live under `/var/lib/eblocker-history-capture/current` (root/icapd, private
+recording session directories; `recording_start <MAC> <seconds> <MiB>`).
+`GET/POST /api/adminconsole/developer/history/settings` reads/saves the
+rotation settings and returns local plus imported long-term statistics.
+Destructive cleanup is only reachable with admin password and active
+Developer Mode through `POST /api/adminconsole/developer/firewall-history/purge`
+(device domain history, confirmation fields required) and `POST
+/api/adminconsole/developer/history/purge` (`DEVICE`/`TOTALS`/`EVENTS`/
+`HTTPS`, confirmed); the legacy adminconsole DELETE routes return HTTP 403.
+USB backups use the fixed root helper `scripts/history_usb`
+(`prepare`/`check`/`commit`/`reset`/`restore`, password over stdin only,
+EBH1/AES-GCM records, transient `eblocker-history-reset.service` for the
+destructive phase) and restored archives are indexed read-only under
+`/var/lib/eblocker-history-imports` (`HistoryIndex` / `HistoryRecovery`).
+
 ### Tools
 
+* History/cleanup actions (Developer Mode → Tools): rotation settings,
+  storage/archive status, long-term statistics and admin-confirmed purge for
+  firewall history or active events/HTTPS/totals/device stats; archived
+  segments are retained.
 * Ping (`/bin/ping -c 4 -W 2`), traceroute (`/usr/bin/traceroute -n -w 1 -m 16`)
   and DNS queries (types `A`, `AAAA`, `CNAME`, `MX`, `TXT`, `NS` against the
   device resolver) with strict host/argument validation, 10 s timeout and

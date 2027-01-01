@@ -120,7 +120,7 @@ class DoctorManualRecordingOwnershipTest {
         dataSource = mock(DataSource.class);
         when(dataSource.getDevice("device-1")).thenReturn(device);
         scriptRunner = mock(ScriptRunner.class);
-        when(scriptRunner.runScript(eq("recording_start"), eq(HARDWARE_ADDRESS))).thenReturn(0);
+        when(scriptRunner.runScript(eq("recording_start"), eq(HARDWARE_ADDRESS), anyString(), anyString())).thenReturn(0);
         when(scriptRunner.runScript(eq("recording_stop"), eq(""))).thenReturn(0);
         when(scriptRunner.runScript(eq("recording_status"))).thenReturn(0);
         appModuleService = mock(AppModuleService.class);
@@ -185,7 +185,8 @@ class DoctorManualRecordingOwnershipTest {
         assertTrue(recordingService.getRecordingSnapshot().isActive());
         assertEquals(newer.getRecordingId(), recordingService.getRecordingSnapshot().getRecordingId());
         verify(scriptRunner, times(1)).runScript("recording_stop", "");
-        verify(scriptRunner, times(2)).runScript("recording_start", HARDWARE_ADDRESS);
+        verify(scriptRunner, times(1)).runScript("recording_start", HARDWARE_ADDRESS, "600", "100");
+        verify(scriptRunner, times(1)).runScript("recording_start", HARDWARE_ADDRESS, "10", "100");
     }
 
     @Test
