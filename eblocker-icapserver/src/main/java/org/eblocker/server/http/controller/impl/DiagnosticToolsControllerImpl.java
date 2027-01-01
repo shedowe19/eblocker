@@ -53,8 +53,11 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
     private static final String ERROR_INACTIVE = "adminconsole.developer.error.inactive";
     private static final Set<String> CONTEXT_PARAM_KEYS =
             Set.of("preset", "from", "to", "compare", "unit", "markerAt", "markerLabel");
+    private static final Set<String> TOOL_TEXT_PARAM_KEYS =
+            Set.of("host", "name", "type", "profile");
     private static final Set<String> EVENT_QUERY_KEYS = Set.of("afterSeq", "stage", "domain", "limit");
     private static final String DURATION_PARAM = "durationSeconds";
+    private static final String SIZE_LIMIT_PARAM = "sizeLimit";
 
     private final DeveloperModeService modeService;
     private final DiagnosticToolRegistry registry;
@@ -144,6 +147,12 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
     public DiagnosticRun cancelRun(Request request, Response response) {
         rejectOversizedBody(request);
         return runService.cancelRun(request.getHeader("id"), resolveActor(request));
+    }
+
+    @Override
+    public DiagnosticRun returnRun(Request request, Response response) {
+        rejectOversizedBody(request);
+        return runService.recordReturn(request.getHeader("id"), resolveActor(request));
     }
 
     @Override
@@ -392,7 +401,7 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
             if (value == null || value.isNull()) {
                 continue;
             }
-            if (DURATION_PARAM.equals(key)) {
+            if (DURATION_PARAM.equals(key) || SIZE_LIMIT_PARAM.equals(key)) {
                 if (value.isIntegralNumber()) {
                     params.put(key, value.longValue());
                 } else if (value.isTextual()) {
@@ -400,7 +409,7 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
                 } else {
                     throw new BadRequestException(DiagnosticRunService.ERROR_INVALID_PARAMS);
                 }
-            } else if (CONTEXT_PARAM_KEYS.contains(key)) {
+            } else if (CONTEXT_PARAM_KEYS.contains(key) || TOOL_TEXT_PARAM_KEYS.contains(key)) {
                 if (!value.isTextual()) {
                     throw new BadRequestException(DiagnosticRunService.ERROR_INVALID_PARAMS);
                 }

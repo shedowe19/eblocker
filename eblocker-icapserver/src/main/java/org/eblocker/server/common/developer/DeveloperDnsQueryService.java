@@ -139,7 +139,12 @@ public class DeveloperDnsQueryService {
         }
     }
 
-    private static String validateName(String name) {
+    /**
+     * Validates a single DNS query name and returns it without a trailing dot.
+     *
+     * @throws IllegalArgumentException for empty, oversized or syntactically invalid names
+     */
+    public static String validateName(String name) {
         if (name == null) {
             throw new IllegalArgumentException("Invalid DNS query name");
         }

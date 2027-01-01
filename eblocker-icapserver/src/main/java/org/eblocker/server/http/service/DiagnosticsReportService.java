@@ -283,10 +283,14 @@ public class DiagnosticsReportService {
     private void runReportScript(Path reportOutputDir, String remoteAddress, String systemToken)
             throws InterruptedException {
         try {
+            // Runtime.exec rejects null argv elements; Doctor tool runs carry no
+            // client address, so pass an explicit empty argument and keep the
+            // manifest/redaction path null-safe (no client IP is recorded).
+            String clientAddressArg = remoteAddress == null ? "" : remoteAddress;
             int result = scriptRunner.runScript(reportCreateScript,
                     reportOutputDir.toString(),
                     systemToken,
-                    remoteAddress);
+                    clientAddressArg);
             if (result != 0) {
                 log.warn("Unexpected return code from report script: {}", result);
             }
@@ -511,6 +515,29 @@ public class DiagnosticsReportService {
         currentJob.artifactPath = null;
         cleanupJobDir(currentJob);
         log.info("Diagnostics report cancelled job={} profile={}", currentJob.jobId, currentJob.profile);
+    }
+
+    /**
+     * Cancels the current report job only when it matches {@code jobId}.
+     * Used by the Doctor DIAGNOSTICS_REPORT run so cancelling/expiring a run
+     * can never stop a newer report started through another path.
+     */
+    public synchronized boolean cancelIfJob(String jobId) {
+        expireIfNeeded();
+        if (currentJob == null || jobId == null || !currentJob.jobId.equals(jobId)) {
+            return false;
+        }
+        cancel();
+        return true;
+    }
+
+    /**
+     * Starts report generation without recording a client address (Doctor
+     * tool runs do not carry the admin-console client address into the
+     * report/manifest).
+     */
+    public synchronized DiagnosticsReportStatus startGeneration(DiagnosticsProfile profile) throws IOException {
+        return startGeneration(null, profile);
     }
 
     private void expireIfNeeded() {

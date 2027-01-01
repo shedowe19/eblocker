@@ -11,6 +11,66 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Doctor active tools P2 review round 2 fixes (PR #161):** restart
+  interrupt recovery now detects a detached manual recording process on the
+  fresh `RecordingService` via `recording_status` and stops it
+  (`recording_stop`, result `orphanCleanup:true`) instead of skipping as
+  already stopped; Doctor manual run `onSync` now enforces recording
+  time/size limits itself (`RecordingService.enforceRecordingLimit`, no
+  legacy `/recording/status` polling dependency) and transitions to
+  COMPLETED/stopped with `stopReason:"limit"`/`limitReached`/`limitReason`;
+  manual start and identity binding are atomic via
+  `RecordingService.startRecording(request)` returning the bound
+  `RecordingSnapshot`; tests added for restart-orphan recovery, size/time
+  limits without legacy polling, concurrent `stopRecordingIfMatches`, and
+  atomic start; docs/contract updated. No new config/Redis keys.
+- **Doctor active tools P2 review fixes (PR #161):** fix production
+  DIAGNOSTICS_REPORT failure — `DiagnosticsReportService` now passes an
+  explicit empty client-address argument to the report script when the
+  client address is null (Doctor tool runs record no client IP; manifest/
+  redaction stay null-safe), with a new test using the real
+  `DiagnosticsReportService` + real `ScriptRunnerUnix` path; helper exit code
+  124 (GNU timeout) now deterministically maps to `timedOut:true` / FAILED
+  `adminconsole.diagnostics.error.timeout` with partial output preserved
+  (Java wait timeout also covered); manual recording runs are bound to the
+  opaque `RecordingService` recording identity (`getRecordingSnapshot` /
+  `stopRecordingIfMatches`) so stops are job-scoped, external/legacy stops
+  or newer recordings reconcile a RUNNING run to COMPLETED/`stoppedExternally`
+  without killing the newer recording (old expiry/cancel skip stopping with
+  `stopSkipped:true`, `ownership_mismatch`, `otherRecordingActive:true`);
+  cancelled DNS runs now report `success:false`, end-vs-completion races
+  keep `aborted`/`abortReason`/`success` consistent, and
+  `destroyProcessTree` closes the descendants stream. Tests/docs/contract
+  updated; no new config/Redis keys.
+- **Doctor active tools backend P2 (#98):** additive, backwards-compatible
+  F3 execution/state backing for the #98 Doctor inventory while keeping P0
+  endpoints/fields/error codes stable, all 11 descriptors, per-tool gating,
+  concurrency 409, content-free audit, strict JSON/413 and relative
+  origin/returnTo validation; no new config or Redis keys (config reference
+  stays 449 keys). Real async runs for `PING`/`TRACEROUTE`/`DNS_QUERY` reuse
+  the existing developer helpers (strict host/DNS validation, no shell,
+  effective duration 15/60/10 s timeout, 64 KiB output cap + truncation,
+  process abort with explicit `abortSupported` marker and
+  `abortUnavailable`/"Abbruch nicht verfügbar" fields for DNS),
+  `SYSTEM_INFO` snapshot linked to System/Updates, `DOCTOR_DIAGNOSIS` via
+  existing `runDiagnosis()`, `DIAGNOSTICS_REPORT` run with status/download
+  links and safe job-scoped `cancelIfJob`, `MANUAL_RECORDING` adapter on the
+  shared singleton `RecordingService` (time/size limits, end/cancel/expire
+  stop, single-active rule preserved), per-device `PF_DOMAIN_RECORDING`
+  active-state adapter with stop and explicit unbounded
+  `runsUntilDisabled`/`until_disabled` flag (expiry leaves the legacy toggle
+  on), and read-only `SSL_ERROR_RECORDING` state snapshot (toggle stays on
+  existing endpoint). Descriptors and runs expose additive capability/
+  metadata/result-link fields (`availability`, `availabilityReason`,
+  `endSupported`, `abortSupported`, `runsUntilDisabled`, `resultAvailable`,
+  `resultLinks`); `TOR_PROBE` (#92) and `DEVICE_ANALYSIS` (#99) remain
+  honest placeholders (`availability:"placeholder"` with issue reasons, no
+  fabricated results). Adds content-free `POST /runs/{id}/return` audit
+  action (`RETURN`), error keys
+  `adminconsole.diagnostics.error.timeout` and
+  `...conflictActiveDiagnosticsReport`; tests (command/snapshot/report/
+  recording/PF runners, contract, HTTP P2, controlled helper, report cancel)
+  and docs (`DEVELOPER_MODE`, `RUNBOOK`, evidence `api-contract.md`).
 - **Developer statistics hub frontend P1.5 (#96):** consumes the additive
   backend P1.5 fields in the existing hub panels without changing legacy
   fields: DNS/Resolver renders `resolvers[].timeouts`/`nameservers[].timeouts`

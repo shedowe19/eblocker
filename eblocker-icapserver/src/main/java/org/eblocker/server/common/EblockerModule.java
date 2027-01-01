@@ -64,6 +64,7 @@ import org.eblocker.server.common.network.TelnetConnectionImpl;
 import org.eblocker.server.common.network.TorController;
 import org.eblocker.server.common.network.TorExitNodeCountries;
 import org.eblocker.server.common.diagnostics.DiagnosticRunService;
+import org.eblocker.server.common.diagnostics.DoctorToolRunnerRegistrar;
 import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.network.TrafficAccounter;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
@@ -176,6 +177,7 @@ import org.eblocker.server.http.service.ParentalControlSearchEngineConfigService
 import org.eblocker.server.http.service.ParentalControlService;
 import org.eblocker.server.http.service.ParentalControlUsageService;
 import org.eblocker.server.http.service.ProductInfoService;
+import org.eblocker.server.http.service.RecordingService;
 import org.eblocker.server.http.service.RegistrationServiceAvailabilityCheck;
 import org.eblocker.server.http.service.RestoreFromBackupService;
 import org.eblocker.server.http.service.ShutdownExecutorService;
@@ -282,6 +284,8 @@ public class EblockerModule extends BaseModule {
         bind(DashboardAuthorizationProcessor.class);
         bind(AnalysisWindow.class);
         bind(DiagnosticRunService.class);
+        bind(DoctorToolRunnerRegistrar.class);
+        bind(RecordingService.class).in(com.google.inject.Singleton.class);
         bind(DeviceEventRecorder.class);
         bind(DeveloperModeService.class);
         bind(DeviceService.class);
