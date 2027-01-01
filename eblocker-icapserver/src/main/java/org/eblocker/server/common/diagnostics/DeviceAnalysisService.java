@@ -109,7 +109,8 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
                                  Clock clock,
                                  ObjectMapper objectMapper,
                                  @Named("analysis.run.preRollMaxEvents") int preRollMaxEvents,
-                                 @Named("unlimitedCachePoolExecutor") Executor preparationExecutor) {
+                                 @Named("unlimitedCachePoolExecutor") Executor preparationExecutor,
+                                 RuleReferenceResolver ruleReferenceResolver) {
         this.runService = runService;
         this.store = store;
         this.eventRecorder = eventRecorder;
@@ -123,8 +124,32 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
         this.objectMapper = objectMapper;
         this.preRollMaxEvents = preRollMaxEvents > 0 ? preRollMaxEvents : 500;
         this.preparationExecutor = preparationExecutor;
-        this.ruleReferenceResolver = new RuleReferenceResolver(filterManager, domainBlacklistService);
+        this.ruleReferenceResolver = ruleReferenceResolver != null
+                ? ruleReferenceResolver
+                : new RuleReferenceResolver(filterManager, domainBlacklistService);
         registerHooks();
+    }
+
+    /**
+     * Back-compat constructor without an injected shared resolver (tests):
+     * uses the pattern/list subset resolver.
+     */
+    public DeviceAnalysisService(DiagnosticRunService runService,
+                                 DiagnosticRunStore store,
+                                 DeviceEventRecorder eventRecorder,
+                                 TemporaryExceptionService temporaryExceptionService,
+                                 DeviceService deviceService,
+                                 FilterManager filterManager,
+                                 DomainBlacklistService domainBlacklistService,
+                                 DiagnosticRunAuditLog auditLog,
+                                 DiagnosticAuditStore auditStore,
+                                 Clock clock,
+                                 ObjectMapper objectMapper,
+                                 @Named("analysis.run.preRollMaxEvents") int preRollMaxEvents,
+                                 @Named("unlimitedCachePoolExecutor") Executor preparationExecutor) {
+        this(runService, store, eventRecorder, temporaryExceptionService, deviceService, filterManager,
+                domainBlacklistService, auditLog, auditStore, clock, objectMapper, preRollMaxEvents,
+                preparationExecutor, new RuleReferenceResolver(filterManager, domainBlacklistService));
     }
 
     /**

@@ -244,15 +244,16 @@ public class FilterDecisionRecorder {
                 return existing;
             }
         }
-        long persistedMax = -1L;
+        FilterDecisionStore.Bootstrap bootstrap = null;
         try {
             if (store != null) {
-                persistedMax = store.readMaxSeq(deviceId);
+                bootstrap = store.loadBootstrap(deviceId);
             }
         } catch (RuntimeException e) {
             warnFailure("seq-bootstrap", e);
-            persistedMax = -1L;
+            bootstrap = null;
         }
+        boolean bootstrapFailed = bootstrap == null || bootstrap.failed;
         synchronized (lock) {
             DeviceState state = devices.get(deviceId);
             if (state == null) {
@@ -260,10 +261,17 @@ public class FilterDecisionRecorder {
                 devices.put(deviceId, state);
             }
             if (!state.seqInitialized) {
-                if (persistedMax >= 0) {
-                    state.nextSeq = Math.max(1L, persistedMax + 1);
+                if (!bootstrapFailed) {
+                    state.epoch = Math.max(state.epoch, bootstrap.epoch);
+                    state.nextSeq = Math.max(1L, bootstrap.maxSeq + 1);
                 } else {
-                    state.nextSeq = Math.max(1L, now().toEpochMilli());
+                    // Keep persistence possible even after a failed bootstrap:
+                    // a time-based epoch is greater than any small persisted
+                    // counter epoch, so the store guard cannot silently drop
+                    // all future appends.
+                    long fallback = Math.max(1L, now().toEpochMilli());
+                    state.epoch = Math.max(state.epoch, fallback);
+                    state.nextSeq = fallback;
                 }
                 state.seqInitialized = true;
             }

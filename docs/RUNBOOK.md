@@ -982,9 +982,9 @@ latest in-memory ring ≤200 events).
 
 | Key | Content | TTL / cap | Cleanup |
 | --- | --- | --- | --- |
-| `pf:decisions:{deviceId}` | Redis list newest-first of schema-v1 decision events `{v,seq,ts,deviceId,target,layer,source,decision,rule,ruleScope}` (metadata/hostname only; no URL paths/queries, headers, cookies, bodies, client IPs, DNS answers, TLS payloads or packets; `rule` types `list|pattern|central|exception|whitelist|https_exception|none`) | ≤5,000 events and ~2 MiB per device; oldest dropped first with visible `dropped` count; TTL 24 h refreshed on write | TTL; device deletion (`GET`/delete listener purges `pf:decisions:{deviceId}*`); factory reset wipes `/var/lib/redis/*`; NOT touched by Developer Mode deactivation or dashboard "Anzeige leeren" |
+| `pf:decisions:{deviceId}` | Redis list newest-first of schema-v1 decision events `{v,seq,ts,deviceId,target,layer,source,decision,rule,ruleScope}` (metadata/hostname only; no URL paths/queries, headers, cookies, bodies, client IPs, DNS answers, TLS payloads or packets; `rule` types `list|pattern|central|exception|whitelist|https_exception|none`; central rows carry exact rule id in `ruleId` + matched domain in `listName` + scope) | ≤5,000 events and ~2 MiB per device; storage cap drops oldest first with visible `dropped` count (queue overflow drops incoming fail-open and counts it); TTL 24 h refreshed on write; persisted epoch/seq restored on restart | TTL; device deletion (`GET`/delete listener purges `pf:decisions:{deviceId}*`); factory reset wipes `/var/lib/redis/*`; NOT touched by Developer Mode deactivation or dashboard "Anzeige leeren" |
 | `pf:decisions:{deviceId}:meta` | JSON metadata `{epoch,dropped,bytes,count,lastSeq,firstEventAt}` | same expiry as list | same as list |
-| `pf:decisions:index` | Set of device ids with decision data (lazily pruned) | refreshed with writes; expires with retention | same as list |
+| `pf:decisions:index` | Set of device ids with decision data (entries are not individually pruned on expiry/TTL) | refreshed with writes; expires after retention | same as list |
 
 * **Auth/API:** decisions are admin-only. Statistics endpoint
   `GET /api/adminconsole/developer/statistics/firewall/decisions` requires
@@ -992,7 +992,7 @@ latest in-memory ring ≤200 events).
   `adminconsole.developer.error.inactive` when inactive). Device endpoint
   `GET /api/adminconsole/device-recorder/{deviceId}/decisions` requires
   admin-console JWT only (same scope as `/api/adminconsole/device-recorder/{deviceId}`),
-  unknown device 404, recording toggle off returns honest
+  missing path id 404, malformed/oversized path id 400, unknown valid device 404, recording toggle off returns honest
   `recordingEnabled:false`/`recording_disabled` while prior events remain
   until TTL. Both responses are `Cache-Control: no-store`, read-only, no
   write/handoff endpoint, limit 1–200 (default 50), cursor pagination, bounded

@@ -109,7 +109,7 @@ class DecisionQueryServiceTest {
         recorder = new FilterDecisionRecorder(store, mapper, clock, executor,
                 5000, 2097152L, 256, 200, RETENTION);
         resolver = mock(RuleReferenceResolver.class);
-        when(resolver.resolve(any())).thenAnswer(inv -> {
+        when(resolver.resolve(any(), org.mockito.ArgumentMatchers.nullable(String.class))).thenAnswer(inv -> {
             DeviceEventRule rule = inv.getArgument(0);
             if (rule == null) {
                 return null;
@@ -473,7 +473,7 @@ class DecisionQueryServiceTest {
         recordAt(t0.plusSeconds(3), DEVICE_A, "removed.example", "PATTERN", "blocked",
                 new DeviceEventRule("pattern", "||removed.example^", 11, "Stored fallback", 3), null);
         recordAt(t0.plusSeconds(4), DEVICE_A, "central.example", "DNS", "allowed",
-                new DeviceEventRule("central", "central.example", null, null, null), "DEVICE");
+                new DeviceEventRule("central", "42", null, "central.example", null), "DEVICE");
         recordAt(t0.plusSeconds(5), DEVICE_A, "exception.example", "DNS", "allowed",
                 new DeviceEventRule("exception", "exc-1", null, null, null), null);
         recordAt(t0.plusSeconds(6), DEVICE_A, "failed.example", "DNS", "blocked",
@@ -481,7 +481,7 @@ class DecisionQueryServiceTest {
         recordAt(t0.plusSeconds(7), DEVICE_A, "none.example", "ACL", "allowed", nullRule(), null);
         assertTrue(recorder.flush());
 
-        when(resolver.resolve(any())).thenAnswer(inv -> {
+        when(resolver.resolve(any(), org.mockito.ArgumentMatchers.nullable(String.class))).thenAnswer(inv -> {
             DeviceEventRule rule = inv.getArgument(0);
             if (rule == null) {
                 return null;
@@ -500,8 +500,8 @@ class DecisionQueryServiceTest {
                 return new RuleReferenceResolver.RuleResolution("pattern", id, 11, 3, null,
                         "filterManager", false, false, false, null, "not_available", true, "list");
             }
-            if ("central".equals(type) && "central.example".equals(id)) {
-                return new RuleReferenceResolver.RuleResolution("central", id, null, null, id,
+            if ("central".equals(type) && "42".equals(id)) {
+                return new RuleReferenceResolver.RuleResolution("central", id, null, null, "central.example",
                         "centralDomainRuleService", null, null, null, true, "verified_present", false, null);
             }
             if ("exception".equals(type)) {
@@ -540,10 +540,14 @@ class DecisionQueryServiceTest {
 
         FirewallDecisionsResponse.Item central = byTarget.get("central.example");
         assertEquals("central", central.rule.type);
+        assertEquals("42", central.rule.ruleId);
+        assertEquals("central.example", central.rule.listName);
+        assertEquals("central.example", central.rule.ruleDefinition);
         assertEquals("DEVICE", central.rule.scope);
         assertEquals("active", central.ruleState);
         assertEquals("centralRule", central.jump.kind);
         assertEquals(DEVICE_A, central.jump.deviceId);
+        assertEquals("42", central.jump.ruleId);
         assertEquals("central.example", central.jump.highlight);
 
         FirewallDecisionsResponse.Item exception = byTarget.get("exception.example");

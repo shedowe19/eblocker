@@ -166,6 +166,10 @@ public class RuleReferenceResolver {
     }
 
     public RuleResolution resolve(DeviceEventRule rule) {
+        return resolve(rule, null);
+    }
+
+    public RuleResolution resolve(DeviceEventRule rule, String ruleScope) {
         if (rule == null) {
             return null;
         }
@@ -261,20 +265,11 @@ public class RuleReferenceResolver {
                     source = "centralDomainRuleService";
                     List<CentralDomainRuleService.ResolvedRule> rules =
                             centralDomainRuleService.resolveAllRules();
-                    boolean found = false;
-                    if (rules != null) {
-                        for (CentralDomainRuleService.ResolvedRule candidate : rules) {
-                            if (candidate != null && candidate.domain() != null
-                                    && candidate.domain().equalsIgnoreCase(rule.getRuleId())) {
-                                found = true;
-                                resolvedName = candidate.domain();
-                                break;
-                            }
-                        }
-                    }
-                    if (found) {
+                    CentralDomainRuleService.ResolvedRule matched = findCentralMatch(rules, rule, ruleScope);
+                    if (matched != null) {
                         ruleExists = true;
                         ruleVerification = "verified_present";
+                        resolvedName = matched.domain();
                     } else {
                         ruleExists = false;
                         ruleVerification = "verified_absent";
@@ -342,6 +337,75 @@ public class RuleReferenceResolver {
         return new RuleResolution(type, rule.getRuleId(), rule.getListId(), rule.getProfileId(),
                 resolvedName, source, listExists, listEnabled, listLoaded, ruleExists,
                 ruleVerification, removed, removedKind);
+    }
+
+    /**
+     * Resolves a central rule reference exactly: numeric rule id first (the
+     * id is unique across scopes/devices/users), with scope check when both
+     * sides carry one; legacy domain references fall back to a scope-aware
+     * domain match so a removed DEVICE rule is not masked by a same-domain
+     * USER/global rule.
+     */
+    static CentralDomainRuleService.ResolvedRule findCentralMatch(
+            List<CentralDomainRuleService.ResolvedRule> rules, DeviceEventRule rule, String ruleScope) {
+        if (rules == null || rules.isEmpty() || rule == null || rule.getRuleId() == null) {
+            return null;
+        }
+        String ref = rule.getRuleId().trim();
+        if (ref.isEmpty()) {
+            return null;
+        }
+        String wantedScope = ruleScope != null ? ruleScope.trim().toUpperCase(Locale.ROOT) : null;
+        if (wantedScope != null && wantedScope.isEmpty()) {
+            wantedScope = null;
+        }
+        Long numericId = parseCentralRuleId(ref);
+        if (numericId != null) {
+            for (CentralDomainRuleService.ResolvedRule candidate : rules) {
+                if (candidate == null || candidate.id() == null || candidate.id().longValue() != numericId) {
+                    continue;
+                }
+                if (wantedScope != null && candidate.scope() != null
+                        && !wantedScope.equals(candidate.scope().name())) {
+                    return null;
+                }
+                return candidate;
+            }
+            // Exact id no longer exists: never fall back to another rule with
+            // the same domain in a different scope/device/user.
+            return null;
+        }
+        CentralDomainRuleService.ResolvedRule fallback = null;
+        for (CentralDomainRuleService.ResolvedRule candidate : rules) {
+            if (candidate == null || candidate.domain() == null
+                    || !candidate.domain().equalsIgnoreCase(ref)) {
+                continue;
+            }
+            if (wantedScope != null) {
+                if (candidate.scope() == null || !wantedScope.equals(candidate.scope().name())) {
+                    continue;
+                }
+                return candidate;
+            }
+            if (candidate.scope() == null) {
+                return candidate;
+            }
+            if (fallback == null) {
+                fallback = candidate;
+            }
+        }
+        return fallback;
+    }
+
+    private static Long parseCentralRuleId(String ref) {
+        if (ref == null || ref.isEmpty() || !ref.matches("[0-9]{1,18}")) {
+            return null;
+        }
+        try {
+            return Long.parseLong(ref);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static boolean isIndexedPatternCategory(Category category) {

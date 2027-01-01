@@ -711,14 +711,21 @@ public class DomainBlockingService {
         private final String ruleType;
         private final String ruleId;
         private final String ruleScope;
+        private final String ruleName;
 
         public Decision(boolean blocked, String domain, Integer profileId, @Nullable Integer listId, int userId, String target) {
-            this(blocked, domain, profileId, listId, userId, target, null, null, null);
+            this(blocked, domain, profileId, listId, userId, target, null, null, null, null);
         }
 
         public Decision(boolean blocked, String domain, Integer profileId, @Nullable Integer listId, int userId,
                         String target, @Nullable String ruleType, @Nullable String ruleId, @Nullable String ruleScope) {
-            super(domain, blocked, null, ruleType, ruleId, ruleScope);
+            this(blocked, domain, profileId, listId, userId, target, ruleType, ruleId, ruleScope, null);
+        }
+
+        public Decision(boolean blocked, String domain, Integer profileId, @Nullable Integer listId, int userId,
+                        String target, @Nullable String ruleType, @Nullable String ruleId,
+                        @Nullable String ruleScope, @Nullable String ruleName) {
+            super(domain, blocked, null, ruleType, ruleId, ruleScope, ruleName);
             this.blocked = blocked;
             this.domain = domain;
             this.profileId = profileId;
@@ -728,6 +735,7 @@ public class DomainBlockingService {
             this.ruleType = ruleType;
             this.ruleId = ruleId;
             this.ruleScope = ruleScope;
+            this.ruleName = ruleName;
         }
 
         @Override
@@ -771,14 +779,20 @@ public class DomainBlockingService {
         public String getRuleScope() {
             return ruleScope;
         }
+
+        @Nullable
+        public String getRuleName() {
+            return ruleName;
+        }
     }
 
     private static class AttributeDecision<T> extends FilterDecision<T> {
         private final Map<String, Object> attributes;
 
         AttributeDecision(T domain, boolean blocked, @Nullable DomainFilter<?> filter, Map<String, Object> attributes,
-                          @Nullable String ruleType, @Nullable String ruleId, @Nullable String ruleScope) {
-            super(domain, blocked, filter, ruleType, ruleId, ruleScope);
+                          @Nullable String ruleType, @Nullable String ruleId, @Nullable String ruleScope,
+                          @Nullable String ruleName) {
+            super(domain, blocked, filter, ruleType, ruleId, ruleScope, ruleName);
             this.attributes = attributes;
         }
 
@@ -832,7 +846,8 @@ public class DomainBlockingService {
             }
             decisionAttributes.putAll(attributes);
             return new AttributeDecision<>(decision.getDomain(), decision.isBlocked(), decision.getFilter(),
-                    decisionAttributes, decision.getRuleType(), decision.getRuleId(), decision.getRuleScope());
+                    decisionAttributes, decision.getRuleType(), decision.getRuleId(),
+                    decision.getRuleScope(), decision.getRuleName());
         }
 
         @Nonnull
@@ -887,6 +902,7 @@ public class DomainBlockingService {
             String ruleType = delegateDecision.getRuleType();
             String ruleId = delegateDecision.getRuleId();
             String ruleScope = delegateDecision.getRuleScope();
+            String ruleName = delegateDecision.getRuleName();
             boolean blocked = delegateDecision.isBlocked();
             Integer listId = null;
             if (ruleType != null) {
@@ -904,6 +920,7 @@ public class DomainBlockingService {
                 ruleType = "none";
                 ruleId = null;
                 ruleScope = null;
+                ruleName = null;
             }
             return new Decision(
                     blocked,
@@ -914,7 +931,8 @@ public class DomainBlockingService {
                     (String) attributes.get(ATTRIBUTE_TARGET),
                     ruleType,
                     ruleId,
-                    ruleScope);
+                    ruleScope,
+                    ruleName);
         }
 
         @Nonnull

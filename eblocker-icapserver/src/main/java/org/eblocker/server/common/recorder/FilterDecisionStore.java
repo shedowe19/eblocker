@@ -308,6 +308,51 @@ public class FilterDecisionStore {
         }
     }
 
+    /**
+     * Bootstraps a recorder's device state from persisted metadata: the
+     * persisted epoch (so a restart after purge/re-add does not trip the
+     * store's stale-epoch guard) and the last persisted sequence. A missing
+     * key/meta yields epoch 0/seq 0; a Redis failure is reported explicitly
+     * ({@code failed=true}, {@code maxSeq=-1}) so the caller can fall back
+     * without silently skipping future persistence.
+     */
+    public static final class Bootstrap {
+        public final long epoch;
+        public final long maxSeq;
+        public final boolean failed;
+
+        public Bootstrap(long epoch, long maxSeq, boolean failed) {
+            this.epoch = epoch;
+            this.maxSeq = maxSeq;
+            this.failed = failed;
+        }
+    }
+
+    public Bootstrap loadBootstrap(String deviceId) {
+        if (deviceId == null || deviceId.isEmpty()) {
+            return new Bootstrap(0L, 0L, false);
+        }
+        String key = listKey(deviceId);
+        try (Jedis jedis = jedisPool.getResource()) {
+            Meta meta = loadMeta(jedis, deviceId);
+            long epoch = meta != null ? meta.epoch : 0L;
+            long maxSeq = meta != null ? meta.lastSeq : 0L;
+            if (maxSeq <= 0) {
+                String head = jedis.lindex(key, 0);
+                if (head != null) {
+                    FilterDecisionEvent event = deserialize(head);
+                    if (event != null) {
+                        maxSeq = event.getSeq();
+                    }
+                }
+            }
+            return new Bootstrap(Math.max(0L, epoch), Math.max(0L, maxSeq), false);
+        } catch (RuntimeException e) {
+            warnFailure("bootstrap", e);
+            return new Bootstrap(0L, -1L, true);
+        }
+    }
+
     public long readMaxSeq(String deviceId) {
         if (deviceId == null || deviceId.isEmpty()) {
             return 0L;

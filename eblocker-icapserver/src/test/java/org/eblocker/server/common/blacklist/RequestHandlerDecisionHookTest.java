@@ -90,7 +90,7 @@ class RequestHandlerDecisionHookTest {
     void aclCentralAllowRecordsAclLayerAndCentralProvenance() {
         when(blockingService.isBlocked(any(Device.class), anyString()))
                 .thenReturn(new DomainBlockingService.Decision(false, "central.example", 2, null, 1,
-                        null, "central", "central.example", "DEVICE"));
+                        null, "central", "42", "DEVICE", "central.example"));
 
         String response = request("10.10.10.99 http central.example -");
         assertEquals("ERR", response);
@@ -102,9 +102,10 @@ class RequestHandlerDecisionHookTest {
                 ruleCaptor.capture(), org.mockito.ArgumentMatchers.eq("DEVICE"),
                 org.mockito.ArgumentMatchers.eq("request-handler"));
         assertEquals("central", ruleCaptor.getValue().getType());
-        assertEquals("central.example", ruleCaptor.getValue().getRuleId());
+        assertEquals("42", ruleCaptor.getValue().getRuleId());
+        assertEquals("central.example", ruleCaptor.getValue().getListName());
         verify(eventRecorder, times(1)).recordFilterDecision(DEVICE_ID, "central.example", "allowed",
-                "central", "central.example", null, null, 2, null, "request-handler");
+                "central", "42", null, "central.example", 2, null, "request-handler");
         verify(eventRecorder, never()).recordAbort(anyString(), anyString(), anyString(), anyString());
     }
 

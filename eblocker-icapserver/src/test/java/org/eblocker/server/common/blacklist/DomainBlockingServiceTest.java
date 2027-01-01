@@ -231,12 +231,14 @@ class DomainBlockingServiceTest {
         DomainBlockingService.Decision centralBlocked = service.isBlocked(enabledDevice, "whitelist.ads.com");
         assertTrue(centralBlocked.isBlocked());
         assertEquals("central", centralBlocked.getRuleType());
-        assertEquals("whitelist.ads.com", centralBlocked.getRuleId());
+        assertEquals("11", centralBlocked.getRuleId());
+        assertEquals("whitelist.ads.com", centralBlocked.getRuleName());
         assertEquals("DEVICE", centralBlocked.getRuleScope());
         DomainBlockingService.Decision centralAllowed = service.isBlocked(enabledDevice, "blacklist-ads.com");
         assertFalse(centralAllowed.isBlocked());
         assertEquals("central", centralAllowed.getRuleType());
-        assertEquals("blacklist-ads.com", centralAllowed.getRuleId());
+        assertEquals("12", centralAllowed.getRuleId());
+        assertEquals("blacklist-ads.com", centralAllowed.getRuleName());
         assertEquals("USER", centralAllowed.getRuleScope());
         assertTrue(service.isBlocked(enabledDevice, "malware.com").isBlocked());
         assertTrue(service.isBlocked(enabledDevice, "sub.central-blocked.com").isBlocked());

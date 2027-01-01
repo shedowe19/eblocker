@@ -43,26 +43,61 @@ class RuleReferenceResolverTest {
     }
 
     @Test
-    void centralRuleActiveAndRemovedState() {
+    void centralRuleResolvesExactIdAndScopeAcrossSameDomainRules() {
         when(centralDomainRuleService.resolveAllRules()).thenReturn(List.of(
-                new CentralDomainRuleService.ResolvedRule("central.example", CentralDomainRule.Action.BLOCK,
-                        false, 5, CentralDomainRule.Scope.DEVICE)));
-        RuleReferenceResolver.RuleResolution active = resolver.resolve(
-                new DeviceEventRule("central", "central.example", null, null, null));
-        assertEquals("verified_present", active.ruleVerification);
-        assertEquals(RuleReferenceResolver.STATE_ACTIVE, active.ruleState());
-        assertFalse(active.removed);
-        assertEquals("centralDomainRuleService", active.listNameSource);
+                new CentralDomainRuleService.ResolvedRule("same.example", CentralDomainRule.Action.BLOCK,
+                        false, 10, CentralDomainRule.Scope.DEVICE),
+                new CentralDomainRuleService.ResolvedRule("same.example", CentralDomainRule.Action.ALLOW,
+                        true, 11, CentralDomainRule.Scope.USER),
+                new CentralDomainRuleService.ResolvedRule("same.example", CentralDomainRule.Action.BLOCK,
+                        false, 12, null)));
+
+        RuleReferenceResolver.RuleResolution device = resolver.resolve(
+                new DeviceEventRule("central", "10", null, "same.example", null), "DEVICE");
+        assertEquals("verified_present", device.ruleVerification);
+        assertEquals(RuleReferenceResolver.STATE_ACTIVE, device.ruleState());
+        assertFalse(device.removed);
+        assertEquals("same.example", device.listName);
+        assertEquals("centralDomainRuleService", device.listNameSource);
+
+        RuleReferenceResolver.RuleResolution user = resolver.resolve(
+                new DeviceEventRule("central", "11", null, "same.example", null), "USER");
+        assertEquals(RuleReferenceResolver.STATE_ACTIVE, user.ruleState());
+        RuleReferenceResolver.RuleResolution global = resolver.resolve(
+                new DeviceEventRule("central", "12", null, "same.example", null), null);
+        assertEquals(RuleReferenceResolver.STATE_ACTIVE, global.ruleState());
+
+        // Removed DEVICE rule (id 13) is reported removed even though same-domain
+        // USER/global rules exist: exact id never falls back to another scope.
+        RuleReferenceResolver.RuleResolution removedDevice = resolver.resolve(
+                new DeviceEventRule("central", "13", null, "same.example", null), "DEVICE");
+        assertEquals("verified_absent", removedDevice.ruleVerification);
+        assertEquals(RuleReferenceResolver.STATE_RULE_REMOVED, removedDevice.ruleState());
+        assertTrue(removedDevice.removed);
+        assertEquals("rule", removedDevice.removedKind);
+        assertEquals(DeviceAnalysisService.KEY_RULE_REMOVED, removedDevice.toMap().get("removedLabelKey"));
+
+        // Scope mismatch on an existing id is not reported active.
+        RuleReferenceResolver.RuleResolution wrongScope = resolver.resolve(
+                new DeviceEventRule("central", "11", null, "same.example", null), "DEVICE");
+        assertEquals(RuleReferenceResolver.STATE_RULE_REMOVED, wrongScope.ruleState());
+
+        // Legacy domain-only references fall back scope-aware.
+        assertEquals(RuleReferenceResolver.STATE_ACTIVE, resolver.resolve(
+                new DeviceEventRule("central", "same.example", null, null, null), "DEVICE").ruleState());
+        assertEquals(RuleReferenceResolver.STATE_ACTIVE, resolver.resolve(
+                new DeviceEventRule("central", "same.example", null, null, null), "USER").ruleState());
+        assertEquals(RuleReferenceResolver.STATE_ACTIVE, resolver.resolve(
+                new DeviceEventRule("central", "same.example", null, null, null), null).ruleState());
 
         when(centralDomainRuleService.resolveAllRules()).thenReturn(List.of());
         RuleReferenceResolver.RuleResolution removed = resolver.resolve(
-                new DeviceEventRule("central", "central.example", null, null, null));
+                new DeviceEventRule("central", "10", null, "same.example", null), "DEVICE");
         assertEquals("verified_absent", removed.ruleVerification);
         assertEquals(RuleReferenceResolver.STATE_RULE_REMOVED, removed.ruleState());
         assertTrue(removed.removed);
         assertEquals("rule", removed.removedKind);
-        Map<String, Object> map = removed.toMap();
-        assertEquals(DeviceAnalysisService.KEY_RULE_REMOVED, map.get("removedLabelKey"));
+        assertEquals(DeviceAnalysisService.KEY_RULE_REMOVED, removed.toMap().get("removedLabelKey"));
     }
 
     @Test

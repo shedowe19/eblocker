@@ -81,10 +81,15 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   admin endpoints `GET /api/adminconsole/developer/statistics/firewall/decisions`
   (Developer-Mode gated) and `GET /api/adminconsole/device-recorder/{deviceId}/decisions`
   (admin JWT, no Developer Mode), both `Cache-Control: no-store` and strict
-  query validation. Legacy aggregate counters, `windowDomains` and #99
-  run-scoped events/storage are unchanged; no config keys added (reference
-  stays 457). UI, TLS/QUIC sink rows and scope-confirmed rule deep-links
-  follow in PR2/PR3; docs updated in `DEVELOPER_MODE.md`/`RUNBOOK.md`.
+  query validation. Central rule provenance carries exact central rule id +
+  scope and the resolver verifies exact id/scope (no masking by same-domain
+  other-scope rules); persisted epoch is restored on restart after purge;
+  hook/recorder failures are isolated per recorder; #99 uses the extended
+  resolver states; malformed device path ids return 400. Legacy aggregate
+  counters, `windowDomains` and #99 run-scoped events/storage are unchanged;
+  no config keys added (reference stays 457). UI, TLS/QUIC sink rows and
+  scope-confirmed rule deep-links follow in PR2/PR3; docs updated in
+  `DEVELOPER_MODE.md`/`RUNBOOK.md`.
 
 - **Personal firewall dashboard clear keeps recordings (#109 / PR #111):**
   clearing the device firewall card on the dashboard (`DELETE

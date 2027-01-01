@@ -158,6 +158,25 @@ class PatternBlockerUtilsDecisionHookTest {
     }
 
     @Test
+    void runRecorderFailureDoesNotSuppressPersistentDecisionRecorder() {
+        when(transaction.getUrl()).thenReturn("https://www.good.com/index.html");
+        doThrow(new RuntimeException("SECRET_RUN_FAILURE")).when(eventRecorder)
+                .recordFilterDecision(anyString(), anyString(), anyString(), anyString(), any(), any(),
+                        any(), any(), any(), anyString());
+
+        utils().countPassedDomain(session, transaction);
+
+        ArgumentCaptor<DeviceEventRule> ruleCaptor = ArgumentCaptor.forClass(DeviceEventRule.class);
+        verify(decisionRecorder, times(1)).recordDecision(org.mockito.ArgumentMatchers.eq(DEVICE_ID),
+                org.mockito.ArgumentMatchers.eq("www.good.com"),
+                org.mockito.ArgumentMatchers.eq("PATTERN"), org.mockito.ArgumentMatchers.eq("allowed"),
+                ruleCaptor.capture(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("pattern"));
+        assertEquals("none", ruleCaptor.getValue().getType());
+        verify(domainRecordingService).log(device, "www.good.com", false, true);
+    }
+
+    @Test
     void passedPatternStillWorksWhenRunRecorderIsInactive() {
         when(eventRecorder.isCapturingDevice(DEVICE_ID)).thenReturn(false);
         when(transaction.getUrl()).thenReturn("https://www.good.com/index.html");

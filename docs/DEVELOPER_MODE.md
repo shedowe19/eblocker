@@ -739,23 +739,26 @@ full-recording `partiallyBlocked` counter are untouched.
   `dns`) and `ACL` (http/HTTPS/SNI helper), list id and `ruleId=null`
   (the redirect/access-denied IP is no longer used as a rule id);
   `PatternBlockerUtils` records blocked pattern rule/list/name and passed
-  `type="none"`; `DomainBlockingService.Decision` carries typed provenance
-  for temporary exceptions (`type="exception"`, exception id) and central
-  rule override/ALLOW (`type="central"`, rule domain, scope `DEVICE|USER`).
-  Local whitelist/pattern-exception allow attribution remains honestly
-  `none` in v1 (residual). TLS/QUIC connection sinks remain PR3; DNS/ACL/
-  PATTERN are covered in v1.
+  `type="none"`, isolating #99/#97 emission failures; `DomainBlockingService.Decision`
+  carries typed provenance for temporary exceptions (`type="exception"`,
+  exception id) and central rule override/ALLOW (`type="central"`, exact
+  central rule id as `ruleId`, matched rule domain as captured `listName`,
+  scope `DEVICE|USER`). Local whitelist/pattern-exception allow attribution
+  remains honestly `none` in v1 (residual). TLS/QUIC connection sinks remain
+  PR3; DNS/ACL/PATTERN are covered in v1.
 * **Storage/retention:** per-device Redis list `pf:decisions:{deviceId}`
   (newest first), metadata `pf:decisions:{deviceId}:meta`
   (`epoch,dropped,bytes,count,lastSeq,firstEventAt`), lazy index set
   `pf:decisions:index`. Defaults 5,000 events and ~2 MiB per device
   (tests/ops can inject bounds), retention from existing
   `domainRecorder.binLifetimeInSeconds` (default 24 h), TTL refreshed on
-  writes. Overflow/cap trims oldest first and increments visible `dropped`;
-  queue overflow/oversized events/failed writes are fail-open and accounted;
-  an in-memory latest ring (≤200 events, bounded by count/bytes) is merged
-  with Redis without duplicates by `seq`. A per-device epoch guards stale
-  queued writes after cleanup. Device deletion purges that device's keys via
+  writes. Storage cap trims oldest first and increments visible `dropped`;
+  queue overflow drops the incoming event fail-open and counts it; oversized
+  events/failed writes are fail-open and accounted; an in-memory latest ring
+  (≤200 events, bounded by count/bytes) is merged with Redis without
+  duplicates by `seq`. A per-device epoch guards stale queued writes after
+  cleanup and is bootstrapped from persisted metadata on restart (so later
+  writes keep persisting after purge/re-add). Device deletion purges that device's keys via
   `DeviceService` delete listener; Developer Mode deactivation deletes only
   `analysis:*` and leaves decisions intact; dashboard view reset (#109/#111)
   never touches decisions; factory reset wipes Redis (`/var/lib/redis/*`).
@@ -779,13 +782,17 @@ full-recording `partiallyBlocked` counter are untouched.
   retention_truncated|scan_truncated|source_unavailable|dropped_events`),
   and per-layer coverage (TLS/QUIC marked `not_instrumented` with
   `missing` in v1). Rule resolution is read-time current state via shared
-  `RuleReferenceResolver` (extracted from #99 `resolveRule`; adds
-  central/exception/HTTPS exception cases and `not_verifiable_indexed`);
+  `RuleReferenceResolver` (extracted from #99 `resolveRule`; injects full
+  central/exception/HTTPS exception resolution into #99 too; adds
+  `not_verifiable_indexed`); central rules resolve exactly by rule id +
+  scope with a scope-aware legacy domain fallback, so a removed device rule
+  is not masked by a same-domain user/global rule.
   `ruleState` ∈ `active|list_disabled|list_not_loaded|list_removed|
   rule_removed|not_verifiable|not_verifiable_indexed|no_rule|lookup_failed`.
   `jump` is a descriptor only (`filterList|centralRule|httpsException|
-  deviceAnalysis|none`), never a URL; there is no write endpoint and no
-  direct central-list bypass.
+  deviceAnalysis|none`), never a URL; central jumps carry exact rule id in
+  `ruleId` and matched domain in `highlight`; there is no write endpoint and
+  no direct central-list bypass.
 * **Endpoints (read-only, `Cache-Control: no-store`):**
   * `GET /api/adminconsole/developer/statistics/firewall/decisions`
     (admin-console JWT + active Developer Mode via `requireActive()` → 403
@@ -797,7 +804,9 @@ full-recording `partiallyBlocked` counter are untouched.
   * `GET /api/adminconsole/device-recorder/{deviceId}/decisions`
     (admin-console JWT only, no Developer Mode; route
     `adminconsole.deviceRecorder.decisions.route`). `deviceId` path-only
-    (query `deviceId` rejected); unknown device 404; `preset` default `1h`;
+    (query `deviceId` rejected); missing path id 404, malformed/oversized
+    path id 400 `adminconsole.statistics.error.invalidRequest`, unknown valid
+    device 404; `preset` default `1h`;
     same filters/pagination; recording off returns honest
     `recordingEnabled:false` with `recording_disabled` source state while
     prior retained events stay readable until TTL.

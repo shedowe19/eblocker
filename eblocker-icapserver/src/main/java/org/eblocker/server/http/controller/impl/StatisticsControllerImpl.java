@@ -71,12 +71,12 @@ public class StatisticsControllerImpl implements StatisticsController {
 
     @Override
     public FirewallDecisionsResponse getFirewallDecisions(Request request, Response response) {
-        requireActive();
-        Map<String, String> query = StatisticsQueryValidator.validate(request,
-                StatisticsQueryValidator.DECISION_QUERY_KEYS);
         if (response != null) {
             response.setHeader("Cache-Control", "no-store");
         }
+        requireActive();
+        Map<String, String> query = StatisticsQueryValidator.validate(request,
+                StatisticsQueryValidator.DECISION_QUERY_KEYS);
         if (decisionQueryService == null) {
             throw new IllegalStateException("Decision query service unavailable");
         }

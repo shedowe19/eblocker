@@ -146,11 +146,11 @@ public class PatternBlockerUtils {
         if (!captureRun && !capturePersistent) {
             return;
         }
+        Filter decider = filterResult != null ? filterResult.getDecider() : null;
+        String ruleId = decider != null ? decider.getDefinition() : null;
+        Integer listId = null;
+        String listName = null;
         try {
-            Filter decider = filterResult != null ? filterResult.getDecider() : null;
-            String ruleId = decider != null ? decider.getDefinition() : null;
-            Integer listId = null;
-            String listName = null;
             if (decider != null) {
                 if (decider instanceof AbstractFilter) {
                     int sourceId = ((AbstractFilter) decider).getSourceId();
@@ -162,16 +162,26 @@ public class PatternBlockerUtils {
                     listName = filterManager.getSourceName(decider);
                 }
             }
-            Integer profileId = resolveProfileId(device);
-            if (captureRun) {
+        } catch (RuntimeException e) {
+            logger.warn("Pattern blocker provenance lookup failed ({})",
+                    e.getClass().getSimpleName());
+        }
+        Integer profileId = resolveProfileId(device);
+        if (captureRun) {
+            try {
                 // Keep the run-scoped #99 event payload unchanged (passed events keep type "pattern").
                 eventRecorder.recordFilterDecision(device.getId(), domain, decision, "pattern", ruleId,
                         listId, listName, profileId, null, "pattern");
                 if (blocked) {
                     eventRecorder.recordAbort(device.getId(), domain, "blocked", "pattern");
                 }
+            } catch (RuntimeException e) {
+                logger.warn("Device event recorder hook failed in pattern blocker ({})",
+                        e.getClass().getSimpleName());
             }
-            if (capturePersistent) {
+        }
+        if (capturePersistent) {
+            try {
                 String ruleType = blocked ? "pattern" : "none";
                 DeviceEventRule rule = blocked
                         ? new DeviceEventRule("pattern", ruleId, listId, listName, profileId)
@@ -180,10 +190,10 @@ public class PatternBlockerUtils {
                         targetHostname != null ? targetHostname : domain,
                         FilterDecisionEvent.LAYER_PATTERN, blocked ? "blocked" : "allowed",
                         rule, null, "pattern");
+            } catch (RuntimeException e) {
+                logger.warn("Filter decision recorder hook failed in pattern blocker ({})",
+                        e.getClass().getSimpleName());
             }
-        } catch (RuntimeException e) {
-            logger.warn("Device event recorder hook failed in pattern blocker ({})",
-                    e.getClass().getSimpleName());
         }
     }
 

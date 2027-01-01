@@ -291,7 +291,7 @@ class FilterDecisionRecorderTest {
     void failedRedisWriteKeepsEventsInMemoryAndRetriesWithoutCrash() {
         FilterDecisionStore failing = mock(FilterDecisionStore.class);
         Mockito.when(failing.getRetentionSeconds()).thenReturn(86400L);
-        Mockito.when(failing.readMaxSeq(any())).thenReturn(0L);
+        Mockito.when(failing.loadBootstrap(any())).thenReturn(new FilterDecisionStore.Bootstrap(0L, 0L, false));
         doThrow(new RuntimeException("REDIS_DOWN")).doAnswer(inv -> null)
                 .when(failing).appendBatch(any(), anyLong(), anyList(), anyInt(), anyLong(), anyLong(), any());
         Mockito.when(failing.readEvents(any(), any(), any(), anyInt()))
@@ -320,7 +320,7 @@ class FilterDecisionRecorderTest {
     void redisReadFailureReturnsEmptyWithFailedMarkerInsteadOfThrowing() {
         FilterDecisionStore failing = mock(FilterDecisionStore.class);
         Mockito.when(failing.getRetentionSeconds()).thenReturn(86400L);
-        Mockito.when(failing.readMaxSeq(any())).thenReturn(0L);
+        Mockito.when(failing.loadBootstrap(any())).thenReturn(new FilterDecisionStore.Bootstrap(0L, 0L, false));
         Mockito.when(failing.readEvents(any(), any(), any(), anyInt()))
                 .thenReturn(new FilterDecisionStore.ReadResult(Collections.emptyList(), null, true, false));
         ExecutorService readExecutor = Executors.newSingleThreadExecutor(r -> {
@@ -366,6 +366,64 @@ class FilterDecisionRecorderTest {
         assertEquals(1L, result.events.get(1).getSeq());
         assertTrue(result.events.get(0).getSeq() > 1L);
         assertEquals("after-restart.example", result.events.get(0).getTarget());
+    }
+
+    @Test
+    void restoresPersistedEpochAfterPurgeAndRestartAndKeepsPersistingAcrossTtlExpiry() throws Exception {
+        clock.setInstant(T0);
+        record(recorder, DEVICE_A, "before-purge.example", "blocked");
+        assertTrue(recorder.flush());
+        recorder.purgeDevice(DEVICE_A);
+        record(recorder, DEVICE_A, "after-purge.example", "blocked");
+        assertTrue(recorder.flush());
+        try (Jedis jedis = pool.getResource()) {
+            assertEquals(1L, jedis.llen(FilterDecisionStore.listKey(DEVICE_A)));
+            assertTrue(jedis.get(FilterDecisionStore.metaKey(DEVICE_A)).contains("\"epoch\":1"));
+        }
+
+        // Restart: persisted epoch must be restored so later appends are not skipped.
+        recorder.shutdown();
+        executor.shutdownNow();
+        assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS));
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "filter-decision-epoch-restart-test");
+            t.setDaemon(true);
+            return t;
+        });
+        recorder = new FilterDecisionRecorder(new FilterDecisionStore(pool, mapper, 86400L),
+                mapper, clock, executor, 5000, 2097152L, 256, 200, 86400L);
+        clock.advanceMillis(1000);
+        record(recorder, DEVICE_A, "after-restart.example", "allowed");
+        assertTrue(recorder.flush());
+        try (Jedis jedis = pool.getResource()) {
+            assertEquals(2L, jedis.llen(FilterDecisionStore.listKey(DEVICE_A)));
+            assertTrue(jedis.get(FilterDecisionStore.metaKey(DEVICE_A)).contains("\"epoch\":1"));
+            assertTrue(jedis.pttl(FilterDecisionStore.listKey(DEVICE_A)) > 0);
+            assertTrue(jedis.pttl(FilterDecisionStore.metaKey(DEVICE_A)) > 0);
+            List<String> raw = jedis.lrange(FilterDecisionStore.listKey(DEVICE_A), 0, -1);
+            assertTrue(raw.stream().anyMatch(json -> json.contains("after-restart.example")));
+        }
+
+        // Simulate TTL expiry of the keys, then a restart: fresh state persists normally.
+        try (Jedis jedis = pool.getResource()) {
+            jedis.del(FilterDecisionStore.listKey(DEVICE_A), FilterDecisionStore.metaKey(DEVICE_A));
+        }
+        recorder.shutdown();
+        executor.shutdownNow();
+        assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS));
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "filter-decision-epoch-expiry-test");
+            t.setDaemon(true);
+            return t;
+        });
+        recorder = new FilterDecisionRecorder(new FilterDecisionStore(pool, mapper, 86400L),
+                mapper, clock, executor, 5000, 2097152L, 256, 200, 86400L);
+        record(recorder, DEVICE_A, "after-expiry.example", "blocked");
+        assertTrue(recorder.flush());
+        try (Jedis jedis = pool.getResource()) {
+            assertEquals(1L, jedis.llen(FilterDecisionStore.listKey(DEVICE_A)));
+            assertTrue(jedis.get(FilterDecisionStore.metaKey(DEVICE_A)).contains("\"epoch\":0"));
+        }
     }
 
     @Test

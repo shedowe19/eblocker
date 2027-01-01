@@ -167,8 +167,8 @@ public class RequestHandler extends SimpleChannelInboundHandler<String> {
                     String ruleId = "list".equals(ruleType) ? null : decision.getRuleId();
                     eventRecorder.recordFilterDecision(device.getId(), domain,
                             decision.isBlocked() ? "blocked" : "allowed", ruleType, ruleId,
-                            decision.getListId(), null, decision.getProfileId(), decision.getTarget(),
-                            "request-handler");
+                            decision.getListId(), decision.getRuleName(), decision.getProfileId(),
+                            decision.getTarget(), "request-handler");
                     if (decision.isBlocked()) {
                         eventRecorder.recordAbort(device.getId(), domain, "blocked", "request-handler");
                     }
@@ -186,7 +186,7 @@ public class RequestHandler extends SimpleChannelInboundHandler<String> {
                 }
                 String ruleId = "list".equals(ruleType) ? null : decision.getRuleId();
                 DeviceEventRule rule = new DeviceEventRule(ruleType, ruleId, decision.getListId(),
-                        null, decision.getProfileId());
+                        decision.getRuleName(), decision.getProfileId());
                 filterDecisionRecorder.recordDecision(device.getId(), domain, layer,
                         decision.isBlocked() ? "blocked" : "allowed", rule, decision.getRuleScope(),
                         "request-handler");

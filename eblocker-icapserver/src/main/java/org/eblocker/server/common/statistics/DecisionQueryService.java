@@ -254,11 +254,9 @@ public class DecisionQueryService {
                 .filter(java.util.Objects::nonNull)
                 .collect(Collectors.toList());
         Instant decisionStart = recorder != null ? recorder.getDecisionStart(selectedIds) : now;
-        boolean beforeCoverage = false;
         if (decisionStart != null) {
             if (!clampedOut) {
                 if (!decisionStart.isBefore(effectiveTo)) {
-                    beforeCoverage = true;
                     effectiveFrom = effectiveTo;
                     clampedOut = true;
                 } else if (decisionStart.isAfter(effectiveFrom)) {
@@ -431,7 +429,7 @@ public class DecisionQueryService {
         List<FilterDecisionEvent> pageEvents = hasMore
                 ? new ArrayList<>(matching.subList(0, limit)) : matching;
 
-        Map<String, RuleReferenceResolver.RuleResolution> resolutionCache = new HashMap<>();
+        Map<RuleCacheKey, RuleReferenceResolver.RuleResolution> resolutionCache = new HashMap<>();
         for (FilterDecisionEvent event : pageEvents) {
             response.items.add(buildItem(event, targetStats.get(event.getTarget()), devicesById,
                     resolutionCache));
@@ -446,7 +444,7 @@ public class DecisionQueryService {
 
     private FirewallDecisionsResponse.Item buildItem(FilterDecisionEvent event, TargetStats stats,
                                                      Map<String, Device> devicesById,
-                                                     Map<String, RuleReferenceResolver.RuleResolution> cache) {
+                                                     Map<RuleCacheKey, RuleReferenceResolver.RuleResolution> cache) {
         FirewallDecisionsResponse.Item item = new FirewallDecisionsResponse.Item();
         item.id = event.getDeviceId() + ":" + event.getSeq();
         item.ts = event.getTs();
@@ -468,14 +466,14 @@ public class DecisionQueryService {
         }
         DeviceEventRule rule = event.getRule();
         RuleReferenceResolver.RuleResolution resolution = null;
-        String cacheKey = rule == null ? "none" : (rule.getType() + "|" + rule.getRuleId() + "|"
-                + rule.getListId() + "|" + event.getRuleScope());
+        RuleCacheKey cacheKey = rule == null ? new RuleCacheKey("none", null, null, null)
+                : new RuleCacheKey(rule.getType(), rule.getRuleId(), rule.getListId(), event.getRuleScope());
         if (rule != null && ruleResolver != null) {
             try {
                 if (cache.containsKey(cacheKey)) {
                     resolution = cache.get(cacheKey);
                 } else {
-                    resolution = ruleResolver.resolve(rule);
+                    resolution = ruleResolver.resolve(rule, event.getRuleScope());
                     cache.put(cacheKey, resolution);
                 }
             } catch (RuntimeException e) {
@@ -492,8 +490,14 @@ public class DecisionQueryService {
         String resolvedName = resolution != null ? resolution.listName : null;
         item.rule.listName = resolvedName != null ? resolvedName
                 : (rule != null ? rule.getListName() : null);
-        item.rule.ruleDefinition = ("pattern".equals(type) || "central".equals(type))
-                && rule != null ? rule.getRuleId() : null;
+        if ("pattern".equals(type) && rule != null) {
+            item.rule.ruleDefinition = rule.getRuleId();
+        } else if ("central".equals(type)) {
+            item.rule.ruleDefinition = item.rule.listName != null
+                    ? item.rule.listName : (rule != null ? rule.getRuleId() : null);
+        } else {
+            item.rule.ruleDefinition = null;
+        }
         String ruleState;
         if (rule == null || "none".equals(type)) {
             ruleState = RuleReferenceResolver.STATE_NO_RULE;
@@ -530,8 +534,11 @@ public class DecisionQueryService {
                 jump.kind = "centralRule";
                 jump.deviceId = event.getDeviceId();
                 jump.ruleId = event.getRule() != null ? event.getRule().getRuleId() : null;
-                jump.highlight = event.getRule() != null && event.getRule().getRuleId() != null
-                        ? event.getRule().getRuleId() : event.getTarget();
+                String domain = resolution != null && resolution.listName != null
+                        ? resolution.listName
+                        : (event.getRule() != null && event.getRule().getListName() != null
+                        ? event.getRule().getListName() : event.getTarget());
+                jump.highlight = domain;
             }
         } else if ("exception".equals(type)) {
             jump.kind = "deviceAnalysis";
@@ -755,6 +762,9 @@ public class DecisionQueryService {
         return b.compareTo(a);
     }
 
+    private record RuleCacheKey(String type, String ruleId, Integer listId, String scope) {
+    }
+
     private static final class Cursor {
         Instant ts;
         long seq;
@@ -798,7 +808,6 @@ public class DecisionQueryService {
             boolean mixedTime = false;
             boolean stage = false;
             boolean anyBlocked = false;
-            boolean anyAllowed = false;
             boolean anyBlockedDevice = false;
             boolean anyAllowedDevice = false;
             for (DeviceTargetStats dt : byDevice.values()) {
@@ -818,9 +827,6 @@ public class DecisionQueryService {
                     anyBlockedDevice = true;
                 } else if (CLASS_ALLOWED.equals(dt.status)) {
                     anyAllowedDevice = true;
-                }
-                if (CLASS_ALLOWED.equals(dt.status)) {
-                    anyAllowed = true;
                 }
             }
             boolean mixedDevices = !singleDeviceScope && anyBlockedDevice && anyAllowedDevice;

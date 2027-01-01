@@ -652,6 +652,14 @@ class StatisticsHttpTest {
         HttpResult unknown = send("GET",
                 "/api/adminconsole/device-recorder/device-unknown/decisions?preset=1h", null, TOKEN);
         assertEquals(404, unknown.status, unknown.body());
+        HttpResult malformed = send("GET",
+                "/api/adminconsole/device-recorder/bad%20id/decisions?preset=1h", null, TOKEN);
+        assertEquals(400, malformed.status, malformed.body());
+        assertTrue(malformed.body().contains("adminconsole.statistics.error.invalidRequest"), malformed.body());
+        HttpResult oversized = send("GET",
+                "/api/adminconsole/device-recorder/" + "a".repeat(129) + "/decisions?preset=1h", null, TOKEN);
+        assertEquals(400, oversized.status, oversized.body());
+        assertTrue(oversized.body().contains("adminconsole.statistics.error.invalidRequest"), oversized.body());
         HttpResult badParam = send("GET",
                 "/api/adminconsole/device-recorder/device-1/decisions?preset=1h&deviceId=device-1", null, TOKEN);
         assertEquals(400, badParam.status, badParam.body());

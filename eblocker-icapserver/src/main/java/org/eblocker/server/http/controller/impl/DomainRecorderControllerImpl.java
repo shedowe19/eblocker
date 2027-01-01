@@ -20,6 +20,8 @@ import com.google.inject.Inject;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.DeviceRecording;
 import org.eblocker.server.common.recorder.DomainRequestRecorder;
+import org.eblocker.server.common.recorder.DeviceEventSanitizer;
+import org.eblocker.server.common.recorder.FilterDecisionEvent;
 import org.eblocker.server.common.recorder.RecordedDomainCounter;
 import org.eblocker.server.common.statistics.DecisionQueryService;
 import org.eblocker.server.common.statistics.FirewallDecisionsResponse;
@@ -92,12 +94,15 @@ public class DomainRecorderControllerImpl implements DomainRecorderController {
 
     @Override
     public FirewallDecisionsResponse getDeviceDecisions(Request request, Response response) {
-        String deviceId = request.getHeader("deviceId");
+        if (response != null) {
+            response.setHeader("Cache-Control", "no-store");
+        }
+        String deviceId = request.getHeader(DashboardAuthorizationProcessor.DEVICE_ID_KEY);
         if (deviceId == null || deviceId.trim().isEmpty()) {
             throw new NotFoundException("Could not find required parameter 'deviceId' in request");
         }
         String trimmed = deviceId.trim();
-        if (trimmed.length() > 128) {
+        if (DeviceEventSanitizer.token(trimmed, FilterDecisionEvent.MAX_DEVICE_ID_LENGTH) == null) {
             throw new BadRequestException(StatisticsQueryValidator.ERROR_INVALID_REQUEST);
         }
         Device device = deviceService != null ? deviceService.getDeviceById(trimmed) : null;
@@ -106,9 +111,6 @@ public class DomainRecorderControllerImpl implements DomainRecorderController {
         }
         Map<String, String> query = StatisticsQueryValidator.validate(request,
                 StatisticsQueryValidator.DEVICE_DECISION_QUERY_KEYS);
-        if (response != null) {
-            response.setHeader("Cache-Control", "no-store");
-        }
         if (decisionQueryService == null) {
             throw new IllegalStateException("Decision query service unavailable");
         }

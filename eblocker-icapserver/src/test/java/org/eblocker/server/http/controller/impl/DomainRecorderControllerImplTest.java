@@ -137,8 +137,14 @@ class DomainRecorderControllerImplTest {
         when(request.getHeader("deviceId")).thenReturn("device:ffffffffffff");
         when(deviceService.getDeviceById("device:ffffffffffff")).thenReturn(null);
         assertThrows(NotFoundException.class, () -> controller.getDeviceDecisions(request, response));
+        when(request.getHeader("deviceId")).thenReturn("bad id");
+        BadRequestException malformed = assertThrows(BadRequestException.class,
+                () -> controller.getDeviceDecisions(request, response));
+        assertEquals("adminconsole.statistics.error.invalidRequest", malformed.getMessage());
         when(request.getHeader("deviceId")).thenReturn("a".repeat(129));
-        assertThrows(BadRequestException.class, () -> controller.getDeviceDecisions(request, response));
+        BadRequestException oversized = assertThrows(BadRequestException.class,
+                () -> controller.getDeviceDecisions(request, response));
+        assertEquals("adminconsole.statistics.error.invalidRequest", oversized.getMessage());
         verifyNoInteractions(decisionQueryService);
     }
 
