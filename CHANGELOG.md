@@ -81,7 +81,16 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `/var/lib/eblocker-history-capture/current/...` and `recording_start`
   receives time/size limits; the configuration reference is regenerated
   (457 keys). Adds history/USB/controller/CoreDNS regression tests; the
-  dashboard display-only reset from #111 is unchanged.
+  dashboard display-only reset from #111 is unchanged. Restore/import
+  directories `/var/lib/eblocker-restored` (`0700 root:root`) and
+  `/var/lib/eblocker-history-imports` (`0750 root:icapd`) are provisioned by
+  `/lib/tmpfiles.d/eblocker-history.conf`; root helpers verify owner/mode and
+  use no-follow secure directory handles, the helper lock is held through
+  finalize with a pinned `HISTORY_PROOF_ID`, restore enforces byte/entry caps
+  and cleans stale stages, password/key buffers are wiped, and archive
+  selection ignores symlinks/oversized files (`nosuid,nodev,noexec` USB mount).
+  CI now runs `tests/recording/history.sh` and `history_usb_media.sh` plus
+  packaging assertions via `tests/ci/test-history-usb.sh`.
 - **Personal firewall dashboard clear keeps recordings (#109 / PR #111):**
   clearing the device firewall card on the dashboard (`DELETE
   /api/dashboard/domain/recorder/{deviceId}`) now clears only that device's

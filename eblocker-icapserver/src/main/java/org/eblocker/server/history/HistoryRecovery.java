@@ -1,6 +1,5 @@
 package org.eblocker.server.history;
 
-import java.io.ByteArrayOutputStream;
 import java.io.Console;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -28,16 +27,24 @@ public final class HistoryRecovery {
     }
 
     static Path recover(Path source, Path privateDir, char[] password) throws Exception {
-        ByteArrayOutputStream config = new ByteArrayOutputStream();
-        HistoryUsb.read(source, password, null, config);
-        Path output = Files.createTempFile(privateDir, "eblocker-config-", ".eblcfg",
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        HistoryUsb.SecretBytes config = new HistoryUsb.SecretBytes();
+        Path output = null;
+        byte[] bytes = null;
         try {
-            Files.write(output, config.toByteArray());
-            return output;
+            HistoryUsb.read(source, password, null, config);
+            output = Files.createTempFile(privateDir, "eblocker-config-", ".eblcfg",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            bytes = config.toByteArray();
+            Files.write(output, bytes);
+            Path result = output;
+            output = null;
+            return result;
         } catch (IOException e) {
-            Files.deleteIfExists(output);
+            if (output != null) Files.deleteIfExists(output);
             throw e;
+        } finally {
+            if (bytes != null) Arrays.fill(bytes, (byte) 0);
+            config.wipe();
         }
     }
 }

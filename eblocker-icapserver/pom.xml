@@ -633,6 +633,17 @@
                                     </mapper>
                                 </data>
                                 <data>
+                                    <src>${project.build.directory}/package/tmpfiles/eblocker-history.conf</src>
+                                    <type>file</type>
+                                    <mapper>
+                                        <type>perm</type>
+                                        <prefix>/lib/tmpfiles.d</prefix>
+                                        <filemode>644</filemode>
+                                        <user>root</user>
+                                        <group>root</group>
+                                    </mapper>
+                                </data>
+                                <data>
                                     <type>template</type>
                                     <mapper>
                                         <type>perm</type>

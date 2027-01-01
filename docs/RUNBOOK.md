@@ -586,7 +586,14 @@ data. There is no undo.
   reads back the USB security copy, and only then runs `factory_reset`. The
   device powers off after reset; the next boot presents the activation
   wizard. `POST /api/adminconsole/factoryreset/history/restore` imports the
-  latest USB history archive separately under `/var/lib/eblocker-restored`.
+  latest USB history archive separately under `/var/lib/eblocker-restored`
+  (root-owned `0700`; only regular `.ebh` files within size bounds are eligible
+  (symlinks/oversized entries ignored); a corrupt selected archive is not
+  retried against older archives). Root helpers refuse restore/import directories that are
+  missing, symlinked, not owned by root, or group/other-writable; the
+  directories are provisioned by `/lib/tmpfiles.d/eblocker-history.conf`
+  (`/var/lib/eblocker-history-imports` is `0750 root:icapd`). The history
+  helper keeps its lock and pinned proof id through finalize.
 * **Via USB:** the legacy `eblocker-factory-reset.txt` marker and other
   direct launches of `factory_reset` are blocked: the script exits 77 unless
   started as the verified transient `eblocker-history-reset.service` with

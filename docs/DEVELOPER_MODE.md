@@ -1779,6 +1779,14 @@ USB backups use the fixed root helper `scripts/history_usb`
 EBH1/AES-GCM records, transient `eblocker-history-reset.service` for the
 destructive phase) and restored archives are indexed read-only under
 `/var/lib/eblocker-history-imports` (`HistoryIndex` / `HistoryRecovery`).
+`/lib/tmpfiles.d/eblocker-history.conf` provisions the root-owned
+`/var/lib/eblocker-restored` (`0700 root:root`) and
+`/var/lib/eblocker-history-imports` (`0750 root:icapd`) trust-boundary
+directories; root helpers verify ownership/mode/no-follow handles, enforce
+bounded restore sizes/entries, clean stale stages, and pin the proof id under
+the helper lock through finalize. Restore selects only regular `.ebh` files within size
+bounds (symlinks/oversized entries ignored); `.cfg` is removed after a verified
+commit and `.partial` on failure.
 
 ### Tools
 
