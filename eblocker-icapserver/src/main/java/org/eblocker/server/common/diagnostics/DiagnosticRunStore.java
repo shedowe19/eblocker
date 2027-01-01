@@ -10,24 +10,31 @@ import org.slf4j.LoggerFactory;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 /**
- * Redis persistence for diagnostic run metadata.
+ * Redis persistence for diagnostic run metadata and markers.
  *
- * Keys: {@code analysis:run:{id}} (JSON, expires at run.expiresAt) and the
- * index set {@code analysis:runs}.
+ * Keys: {@code analysis:run:{id}} (JSON, expires at run.expiresAt), index set
+ * {@code analysis:runs}, marker list {@code analysis:run:{id}:markers} (capped,
+ * expires with the run) and the reserved event list
+ * {@code analysis:run:{id}:events} (P0.5/P4; removed with the run).
  */
 @Singleton
 public class DiagnosticRunStore {
 
     private static final Logger log = LoggerFactory.getLogger(DiagnosticRunStore.class);
+    public static final String ANALYSIS_KEY_PREFIX = "analysis:";
     public static final String KEY_PREFIX = "analysis:run:";
     public static final String INDEX_KEY = "analysis:runs";
+    public static final String MARKERS_SUFFIX = ":markers";
+    public static final String EVENTS_SUFFIX = ":events";
 
     private final JedisPool jedisPool;
     private final ObjectMapper objectMapper;
@@ -48,10 +55,20 @@ public class DiagnosticRunStore {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not serialize diagnostic run " + run.getId(), e);
         }
+        String metadataKey = key(run.getId());
         try (Jedis jedis = jedisPool.getResource()) {
-            jedis.set(key(run.getId()), json);
+            jedis.set(metadataKey, json);
             if (run.getExpiresAt() != null) {
-                jedis.pexpireAt(key(run.getId()), run.getExpiresAt().toEpochMilli());
+                long expiresAtMillis = run.getExpiresAt().toEpochMilli();
+                jedis.pexpireAt(metadataKey, expiresAtMillis);
+                String markersKey = markersKey(run.getId());
+                if (jedis.exists(markersKey)) {
+                    jedis.pexpireAt(markersKey, expiresAtMillis);
+                }
+                String eventsKey = eventsKey(run.getId());
+                if (jedis.exists(eventsKey)) {
+                    jedis.pexpireAt(eventsKey, expiresAtMillis);
+                }
             }
             jedis.sadd(INDEX_KEY, run.getId());
         }
@@ -124,14 +141,86 @@ public class DiagnosticRunStore {
         }
     }
 
+    public void addMarker(String runId, DiagnosticRunMarker marker, int maxMarkers, Instant expiresAt) {
+        if (runId == null || marker == null) {
+            throw new IllegalArgumentException("Diagnostic marker requires run id and marker");
+        }
+        String json;
+        try {
+            json = objectMapper.writeValueAsString(marker);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not serialize diagnostic marker for " + runId, e);
+        }
+        String key = markersKey(runId);
+        int limit = Math.max(1, maxMarkers);
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.lpush(key, json);
+            jedis.ltrim(key, 0, limit - 1L);
+            if (expiresAt != null) {
+                jedis.pexpireAt(key, expiresAt.toEpochMilli());
+            }
+        }
+    }
+
+    public List<DiagnosticRunMarker> listMarkers(String runId) {
+        if (runId == null || runId.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<DiagnosticRunMarker> markers = new ArrayList<>();
+        List<String> raw;
+        try (Jedis jedis = jedisPool.getResource()) {
+            raw = jedis.lrange(markersKey(runId), 0, -1);
+        }
+        if (raw == null) {
+            return markers;
+        }
+        for (String json : raw) {
+            if (json == null) {
+                continue;
+            }
+            try {
+                DiagnosticRunMarker marker = objectMapper.readValue(json, DiagnosticRunMarker.class);
+                if (marker != null) {
+                    markers.add(marker);
+                }
+            } catch (Exception e) {
+                log.warn("Could not deserialize diagnostic marker for {}: {}", runId,
+                        e.getClass().getSimpleName());
+            }
+        }
+        markers.sort(Comparator
+                .comparing(DiagnosticRunMarker::getAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(DiagnosticRunMarker::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())));
+        return markers;
+    }
+
+    public int markerCount(String runId) {
+        if (runId == null || runId.trim().isEmpty()) {
+            return 0;
+        }
+        try (Jedis jedis = jedisPool.getResource()) {
+            long count = jedis.llen(markersKey(runId));
+            return count > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) count;
+        }
+    }
+
+    public static String markersKey(String runId) {
+        return KEY_PREFIX + runId + MARKERS_SUFFIX;
+    }
+
+    public static String eventsKey(String runId) {
+        return KEY_PREFIX + runId + EVENTS_SUFFIX;
+    }
+
     /**
-     * Removes all run metadata and run sub-keys ({@code analysis:run:*}) plus
-     * the index. Non-run keys are untouched.
+     * Removes all analysis keys ({@code analysis:*}), including run metadata,
+     * run sub-keys, the run index and audit entries. Unrelated Redis keys
+     * (for example recordings or statistics) are never touched.
      */
     public void deleteAll() {
         try (Jedis jedis = jedisPool.getResource()) {
-            Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PREFIX + "*",
-                    candidate -> candidate.startsWith(KEY_PREFIX));
+            Set<String> keys = JedisUtils.scanKeys(jedis, ANALYSIS_KEY_PREFIX + "*",
+                    candidate -> candidate.startsWith(ANALYSIS_KEY_PREFIX));
             for (String key : keys) {
                 jedis.del(key);
             }

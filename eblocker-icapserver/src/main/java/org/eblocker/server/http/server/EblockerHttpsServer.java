@@ -987,6 +987,18 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/diagnostic-tools/runs/{id}/cancel", diagnosticToolsController)
                 .action("cancelRun", HttpMethod.POST)
                 .name("adminconsole.diagnosticTools.runs.cancel.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/markers", diagnosticToolsController)
+                .action("getMarkers", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.markers.get.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/markers", diagnosticToolsController)
+                .action("addMarker", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.markers.add.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/audit", diagnosticToolsController)
+                .action("getAudit", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.audit.route");
     }
 
     private void addVpnRoutes() {

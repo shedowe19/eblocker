@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import org.eblocker.server.common.analysis.AnalysisContext;
 
 import java.time.Instant;
+import java.util.Map;
 
 public class DiagnosticRun {
 
@@ -27,6 +28,10 @@ public class DiagnosticRun {
 
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant expiresAt;
+
+    private long maxDuration;
+    private String error;
+    private Map<String, Object> result;
 
     public DiagnosticRun() {
     }
@@ -117,5 +122,29 @@ public class DiagnosticRun {
 
     public void setExpiresAt(Instant expiresAt) {
         this.expiresAt = expiresAt;
+    }
+
+    public long getMaxDuration() {
+        return maxDuration;
+    }
+
+    public void setMaxDuration(long maxDuration) {
+        this.maxDuration = maxDuration;
+    }
+
+    public String getError() {
+        return error;
+    }
+
+    public void setError(String error) {
+        this.error = error;
+    }
+
+    public Map<String, Object> getResult() {
+        return result;
+    }
+
+    public void setResult(Map<String, Object> result) {
+        this.result = result;
     }
 }

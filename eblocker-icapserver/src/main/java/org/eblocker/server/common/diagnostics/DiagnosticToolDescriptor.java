@@ -13,6 +13,7 @@ public class DiagnosticToolDescriptor {
     private List<String> contextFields = new ArrayList<>();
     private DiagnosticToolGating gating = DiagnosticToolGating.EVERYONE;
     private long maxDurationSeconds;
+    private long defaultDurationSeconds;
     private String resultType;
     private boolean cancelSupported;
 
@@ -32,6 +33,7 @@ public class DiagnosticToolDescriptor {
                 : new ArrayList<>(contextFields);
         this.gating = gating;
         this.maxDurationSeconds = maxDurationSeconds;
+        this.defaultDurationSeconds = maxDurationSeconds;
         this.resultType = resultType;
         this.cancelSupported = cancelSupported;
     }
@@ -90,6 +92,17 @@ public class DiagnosticToolDescriptor {
 
     public void setMaxDurationSeconds(long maxDurationSeconds) {
         this.maxDurationSeconds = maxDurationSeconds;
+        if (defaultDurationSeconds <= 0 || defaultDurationSeconds > maxDurationSeconds) {
+            defaultDurationSeconds = maxDurationSeconds;
+        }
+    }
+
+    public long getDefaultDurationSeconds() {
+        return defaultDurationSeconds > 0 ? defaultDurationSeconds : maxDurationSeconds;
+    }
+
+    public void setDefaultDurationSeconds(long defaultDurationSeconds) {
+        this.defaultDurationSeconds = defaultDurationSeconds;
     }
 
     public String getResultType() {

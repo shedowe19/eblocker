@@ -20,6 +20,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -30,6 +31,11 @@ import java.util.function.Supplier;
 /**
  * Resolves a requested analysis context into an effective, clamped window
  * shared by diagnostics and statistics endpoints.
+ *
+ * Capture start is derived from the configured retention ({@code analysis.retention.seconds},
+ * default 7 days): {@code captureStart = min(now, now - retention)}. Boot time is read from
+ * {@code /proc/uptime}, falling back to the JVM start time. The timezone is the configured
+ * server timezone from {@link SettingsService#getTimeZone()} (UTC if unavailable).
  */
 @Singleton
 public class AnalysisWindow {
@@ -42,12 +48,15 @@ public class AnalysisWindow {
     public static final String DEFAULT_COMPARE = "previous";
     public static final String DEFAULT_UNIT = "auto";
     public static final long MAX_BUCKETS = 240L;
+    public static final int MAX_DEVICE_ID_LENGTH = 128;
+    public static final int MAX_MARKER_LABEL_LENGTH = 200;
 
     public static final Set<String> PRESETS = Set.of("15m", "1h", "6h", "24h", "7d");
     public static final Set<String> COMPARE_MODES = Set.of("none", "previous", "sameTimeYesterday", "sameTimeLastWeek");
     public static final Set<String> UNITS = Set.of("auto", "minute", "hour", "day");
 
     private static final Path UPTIME_FILE = Paths.get("/proc/uptime");
+    private static final ZoneId FALLBACK_ZONE = ZoneId.of("UTC");
 
     private final Clock clock;
     private final Supplier<ZoneId> timeZoneSupplier;
@@ -83,23 +92,23 @@ public class AnalysisWindow {
         return resolve(AnalysisContextRequest.fromQuery(query));
     }
 
+    public AnalysisContext resolve(Map<String, String> query, List<AnalysisSource> sources) {
+        return resolve(AnalysisContextRequest.fromQuery(query), sources);
+    }
+
     public AnalysisContext resolve(AnalysisContextRequest request) {
+        return resolve(request, null);
+    }
+
+    public AnalysisContext resolve(AnalysisContextRequest request, List<AnalysisSource> sources) {
         AnalysisContextRequest input = request != null ? request : new AnalysisContextRequest();
         Instant now = clock.instant();
-        ZoneId zone = timeZoneSupplier.get();
-        Instant captureStart = captureStartResolver.apply(now);
-        if (captureStart == null || captureStart.isAfter(now)) {
-            captureStart = now;
-        }
-        Instant bootTime = bootTimeSupplier.get();
-        if (bootTime == null || bootTime.isAfter(now)) {
-            bootTime = now;
-        }
+        ZoneId zone = resolveZone();
+        Instant captureStart = resolveCaptureStart(now);
+        Instant bootTime = resolveBootTime(now);
 
         String deviceId = normalizeDeviceId(input.getDeviceId());
-        if (deviceId != null && (deviceExists == null || !deviceExists.test(deviceId))) {
-            throw new BadRequestException(ERROR_INVALID_DEVICE);
-        }
+        validateDevice(deviceId);
 
         Instant requestedFrom;
         Instant requestedTo;
@@ -115,7 +124,7 @@ public class AnalysisWindow {
                 throw new BadRequestException(ERROR_INVALID_CONTEXT);
             }
         } else {
-            String preset = notBlank(input.getPreset()) ? input.getPreset() : DEFAULT_PRESET;
+            String preset = notBlank(input.getPreset()) ? input.getPreset().trim() : DEFAULT_PRESET;
             Duration duration = presetDuration(preset);
             requestedTo = now;
             requestedFrom = now.minus(duration);
@@ -127,10 +136,7 @@ public class AnalysisWindow {
             throw new BadRequestException(ERROR_RANGE_UNAVAILABLE);
         }
 
-        String compare = notBlank(input.getCompare()) ? input.getCompare() : DEFAULT_COMPARE;
-        if (!COMPARE_MODES.contains(compare)) {
-            throw new BadRequestException(ERROR_INVALID_CONTEXT);
-        }
+        String compare = validateCompare(input.getCompare(), DEFAULT_COMPARE);
         Instant compareFrom = null;
         Instant compareTo = null;
         switch (compare) {
@@ -153,14 +159,41 @@ public class AnalysisWindow {
                 throw new BadRequestException(ERROR_INVALID_CONTEXT);
         }
 
-        String unit = notBlank(input.getUnit()) ? input.getUnit() : DEFAULT_UNIT;
-        if (!UNITS.contains(unit)) {
-            throw new BadRequestException(ERROR_INVALID_CONTEXT);
-        }
+        String unit = validateUnit(input.getUnit(), DEFAULT_UNIT);
         long bucketSeconds = computeBucketSeconds(from, to, unit);
+        validateMarker(input.getMarker(), captureStart, now);
 
         return new AnalysisContext(from, to, compareFrom, compareTo, bucketSeconds,
-                zone.getId(), deviceId, captureStart, bootTime, AnalysisContext.SCOPE_WINDOW);
+                zone.getId(), deviceId, captureStart, bootTime, AnalysisContext.SCOPE_WINDOW, sources);
+    }
+
+    /**
+     * Resolves a since-boot reference context. Since-boot counters are not time
+     * series and never participate in comparisons; callers render them in a
+     * separate block using {@code scope=sinceBoot} and {@code bootTime}.
+     */
+    public AnalysisContext resolveSinceBoot(AnalysisContextRequest request) {
+        return resolveSinceBoot(request, null);
+    }
+
+    public AnalysisContext resolveSinceBoot(AnalysisContextRequest request, List<AnalysisSource> sources) {
+        AnalysisContextRequest input = request != null ? request : new AnalysisContextRequest();
+        Instant now = clock.instant();
+        ZoneId zone = resolveZone();
+        Instant captureStart = resolveCaptureStart(now);
+        Instant bootTime = resolveBootTime(now);
+
+        String deviceId = normalizeDeviceId(input.getDeviceId());
+        validateDevice(deviceId);
+        validateCompare(input.getCompare(), DEFAULT_COMPARE);
+        String unit = validateUnit(input.getUnit(), DEFAULT_UNIT);
+        validateMarker(input.getMarker(), captureStart, now);
+
+        Instant from = bootTime.isAfter(now) ? now : bootTime;
+        Instant to = now;
+        long bucketSeconds = computeBucketSeconds(from, to, unit);
+        return new AnalysisContext(from, to, null, null, bucketSeconds,
+                zone.getId(), deviceId, captureStart, bootTime, AnalysisContext.SCOPE_SINCE_BOOT, sources);
     }
 
     public static Duration presetDuration(String preset) {
@@ -200,6 +233,83 @@ public class AnalysisWindow {
             default:
                 throw new BadRequestException(ERROR_INVALID_CONTEXT);
         }
+    }
+
+    private ZoneId resolveZone() {
+        ZoneId zone = timeZoneSupplier != null ? timeZoneSupplier.get() : null;
+        return zone != null ? zone : FALLBACK_ZONE;
+    }
+
+    private Instant resolveCaptureStart(Instant now) {
+        Instant captureStart = captureStartResolver != null ? captureStartResolver.apply(now) : null;
+        if (captureStart == null || captureStart.isAfter(now)) {
+            return now;
+        }
+        return captureStart;
+    }
+
+    private Instant resolveBootTime(Instant now) {
+        Instant bootTime = bootTimeSupplier != null ? bootTimeSupplier.get() : null;
+        if (bootTime == null || bootTime.isAfter(now)) {
+            return now;
+        }
+        return bootTime;
+    }
+
+    private void validateDevice(String deviceId) {
+        if (deviceId == null) {
+            return;
+        }
+        if (deviceId.length() > MAX_DEVICE_ID_LENGTH
+                || (deviceExists != null && !deviceExists.test(deviceId))) {
+            throw new BadRequestException(ERROR_INVALID_DEVICE);
+        }
+    }
+
+    private static String validateCompare(String compare, String defaultValue) {
+        String value = notBlank(compare) ? compare.trim() : defaultValue;
+        if (!COMPARE_MODES.contains(value)) {
+            throw new BadRequestException(ERROR_INVALID_CONTEXT);
+        }
+        return value;
+    }
+
+    private static String validateUnit(String unit, String defaultValue) {
+        String value = notBlank(unit) ? unit.trim() : defaultValue;
+        if (!UNITS.contains(value)) {
+            throw new BadRequestException(ERROR_INVALID_CONTEXT);
+        }
+        return value;
+    }
+
+    private static void validateMarker(AnalysisMarker marker, Instant captureStart, Instant now) {
+        if (marker == null) {
+            return;
+        }
+        if (!notBlank(marker.getAt())) {
+            throw new BadRequestException(ERROR_INVALID_CONTEXT);
+        }
+        Instant at = parseInstant(marker.getAt());
+        if (at.isBefore(captureStart) || at.isAfter(now)) {
+            throw new BadRequestException(ERROR_INVALID_CONTEXT);
+        }
+        String label = marker.getLabel();
+        if (label != null) {
+            String trimmed = label.trim();
+            if (trimmed.length() > MAX_MARKER_LABEL_LENGTH || containsControlCharacters(trimmed)) {
+                throw new BadRequestException(ERROR_INVALID_CONTEXT);
+            }
+        }
+    }
+
+    private static boolean containsControlCharacters(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < 0x20 || c == 0x7f) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String normalizeDeviceId(String value) {

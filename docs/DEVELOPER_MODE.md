@@ -406,18 +406,114 @@ image-build contexts); the guard calls it directly as root.
 All `/api/adminconsole/developer/*` routes except `status` and `activate`
 return `403` while Developer Mode is inactive, and no privileged state stays
 active after deactivation, invalid/mismatched token startup or factory reset.
-The same applies to the P0 diagnostic foundation routes under
-`/api/adminconsole/diagnostic-tools/*` (`GET tools`, `GET/POST runs`,
-`GET runs/{id}`, `POST runs/{id}/end`, `POST runs/{id}/cancel`): they require
-an authenticated admin session plus active Developer Mode, persist run
-metadata in `analysis:run:{id}` with index `analysis:runs` (1 h TTL after
-finish, max 24 h, at most two concurrent runs, one `DEVICE_ANALYSIS` per
-device, `409` with the active run id on conflict), recover active runs as
-`INTERRUPTED` on startup and remove all run data on Developer Mode
-deactivation (factory reset wipes Redis). Audit lines log only event, run id,
-tool, device id and admin user/session identifiers — never params, origin
-URLs, content or client IP. The hub UI, recorder, Tor probes, device-analysis
-execution and temporary exceptions follow in later phases.
+### P0 diagnostic foundation backend (F1/F3)
+
+The shared diagnostic/statistics/device-analysis foundation from the
+2026-12-31 design is available under `/api/adminconsole/diagnostic-tools/*`
+(admin console JWT). P0 ships the context helper, run lifecycle, registry
+descriptors, bounded markers/audit and strict HTTP endpoints; tool execution
+(hub UI, recorder hooks, Tor probes, device-analysis events/exceptions)
+follows in P0.5–P4.
+
+* **F1 context helper (`AnalysisWindow` / `AnalysisContext`):** request
+  contract `{range:{from,to,preset}, compare, unit, deviceId, marker?}` and
+  legacy flat query `preset|from|to|compare|unit|deviceId|markerAt|markerLabel`.
+  Presets `15m|1h|6h|24h|7d` or custom ISO `from`/`to`; comparisons
+  `none|previous|sameTimeYesterday|sameTimeLastWeek` (default `previous`);
+  units `auto|minute|hour|day` with `bucketSeconds >= range/240` for `auto`.
+  Ranges clamp to `captureStart`/now and reject empty/clamped-away windows;
+  `deviceId` omitted/`all` or one existing device; `marker` is accepted,
+  validated (ISO time within capture start..now, label ≤200 chars, no control
+  characters) and not used before #99. Echo fields: `from`, `to`,
+  `compareFrom`, `compareTo`, `bucketSeconds`, `timezone`, `deviceId`,
+  `captureStart`, `bootTime`, `scope`, `sources:[{id,status,reason,captureStart}]`.
+  `captureStart = now - analysis.retention.seconds` (default 7 days);
+  `bootTime` comes from `/proc/uptime` with JVM start fallback; `timezone`
+  comes from the configured server `SettingsService.getTimeZone()`
+  (`Europe/Berlin` default, UTC fallback). `resolveSinceBoot()` returns a
+  `scope=sinceBoot` reference context (`from=bootTime`, no comparison) for
+  the separate since-boot blocks. All calculations use an injected `Clock`.
+* **F3 registry:** `DiagnosticToolRegistry` exposes 12 descriptors (P0
+  descriptors only, no execution wiring yet): `DOCTOR_DIAGNOSIS`,
+  `PING`, `TRACEROUTE`, `DNS_QUERY`, `SYSTEM_INFO`, `DIAGNOSTICS_REPORT`,
+  `MANUAL_RECORDING`, `PF_DOMAIN_RECORDING`, `SSL_ERROR_RECORDING`,
+  `UPDATE_CHECK`, `TOR_PROBE` (30 s) and `DEVICE_ANALYSIS` (30 min max,
+  10 min default). `DEVICE_ANALYSIS`/`TOR_PROBE`/ping/traceroute/DNS
+  query/system info are `DEVELOPER_MODE`-gated; everyone tools are allowed
+  for admins. Descriptors expose i18n keys, `deviceRequired`,
+  `contextFields`, `gating`, `maxDurationSeconds`, `defaultDurationSeconds`,
+  `resultType`, `cancelSupported`.
+* **F3 runs:** `PENDING → RUNNING → COMPLETED|FAILED|CANCELLED|EXPIRED|INTERRUPTED`;
+  ids `run-` + 24 hex; model fields `deviceId`, `startedAt`, `endsAt`,
+  `maxDuration`, `finishedAt`, `progress {events,dropped}`, `context`
+  (F1 echo), `origin {view,url}`, `expiresAt`, `error`, `result` (placeholder
+  null in P0). Every run is bounded by tool `maxDuration`/`defaultDuration`,
+  optional `params.durationSeconds` (1..tool max). At most 2 concurrent
+  active runs (`analysis.run.maxConcurrent`), one `DEVICE_ANALYSIS` per
+  device and one `MANUAL_RECORDING` at a time; conflicts return HTTP 409
+  `{error, activeRunId, reason}` with no queue. `GET /runs?active=true|false&limit=1..100`
+  returns `{active,recent}`. `POST /runs` accepts
+  `{tool,deviceId?,params?,origin?}`; `params` allows
+  `preset|from|to|compare|unit|markerAt|markerLabel|durationSeconds`.
+  `GET /runs/{id}`, `POST /runs/{id}/end` (idempotent on `COMPLETED`) and
+  `POST /runs/{id}/cancel` (idempotent on `CANCELLED`) operate on persisted
+  runs; expired runs keep results until TTL; startup marks active runs
+  `INTERRUPTED`; maintenance lazily/scheduled expires due runs every
+  `analysis.run.maintenanceIntervalSeconds` (30 s default). All P0 tools are
+  lifecycle placeholders: start/end/cancel/expire work without capturing
+  data; `DEVICE_ANALYSIS` can be started without recorder.
+* **Markers and audit:** `POST /runs/{id}/markers` `{at?,label?}` and
+  `GET /runs/{id}/markers` return `{run,markers}`; markers are stored in
+  Redis `analysis:run:{id}:markers` (≤ `analysis.run.maxMarkers`, default
+  20, hard cap 100), expire with the run, and accept retroactive timestamps
+  inside the run (plus the configured 2 min pre-roll for `DEVICE_ANALYSIS`
+  only; default label null, ≤200 chars, no control characters). The 21st
+  marker returns 409 `adminconsole.diagnostics.error.markerLimit`. Audit is
+  written both to the `AUDIT` logger and a bounded Redis list
+  `analysis:audit` (`analysis.audit.maxEntries` default 200, hard cap 1000;
+  `analysis.audit.ttlSeconds` default 24 h, max 7 days) with actions
+  `START|END|CANCEL|MARKER|PROBE|FAILED|EXPIRE|INTERRUPT`, timestamp, run
+  id, tool, device id and admin user/session refs. `GET /audit?limit=1..500`
+  returns `{entries:[…]}` newest first when Developer Mode is active. Audit
+  records never contain params, marker labels, origin URLs, domains, content
+  or client IP.
+* **Gating matrix:** all routes need admin console JWT (`401` otherwise).
+  `GET /tools` is admin-only; `GET /runs`, `GET /runs/{id}`, `GET markers`,
+  `POST end/cancel/markers` are admin-only with per-tool enforcement
+  (`DEVELOPER_MODE` tool runs return `403 adminconsole.developer.error.inactive`
+  when Developer Mode is inactive; everyone-tool runs stay readable/
+  controllable; list filters developer-tool runs while inactive).
+  `POST /runs` enforces the same per-tool gating before creating a run;
+  everyone tools start without Developer Mode. `GET /audit` requires active
+  Developer Mode. Inactive Developer Mode returns
+  `403 adminconsole.developer.error.inactive`; unknown tool/run `404`;
+  invalid body/params/context/device/origin `400`; conflicts/limit `409`;
+  oversized bodies >64 KiB `413 adminconsole.diagnostics.error.bodyTooLarge`.
+  Mutations are POST only; JSON bodies are strict objects with
+  `FAIL_ON_TRAILING_TOKENS`, typed fields and stable error keys — malformed,
+  wrong-type or trailing-token bodies never produce a 500 or raw Jackson
+  text.
+* **Storage/cleanup:** Redis keys `analysis:run:{id}` (JSON + TTL at
+  `expiresAt`), index set `analysis:runs`, marker list
+  `analysis:run:{id}:markers`, reserved event list
+  `analysis:run:{id}:events` (P0.5/P4; cleaned with the run) and audit list
+  `analysis:audit`. Finished-run TTL is `analysis.run.ttlSeconds` (default
+  3600 s, clamped max 24 h); active run metadata expires at
+  `endsAt + TTL` and is refreshed at finish/expiry. Developer Mode
+  deactivation cancels active runs, runs `onCancel` for runners, then deletes
+  all `analysis:*` keys (including markers, events and audit) and never
+  touches unrelated Redis keys; factory reset stops Redis and wipes
+  `/var/lib/redis/*` (all keys including `analysis:*`). Params (`origin.url`
+  validation), run ids (`^run-[0-9a-f]{24}$`) and markers are bounded; invalid
+  `origin.url`/`returnTo` values must be relative (no scheme, host,
+  protocol-relative double slash, backslash, control char or `..`, ≤2048).
+* **Reserved for later phases (not implemented in P0):**
+  `POST /runs/{id}/events`/`GET /runs/{id}/events?afterSeq&stage&domain`,
+  `GET /runs/{id}/comparison`, `POST /runs/{id}/exceptions`,
+  `DELETE /runs/{id}/exceptions/{exceptionId}`, `POST /doctor/tools/tor-probe`
+  (use `POST /runs {tool:"TOR_PROBE"}`), statistics hub endpoints, recorder
+  hooks (#97), Tor status/probes (#92), device-analysis timeline/exception
+  UI (#99) and #96 DNS comparison.
 
 ### Access
 

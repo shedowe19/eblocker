@@ -1,5 +1,7 @@
 package org.eblocker.server.common.diagnostics;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
@@ -7,8 +9,8 @@ import org.apache.logging.log4j.core.Logger;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.LoggerConfig;
-import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.apache.logging.log4j.core.config.Property;
+import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.eblocker.server.common.TestRedisServer;
 import org.eblocker.server.common.analysis.AnalysisWindow;
 import org.eblocker.server.common.data.Device;
@@ -16,6 +18,7 @@ import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.ConflictException;
+import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.eblocker.server.http.web.exception.NotFoundException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -38,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,8 +69,10 @@ class DiagnosticRunServiceTest {
 
     private MutableClock clock;
     private DiagnosticRunStore store;
+    private DiagnosticAuditStore auditStore;
     private DeviceService deviceService;
     private DeveloperModeService modeService;
+    private AtomicBoolean developerModeActive;
     private DiagnosticToolRegistry registry;
     private AnalysisWindow analysisWindow;
     private DiagnosticRunAuditLog auditLog;
@@ -93,12 +99,15 @@ class DiagnosticRunServiceTest {
             jedis.flushAll();
         }
         clock = new MutableClock(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
-        store = new DiagnosticRunStore(pool, new com.fasterxml.jackson.databind.ObjectMapper()
-                .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule()));
+        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        store = new DiagnosticRunStore(pool, mapper);
+        auditStore = new DiagnosticAuditStore(pool, mapper, clock, 50, 3600L);
         deviceService = mock(DeviceService.class);
         when(deviceService.getDeviceById(anyString())).thenAnswer(invocation ->
                 DEVICES.contains(invocation.getArgument(0)) ? new Device() : null);
+        developerModeActive = new AtomicBoolean(true);
         modeService = mock(DeveloperModeService.class);
+        when(modeService.isActive()).thenAnswer(invocation -> developerModeActive.get());
         teardownListener = new AtomicReference<>();
         doAnswer(invocation -> {
             teardownListener.set(invocation.getArgument(0));
@@ -122,8 +131,12 @@ class DiagnosticRunServiceTest {
     }
 
     private DiagnosticRunService createService(long ttl, int maxConcurrent) {
+        return createService(ttl, maxConcurrent, 20, 120);
+    }
+
+    private DiagnosticRunService createService(long ttl, int maxConcurrent, int maxMarkers, long preRollSeconds) {
         return new DiagnosticRunService(registry, store, analysisWindow, deviceService, modeService,
-                auditLog, clock, ttl, maxConcurrent, 30, scheduler);
+                auditLog, auditStore, clock, ttl, maxConcurrent, 30, maxMarkers, preRollSeconds, scheduler);
     }
 
     private static DiagnosticRunRequest deviceAnalysisRequest(String deviceId, String originUrl) {
@@ -143,12 +156,16 @@ class DiagnosticRunServiceTest {
         assertEquals(DiagnosticRunState.RUNNING, run.getState());
         assertEquals("device-1", run.getDeviceId());
         assertEquals(clock.instant(), run.getStartedAt());
-        assertEquals(clock.instant().plusSeconds(1800), run.getEndsAt());
+        assertEquals(clock.instant().plusSeconds(600), run.getEndsAt());
+        assertEquals(1800L, run.getMaxDuration());
         assertEquals(run.getEndsAt().plusSeconds(TTL), run.getExpiresAt());
         assertNull(run.getFinishedAt());
+        assertNull(run.getError());
+        assertNull(run.getResult());
         assertEquals(0, run.getProgress().getEvents());
         assertEquals(0, run.getProgress().getDropped());
         assertNotNull(run.getContext());
+        assertTrue(run.getContext().getSources().isEmpty());
         assertEquals(clock.instant().minus(Duration.ofHours(1)), run.getContext().getFrom());
         assertEquals(clock.instant(), run.getContext().getTo());
         assertEquals(clock.instant().minus(Duration.ofHours(2)), run.getContext().getCompareFrom());
@@ -163,30 +180,47 @@ class DiagnosticRunServiceTest {
         assertEquals(DiagnosticRunState.RUNNING, persisted.getState());
         assertEquals("device-1", persisted.getDeviceId());
         assertEquals(run.getContext(), persisted.getContext());
+        assertEquals(1800L, persisted.getMaxDuration());
         assertTrue(store.getIndexedIds().contains(run.getId()));
+
+        List<DiagnosticAuditEntry> audit = auditStore.list(10);
+        assertEquals(1, audit.size());
+        assertEquals("START", audit.get(0).getAction());
+        assertEquals(run.getId(), audit.get(0).getRunId());
+        assertEquals("user:7", audit.get(0).getAdminUser());
+        assertEquals("session-1", audit.get(0).getAdminSession());
     }
 
     @Test
-    void startRunAcceptsOptionalOriginAndEmptyParams() {
+    void startRunAcceptsOptionalOriginAndEmptyParamsWithToolDefaults() {
         DiagnosticRun run = service.startRun(new DiagnosticRunRequest("TOR_PROBE", "device-1", null, null),
                 DiagnosticActor.adminconsole());
         assertEquals("TOR_PROBE", run.getTool());
-        assertEquals(clock.instant().plusSeconds(60), run.getEndsAt());
+        assertEquals(clock.instant().plusSeconds(30), run.getEndsAt());
+        assertEquals(30L, run.getMaxDuration());
         assertNull(run.getOrigin());
         assertEquals(0, run.getProgress().getEvents());
+        assertEquals(2, auditStore.list(10).size());
+        assertEquals("START", auditStore.list(10).get(1).getAction());
+        assertEquals("PROBE", auditStore.list(10).get(0).getAction());
     }
 
     @Test
-    void rejectsInvalidToolDeviceParamsAndOrigin() {
+    void rejectsInvalidToolDeviceParamsOriginAndDuration() {
         DiagnosticRunRequest[] invalid = {
                 new DiagnosticRunRequest(null, "device-1", null, null),
-                new DiagnosticRunRequest("UNKNOWN", "device-1", null, null),
+                new DiagnosticRunRequest("  ", "device-1", null, null),
                 new DiagnosticRunRequest("DEVICE_ANALYSIS", null, null, null),
                 new DiagnosticRunRequest("DEVICE_ANALYSIS", "all", null, null),
                 new DiagnosticRunRequest("DEVICE_ANALYSIS", "missing", null, null),
                 new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", Map.of("unknown", "x"), null),
                 new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", Map.of("preset", 42), null),
                 new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", Map.of("preset", "30d"), null),
+                new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", Map.of("markerAt", "bad"), null),
+                new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", Map.of("durationSeconds", 0), null),
+                new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", Map.of("durationSeconds", 1801), null),
+                new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", Map.of("durationSeconds", "abc"), null),
+                new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", Map.of("durationSeconds", 1.5), null),
                 new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", null,
                         new DiagnosticRunOrigin("statistics:dns", "https://evil.example/")),
                 new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", null,
@@ -200,13 +234,64 @@ class DiagnosticRunServiceTest {
         };
         for (DiagnosticRunRequest request : invalid) {
             assertThrows(BadRequestException.class, () -> service.startRun(request, DiagnosticActor.adminconsole()),
-                    "expected rejection for " + request.getTool() + "/" + request.getDeviceId());
+                    "expected rejection for " + request.getTool() + "/" + request.getDeviceId() + "/" + request.getParams());
         }
+        NotFoundException unknown = assertThrows(NotFoundException.class,
+                () -> service.startRun(new DiagnosticRunRequest("UNKNOWN", "device-1", null, null),
+                        DiagnosticActor.adminconsole()));
+        assertEquals(DiagnosticRunService.ERROR_TOOL_NOT_FOUND, unknown.getMessage());
         assertTrue(store.findAll().isEmpty());
     }
 
     @Test
-    void enforcesOneDeviceAnalysisPerDeviceAndConcurrencyLimit() {
+    void durationParamOverridesDefaultWithinDescriptorMax() {
+        DiagnosticRun run = service.startRun(new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1",
+                Map.of("preset", "1h", "durationSeconds", 300), null), DiagnosticActor.adminconsole());
+        assertEquals(clock.instant().plusSeconds(300), run.getEndsAt());
+        assertEquals(1800L, run.getMaxDuration());
+
+        DiagnosticRun stringDuration = service.startRun(new DiagnosticRunRequest("PING", null,
+                Map.of("durationSeconds", "5"), null), DiagnosticActor.adminconsole());
+        assertEquals(clock.instant().plusSeconds(5), stringDuration.getEndsAt());
+        assertEquals(15L, stringDuration.getMaxDuration());
+    }
+
+    @Test
+    void developerModeGatingIsPerToolAndAlsoGuardsExistingDeveloperRuns() {
+        developerModeActive.set(false);
+        ForbiddenException deviceAnalysis = assertThrows(ForbiddenException.class,
+                () -> service.startRun(deviceAnalysisRequest("device-1", "/developer"), DiagnosticActor.adminconsole()));
+        assertEquals("adminconsole.developer.error.inactive", deviceAnalysis.getMessage());
+        assertThrows(ForbiddenException.class, () -> service.startRun(
+                new DiagnosticRunRequest("TOR_PROBE", "device-1", null, null), DiagnosticActor.adminconsole()));
+        assertThrows(ForbiddenException.class, () -> service.startRun(
+                new DiagnosticRunRequest("PING", null, null, null), DiagnosticActor.adminconsole()));
+
+        DiagnosticRun everyoneRun = service.startRun(
+                new DiagnosticRunRequest("DOCTOR_DIAGNOSIS", null, null, null), DiagnosticActor.adminconsole());
+        assertEquals(DiagnosticRunState.RUNNING, everyoneRun.getState());
+        assertEquals(everyoneRun.getId(), service.getRun(everyoneRun.getId()).getId());
+
+        developerModeActive.set(true);
+        DiagnosticRun devRun = service.startRun(deviceAnalysisRequest("device-1", "/developer"),
+                DiagnosticActor.adminconsole());
+        developerModeActive.set(false);
+        assertThrows(ForbiddenException.class, () -> service.getRun(devRun.getId()));
+        assertThrows(ForbiddenException.class, () -> service.endRun(devRun.getId(), DiagnosticActor.adminconsole()));
+        assertThrows(ForbiddenException.class, () -> service.cancelRun(devRun.getId(), DiagnosticActor.adminconsole()));
+        assertThrows(ForbiddenException.class, () -> service.addMarker(devRun.getId(),
+                new DiagnosticMarkerRequest(null, "x"), DiagnosticActor.adminconsole()));
+        assertThrows(ForbiddenException.class, () -> service.listMarkers(devRun.getId()));
+        DiagnosticRunsResponse list = service.listRuns(false, 10);
+        assertTrue(list.getActive().stream().noneMatch(r -> r.getId().equals(devRun.getId())));
+        assertTrue(list.getActive().stream().anyMatch(r -> r.getId().equals(everyoneRun.getId())));
+
+        developerModeActive.set(true);
+        assertEquals(DiagnosticRunState.RUNNING, service.getRun(devRun.getId()).getState());
+    }
+
+    @Test
+    void enforcesOneDeviceAnalysisPerDeviceManualRecordingAndConcurrencyLimit() {
         DiagnosticRun first = service.startRun(deviceAnalysisRequest("device-1", "/developer"), DiagnosticActor.adminconsole());
         DiagnosticRunConflictException deviceConflict = assertThrows(DiagnosticRunConflictException.class,
                 () -> service.startRun(deviceAnalysisRequest("device-1", "/developer"), DiagnosticActor.adminconsole()));
@@ -229,6 +314,17 @@ class DiagnosticRunServiceTest {
         assertEquals(DiagnosticRunState.RUNNING, third.getState());
         assertEquals(second.getId(), service.listRuns(true, 10).getActive().stream()
                 .filter(r -> r.getId().equals(second.getId())).findFirst().orElseThrow().getId());
+
+        service.endRun(second.getId(), DiagnosticActor.adminconsole());
+        service.endRun(third.getId(), DiagnosticActor.adminconsole());
+        DiagnosticRun manual = service.startRun(new DiagnosticRunRequest("MANUAL_RECORDING", "device-1", null, null),
+                DiagnosticActor.adminconsole());
+        DiagnosticRunConflictException manualConflict = assertThrows(DiagnosticRunConflictException.class,
+                () -> service.startRun(new DiagnosticRunRequest("MANUAL_RECORDING", "device-2", null, null),
+                        DiagnosticActor.adminconsole()));
+        assertEquals("manualRecording", manualConflict.getReason());
+        assertEquals(manual.getId(), manualConflict.getActiveRunId());
+        assertEquals("adminconsole.diagnostics.error.conflictActiveManualRecording", manualConflict.getMessage());
     }
 
     @Test
@@ -286,7 +382,7 @@ class DiagnosticRunServiceTest {
         service.registerRunner("DEVICE_ANALYSIS", runner);
         DiagnosticRun run = service.startRun(deviceAnalysisRequest("device-1", "/developer"), DiagnosticActor.adminconsole());
 
-        clock.advanceSeconds(1800);
+        clock.advanceSeconds(600);
         DiagnosticRun expired = service.getRun(run.getId());
         assertEquals(DiagnosticRunState.EXPIRED, expired.getState());
         assertEquals(run.getEndsAt(), expired.getFinishedAt());
@@ -294,6 +390,7 @@ class DiagnosticRunServiceTest {
         ArgumentCaptor<DiagnosticRun> expiredCaptor = ArgumentCaptor.forClass(DiagnosticRun.class);
         verify(runner).onExpire(expiredCaptor.capture());
         assertEquals(DiagnosticRunState.EXPIRED, expiredCaptor.getValue().getState());
+        assertTrue(auditStore.list(10).stream().anyMatch(e -> "EXPIRE".equals(e.getAction())));
 
         DiagnosticRunsResponse active = service.listRuns(true, 10);
         assertTrue(active.getActive().isEmpty());
@@ -316,10 +413,10 @@ class DiagnosticRunServiceTest {
         clock.advanceSeconds(10);
         DiagnosticRun second = service.startRun(new DiagnosticRunRequest("TOR_PROBE", "device-2", null, null),
                 DiagnosticActor.adminconsole());
-        clock.advanceSeconds(61);
+        clock.advanceSeconds(31);
         DiagnosticRun third = service.startRun(new DiagnosticRunRequest("TOR_PROBE", "device-3", null, null),
                 DiagnosticActor.adminconsole());
-        clock.advanceSeconds(120);
+        clock.advanceSeconds(40);
 
         DiagnosticRunsResponse response = service.listRuns(false, 2);
         assertEquals(1, response.getActive().size());
@@ -332,30 +429,108 @@ class DiagnosticRunServiceTest {
     }
 
     @Test
-    void startupRecoveryMarksActiveRunsInterrupted() {
-        Instant now = clock.instant();
-        DiagnosticRun running = seedRun("run-running", DiagnosticRunState.RUNNING, now);
-        DiagnosticRun pending = seedRun("run-pending", DiagnosticRunState.PENDING, now);
-        DiagnosticRun completed = seedRun("run-completed", DiagnosticRunState.COMPLETED, now);
-        DiagnosticToolRunner runner = mock(DiagnosticToolRunner.class);
-        service.registerRunner("DEVICE_ANALYSIS", runner);
+    void markersCanBeAddedRetroactivelyWithinPreRollAndAreBounded() {
+        DiagnosticRunService limited = createService(TTL, 2, 2, 120);
+        DiagnosticRun run = limited.startRun(deviceAnalysisRequest("device-1", "/developer"),
+                DiagnosticActor.adminconsole());
+        clock.advanceSeconds(30);
 
-        service.recoverInterruptedRuns();
+        DiagnosticMarkersResponse created = limited.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(null, "Wiedergabestart"), new DiagnosticActor("user:7", "session-1"));
+        assertEquals(1, created.getMarkers().size());
+        assertEquals(clock.instant(), created.getMarkers().get(0).getAt());
+        assertEquals("Wiedergabestart", created.getMarkers().get(0).getLabel());
+        assertEquals(run.getId(), created.getRun().getId());
 
-        DiagnosticRun recoveredRunning = store.find(running.getId()).orElseThrow();
-        assertEquals(DiagnosticRunState.INTERRUPTED, recoveredRunning.getState());
-        assertEquals(now, recoveredRunning.getFinishedAt());
-        assertEquals(now.plusSeconds(TTL), recoveredRunning.getExpiresAt());
-        assertEquals(DiagnosticRunState.INTERRUPTED, store.find(pending.getId()).orElseThrow().getState());
-        assertEquals(DiagnosticRunState.COMPLETED, store.find(completed.getId()).orElseThrow().getState());
-        verify(runner, times(2)).onInterrupt(any(DiagnosticRun.class));
+        Instant preRollEdge = run.getStartedAt().minusSeconds(120);
+        DiagnosticMarkersResponse retro = limited.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(preRollEdge.toString(), "retro"), DiagnosticActor.adminconsole());
+        assertEquals(2, retro.getMarkers().size());
+        assertEquals(preRollEdge, retro.getMarkers().get(0).getAt());
+
+        assertThrows(BadRequestException.class, () -> limited.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(run.getStartedAt().minusSeconds(121).toString(), "tooEarly"),
+                DiagnosticActor.adminconsole()));
+        assertThrows(BadRequestException.class, () -> limited.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(clock.instant().plusSeconds(1).toString(), "future"),
+                DiagnosticActor.adminconsole()));
+        assertThrows(BadRequestException.class, () -> limited.addMarker(run.getId(),
+                new DiagnosticMarkerRequest("not-a-date", null), DiagnosticActor.adminconsole()));
+        assertThrows(BadRequestException.class, () -> limited.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(null, "x".repeat(201)), DiagnosticActor.adminconsole()));
+        assertThrows(BadRequestException.class, () -> limited.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(null, "bad\nlabel"), DiagnosticActor.adminconsole()));
+
+        ConflictException limit = assertThrows(ConflictException.class, () -> limited.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(null, "third"), DiagnosticActor.adminconsole()));
+        assertEquals(DiagnosticRunService.ERROR_MARKER_LIMIT, limit.getMessage());
+
+        DiagnosticMarkersResponse listed = limited.listMarkers(run.getId());
+        assertEquals(2, listed.getMarkers().size());
+        assertTrue(auditStore.list(20).stream().anyMatch(e -> "MARKER".equals(e.getAction())));
+        assertTrue(auditStore.list(20).stream().noneMatch(e -> e.getRunId() == null));
+        assertThrows(NotFoundException.class, () -> limited.listMarkers("run-missing"));
     }
 
     @Test
-    void ttlAndMaintenanceAreClampedAndInitSchedulesMaintenance() {
+    void markersForOtherToolsDoNotUseDeviceAnalysisPreRollAndWorkAfterFinish() {
+        DiagnosticRunService limited = createService(TTL, 2, 20, 120);
+        DiagnosticRun run = limited.startRun(new DiagnosticRunRequest("TOR_PROBE", "device-1", null, null),
+                DiagnosticActor.adminconsole());
+        clock.advanceSeconds(5);
+        assertThrows(BadRequestException.class, () -> limited.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(run.getStartedAt().minusSeconds(1).toString(), "preRoll"),
+                DiagnosticActor.adminconsole()));
+
+        DiagnosticRun ended = limited.endRun(run.getId(), DiagnosticActor.adminconsole());
+        clock.advanceSeconds(10);
+        DiagnosticMarkersResponse retro = limited.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(ended.getStartedAt().plusSeconds(2).toString(), "retro"),
+                DiagnosticActor.adminconsole());
+        assertEquals(1, retro.getMarkers().size());
+        assertEquals(ended.getStartedAt().plusSeconds(2), retro.getMarkers().get(0).getAt());
+        assertThrows(BadRequestException.class, () -> limited.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(clock.instant().toString(), "afterFinish"),
+                DiagnosticActor.adminconsole()));
+
+        clock.advanceSeconds(TTL + 31);
+        assertThrows(NotFoundException.class, () -> limited.listMarkers(run.getId()));
+    }
+
+    @Test
+    void runSurvivesReloadAndRecoveryMarksActiveRunsInterrupted() {
+        DiagnosticRun run = service.startRun(deviceAnalysisRequest("device-1", "/developer"), DiagnosticActor.adminconsole());
+        DiagnosticRunService reloaded = createService(TTL, 2);
+        DiagnosticRun loaded = reloaded.getRun(run.getId());
+        assertEquals(DiagnosticRunState.RUNNING, loaded.getState());
+        assertEquals(run.getContext(), loaded.getContext());
+
+        Instant now = clock.instant();
+        DiagnosticRun completed = seedRun("run-" + "1".repeat(24), DiagnosticRunState.COMPLETED, now);
+        DiagnosticToolRunner runner = mock(DiagnosticToolRunner.class);
+        reloaded.registerRunner("DEVICE_ANALYSIS", runner);
+
+        reloaded.recoverInterruptedRuns();
+
+        DiagnosticRun recovered = store.find(run.getId()).orElseThrow();
+        assertEquals(DiagnosticRunState.INTERRUPTED, recovered.getState());
+        assertEquals(now, recovered.getFinishedAt());
+        assertEquals(now.plusSeconds(TTL), recovered.getExpiresAt());
+        assertEquals(DiagnosticRunService.ERROR_INTERRUPTED, recovered.getError());
+        assertEquals(DiagnosticRunState.COMPLETED, store.find(completed.getId()).orElseThrow().getState());
+        verify(runner).onInterrupt(any(DiagnosticRun.class));
+        assertTrue(auditStore.list(20).stream().anyMatch(e -> "INTERRUPT".equals(e.getAction())));
+    }
+
+    @Test
+    void ttlMarkerAndPreRollConfigurationAreClampedAndInitSchedulesMaintenance() {
         assertEquals(86400L, createService(999_999L, 2).getRunTtlSeconds());
         assertEquals(3600L, createService(0L, 2).getRunTtlSeconds());
         assertEquals(10L, createService(10L, 2).getRunTtlSeconds());
+        assertEquals(20, createService(TTL, 2, 0, -1).getMaxMarkers());
+        assertEquals(100, createService(TTL, 2, 999, 9999).getMaxMarkers());
+        assertEquals(120L, createService(TTL, 2, 0, -1).getPreRollSeconds());
+        assertEquals(600L, createService(TTL, 2, 20, 9999).getPreRollSeconds());
 
         DiagnosticRunService shortTtl = createService(10L, 2);
         shortTtl.init();
@@ -370,11 +545,18 @@ class DiagnosticRunServiceTest {
     }
 
     @Test
-    void developerModeDeactivationReleasesAndDeletesRuns() {
+    void developerModeDeactivationReleasesRunsAndDeletesAllAnalysisKeysOnly() {
         DiagnosticToolRunner runner = mock(DiagnosticToolRunner.class);
         service.registerRunner("DEVICE_ANALYSIS", runner);
         DiagnosticRun run = service.startRun(deviceAnalysisRequest("device-1", "/developer"), DiagnosticActor.adminconsole());
+        service.addMarker(run.getId(), new DiagnosticMarkerRequest(null, "marker"), DiagnosticActor.adminconsole());
         assertNotNull(teardownListener.get());
+        try (Jedis jedis = pool.getResource()) {
+            jedis.rpush(DiagnosticRunStore.eventsKey(run.getId()), "{}");
+            jedis.set("recording:analysis:keep", "keep");
+            jedis.set("other:key", "keep");
+        }
+        assertFalse(auditStore.list(10).isEmpty());
 
         teardownListener.get().run();
 
@@ -384,16 +566,25 @@ class DiagnosticRunServiceTest {
         assertTrue(store.findAll().isEmpty());
         assertTrue(store.getIndexedIds().isEmpty());
         assertTrue(store.find(run.getId()).isEmpty());
+        assertTrue(auditStore.list(10).isEmpty());
+        try (Jedis jedis = pool.getResource()) {
+            assertNull(jedis.get(DiagnosticRunStore.markersKey(run.getId())));
+            assertNull(jedis.get(DiagnosticRunStore.eventsKey(run.getId())));
+            assertNull(jedis.get(DiagnosticAuditStore.AUDIT_KEY));
+            assertEquals("keep", jedis.get("recording:analysis:keep"));
+            assertEquals("keep", jedis.get("other:key"));
+        }
     }
 
     @Test
-    void auditEntriesContainIdentifiersButNoContentOriginOrClientIp() {
+    void auditEntriesContainIdentifiersButNoContentOriginMarkerLabelOrClientIp() {
         CapturingAppender appender = attachAuditAppender();
         try {
             DiagnosticActor actor = new DiagnosticActor("user:7", "abc12345");
             DiagnosticRun first = service.startRun(
                     deviceAnalysisRequest("device-1", "/developer?tab=statistics&token=SECRETVALUE"),
                     actor);
+            service.addMarker(first.getId(), new DiagnosticMarkerRequest(null, "SECRETLABEL"), actor);
             service.endRun(first.getId(), actor);
             DiagnosticRun second = service.startRun(
                     deviceAnalysisRequest("device-2", "/developer?view=dns&content=hidden"),
@@ -405,8 +596,9 @@ class DiagnosticRunServiceTest {
         }
 
         List<String> lines = appender.messages;
-        assertEquals(4, lines.size(), "expected two start, one end and one cancel audit lines: " + lines);
+        assertEquals(5, lines.size(), "expected two start, marker, end and cancel audit lines: " + lines);
         assertTrue(lines.stream().anyMatch(l -> l.contains("event=diagnostic_run_start")));
+        assertTrue(lines.stream().anyMatch(l -> l.contains("event=diagnostic_run_marker")));
         assertTrue(lines.stream().anyMatch(l -> l.contains("event=diagnostic_run_end")));
         assertTrue(lines.stream().anyMatch(l -> l.contains("event=diagnostic_run_cancel")));
         for (String line : lines) {
@@ -416,6 +608,7 @@ class DiagnosticRunServiceTest {
             assertTrue(line.contains("adminUser=user:7"));
             assertTrue(line.contains("adminSession=abc12345"));
             assertFalse(line.contains("SECRETVALUE"));
+            assertFalse(line.contains("SECRETLABEL"));
             assertFalse(line.contains("hidden"));
             assertFalse(line.contains("token"));
             assertFalse(line.contains("statistics"));
@@ -424,7 +617,27 @@ class DiagnosticRunServiceTest {
             assertFalse(line.contains("Europe/Berlin"));
             assertFalse(line.contains("127.0.0.1"));
             assertFalse(line.contains("192.168."));
-            assertFalse(line.contains("token="));
+        }
+
+        List<DiagnosticAuditEntry> entries = auditStore.list(50);
+        assertEquals(5, entries.size());
+        assertTrue(entries.stream().anyMatch(e -> "MARKER".equals(e.getAction())));
+        assertTrue(entries.stream().anyMatch(e -> "END".equals(e.getAction())));
+        assertTrue(entries.stream().anyMatch(e -> "CANCEL".equals(e.getAction())));
+        for (DiagnosticAuditEntry entry : entries) {
+            assertNotNull(entry.getAt());
+            assertTrue(entry.getRunId().startsWith("run-"));
+            assertNotNull(entry.getTool());
+            assertNotNull(entry.getAdminUser());
+            assertNotNull(entry.getAdminSession());
+            String json = entry.getAction() + entry.getRunId() + entry.getTool()
+                    + entry.getDeviceId() + entry.getAdminUser() + entry.getAdminSession();
+            assertFalse(json.contains("SECRETVALUE"));
+            assertFalse(json.contains("SECRETLABEL"));
+            assertFalse(json.contains("hidden"));
+            assertFalse(json.contains("/developer"));
+            assertFalse(json.contains("127.0.0.1"));
+            assertFalse(json.contains("statistics"));
         }
     }
 
@@ -495,7 +708,7 @@ class DiagnosticRunServiceTest {
     }
 
     @Test
-    void failedRunnerMarksRunFailed() {
+    void failedRunnerMarksRunFailedWithErrorKey() {
         service.registerRunner("TOR_PROBE", new DiagnosticToolRunner() {
             @Override
             public void onStart(DiagnosticRun run) {
@@ -508,7 +721,20 @@ class DiagnosticRunServiceTest {
         assertEquals(1, runs.size());
         assertEquals(DiagnosticRunState.FAILED, runs.get(0).getState());
         assertNotNull(runs.get(0).getFinishedAt());
+        assertNotNull(runs.get(0).getError());
         assertNotEquals(null, runs.get(0).getExpiresAt());
+        assertTrue(auditStore.list(20).stream().anyMatch(e -> "FAILED".equals(e.getAction())));
+    }
+
+    @Test
+    void auditApiLimitIsClampedToServiceMaximum() {
+        for (int i = 0; i < 60; i++) {
+            auditStore.record(new DiagnosticAuditEntry(clock.instant(), "START", "run-" + i,
+                    "PING", null, "admin", "adminconsole"));
+        }
+        assertEquals(50, service.listAudit(0).getEntries().size());
+        assertEquals(5, service.listAudit(5).getEntries().size());
+        assertEquals(50, service.listAudit(9999).getEntries().size());
     }
 
     private DiagnosticRun seedRun(String id, DiagnosticRunState state, Instant now) {
@@ -519,6 +745,7 @@ class DiagnosticRunServiceTest {
         run.setDeviceId("device-1");
         run.setStartedAt(now.minusSeconds(10));
         run.setEndsAt(now.plusSeconds(1800));
+        run.setMaxDuration(1800L);
         run.setFinishedAt(state.isTerminal() ? now.minusSeconds(5) : null);
         run.setExpiresAt(now.plusSeconds(TTL));
         run.setProgress(new DiagnosticRunProgress(0, 0));
