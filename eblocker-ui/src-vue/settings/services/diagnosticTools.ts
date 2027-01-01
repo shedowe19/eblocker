@@ -129,6 +129,7 @@ export interface DiagnosticRun {
     tool: string;
     state: DiagnosticRunState;
     deviceId?: string | null;
+    createdAt?: string | null;
     startedAt?: string | null;
     endsAt?: string | null;
     maxDuration?: number;
@@ -333,6 +334,8 @@ export interface DeviceAnalysisSummary {
     preRollReason?: string | null;
     preRollSeconds?: number | null;
     preRollMaxEvents?: number | null;
+    preRollEventCount?: number | null;
+    preRollDropped?: number | null;
     generatedAt?: string | null;
     expiresAt?: string | null;
 }
@@ -538,14 +541,6 @@ export function diagnosticDeviceAnalysisTextKey(backendKey: string | null | unde
 export function deviceAnalysisTextKey(backendKey: string | null | undefined, fallback: string): string {
     const mapped = diagnosticDeviceAnalysisTextKey(backendKey);
     return mapped || fallback;
-}
-
-export function deviceAnalysisPreRollReasonKey(reason: string | null | undefined): string {
-    const normalized = typeof reason === 'string' ? reason.trim() : '';
-    if (normalized === 'sync_start_no_preparing_phase') {
-        return 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_SYNC_START';
-    }
-    return 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_UNKNOWN';
 }
 
 export function deviceAnalysisNoteKey(backendKey: string | null | undefined, fallbackSuffix: string): string {
@@ -890,6 +885,23 @@ export function diagnosticRunStateKey(state: string | null | undefined): string 
         return 'ADMINCONSOLE.DIAGNOSTICS.RUNS.STATE_' + normalized;
     }
     return 'ADMINCONSOLE.DIAGNOSTICS.RUNS.STATE_PENDING';
+}
+
+/*
+ * DEVICE_ANALYSIS starts in PENDING while the short capture-arming handoff
+ * runs; surface that as "Preparing" instead of the generic Pending label.
+ */
+export function isDeviceAnalysisPreparing(tool: string | null | undefined, state: string | null | undefined): boolean {
+    return normalizeToolId(tool) === 'DEVICE_ANALYSIS'
+        && typeof state === 'string'
+        && state.trim().toUpperCase() === 'PENDING';
+}
+
+export function diagnosticRunStateKeyForTool(tool: string | null | undefined, state: string | null | undefined): string {
+    if (isDeviceAnalysisPreparing(tool, state)) {
+        return 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.STATE_PREPARING';
+    }
+    return diagnosticRunStateKey(state);
 }
 
 export function diagnosticStopReasonKey(reason: unknown): string {

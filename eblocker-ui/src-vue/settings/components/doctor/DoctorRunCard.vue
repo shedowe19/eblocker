@@ -4,16 +4,16 @@ import { settingsContextKey } from '../../context';
 import {
     diagnosticBackendErrorKeyToUi,
     diagnosticErrorKey,
-    deviceAnalysisPreRollReasonKey,
     diagnosticPlaceholderReasonKey,
     diagnosticRemainingSeconds,
-    diagnosticRunStateKey,
+    diagnosticRunStateKeyForTool,
     diagnosticStopReasonKey,
     diagnosticStopSkippedKey,
     diagnosticToolLocaleKey,
     formatDiagnosticCountdown,
     formatDiagnosticDateTime,
     formatDiagnosticTime,
+    isDeviceAnalysisPreparing,
     isDiagnosticActiveState,
     type DiagnosticRun
 } from '../../services/diagnosticTools';
@@ -71,13 +71,15 @@ const toolName = computed(() => {
     return i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.TOOL_FALLBACK', { id: props.run.tool });
 });
 
-const stateLabel = computed(() => i18n.t(diagnosticRunStateKey(props.run.state)));
+const stateLabel = computed(() => i18n.t(diagnosticRunStateKeyForTool(props.run.tool, props.run.state)));
 const deviceLabel = computed(() => doctorDeviceLabel(props.devices || [], props.run.deviceId, i18n));
 
 const remaining = computed(() => diagnosticRemainingSeconds(props.run.endsAt, props.nowMs));
 const countdownText = computed(() => formatDiagnosticCountdown(remaining.value));
 const endsAtTime = computed(() => formatDiagnosticTime(props.run.endsAt, locale.value));
 const startedAtText = computed(() => formatDiagnosticDateTime(props.run.startedAt, locale.value));
+const createdAtText = computed(() => formatDiagnosticDateTime(props.run.createdAt, locale.value));
+const isPreparing = computed(() => isDeviceAnalysisPreparing(props.run.tool, props.run.state));
 const finishedAtText = computed(() => formatDiagnosticDateTime(props.run.finishedAt, locale.value));
 const expiresAtText = computed(() => formatDiagnosticDateTime(props.run.expiresAt, locale.value));
 
@@ -479,7 +481,38 @@ const deviceAnalysisSummaryFields = computed<Array<{ key: string; value: string 
             value: String(r.markerCount)
         });
     }
+    if (typeof r.preRollEventCount === 'number') {
+        fields.push({
+            key: 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.PRE_ROLL_EVENTS',
+            value: String(r.preRollEventCount)
+        });
+    }
+    if (typeof r.preRollDropped === 'number') {
+        fields.push({
+            key: 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.PRE_ROLL_DROPPED',
+            value: String(r.preRollDropped)
+        });
+    }
     return fields;
+});
+
+const deviceAnalysisPreRoll = computed<{ supported: boolean; key: string; params: Record<string, unknown> } | null>(() => {
+    if (!isDeviceAnalysis.value || !hasResult.value) {
+        return null;
+    }
+    const r = result.value;
+    const supported = r.preRollSupported === true;
+    const seconds = typeof r.preRollSeconds === 'number' && r.preRollSeconds > 0 ? r.preRollSeconds : 120;
+    const maxEvents = typeof r.preRollMaxEvents === 'number' && r.preRollMaxEvents > 0 ? r.preRollMaxEvents : 500;
+    const events = typeof r.preRollEventCount === 'number' ? r.preRollEventCount : 0;
+    const dropped = typeof r.preRollDropped === 'number' ? r.preRollDropped : 0;
+    return {
+        supported,
+        key: supported
+            ? 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_SUMMARY_NOTE'
+            : 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_NOT_SUPPORTED',
+        params: { seconds, maxEvents, events, dropped }
+    };
 });
 
 const genericResult = computed<Record<string, unknown> | null>(() => {
@@ -568,8 +601,13 @@ const resultVisible = computed(() => {
             <div class="doctor-run-meta">
                 <span data-run-device>{{ deviceLabel }}</span>
                 <span v-if="startedAtText" data-run-started>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.STARTED_AT', { time: startedAtText }) }}</span>
+                <span v-else-if="createdAtText" data-run-created>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.REQUESTED_AT', { time: createdAtText }) }}</span>
             </div>
         </header>
+
+        <p v-if="isPreparing" class="settings-info-text doctor-run-preparing" role="status" data-run-preparing>
+            {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.PREPARING_BANNER') }}
+        </p>
 
         <div v-if="isActive" class="doctor-run-timing">
             <span class="doctor-run-countdown" aria-hidden="true" data-run-countdown>
@@ -906,6 +944,14 @@ const resultVisible = computed(() => {
             </template>
 
             <template v-else-if="isDeviceAnalysis">
+                <p
+                    v-if="!isActive && !props.run.startedAt && props.run.state === 'COMPLETED'"
+                    class="settings-info-text"
+                    role="note"
+                    data-run-device-analysis-ended-before-running
+                >
+                    {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.BANNER_ENDED_BEFORE_RUNNING') }}
+                </p>
                 <dl v-if="deviceAnalysisSummaryFields.length > 0" class="doctor-run-dl">
                     <div v-for="field in deviceAnalysisSummaryFields" :key="field.key" class="doctor-run-dl-row">
                         <dt>{{ i18n.t(field.key) }}</dt>
@@ -913,19 +959,14 @@ const resultVisible = computed(() => {
                     </div>
                 </dl>
                 <p
-                    v-if="result.preRollSupported === false"
+                    v-if="deviceAnalysisPreRoll"
                     class="settings-info-text"
                     role="note"
-                    data-run-device-analysis-preroll
+                    :data-run-device-analysis-preroll="deviceAnalysisPreRoll.supported ? 'supported' : 'unsupported'"
                 >
-                    {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_UNSUPPORTED', {
-                        reason: i18n.t(deviceAnalysisPreRollReasonKey(
-                            typeof result.preRollReason === 'string' ? result.preRollReason : null
-                        )),
-                        seconds: typeof result.preRollSeconds === 'number' ? result.preRollSeconds : 120
-                    }) }}
+                    {{ i18n.t(deviceAnalysisPreRoll.key, deviceAnalysisPreRoll.params) }}
                 </p>
-                <p v-else-if="!hasResult" class="settings-info-text" data-run-device-analysis-pending>
+                <p v-if="!hasResult" class="settings-info-text" data-run-device-analysis-pending>
                     {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.TIMELINE_PENDING') }}
                 </p>
             </template>

@@ -106,6 +106,9 @@ describe('Device analysis i18n coverage', () => {
         ['ACTIVE', 'ENDED', 'EXPIRED', 'UNKNOWN'].forEach((status) => {
             dynamicKeys.push('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.STATUS_' + status);
         });
+        ['DNS', 'PATTERN', 'HTTPS', 'PF', 'UNKNOWN'].forEach((layer) => {
+            dynamicKeys.push('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.LAYER_' + layer);
+        });
         ['MANUAL', 'EXPIRED', 'RUN_END', 'RUN_CANCEL', 'RUN_EXPIRE', 'RESTART', 'RUN_FAILED'].forEach((reason) => {
             dynamicKeys.push('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.END_REASON_' + reason);
         });

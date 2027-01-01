@@ -4,6 +4,7 @@ import { settingsContextKey } from '../../context';
 import {
     DiagnosticToolsService,
     formatDiagnosticTime,
+    isDeviceAnalysisPreparing,
     isDiagnosticActiveState,
     type DiagnosticRun
 } from '../../services/diagnosticTools';
@@ -61,6 +62,9 @@ const indicatorText = computed(() => {
     }
     const time = formatDiagnosticTime(firstEndsAt.value, locale.value);
     if (runs.value.length === 1) {
+        if (isDeviceAnalysisPreparing(runs.value[0].tool, runs.value[0].state)) {
+            return i18n.t('ADMINCONSOLE.DIAGNOSTICS.HEADER.ACTIVE_PREPARING', { time });
+        }
         return i18n.t('ADMINCONSOLE.DIAGNOSTICS.HEADER.ACTIVE_RUNS', { time });
     }
     return i18n.t('ADMINCONSOLE.DIAGNOSTICS.HEADER.ACTIVE_RUNS_COUNT', {
