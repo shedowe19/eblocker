@@ -180,7 +180,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if prepared != nil {
-		p.emitQuic(eventClientIP, sni, "blocked", latencySince(started))
+		p.emitQuic(eventClientIP, sni, classifyPreparedResponseDecision(prepared), latencySince(started))
 		p.writePreparedOrAbort(w, r.Method, authorityHost, prepared)
 		return
 	}
@@ -255,6 +255,60 @@ func (p *Proxy) applyREQMODDecision(original *HTTPRequestMessage, decision *ICAP
 	default:
 		return nil, nil, fmt.Errorf("unknown decision")
 	}
+}
+
+// classifyPreparedResponseDecision derives the QUIC event decision from an
+// ICAP REQMOD prepared/modified response. It is instrumentation-only: the
+// response written to the client is never changed.
+//
+// A normal allowed GET fulfilled by UpstreamTlsForwarderProcessor arrives as
+// an ICAP prepared origin response (e.g. HTTP 200 with origin headers/body)
+// and must be recorded as "allowed", not "blocked". eBlocker block, redirect
+// and no-content substitutes are recognized by the generated response
+// artifacts actually available in ICAP:
+//   - 307 Temporary Redirect to about:blank (blocked subresource), empty body
+//   - 303 See Other redirect without Content-Type (eBlocker block/redirect page)
+//   - 204 No Content with Access-Control-Allow-Origin: * (no-content abort)
+//   - 200 empty text/html; charset=utf-8 or text/css (blocked iframe/stylesheet)
+//   - 200 image/svg+xml eBlocker one-pixel redirect SVG (blocked document/legacy)
+//
+// Everything else (origin responses prepared by the TLS forwarder or another
+// allowed upstream response) is recorded as "allowed". Unknown eBlocker
+// substitutes such as surrogates are delivered content and are treated as
+// allowed responses. The classifier only inspects status, headers and body in
+// memory; nothing from the response is copied into events or logs.
+func classifyPreparedResponseDecision(prepared *preparedHTTPResponse) string {
+	if prepared == nil {
+		return "allowed"
+	}
+	contentType := strings.ToLower(strings.TrimSpace(prepared.headers.Get("Content-Type")))
+	location := strings.TrimSpace(prepared.headers.Get("Location"))
+	body := prepared.body
+	switch prepared.status {
+	case http.StatusTemporaryRedirect:
+		if len(body) == 0 && strings.EqualFold(location, "about:blank") {
+			return "blocked"
+		}
+	case http.StatusSeeOther:
+		if len(body) == 0 && location != "" && contentType == "" {
+			return "blocked"
+		}
+	case http.StatusNoContent:
+		if len(body) == 0 && strings.TrimSpace(prepared.headers.Get("Access-Control-Allow-Origin")) == "*" {
+			return "blocked"
+		}
+	case http.StatusOK:
+		if len(body) == 0 && (contentType == "text/html; charset=utf-8" || contentType == "text/css") {
+			return "blocked"
+		}
+		if strings.HasPrefix(contentType, "image/svg+xml") &&
+			bytes.Contains(body, []byte("onload=\"redirect();\"")) &&
+			bytes.Contains(body, []byte("document.location =")) &&
+			bytes.Contains(body, []byte("/redirect/prepare?url=")) {
+			return "blocked"
+		}
+	}
+	return "allowed"
 }
 
 func (p *Proxy) writePreparedOrAbort(w http.ResponseWriter, method, host string, prepared *preparedHTTPResponse) {
