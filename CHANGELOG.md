@@ -11,6 +11,92 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Developer statistics hub backend P1 round 3 review fixes (PR #157):**
+  `filter.stats.days` retention is mirrored raw without clamping (matching
+  `FilterStatisticsService.deleteOldCounters`) so configured `0`/negative
+  values place the cutoff at start of today/future and device-filtered
+  since-boot filter totals always use the partial/global fallback markers
+  instead of marking a truncated retained subset as `measured`; when
+  `totalStats.begin` is null, since-boot items use the boot reference/kind
+  (`bootTime`, `boot`) instead of a null `lastReset` reference. Adds
+  regression tests for raw retention `0`, `-1`, `1` and default `7` days
+  (measured boundary vs fallback) and null-reset reference for firewall and
+  overview; docs and api-contract updated.
+- **Developer statistics hub backend P1 round 2 review fixes (PR #157):**
+  device-filtered since-boot filter totals are now retention-aware: the
+  per-device recomputation from `lastReset` is only reported
+  `measured`/`lastReset` when `lastReset` lies within the
+  `filter.stats.days` retention cutoff (start of day minus retention days,
+  mirroring counter pruning); if `lastReset` predates the cutoff (or the scan
+  fails/no device IP exists), the retained subset is never shown as measured
+  — global totals remain with `partial`/`device_filter_partial`,
+  `filter.total` partial, and `deviceFilter.partial:true`,
+  `precision:"partial"`, `unfilteredFields` for
+  `sinceBoot:firewall.total.queries|blocked` (same for the overview
+  since-boot strip). Overview DNS KPI comparisons (`dns.queries`,
+  `dns.timeouts`) now propagate resolver compare-source failures/limitations
+  (`unavailable/source_unavailable` or `unavailable/no_time_resolution`) to
+  match the DNS endpoint instead of reporting `insufficientData/no_data`.
+  Adds a DST `sameTimeLastWeek` (25 h compare across spring-forward,
+  231/240 points at 375 s) test to `StatisticsDnsWindowTest`, plus retention
+  cutoff/boundary and overview compare-failure regression tests; docs and
+  api-contract wording aligned.
+- **Developer statistics hub backend P1 round 1 review fixes (PR #157):**
+  DNS resolver buckets are now end-bounded and clipped to the requested
+  window/compare windows: final buckets crossing a window end get clipped
+  labels and exact aggregate-difference counts (latency/rating omitted on the
+  clipped point; unavailable exact clipping reports
+  `partial`/`no_time_resolution`), and effective bucket seconds consider the
+  longer of current/comparison windows (DST `sameTime*`) so every series and
+  compare series stays within 240 points; tests cover 15m/hour, 1h/day,
+  6h/day, 15m auto, custom unaligned ranges, boundary events, DST
+  sameTimeYesterday and sameTimeLastWeek. Firewall/overview domain totals and
+  since-boot recording counters now aggregate per unique domain via the same
+  `DomainAggregate` statuses as top domains (`domains.total == totalDomains`;
+  mixed DNS blocked/allowed across devices is `partiallyBlocked`). Overview
+  `dns.resolver` source/KPI status now uses the same resolver-status
+  aggregation as the DNS endpoint (measured plus missing/partial resolver →
+  `partial`/`partial_sources`; device filter overrides non-missing reason with
+  `unsupported_device_filter`). Firewall/overview since-boot filter totals
+  are device-filtered over `[lastReset, now)` using device IPs when possible;
+  fallback global totals are marked `partial`/`device_filter_partial` with
+  `deviceFilter.partial:true`, `precision:"partial"` and
+  `deviceFilter.unfilteredFields`; filter series points are clipped to the
+  requested bounds. VPN profile truncation uses a dedicated
+  `vpnProfilesTruncated` flag; DNS empty-window comparison returns
+  `insufficientData`/`no_data`; `TorController.hasControlConnection` is
+  `volatile`. New tests: `StatisticsDnsWindowTest` (7) plus 6 regression
+  tests in `StatisticsHubServiceTest` (targeted 46 tests / 0F / 0E); full
+  backend and UI suites rerun, config reference unchanged (449 keys).
+- **Developer statistics hub backend P1 (issue #95):** adds read-only
+  admin-console endpoints
+  `GET /api/adminconsole/developer/statistics/{overview,devices,dns,firewall,https,vpn-tor,system}`
+  registered before the static GET catch-all, gated by admin-console JWT and
+  active Developer Mode (`403 adminconsole.developer.error.inactive`), using
+  the shared F1 `AnalysisWindow` context (flat
+  `preset|from|to|compare|unit|deviceId` query, clamping, comparison window,
+  buckets, timezone, device validation) and echoing the effective context +
+  `sources:[{id,status,reason,captureStart}]` in every envelope. All subtabs
+  aggregate existing services only (DNS resolver/cache stats, filter
+  statistics, domain recorder, SSL failures, Tor/VPN status, system info,
+  service states, update status, recent events) with explicit
+  `measured|partial|missing` sources and reasons
+  (`no_data|source_unavailable|no_time_resolution|not_instrumented|not_window_scoped|unsupported_device_filter|device_filter_partial|window_too_short|missing_timestamps|occurrences_truncated|no_denominator`),
+  comparison deltas only when both windows have data (else
+  `insufficientData`/`unavailable` markers), a separate `scope:"sinceBoot"`
+  strip with references, honest partial/unsupported device filter handling,
+  bounded responses (≤240 points/series, bounded lists) and an in-process
+  10 s/64-entry LRU response cache keyed by endpoint + canonical context
+  query. Strict query validation rejects unknown/duplicate/control/malformed
+  query input (`400 adminconsole.statistics.error.invalidRequest`, F1
+  `invalidContext|invalidDevice|rangeUnavailable`) and oversized query/body
+  (`413 adminconsole.statistics.error.requestTooLarge`) with no raw
+  Jackson/500s; GET only. Adds unit/service/cache/controller/HTTP regression
+  tests (embedded Jetty with real auth/gating, route ordering, JSON shapes),
+  docs in `docs/DEVELOPER_MODE.md` and `docs/RUNBOOK.md`, and no new config
+  or Redis keys (configuration reference remains 449 keys); no UI changes in
+  this PR (Vue hub shell and P1.5 #96/P3 F4 extensions follow, contract in
+  implementation evidence `api-contract.md`).
 - **Diagnostics P0.5 device event recorder backend (F2, #97/#99):** adds
   `DeviceEventRecorder` (`common.recorder`) with immutable schema v1
   metadata-only events (allowlisted fields only: no URL paths/queries,

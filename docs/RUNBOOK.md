@@ -928,6 +928,85 @@ statistics and filter caches and are never touched by unrelated cleanup.
   `api-contract.md`; `/runs/{id}/events` is implemented in P0.5, while
   reserved endpoints (`/comparison`, `/exceptions`) are not registered yet.
 
+### Developer statistics hub backend (P1, issue #95)
+
+The read-only statistics hub endpoints
+`/api/adminconsole/developer/statistics/{overview,devices,dns,firewall,https,vpn-tor,system}`
+(present in `docs/DEVELOPER_MODE.md`) add no Redis keys and no configuration
+keys (`docs/configuration-reference.md` remains at 449 keys). They reuse
+existing services and require admin-console JWT plus active Developer Mode.
+
+* **Caching:** responses are cached in-process for 10 s per endpoint and
+  canonical context query (max 64 entries, LRU); a restart or waiting 10 s
+  yields fresh data. Cached responses are read-only and admin-scoped; no
+  cross-endpoint or cross-device-filter entries are shared. If a panel looks
+  stale after changing source data, wait for the TTL or request a different
+  context.
+* **Source limits / honest markers:** DNS resolver statistics come from
+  `DnsStatisticsService` (`dns.server.stats.days`, default 1 day retention)
+  and can therefore be missing (`missing`/`no_data`) for ranges older than
+  its retention even when the analysis capture start is 7 days; comparison
+  windows that would require more than 8000 bucket iterations or explicit
+  units exceeding 240 points are marked `partial`/`no_time_resolution` and
+  series are capped at 240 points. DNS buckets are end-bounded: when the
+  final interval bucket crosses a window/compare end (coarse explicit unit,
+  unaligned custom range), the point end is clipped and counts come from
+  exact aggregate-difference counts for the tail (latency/rating omitted on
+  that point); if the difference cannot be computed the fetch reports
+  `partial`/`no_time_resolution` instead of contaminated values. Effective
+  bucket seconds consider the longer of current and comparison windows
+  (DST sameTime* comparison, including the 25 h sameTimeLastWeek compare
+  window across spring-forward), keeping both within 240 points. Overview
+  DNS KPI comparisons propagate resolver compare-source failures/limitations
+  (`unavailable/source_unavailable` or `unavailable/no_time_resolution`),
+  matching the DNS endpoint. DNS cache counters are a snapshot of the
+  CoreDNS cachestats window (`not_window_scoped`, comparison
+  `insufficientData`), while restarts/flushes/last restart/last flush appear
+  in the `sinceBoot` strip.
+* **Firewall/HTTPS markers:** `FilterStatisticsService` provides
+  minute-resolution window totals and series (bins clipped to the requested
+  window); `DomainRequestRecorder` aggregates per-domain counters over the
+  whole recording range without a time axis, so domain totals/top domains
+  are `partial`/`no_time_resolution` until #97. Domain totals/top domains
+  are deduplicated per unique domain across devices (`domains.total ==
+  totalDomains`; mixed DNS blocked/allowed across devices is
+  `partiallyBlocked`). With a device filter, since-boot filter totals are
+  recomputed for the device IPs from the filter-total reset timestamp only
+  when that reset lies within the `filter.stats.days` retention cutoff
+  (default 7 days, same start-of-day cutoff as counter pruning, using the
+  raw configured value without clamping; `0` puts the cutoff at start of
+  today and negative values put it in the future, so they always fall
+  back); a reset older than retention cannot be reconstructed because
+  per-IP counters are pruned while global totals persist. A missing/null
+  total reset timestamp uses the boot reference/kind (`bootTime`, `boot`). If the reset predates the cutoff or the
+  scan fails, global totals are still shown but marked
+  `partial`/`device_filter_partial` with `deviceFilter.partial:true` and
+  `deviceFilter.unfilteredFields` naming `sinceBoot:firewall.total.queries`
+  and `sinceBoot:firewall.total.blocked` (overview behaves the same). SSL failures are windowed by stored occurrences (capped at 32
+  per connection; `occurrences_truncated` marker) with categories from the
+  #101 mapping; untimed connections are counted separately
+  (`missing_timestamps`). Device filters on HTTPS/VPN-Tor are partial
+  (`device_filter_partial`); DNS/System filters are unsupported and echoed
+  as `unsupported_device_filter`.
+* **Tor/VPN/System:** Tor telemetry beyond the existing control-connection
+  boolean, routed device flags and exit-node country setting is marked
+  `missing`/`not_instrumented` until P3 F4; the hub only reads the existing
+  `TorController.isControlConnectionAvailable()` value (backed by a
+  `volatile` field for cross-thread visibility) and opens no connection.
+  VPN profile truncation is reported separately via `vpnProfilesTruncated`
+  while `routedDevicesTruncated` only covers the routed-device list. System is a bounded snapshot (`comparison` unavailable,
+  `no_time_series`); events expose only type/timestamp (no event details),
+  service states come from the existing developer service helper and are
+  marked `missing`/`source_unavailable` if the helper fails.
+* **Checks:** `GET` endpoints only; strict query validation returns 400
+  `adminconsole.statistics.error.invalidRequest` (or F1 context/device/range
+  keys); oversized query/body returns 413. Verify with an admin-console JWT
+  (never commit tokens) e.g. `curl -fsS -H "Authorization: Bearer <admin-jwt>"
+  https://<eblocker>/api/adminconsole/developer/statistics/overview?preset=1h`;
+  inactive Developer Mode returns 403. Responses/logs contain no domains in
+  logs and no URL/header/content payloads; event details are omitted. No
+  shell scripts changed; `bash -n` checks are not required for this change.
+
 ## 8. Troubleshooting
 
 ### Tor

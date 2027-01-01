@@ -208,6 +208,7 @@ class DiagnosticToolsHttpTest {
                 mock(DomainRecorderController.class),
                 mock(DoctorController.class),
                 controller,
+                mock(org.eblocker.server.http.controller.StatisticsController.class),
                 mock(WireGuardServerController.class));
         connector = server.getWebServer().bindHttp(0);
         port = connector.getLocalPort();

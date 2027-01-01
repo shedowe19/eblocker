@@ -72,6 +72,7 @@ import org.eblocker.server.http.controller.RedirectController;
 import org.eblocker.server.http.controller.ReminderController;
 import org.eblocker.server.http.controller.RestoreFromBackupController;
 import org.eblocker.server.http.controller.SSLController;
+import org.eblocker.server.http.controller.StatisticsController;
 import org.eblocker.server.http.controller.SettingsController;
 import org.eblocker.server.http.controller.SetupWizardController;
 import org.eblocker.server.http.controller.SplashController;
@@ -201,6 +202,7 @@ public class EblockerHttpsServer implements Preprocessor {
     private final DomainRecorderController domainRecorderController;
     private final DoctorController doctorController;
     private final DiagnosticToolsController diagnosticToolsController;
+    private final StatisticsController statisticsController;
     private final WireGuardServerController wireGuardServerController;
     private WireGuardProviderController wireGuardProviderController;
     private final FatalErrorHandler fatalErrorHandler;
@@ -329,6 +331,7 @@ public class EblockerHttpsServer implements Preprocessor {
                                DomainRecorderController domainRecorderController,
                                DoctorController doctorController,
                                DiagnosticToolsController diagnosticToolsController,
+                               StatisticsController statisticsController,
                                WireGuardServerController wireGuardServerController
     ) {
         this(httpPort,
@@ -396,6 +399,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 domainRecorderController,
                 doctorController,
                 diagnosticToolsController,
+                statisticsController,
                 wireGuardServerController,
                 FatalErrorHandler.noOp());
     }
@@ -542,6 +546,7 @@ public class EblockerHttpsServer implements Preprocessor {
                                DomainRecorderController domainRecorderController,
                                DoctorController doctorController,
                                DiagnosticToolsController diagnosticToolsController,
+                               StatisticsController statisticsController,
                                WireGuardServerController wireGuardServerController,
                                WireGuardProviderController wireGuardProviderController,
                                FatalErrorHandler fatalErrorHandler
@@ -642,6 +647,7 @@ public class EblockerHttpsServer implements Preprocessor {
         this.blockerController = blockerController;
         this.doctorController = doctorController;
         this.diagnosticToolsController = diagnosticToolsController;
+        this.statisticsController = statisticsController;
 
         this.domainRecorderController = domainRecorderController;
 
@@ -732,6 +738,7 @@ public class EblockerHttpsServer implements Preprocessor {
                                DomainRecorderController domainRecorderController,
                                DoctorController doctorController,
                                DiagnosticToolsController diagnosticToolsController,
+                               StatisticsController statisticsController,
                                WireGuardServerController wireGuardServerController,
                                FatalErrorHandler fatalErrorHandler
     ) {
@@ -752,7 +759,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 mobileDnsCheckController, tosController, filterStatisticsController, configBackupController,
                 customDomainFilterConfigController, centralDomainRuleController, tasksController,
                 connectionCheckController, blockerController, domainRecorderController, doctorController,
-                diagnosticToolsController, wireGuardServerController, null, fatalErrorHandler);
+                diagnosticToolsController, statisticsController, wireGuardServerController, null, fatalErrorHandler);
     }
 
     WebServer getWebServer() {
@@ -953,6 +960,7 @@ public class EblockerHttpsServer implements Preprocessor {
         addConnectionCheckRoutes();
         addBlockerRoutes();
         addDiagnosticToolsRoutes();
+        addStatisticsRoutes();
 
         // This must be the last route (catch all):
         server
@@ -1003,6 +1011,37 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/diagnostic-tools/audit", diagnosticToolsController)
                 .action("getAudit", HttpMethod.GET)
                 .name("adminconsole.diagnosticTools.audit.route");
+    }
+
+    private void addStatisticsRoutes() {
+        server
+                .uri("/api/adminconsole/developer/statistics/overview", statisticsController)
+                .action("getOverview", HttpMethod.GET)
+                .name("adminconsole.statistics.overview.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/devices", statisticsController)
+                .action("getDevices", HttpMethod.GET)
+                .name("adminconsole.statistics.devices.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/dns", statisticsController)
+                .action("getDns", HttpMethod.GET)
+                .name("adminconsole.statistics.dns.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/firewall", statisticsController)
+                .action("getFirewall", HttpMethod.GET)
+                .name("adminconsole.statistics.firewall.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/https", statisticsController)
+                .action("getHttps", HttpMethod.GET)
+                .name("adminconsole.statistics.https.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/vpn-tor", statisticsController)
+                .action("getVpnTor", HttpMethod.GET)
+                .name("adminconsole.statistics.vpnTor.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/system", statisticsController)
+                .action("getSystem", HttpMethod.GET)
+                .name("adminconsole.statistics.system.route");
     }
 
     private void addVpnRoutes() {

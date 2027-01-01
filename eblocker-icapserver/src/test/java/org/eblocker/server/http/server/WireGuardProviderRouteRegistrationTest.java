@@ -165,6 +165,7 @@ class WireGuardProviderRouteRegistrationTest {
                 Mockito.mock(DomainRecorderController.class),
                 Mockito.mock(DoctorController.class),
                 Mockito.mock(DiagnosticToolsController.class),
+                Mockito.mock(org.eblocker.server.http.controller.StatisticsController.class),
                 Mockito.mock(WireGuardServerController.class),
                 providerController,
                 FatalErrorHandler.noOp());

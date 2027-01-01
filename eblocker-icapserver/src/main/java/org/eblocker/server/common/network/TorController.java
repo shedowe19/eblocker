@@ -73,7 +73,7 @@ public class TorController {
     private final DataSource dataSource;
     private final EblockerDnsServer dnsServer;
 
-    private boolean hasControlConnection = false;
+    private volatile boolean hasControlConnection = false;
     private boolean isCurrentlyChecking = false;
 
     private Set<String> currentExitNodeCountries; // a list of country names
@@ -239,6 +239,14 @@ public class TorController {
      */
     public Set<String> getCurrentExitNodeCountries() {
         return currentExitNodeCountries;
+    }
+
+    /**
+     * Best-effort read of the existing control-port connection state for
+     * read-only status surfaces. Does not open a connection or send commands.
+     */
+    public boolean isControlConnectionAvailable() {
+        return hasControlConnection;
     }
 
     /**
