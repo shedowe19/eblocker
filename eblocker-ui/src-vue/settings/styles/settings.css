@@ -4631,6 +4631,17 @@ pre.settings-eula-text {
     margin: 0;
 }
 
+.settings-statistics-cache-subtitle {
+    margin: 8px 0 0;
+}
+
+.settings-statistics-cache-window-compare {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
 .settings-statistics-window-domains h5 {
     margin: 8px 0 0;
 }

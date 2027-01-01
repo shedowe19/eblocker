@@ -11,6 +11,22 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Windowed DNS cache statistics UI (#96):** the Developer-Mode Statistics
+  hub DNS subtab now renders the additive `cache.windowCounters` model:
+  window and comparison hits/misses/lookups/hit rate with deltas only when
+  both windows have measured data, hit rates only with a known denominator
+  (`missing`/`no_denominator` otherwise), bin resolution/flush/retention
+  metadata (1-minute bins, 5 s flush, 24 h retention), coverage/bin-range
+  details, and explicit markers for `boundary_partial`, `coverage_partial`,
+  `retention_truncated`, empty `no_data`, `source_unavailable` and the
+  legacy/old-CoreDNS fallback (`no_time_bins`/`no_time_dimension`). The
+  legacy cumulative cache snapshot and since-boot items stay visible and
+  are relabelled when windowed values are present; the previous
+  unconditional no-time-dimension wording is replaced by the honest
+  old-CoreDNS fallback note. Adds DE/EN i18n keys (parity), reason/source
+  labels (`no_time_bins`, `boundary_partial`, `coverage_partial`,
+  `retention_truncated`, `dns.cache.window`), Vitest coverage for all
+  cache-window states, and Playwright mocked DNS evidence (EN 1280, DE 390).
 - **Windowed DNS cache hits/misses and hit rate (#96):** CoreDNS
   `cachestats` now accumulates unpublished hit/miss deltas per UTC minute
   bin in memory and flushes them every 5 s to the additive Redis hash
@@ -37,7 +53,8 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `binsStatus:"missing"`/`binsReason:"no_time_bins"`, comparison
   `insufficientData/not_window_scoped`). Legacy cache snapshot fields and
   `sinceBoot` restarts/flushes/lastRestart/lastFlush stay byte-compatible;
-  no new config keys (reference stays 455), no UI changes. Tests: Go
+  no new config keys (reference stays 455); the DNS subtab UI rendering is
+  covered by the UI follow-up entry above. Tests: Go
   cachestats bin accumulation/flush/reset/restart/retention/bounds/clock/
   Redis-error/concurrency tests + `go vet`/`go test`; Java
   `JedisDnsDataSource`/`DnsStatisticsService`/hub window clipping/comparison/
