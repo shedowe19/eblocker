@@ -35,7 +35,40 @@ const QUIET_NETWORK_CLEAR_PREFIXES = [
 ];
 const INSTALL_PROGRESS_PREFIXES = ['Get:', 'Preparing to unpack', 'Unpacking ', 'Setting up '];
 
-export interface UpdateStatus {
+export const QUIET_UPDATE_MIN = 1;
+export const QUIET_UPDATE_MAX = 86400;
+export const QUIET_UPDATE_DEFAULTS: QuietUpdateSettings = {
+    enabled: true,
+    maxWait: 900,
+    quietWindow: 30,
+    interval: 5,
+    thresholdKib: 8
+};
+
+export interface QuietUpdateSettings {
+    enabled: boolean;
+    maxWait: number;
+    quietWindow: number;
+    interval: number;
+    thresholdKib: number;
+}
+
+export interface QuietUpdateConfig {
+    quietUpdateEnabled?: boolean;
+    quietUpdateMaxWait?: number;
+    quietUpdateWindow?: number;
+    quietUpdateInterval?: number;
+    quietUpdateThresholdKib?: number;
+}
+
+export interface AutomaticUpdateConfig extends QuietUpdateConfig {
+    beginHour: number;
+    beginMin: number;
+    endHour: number;
+    endMin: number;
+}
+
+export interface UpdateStatus extends QuietUpdateConfig {
     updating?: boolean;
     recovering?: boolean;
     checking?: boolean;
@@ -55,6 +88,43 @@ export interface UpdateStatus {
     endHour?: number;
     endMin?: number;
     [key: string]: unknown;
+}
+
+function effectiveInteger(value: unknown, fallback: number): number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= QUIET_UPDATE_MIN && value <= QUIET_UPDATE_MAX
+        ? value
+        : fallback;
+}
+
+export function getQuietUpdateSettings(status: Record<string, unknown> | undefined, fallback: QuietUpdateSettings = QUIET_UPDATE_DEFAULTS): QuietUpdateSettings {
+    if (!status) {
+        return { ...fallback };
+    }
+    return {
+        enabled: typeof status.quietUpdateEnabled === 'boolean' ? status.quietUpdateEnabled : fallback.enabled,
+        maxWait: effectiveInteger(status.quietUpdateMaxWait, fallback.maxWait),
+        quietWindow: effectiveInteger(status.quietUpdateWindow, fallback.quietWindow),
+        interval: effectiveInteger(status.quietUpdateInterval, fallback.interval),
+        thresholdKib: effectiveInteger(status.quietUpdateThresholdKib, fallback.thresholdKib)
+    };
+}
+
+export function isValidQuietUpdateValue(value: unknown): boolean {
+    return typeof value === 'number' && Number.isInteger(value) && value >= QUIET_UPDATE_MIN && value <= QUIET_UPDATE_MAX;
+}
+
+export function validateQuietUpdateValues(values: {
+    maxWait: unknown;
+    quietWindow: unknown;
+    interval: unknown;
+    thresholdKib: unknown;
+}): Record<'maxWait' | 'quietWindow' | 'interval' | 'thresholdKib', boolean> {
+    return {
+        maxWait: isValidQuietUpdateValue(values.maxWait),
+        quietWindow: isValidQuietUpdateValue(values.quietWindow),
+        interval: isValidQuietUpdateValue(values.interval),
+        thresholdKib: isValidQuietUpdateValue(values.thresholdKib)
+    };
 }
 
 export interface UpdatingStatusView {
@@ -89,7 +159,7 @@ export class UpdateService {
         return this.api.post(PATH + 'automaticUpdatesStatus', { automaticUpdatesActivated: status });
     }
 
-    setAutoUpdateConfig(config: { beginHour: number; beginMin: number; endHour: number; endMin: number }): Promise<ApiResponse<unknown>> {
+    setAutoUpdateConfig(config: AutomaticUpdateConfig): Promise<ApiResponse<UpdateStatus>> {
         return this.api.post(PATH + 'automaticUpdatesConfig', config);
     }
 
