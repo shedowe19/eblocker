@@ -1110,9 +1110,10 @@ every state change is reconciled from `GET /status` and `GET /profiles`.
   Developer Mode deactivation, factory reset and boot without Developer
   Mode wipe provider profiles/state/runtime/routes/Squid ACLs/resolvers;
   boot with `enabled=true` re-runs the start flow. v7 backup restore
-  quiesces/wipes the provider and restores profiles/active intent (see
-  backup contract below); `includeKeys=false` leaves the provider disabled
-  with `NO_PASSWORD_WIREGUARD_PROVIDER_NOT_IMPORTED`. Device assignment
+  quiesces/wipes the provider and restores persisted profiles/enabled
+  intent (see backup contract below); `includeKeys=false` leaves the
+  provider disabled with `NO_PASSWORD_WIREGUARD_PROVIDER_NOT_IMPORTED`.
+  Device assignment
   exclusivity with Tor/VPN Connect is unchanged, and generator rules
   defensively exclude conflicting devices.
 * **Deferred to follow-up:** VM106 live dual-stack/kill-switch/switch/
@@ -1128,9 +1129,11 @@ peers (ID/name/keys/allowedIp/allowedIp6/deviceId/allowLanAccess/tunnelMode/
 customAllowedIps) and peer ID sequence; provider state covers all profiles
 (ID/name/description/keys/addresses/DNS servers/`dnsMode`/MTU/routing mode/
 custom CIDRs/killSwitch/`acceptDnsLeak`/deviceIds/peers with public key,
-endpoint, port, keepalive and PSK), enabled/active profile intent and profile
-ID sequence. All private/preshared keys use `@JsonEncrypt` and are encrypted
-with the backup password (AES-256-GCM); export without a `CryptoService`
+endpoint, port, keepalive and PSK), persisted enabled-profile intent
+(`enabledProfileId`) and profile ID sequence; runtime-only `activeProfileId`
+and `runtimeState` are not exported. All private/preshared keys use
+`@JsonEncrypt` and are encrypted with the backup password (AES-256-GCM);
+export without a `CryptoService`
 fails closed (`EncryptionUnavailableException`), so plaintext secrets never
 reach a v7 archive. Runtime files (`wg0.conf`, `wg1.conf`, ip rules/routes)
 are never exported.

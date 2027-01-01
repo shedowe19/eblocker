@@ -174,6 +174,13 @@ class WireGuardProviderValidatorTest {
     }
 
     @Test
+    void rejectsTrailingTokensAfterProfileJson() {
+        assertTrue(errorCodes(errorsFor(minimalJson("") + " trailing", null)).contains("invalid_json"));
+        assertTrue(errorCodes(errorsFor(minimalJson("") + "{}", null)).contains("invalid_json"));
+        assertTrue(errorCodes(errorsFor("{\"name\":\"Work\"} trailing", null)).contains("invalid_json"));
+    }
+
+    @Test
     void rejectsInvalidNamesAddressesDnsMtuRoutingAndLimits() {
         assertTrue(errorCodes(errorsFor("{\"name\":\" \",\"addresses\":[\"10.0.0.2/32\"],\"peers\":[{\"publicKey\":\""
                 + PEER_PUBLIC_KEY + "\",\"endpoint\":\"a.example\",\"port\":1}]}", null))

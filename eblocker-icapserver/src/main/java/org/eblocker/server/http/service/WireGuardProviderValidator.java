@@ -2,6 +2,7 @@ package org.eblocker.server.http.service;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eblocker.server.common.data.wireguard.Ipv4Cidr;
@@ -63,7 +64,8 @@ public final class WireGuardProviderValidator {
         JsonFactory factory = JsonFactory.builder()
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .build();
-        this.strictMapper = new ObjectMapper(factory);
+        this.strictMapper = new ObjectMapper(factory)
+                .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     }
 
     public static final class ParsedProfile {

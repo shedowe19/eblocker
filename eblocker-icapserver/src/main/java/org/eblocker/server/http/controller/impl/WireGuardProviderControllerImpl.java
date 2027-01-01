@@ -1,13 +1,14 @@
 package org.eblocker.server.http.controller.impl;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import org.eblocker.server.http.controller.WireGuardProviderController;
 import org.eblocker.server.http.model.WireGuardProviderClientConfigView;
-import org.eblocker.server.http.model.WireGuardProviderDevicesRequest;
-import org.eblocker.server.http.model.WireGuardProviderEnabledRequest;
 import org.eblocker.server.http.model.WireGuardProviderErrorResponse;
 import org.eblocker.server.http.model.WireGuardProviderImportResult;
 import org.eblocker.server.http.model.WireGuardProviderKeypairResponse;
@@ -26,7 +27,8 @@ import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.eblocker.server.http.web.exception.NotFoundException;
 
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -40,6 +42,8 @@ import java.util.Map;
 public class WireGuardProviderControllerImpl implements WireGuardProviderController {
 
     private static final int MAX_BODY_BYTES = 64 * 1024;
+    private static final String INVALID_REQUEST_KEY =
+            "adminconsole.developer.error.wireguardProviderInvalidRequest";
 
     private final DeveloperModeService developerModeService;
     private final WireGuardProviderService providerService;
@@ -174,12 +178,13 @@ public class WireGuardProviderControllerImpl implements WireGuardProviderControl
         if (isBodyTooLarge(request)) {
             return rejectTooLarge(response);
         }
-        WireGuardProviderRoutingRequest body = request.getBodyAs(WireGuardProviderRoutingRequest.class);
-        if (body == null) {
-            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
-        }
+        JsonNode body = readJsonObjectBody(request, INVALID_REQUEST_KEY);
+        WireGuardProviderRoutingRequest routingRequest = new WireGuardProviderRoutingRequest();
+        routingRequest.setRoutingMode(optionalText(body, "routingMode", INVALID_REQUEST_KEY));
+        routingRequest.setCustomAllowedIps(
+                optionalStringList(body, "customAllowedIps", INVALID_REQUEST_KEY));
         try {
-            return providerService.updateRouting(id, body);
+            return providerService.updateRouting(id, routingRequest);
         } catch (WireGuardProviderValidationException e) {
             return validationError(response, e);
         } catch (WireGuardProviderConflictException e) {
@@ -194,12 +199,11 @@ public class WireGuardProviderControllerImpl implements WireGuardProviderControl
         if (isBodyTooLarge(request)) {
             return rejectTooLarge(response);
         }
-        WireGuardProviderDevicesRequest body = request.getBodyAs(WireGuardProviderDevicesRequest.class);
-        if (body == null) {
-            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
-        }
+        JsonNode body = readJsonObjectBody(request, INVALID_REQUEST_KEY);
+        List<String> deviceIds = optionalStringList(body, "deviceIds", INVALID_REQUEST_KEY);
+        boolean force = optionalBoolean(body, "force", false, INVALID_REQUEST_KEY);
         try {
-            return providerService.setDevices(id, body.getDeviceIds(), body.isForce());
+            return providerService.setDevices(id, deviceIds, force);
         } catch (WireGuardProviderValidationException e) {
             return validationError(response, e);
         } catch (WireGuardProviderConflictException e) {
@@ -214,12 +218,10 @@ public class WireGuardProviderControllerImpl implements WireGuardProviderControl
         if (isBodyTooLarge(request)) {
             return rejectTooLarge(response);
         }
-        WireGuardProviderEnabledRequest body = request.getBodyAs(WireGuardProviderEnabledRequest.class);
-        if (body == null || body.getEnabled() == null) {
-            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
-        }
+        JsonNode body = readJsonObjectBody(request, INVALID_REQUEST_KEY);
+        boolean enabled = requireBoolean(body, "enabled", INVALID_REQUEST_KEY);
         try {
-            if (Boolean.TRUE.equals(body.getEnabled())) {
+            if (enabled) {
                 return providerService.enableProfile(id);
             }
             return providerService.disableProfile(id);
@@ -289,6 +291,96 @@ public class WireGuardProviderControllerImpl implements WireGuardProviderControl
                 "profile_invalid", "adminconsole.developer.error.wireguardProviderInvalidProfile");
         error.setErrors(e.getErrors());
         return error;
+    }
+
+    private JsonNode readJsonObjectBody(Request request, String errorKey) {
+        JsonNode node = readJsonBody(request, errorKey);
+        if (!node.isObject()) {
+            throw new BadRequestException(errorKey);
+        }
+        return node;
+    }
+
+    private JsonNode readJsonBody(Request request, String errorKey) {
+        JsonNode node;
+        try {
+            byte[] body = bodyBytes(request);
+            if (body == null || body.length == 0) {
+                throw new BadRequestException(errorKey);
+            }
+            ObjectMapper mapper = request.getSerializer().getMapper();
+            node = mapper.reader()
+                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readTree(body);
+        } catch (BadRequestException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            throw new BadRequestException(errorKey, e);
+        }
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            throw new BadRequestException(errorKey);
+        }
+        return node;
+    }
+
+    private String optionalText(JsonNode body, String field, String errorKey) {
+        if (!body.has(field)) {
+            return null;
+        }
+        JsonNode node = body.get(field);
+        if (node.isNull()) {
+            return null;
+        }
+        if (!node.isTextual()) {
+            throw new BadRequestException(errorKey);
+        }
+        return node.textValue();
+    }
+
+    private boolean optionalBoolean(JsonNode body, String field, boolean defaultValue, String errorKey) {
+        if (!body.has(field)) {
+            return defaultValue;
+        }
+        JsonNode node = body.get(field);
+        if (node.isNull()) {
+            return defaultValue;
+        }
+        if (!node.isBoolean()) {
+            throw new BadRequestException(errorKey);
+        }
+        return node.booleanValue();
+    }
+
+    private boolean requireBoolean(JsonNode body, String field, String errorKey) {
+        if (!body.has(field)) {
+            throw new BadRequestException(errorKey);
+        }
+        JsonNode node = body.get(field);
+        if (node == null || node.isNull() || !node.isBoolean()) {
+            throw new BadRequestException(errorKey);
+        }
+        return node.booleanValue();
+    }
+
+    private List<String> optionalStringList(JsonNode body, String field, String errorKey) {
+        List<String> result = new ArrayList<>();
+        if (!body.has(field)) {
+            return result;
+        }
+        JsonNode node = body.get(field);
+        if (node.isNull()) {
+            return result;
+        }
+        if (!node.isArray()) {
+            throw new BadRequestException(errorKey);
+        }
+        for (JsonNode element : node) {
+            if (element == null || !element.isTextual() || element.textValue() == null) {
+                throw new BadRequestException(errorKey);
+            }
+            result.add(element.textValue());
+        }
+        return result;
     }
 
     private byte[] bodyBytes(Request request) {

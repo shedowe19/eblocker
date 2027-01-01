@@ -292,4 +292,47 @@ class WireGuardProviderControllerImplTest {
         ArgumentCaptor<Request> ignored = ArgumentCaptor.forClass(Request.class);
         verify(providerService).renderQrPng(7);
     }
+
+    @Test
+    void bodyEndpointsRejectMalformedTrailingNonObjectAndWrongTypedJson() {
+        String[] routingBodies = {"{bad", "[]", "\"true\"", "null", "",
+                "{\"routingMode\":\"LAN_ONLY\"} trailing",
+                "{\"routingMode\":123}",
+                "{\"customAllowedIps\":\"not-an-array\"}",
+                "{\"customAllowedIps\":[\"ok\",1]}"};
+        for (String body : routingBodies) {
+            assertProviderInvalidRequest(() -> controller.updateRouting(
+                    request(body, HttpMethod.PUT, BASE + "/profiles/7/routing", "7"), new Response()), body);
+        }
+
+        String[] devicesBodies = {"{bad", "[]", "\"true\"", "null", "",
+                "{\"deviceIds\":[\"dev1\"]} trailing",
+                "{\"deviceIds\":\"dev1\"}",
+                "{\"deviceIds\":[1]}",
+                "{\"force\":\"true\"}",
+                "{\"force\":1}"};
+        for (String body : devicesBodies) {
+            assertProviderInvalidRequest(() -> controller.setDevices(
+                    request(body, HttpMethod.PUT, BASE + "/profiles/7/devices", "7"), new Response()), body);
+        }
+
+        String[] enabledBodies = {"{bad", "[]", "\"true\"", "null", "",
+                "{\"enabled\":true} trailing",
+                "{}",
+                "{\"enabled\":\"true\"}",
+                "{\"enabled\":1}",
+                "{\"enabled\":[]}",
+                "{\"enabled\":null}"};
+        for (String body : enabledBodies) {
+            assertProviderInvalidRequest(() -> controller.setEnabled(
+                    request(body, HttpMethod.PUT, BASE + "/profiles/7/enabled", "7"), new Response()), body);
+        }
+        verifyNoInteractions(providerService);
+    }
+
+    private void assertProviderInvalidRequest(org.junit.jupiter.api.function.Executable call, String body) {
+        BadRequestException exception = assertThrows(BadRequestException.class, call, body);
+        assertEquals("adminconsole.developer.error.wireguardProviderInvalidRequest",
+                exception.getMessage(), body);
+    }
 }
