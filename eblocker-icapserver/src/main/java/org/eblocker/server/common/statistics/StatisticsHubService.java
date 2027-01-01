@@ -1747,7 +1747,6 @@ public class StatisticsHubService {
                                                                  StatisticsEnvelope.Comparison comparison) {
         StatisticsEnvelope.Series series = new StatisticsEnvelope.Series();
         series.id = "https.failures";
-        series.labelKey = "ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.SERIES.FAILURES";
         series.unit = "count";
         series.scope = AnalysisContext.SCOPE_WINDOW;
         series.captureStart = iso(ssl.captureStart != null ? ssl.captureStart : context.getCaptureStart());
