@@ -250,10 +250,12 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   peers with IDs/names/keys/IPv4/IPv6/routing/LAN/device assignment and the
   peer ID sequence) and the provider state (all profiles incl. addresses,
   DNS servers/`dnsMode`/`acceptDnsLeak`, MTU, routing mode/custom CIDRs,
-  kill-switch, device IDs, peers with endpoint/keepalive/PSK, enabled/active
-  profile intent and profile ID sequence). All WireGuard private/preshared
-  keys and the server private key are encrypted with the backup password
-  (`@JsonEncrypt` + AES-256-GCM); no plaintext key appears in a v7 archive.
+  kill-switch, device IDs, peers with endpoint/keepalive/PSK, persisted
+  enabled-profile intent (`enabledProfileId`) and profile ID sequence;
+  runtime-only `activeProfileId`/`runtimeState` are not exported). All
+  WireGuard private/preshared keys and the server private key are encrypted
+  with the backup password (`@JsonEncrypt` + AES-256-GCM); no plaintext key
+  appears in a v7 archive.
   Restore first quiesces and wipes the running server/provider (stop `wg0`/
   `wg1`, clear helper config/keys, tables/rules/guard marks, DNS resolvers,
   Squid ACLs, firewall) and validates profiles/CIDRs/keys, device existence,
@@ -982,12 +984,15 @@ before sharing; share only through trusted support channels. Secrets
   wiped by the inactive backend teardown. Valid activation leaves the
   runtime unchanged.
 * **Fail-closed auth/binding reconciliation:** if an authorization or
-  peer-binding change fails while `wg0` is active, `wg0` is stopped (even if
-  the stop helper also fails) and the server transitions to
-  `AUS`/`enabled=false` with `lastError=authorization_reconcile_failed`
-  (mode file `AUS`, firewall/DNS cleared, provider coexistence unblocked).
-  Re-apply the desired mode to restart with the authorized peer set; check
-  `GET /status` and `authorization/devices` afterward.
+  peer-binding change fails while `wg0` is active, the backend attempts to
+  stop `wg0` and sets server state, mode file, firewall and DNS fail-closed
+  to `AUS`/`enabled=false` with `lastError=authorization_reconcile_failed`
+  (provider coexistence unblocked), even if the stop helper also fails. If
+  the stop helper fails, `wg0` may remain present/unresponsive and must be
+  stopped with the helper (`wireguard-server-control stop`) before
+  re-applying the desired mode; otherwise re-apply the desired mode to
+  restart with the authorized peer set and check `GET /status` and
+  `authorization/devices` afterward.
 * **Mode switch/start races:** LITE<->FULL reconciles target-mode peers
   before writing the interface config so `wg-quick@wg0` restarts with new
   Address/MTU/ULA; start/restore and switches re-check the authorization peer

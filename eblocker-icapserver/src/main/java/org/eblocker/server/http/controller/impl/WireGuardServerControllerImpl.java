@@ -1,5 +1,6 @@
 package org.eblocker.server.http.controller.impl;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -86,7 +87,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     @Override
     public Object setMode(Request request, Response response) {
         requireActive();
-        WireGuardModeRequest body = readBody(request, WireGuardModeRequest.class,
+        WireGuardModeRequest body = readJsonBodyAs(request, WireGuardModeRequest.class,
                 "adminconsole.developer.error.invalidRequest");
         if (body == null || body.getMode() == null || body.getMode().trim().isEmpty()) {
             throw new BadRequestException("adminconsole.developer.error.invalidRequest");
@@ -139,7 +140,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     public WireGuardEndpointConfig setEndpointConfig(Request request, Response response) {
         requireActive();
         requireLiteOrFullMode();
-        WireGuardEndpointConfig config = readBody(request, WireGuardEndpointConfig.class,
+        WireGuardEndpointConfig config = readJsonBodyAs(request, WireGuardEndpointConfig.class,
                 "adminconsole.developer.error.wireguardInvalidEndpoint");
         try {
             return clientConfigurationService.setEndpointConfig(config);
@@ -360,7 +361,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
             throw new NotFoundException("adminconsole.developer.error.wireguardRoutingUnavailable");
         }
         int id = parsePeerId(request);
-        WireGuardPeerRoutingRequest body = readBody(request, WireGuardPeerRoutingRequest.class,
+        WireGuardPeerRoutingRequest body = readJsonBodyAs(request, WireGuardPeerRoutingRequest.class,
                 "adminconsole.developer.error.invalidRequest");
         if (body == null || body.getTunnelMode() == null || body.getTunnelMode().trim().isEmpty()) {
             throw new BadRequestException("adminconsole.developer.error.invalidRequest");
@@ -447,10 +448,11 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
         return view;
     }
 
-    private <T> T readBody(Request request, Class<T> type, String errorKey) {
+    private <T> T readJsonBodyAs(Request request, Class<T> type, String errorKey) {
+        JsonNode node = readJsonObjectBody(request, errorKey);
         try {
-            return request.getBodyAs(type);
-        } catch (RuntimeException e) {
+            return request.getSerializer().getMapper().treeToValue(node, type);
+        } catch (JsonProcessingException | IllegalArgumentException e) {
             throw new BadRequestException(errorKey, e);
         }
     }

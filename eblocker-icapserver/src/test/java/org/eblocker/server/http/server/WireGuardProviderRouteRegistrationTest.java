@@ -10,8 +10,10 @@ import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
 import org.eblocker.server.http.controller.boot.SystemStatusController;
 import org.eblocker.server.http.controller.impl.WireGuardProviderControllerImpl;
 import org.eblocker.server.http.model.WireGuardProviderClientConfigView;
+import org.eblocker.server.http.model.WireGuardProviderImportResult;
 import org.eblocker.server.http.model.WireGuardProviderPreflightReport;
 import org.eblocker.server.http.model.WireGuardProviderProfileView;
+import org.eblocker.server.http.model.WireGuardProviderRoutingRequest;
 import org.eblocker.server.http.model.WireGuardProviderRoutingView;
 import org.eblocker.server.http.model.WireGuardProviderStatusView;
 import org.eblocker.server.http.security.AppContext;
@@ -23,6 +25,7 @@ import org.eblocker.server.http.security.TokenRevocationService;
 import org.eblocker.server.http.service.DeveloperConsoleService;
 import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.service.WireGuardProviderService;
+import org.eblocker.server.http.service.WireGuardProviderValidator;
 import org.eblocker.server.http.web.RouteMapping;
 import org.eblocker.server.http.web.WebServer;
 import org.junit.jupiter.api.AfterEach;
@@ -265,7 +268,129 @@ class WireGuardProviderRouteRegistrationTest {
         Mockito.verify(providerService).deleteProfile(1);
     }
 
+    @Test
+    void providerMutatingBodyEndpointsRejectMalformedTrailingAndWrongTypedJson() throws Exception {
+        when(developerModeService.isActive()).thenReturn(true);
+        WireGuardProviderValidator validator = new WireGuardProviderValidator();
+        WireGuardProviderProfileView profileView = new WireGuardProviderProfileView();
+        profileView.setId(1);
+        profileView.setName("Work");
+        when(providerService.createProfile(any(), eq(false))).thenAnswer(invocation -> {
+            validator.parseProfileJson(invocation.getArgument(0), null);
+            return profileView;
+        });
+        when(providerService.updateProfile(eq(1), any(), eq(false))).thenAnswer(invocation -> {
+            validator.parseProfileJson(invocation.getArgument(1), null);
+            return profileView;
+        });
+
+        String validProfile = "{\"name\":\"Work\",\"addresses\":[\"10.99.0.2/32\"],"
+                + "\"peers\":[{\"publicKey\":\"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=\","
+                + "\"endpoint\":\"vpn.example.com\",\"port\":51820}]}";
+        String[] invalidProfileBodies = {"{bad", "[]", "\"text\"", "null", "",
+                validProfile + " trailing"};
+        for (String body : invalidProfileBodies) {
+            HttpResponse<String> create = send("POST", PROVIDER_BASE + "/profiles", body, TOKEN);
+            assertEquals(400, create.statusCode(), body + " -> " + create.body());
+            assertTrue(create.body().contains("profile_invalid"), create.body());
+            assertTrue(create.body().contains("adminconsole.developer.error.wireguardProviderInvalidProfile"),
+                    create.body());
+            assertTrue(create.body().contains("invalid_json") || create.body().contains("body_empty"),
+                    create.body());
+            assertNoRawJackson(create.body());
+
+            HttpResponse<String> update = send("PUT", PROVIDER_BASE + "/profiles/1", body, TOKEN);
+            assertEquals(400, update.statusCode(), body + " -> " + update.body());
+            assertTrue(update.body().contains("profile_invalid"), update.body());
+            assertTrue(update.body().contains("adminconsole.developer.error.wireguardProviderInvalidProfile"),
+                    update.body());
+            assertNoRawJackson(update.body());
+        }
+        HttpResponse<String> createOk = send("POST", PROVIDER_BASE + "/profiles", validProfile, TOKEN);
+        assertEquals(201, createOk.statusCode(), createOk.body());
+        HttpResponse<String> updateOk = send("PUT", PROVIDER_BASE + "/profiles/1", validProfile, TOKEN);
+        assertEquals(200, updateOk.statusCode(), updateOk.body());
+
+        WireGuardProviderRoutingView routingView = new WireGuardProviderRoutingView();
+        routingView.setProfileId(1);
+        routingView.setRoutingMode("LAN_ONLY");
+        when(providerService.updateRouting(eq(1), any(WireGuardProviderRoutingRequest.class)))
+                .thenReturn(routingView);
+        String[] invalidRoutingBodies = {"{bad", "[]", "\"text\"", "null", "",
+                "{\"routingMode\":\"LAN_ONLY\"} trailing",
+                "{\"routingMode\":123}",
+                "{\"customAllowedIps\":\"not-an-array\"}"};
+        assertProviderBadRequestBodies(PROVIDER_BASE + "/profiles/1/routing", invalidRoutingBodies);
+        HttpResponse<String> routingOk = send("PUT", PROVIDER_BASE + "/profiles/1/routing",
+                "{\"routingMode\":\"LAN_ONLY\",\"customAllowedIps\":[]}", TOKEN);
+        assertEquals(200, routingOk.statusCode(), routingOk.body());
+        assertTrue(routingOk.body().contains("\"routingMode\":\"LAN_ONLY\""), routingOk.body());
+
+        WireGuardProviderProfileView devicesView = new WireGuardProviderProfileView();
+        devicesView.setId(1);
+        when(providerService.setDevices(eq(1), Mockito.anyList(), eq(true))).thenReturn(devicesView);
+        String[] invalidDevicesBodies = {"{bad", "[]", "\"text\"", "null", "",
+                "{\"deviceIds\":[\"dev1\"]} trailing",
+                "{\"deviceIds\":\"dev1\"}",
+                "{\"deviceIds\":[1]}",
+                "{\"force\":\"true\"}",
+                "{\"force\":1}"};
+        assertProviderBadRequestBodies(PROVIDER_BASE + "/profiles/1/devices", invalidDevicesBodies);
+        HttpResponse<String> devicesOk = send("PUT", PROVIDER_BASE + "/profiles/1/devices",
+                "{\"deviceIds\":[\"dev1\"],\"force\":true}", TOKEN);
+        assertEquals(200, devicesOk.statusCode(), devicesOk.body());
+
+        String[] invalidEnabledBodies = {"{bad", "[]", "\"true\"", "null", "",
+                "{\"enabled\":true} trailing",
+                "{}",
+                "{\"enabled\":\"true\"}",
+                "{\"enabled\":1}",
+                "{\"enabled\":[]}"};
+        assertProviderBadRequestBodies(PROVIDER_BASE + "/profiles/1/enabled", invalidEnabledBodies);
+        HttpResponse<String> enabledOk = send("PUT", PROVIDER_BASE + "/profiles/1/enabled",
+                "{\"enabled\":true}", TOKEN);
+        assertEquals(200, enabledOk.statusCode(), enabledOk.body());
+        assertTrue(enabledOk.body().contains("\"state\":\"CONNECTED\""), enabledOk.body());
+
+        WireGuardProviderImportResult importResult = new WireGuardProviderImportResult();
+        importResult.setValid(true);
+        when(providerService.importConf(any(), eq(null), eq(false))).thenReturn(importResult);
+        HttpResponse<String> importPreview = sendWithContentType("POST",
+                PROVIDER_BASE + "/profiles/import", "[Interface]\n", TOKEN, "text/plain; charset=utf-8");
+        assertEquals(200, importPreview.statusCode(), importPreview.body());
+        Mockito.verify(providerService).importConf(any(), eq(null), eq(false));
+        HttpResponse<String> importWrongType = send("POST",
+                PROVIDER_BASE + "/profiles/import", "[Interface]\n", TOKEN);
+        assertEquals(400, importWrongType.statusCode(), importWrongType.body());
+        assertTrue(importWrongType.body().contains("adminconsole.developer.error.invalidRequest"),
+                importWrongType.body());
+        assertNoRawJackson(importWrongType.body());
+    }
+
+    private void assertProviderBadRequestBodies(String path, String[] bodies) throws Exception {
+        for (String body : bodies) {
+            HttpResponse<String> response = send("PUT", path, body, TOKEN);
+            assertEquals(400, response.statusCode(), path + " " + body + " -> " + response.body());
+            assertTrue(response.body().contains("adminconsole.developer.error.wireguardProviderInvalidRequest"),
+                    response.body());
+            assertNoRawJackson(response.body());
+        }
+    }
+
+    private static void assertNoRawJackson(String body) {
+        assertFalse(body.contains("Cannot deserialize"), body);
+        assertFalse(body.contains("java.lang"), body);
+        assertFalse(body.contains("Jackson"), body);
+        assertFalse(body.contains("StreamReadFeature"), body);
+        assertFalse(body.contains("line: 1"), body);
+    }
+
     private HttpResponse<String> send(String method, String path, String body, String token) throws Exception {
+        return sendWithContentType(method, path, body, token, "application/json");
+    }
+
+    private HttpResponse<String> sendWithContentType(String method, String path, String body, String token,
+                                                     String contentType) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create("http://127.0.0.1:" + httpPort + path))
                 .timeout(Duration.ofSeconds(10));
@@ -273,7 +398,7 @@ class WireGuardProviderRouteRegistrationTest {
             builder.header("Authorization", "Bearer " + token);
         }
         if (body != null) {
-            builder.header("Content-Type", "application/json")
+            builder.header("Content-Type", contentType)
                     .method(method, HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
         } else {
             builder.method(method, HttpRequest.BodyPublishers.noBody());

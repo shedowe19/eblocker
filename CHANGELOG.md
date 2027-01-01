@@ -11,6 +11,22 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard API JSON strictness follow-up (PR #152 review nits):**
+  `PUT /mode`, `PUT /endpoint` and `PUT /peers/{id}/routing` now parse
+  strict JSON object bodies: malformed JSON, trailing tokens and non-object
+  bodies return 400 `invalidRequest` or `wireguardInvalidEndpoint`, and JSON
+  conversion failures map to those keys or existing field validation keys
+  with no raw Jackson text/500. Provider
+  `POST`/`PUT /provider/profiles` reject trailing tokens in profile JSON;
+  provider `PUT /profiles/{id}/routing|devices|enabled` now require strict
+  JSON objects with typed fields (malformed/trailing/non-object/wrong-type
+  bodies return 400 `wireguardProviderInvalidRequest`; valid requests and
+  business validation unchanged; `POST /profiles/import` keeps its
+  `text/plain` contract). Removed unused `WireGuardPeerCreateRequest`/
+  `WireGuardPeerDeviceRequest` classes and test imports; corrected Phase 3c
+  backup docs (enabled-profile intent; `activeProfileId`/`runtimeState` not
+  exported) and fail-closed reconciliation wording.
+
 - **HTTPS suggested exceptions UI (#101 P4–P7):**
   turns Communication Failures into decision rows with exact-host/IP
   badges, structured devices (HTTPS inspection/error recording flags),
@@ -37,7 +53,6 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   help topic/template text updated, all new strings DE/EN with parity,
   recording-off refreshes revoked temp tests while "Delete all
   recordings" keeps exceptions/dismissals/audit; no backend changes.
-
 - **HTTPS suggested exceptions backend (#101 P4–P6):**
   `GET /api/adminconsole/ssl/errors` keeps the legacy `domains`/`modules` maps
   and adds per-domain/module suggestion metadata (normalized host/IP kind,
@@ -259,7 +274,9 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   private/public key, ULA `/64`, peers with keys/IPv6/routing/LAN/deviceId
   and ID sequence) and provider state (all profiles incl. keys, addresses,
   DNS servers/`dnsMode`/`acceptDnsLeak`, MTU, routing mode/custom CIDRs,
-  killSwitch, deviceIds, peers, enabled/active intent, ID sequence); all
+  killSwitch, deviceIds, peers, persisted enabled-profile intent
+  (`enabledProfileId`; runtime-only `activeProfileId`/`runtimeState` are not
+  exported), ID sequence); all
   server/peer/provider private and preshared keys are encrypted via
   `@JsonEncrypt`/AES-256-GCM, export without `CryptoService` fails closed,
   and raw archives contain no plaintext keys. Restore quiesces/tears down
