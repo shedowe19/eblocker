@@ -38,6 +38,41 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   source-unavailable/empty markers. Adds `StatisticsP15Test` (7 tests),
   extends `DomainRequestRecorderTest` (bins test) and HTTP JSON assertions;
   docs (`DEVELOPER_MODE`, `RUNBOOK`) and evidence `api-contract.md` updated.
+- **Developer statistics hub frontend P1 round 1 review fixes (PR #158):**
+  uses the current hash query as the single source of truth for
+  `?tab=statistics&…` hydration and tab switches so cleared device filters
+  and custom ranges replaced by presets are not resurrected from stale
+  `router.current.query` after reload/deep-link while unrelated query params
+  are preserved; renders the served `compareFrom`/`compareTo` comparison
+  window echo in the toolbar and panel notices with clear none/unavailable
+  labels; adds the missing
+  `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.SERIES.QUERIES` labelKey plus
+  a test scanning every backend statistics labelKey against both locales;
+  clears stale panel data on context changes and when a new request fails,
+  deduplicates Tor missing telemetry entries, localizes Exit status/ms
+  labels, refreshes only the active panel on window focus, and adds
+  mobile filter-sheet focus trap/focus restore and custom-range error
+  `aria-describedby` wiring.
+- **Developer statistics hub frontend P1 (issue #95):** adds the sixth
+  Developer Mode tab `statistics` with seven URL-state sub-tabs (Übersicht,
+  Geräte, DNS/Resolver, Firewall, HTTPS, VPN/Tor, System/Updates), a shared
+  `AnalysisToolbar` (Zeitraum presets/custom ISO range, Vergleich, Einheit,
+  Gerät, Zurücksetzen, mobile filter sheet), F1 `analysisContext` hydration
+  from URL query with `history.replaceState` + per-scope sessionStorage copy
+  and unsupported-field "nicht verfügbar" markers, and typed fetch for all
+  seven backend endpoints with parallel panel loading, AbortController
+  cancellation on context change, per-panel loading/error/empty/retry states,
+  manual refresh + refresh on focus (no polling), and developer-mode 403 →
+  inactive handling. Panels render envelope echo (`Erfassung ab`, effective
+  window, timezone, clamp), source status/reasons, comparison
+  delta/percent/insufficient/unavailable markers, device-filter partial/
+  unfiltered markers, snapshot limitations, separate "Seit Neustart" strips,
+  inline SVG charts with text summaries/tables, and only links to existing
+  routes (device details/PF recording, SSL fails/exceptions, Tor, VPN,
+  stats sub-tabs); Tor-Doctor (#92), device analysis (#99), and DNS
+  comparison extensions (#96) are noted as follow-ups. Adds Vitest coverage
+  for the service, toolbar, all panels and DeveloperPage integration; DE/EN
+  locale parity preserved.
 - **Developer statistics hub backend P1 round 3 review fixes (PR #157):**
   `filter.stats.days` retention is mirrored raw without clamping (matching
   `FilterStatisticsService.deleteOldCounters`) so configured `0`/negative

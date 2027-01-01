@@ -518,7 +518,7 @@ describe('Developer validation and formatting helpers', () => {
 });
 
 describe('DeveloperPage tabs and Access tab', () => {
-    it('renders all six tabs and mounts the selected tab panel', async () => {
+    it('renders all seven tabs and mounts the selected tab panel', async () => {
         const developer = makeDeveloperStub();
         const { ctx } = makeSettingsContext(developer);
         wrapper = mountPage(ctx);
@@ -526,7 +526,7 @@ describe('DeveloperPage tabs and Access tab', () => {
 
         const tabs = wrapper.findAll('[role="tab"]');
         expect(tabs.map((tab) => tab.text().trim())).toEqual([
-            'Access', 'Logs & Debug', 'Services', 'Certificates', 'Tools', 'WireGuard'
+            'Access', 'Logs & Debug', 'Services', 'Certificates', 'Tools', 'WireGuard', 'Statistics'
         ]);
         expect(wrapper.find('.settings-developer-view').exists()).toBe(true);
         expect(wrapper.find('.settings-developer-access').exists()).toBe(true);
@@ -1361,7 +1361,7 @@ describe('DeveloperPage localization', () => {
         await settle();
 
         expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text().trim()))
-            .toEqual(['Zugriff', 'Protokolle & Debug', 'Dienste', 'Zertifikate', 'Werkzeuge', 'WireGuard']);
+            .toEqual(['Zugriff', 'Protokolle & Debug', 'Dienste', 'Zertifikate', 'Werkzeuge', 'WireGuard', 'Statistik']);
         expect(wrapper.get('.settings-developer-access').text()).toContain('Root-Passwort');
         expect(wrapper.get('.settings-developer-access').text()).toContain('SSH-Zugriff');
     });

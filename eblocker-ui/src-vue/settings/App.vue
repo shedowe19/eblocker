@@ -33,6 +33,7 @@ import {
 } from './services/registration';
 import { UpdateService } from './services/update';
 import { DeveloperService } from './services/developer';
+import { StatisticsService } from './services/statistics';
 import {
     ConfigBackupService,
     DiagnosticsService,
@@ -219,6 +220,7 @@ const vpnHome = new VpnHomeService(api, notifications, logger, fileDownload);
 const upnp = new UpnpService(api, logger);
 const doctor = new DoctorService(api, logger);
 const developer = new DeveloperService(api, logger);
+const statistics = new StatisticsService(api, logger);
 
 watch(() => developer.state.active, (active) => {
     router.setDynamicFlags({ developerModeActive: active === true });
@@ -496,6 +498,7 @@ const ctx: SettingsContext = {
     upnp,
     doctor,
     developer,
+    statistics,
     pageComponents,
     navOpen,
     activeViewState: router.activeStateName,

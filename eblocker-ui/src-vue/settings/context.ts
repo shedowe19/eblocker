@@ -37,6 +37,7 @@ import type {
 } from './services/registration';
 import type { UpdateService } from './services/update';
 import type { DeveloperService } from './services/developer';
+import type { StatisticsService } from './services/statistics';
 import type {
     ConfigBackupService,
     DiagnosticsService,
@@ -140,6 +141,7 @@ export interface SettingsContext {
     upnp: UpnpService;
     doctor: DoctorService;
     developer: DeveloperService;
+    statistics?: StatisticsService;
     pageComponents: Record<string, Component>;
     navOpen: Ref<boolean>;
     activeViewState: Ref<string | undefined>;
