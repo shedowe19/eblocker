@@ -27,7 +27,9 @@ import {
     torProbeStrictResultKey,
     torSinceLabelKey,
     torStrictBlockKey,
+    torStrictEndpointErrorKey,
     torStrictModeReasonKey,
+    torStrictStateKey,
     torWarningKey
 } from '../settings/services/torStatus';
 
@@ -238,10 +240,14 @@ describe('Tor Doctor backend key and token scan', () => {
             expect(torBackendSource, 'method ' + token).toContain(token);
             expectKey(torProbeMethodKey(token));
         }
+        for (const token of ['device_dns', 'device_tcp', 'tor_transport']) {
+            expectKey(torProbeMethodKey(token));
+        }
         for (const token of ['tor_path', 'host']) {
             expect(torBackendSource, 'scope ' + token).toContain(token);
             expectKey(torProbeScopeKey(token));
         }
+        expectKey(torProbeScopeKey('device'));
         for (const token of ['path', 'strict_abort']) {
             expect(torBackendSource, 'phase ' + token).toContain(token);
             expectKey(torProbePhaseKey(token));
@@ -254,11 +260,17 @@ describe('Tor Doctor backend key and token scan', () => {
             expectKey(torProbeDetailKey(null, reason));
             expectKey(torProbeDetailKey('adminconsole.doctor.tor.probe.detail.' + reason, null));
         }
+        for (const reason of ['probe_helper_unavailable', 'helper_timeout', 'probe_helper_failed', 'invalid_output', 'unexpected_connection', 'trans_port_rejected']) {
+            expectKey(torProbeDetailKey(null, reason));
+            expectKey(torProbeDetailKey('adminconsole.doctor.tor.probe.detail.' + reason, null));
+        }
         expect(torProbeDetailKey('adminconsole.doctor.tor.probe.detail.unknown_token', null)).toBe('ADMINCONSOLE.DOCTOR.TOR.PROBE.DETAIL.UNKNOWN_TOKEN');
         for (const token of ['restore_failed', 'aborted', 'timeout', 'unsupported', 'strict_mode_not_enforced', 'strict_mode_not_enabled', 'strict_enforcement_not_applied', 'restore_unverified', 'failed', 'passed']) {
             expect(torBackendSource, 'strict result ' + token).toContain(token);
             expectKey(torProbeStrictResultKey(token));
         }
+        expectKey(torProbeStrictResultKey('device_probe_unavailable'));
+        expectKey(torNoteKey('device_bound_probe_unavailable'));
         for (const token of ['control_unavailable', 'tor_already_disabled', 'interrupt_failed', 'probe_error', 'restore_failed', 'direct_answer_detected', 'probe_incomplete', 'strict_mode_not_enforced', 'strict_mode_not_enabled', 'strict_enforcement_not_applied', 'restore_unverified', 'aborted', 'timeout']) {
             expect(torBackendSource, 'strict reason ' + token).toContain(token);
             expectKey(torProbeStrictReasonKey(token));
@@ -268,12 +280,25 @@ describe('Tor Doctor backend key and token scan', () => {
         for (const reason of ['strict_disabled', 'device_disabled', 'device_not_using_tor', 'enforcement_pending', 'enforcement_failed']) {
             expectKey(torStrictModeReasonKey(reason));
         }
+        expectKey(torProbeStrictReasonKey('device_probe_unavailable'));
+        for (const state of ['disabled', 'unknown', 'active', 'outage']) {
+            expectKey(torStrictStateKey(state));
+        }
         for (const noteKey of ['adminconsole.doctor.tor.strictMode.enforced', 'adminconsole.doctor.tor.strictMode.disabled', 'adminconsole.doctor.tor.strictMode.deviceDisabled', 'adminconsole.doctor.tor.strictMode.notRouted', 'adminconsole.doctor.tor.strictMode.enforcementPending', 'adminconsole.doctor.tor.strictMode.enforcementFailed']) {
             const mapped = torBackendKeyToUi(noteKey);
             expect(mapped, noteKey).toBeTruthy();
             expect(mapped).not.toBe('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.DEFERRED');
             expectKey(mapped!);
         }
+        expectKey('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.UNSUPPORTED');
+        expectKey('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.OUTAGE_WARNING');
+        expectKey('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.UNKNOWN_WARNING');
+        expectKey('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_NOT_ENFORCED_BANNER');
+        expectKey('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_MODE_NOT_ENABLED_BANNER');
+        expectKey('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_ENFORCEMENT_NOT_APPLIED_BANNER');
+        expectKey('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_DEVICE_PROBE_UNAVAILABLE_BANNER');
+        expectKey('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_PRECONDITION');
+        expectKey('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_DEVICE_BLOCK');
         for (const block of ['ipv4', 'ipv6', 'quic', 'lan']) {
             expect(torBackendSource, 'block ' + block).toContain('"' + block + '"');
             expectKey(torStrictBlockKey(block));
@@ -365,5 +390,58 @@ describe('Tor Doctor backend key and token scan', () => {
         expectKey('ADMINCONSOLE.DOCTOR.TOR.UNKNOWN_WARNING');
         expectKey('ADMINCONSOLE.DOCTOR.TOR.UNKNOWN_NOTE');
         expectKey('ADMINCONSOLE.DOCTOR.TOR.COMMON.UNKNOWN');
+    });
+});
+
+describe('Tor strict mode device settings i18n', () => {
+    it('maps every strict endpoint error token and status to a translated DE/EN key', () => {
+        const cases: Array<[unknown, string]> = [
+            [{ status: 400, data: 'adminconsole.tor.strict.error.confirmationRequired' }, 'CONFIRMATION_REQUIRED'],
+            [{ status: 400, data: 'adminconsole.tor.strict.error.notRouted' }, 'NOT_ROUTED'],
+            [{ status: 400, data: 'adminconsole.tor.strict.error.deviceDisabled' }, 'DEVICE_DISABLED'],
+            [{ status: 400, data: 'adminconsole.tor.strict.error.invalidRequest' }, 'INVALID_REQUEST'],
+            [{ status: 404, data: 'adminconsole.tor.strict.error.deviceNotFound' }, 'DEVICE_NOT_FOUND'],
+            [{ status: 413, data: 'adminconsole.tor.strict.error.requestTooLarge' }, 'REQUEST_TOO_LARGE'],
+            [{ status: 403, data: 'forbidden' }, 'FORBIDDEN'],
+            [{ status: 401, data: 'error.token.none' }, 'SESSION_EXPIRED'],
+            [{ status: 404, data: 'not found' }, 'DEVICE_NOT_FOUND'],
+            [{ status: 400, data: { error: 'adminconsole.tor.strict.error.confirmationRequired' } }, 'CONFIRMATION_REQUIRED'],
+            [{ status: 0, data: null }, 'NETWORK'],
+            [{ status: 500, data: 'boom' }, 'UNKNOWN']
+        ];
+        for (const [error, suffix] of cases) {
+            const key = torStrictEndpointErrorKey(error);
+            expect(key).toBe('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.ERROR.' + suffix);
+            expectKey(key);
+        }
+    });
+
+    it('keeps strict Tor device toggle, confirmation dialog and state labels translated with Q1 warning content', () => {
+        const required = [
+            'TITLE', 'FLAG_ON', 'FLAG_OFF', 'LABEL_ON', 'LABEL_OFF',
+            'HINT_ELIGIBLE', 'HINT_ENABLED', 'HINT_ENFORCED', 'HINT_PENDING', 'HINT_FAILED',
+            'HINT_UNAVAILABLE', 'HINT_STATUS_UNAVAILABLE', 'HINT_NOT_ELIGIBLE',
+            'STATE_LABEL', 'STATE_ENFORCED', 'STATE_PENDING', 'STATE_DISABLED', 'STATE_UNSUPPORTED',
+            'STATE_UNAVAILABLE', 'STATE_UNAVAILABLE_DETAIL',
+            'OUTAGE_WARNING', 'UNKNOWN_WARNING', 'NOTICE_ENABLED', 'NOTICE_DISABLED',
+            'CLEARED_BY_TOR_OFF', 'CLEARED_BY_VPN_ON',
+            'CONFIRM.TITLE', 'CONFIRM.TEXT', 'CONFIRM.WARN_BLOCKS', 'CONFIRM.WARN_LOCKOUT_CLEAR', 'CONFIRM.OK', 'CONFIRM.CANCEL'
+        ];
+        for (const key of required) {
+            expectKey('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.' + key);
+        }
+        for (const lang of ['en', 'de']) {
+            const tree = lang === 'en' ? enSettings : deSettings;
+            const strict = lookup(tree, 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT') as Record<string, any>;
+            const confirmText = [strict.CONFIRM.TEXT, strict.CONFIRM.WARN_BLOCKS, strict.CONFIRM.WARN_LOCKOUT_CLEAR].join(' ');
+            expect(confirmText.toLowerCase()).toContain('ipv6');
+            expect(confirmText.toLowerCase()).toContain('quic');
+            expect(confirmText.toLowerCase()).toContain('lan');
+            expect(confirmText.toLowerCase()).toContain('admin');
+            expect(confirmText.toLowerCase()).toContain('dns');
+            expect(confirmText.toLowerCase()).toContain('eblocker');
+            expect(confirmText.toLowerCase()).toContain(lang === 'en' ? 'strict mode' : 'strikten modus');
+            expect(strict.HINT_ELIGIBLE.toLowerCase()).toContain(lang === 'en' ? 'fail' : 'fail-closed');
+        }
     });
 });

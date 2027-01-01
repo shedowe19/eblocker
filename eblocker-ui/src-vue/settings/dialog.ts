@@ -71,6 +71,7 @@ export interface ConfirmDialogOptions {
     textText?: string;
     textParams?: Record<string, unknown>;
     additionalTextKey?: string;
+    moreAdditionalTextKey?: string;
     okKey?: string;
     cancelKey?: string;
     danger?: boolean;

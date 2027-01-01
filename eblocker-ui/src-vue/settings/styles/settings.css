@@ -6023,6 +6023,42 @@ pre.settings-eula-text {
     align-items: baseline;
 }
 
+.tor-strict-badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+}
+
+.settings-strict-tor-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.settings-strict-tor-card h4 {
+    margin: 0;
+}
+
+.tor-probe-passed-badge {
+    margin-left: 6px;
+    vertical-align: middle;
+}
+
+.tor-probe-capabilities {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.tor-probe-capabilities h6 {
+    margin: 0;
+    font-size: 0.88rem;
+}
+
 .tor-disturbance-event {
     display: flex;
     flex-direction: column;
@@ -6245,6 +6281,10 @@ pre.settings-eula-text {
     .tor-status-section,
     .tor-probe-strict {
         padding: 10px;
+    }
+
+    .settings-strict-tor-card .settings-switch-row {
+        align-items: flex-start;
     }
 }
 
