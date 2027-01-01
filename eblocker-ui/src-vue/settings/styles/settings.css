@@ -3200,3 +3200,572 @@ pre.settings-eula-text {
         justify-self: start;
     }
 }
+
+/* HTTPS suggested exceptions (#101) */
+.ssl-distinction-callout {
+    margin: 12px 0;
+}
+
+.ssl-distinction-text {
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+}
+
+.ssl-kind-badge {
+    display: inline-block;
+    margin-inline-start: 6px;
+    padding: 1px 6px;
+    border: 1px solid var(--settings-border);
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--eb-text-secondary, #57606a);
+    background: var(--eb-bg-subtle, #f2f4f8);
+    vertical-align: middle;
+}
+
+.ssl-kind-badge.is-ip {
+    color: var(--eb-warning-text, #7a4300);
+    border-color: var(--eb-warning-border, #d98e00);
+    background: var(--eb-bg-warning, #fff6e5);
+}
+
+.ssl-row-expand {
+    margin-inline-end: 2px;
+}
+
+.ssl-domain-cell,
+.ssl-devices-cell {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ssl-domain-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.ssl-device-warning {
+    display: block;
+    font-size: 0.8rem;
+}
+
+.ssl-reason-cell,
+.ssl-frequency-cell,
+.ssl-last-seen-cell,
+.ssl-rules-cell {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 0.86rem;
+}
+
+.ssl-frequency-rate,
+.ssl-frequency-first,
+.ssl-last-relative,
+.ssl-last-absolute {
+    display: block;
+}
+
+.ssl-frequency-first,
+.ssl-last-absolute {
+    color: var(--eb-text-secondary, #57606a);
+    font-size: 0.78rem;
+}
+
+.ssl-rule-chip {
+    display: inline-block;
+    margin: 2px 4px 2px 0;
+    font-size: 0.82rem;
+}
+
+.ssl-rule-chip-list {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px 4px;
+    margin: 2px 0;
+}
+
+.ssl-no-rule {
+    font-size: 0.85rem;
+}
+
+.ssl-domain-actions,
+.ssl-app-actions-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ssl-domain-actions .settings-action-menu-root,
+.ssl-domain-detail-actions .settings-action-menu-root {
+    display: inline-flex;
+}
+
+.ssl-row-active-test {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.ssl-active-countdown {
+    display: inline-block;
+    min-width: 3.4em;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--eb-bg-subtle, #f2f4f8);
+    border: 1px solid var(--settings-border);
+    color: var(--eb-text-primary, #1f2328);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    text-align: center;
+}
+
+.ssl-domain-expanded-row > td {
+    padding: 12px 14px 16px;
+    background: var(--eb-bg-subtle, #f2f4f8);
+}
+
+.ssl-domain-details {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.ssl-domain-details-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px 20px;
+    min-width: 0;
+}
+
+.ssl-domain-details .settings-label-value {
+    min-width: 0;
+    padding: 2px 0;
+}
+
+.ssl-domain-details .settings-value,
+.ssl-device-detail-list,
+.ssl-raw-error-list {
+    overflow-wrap: anywhere;
+}
+
+.ssl-device-detail-list,
+.ssl-raw-error-list {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    font-size: 0.86rem;
+}
+
+.ssl-device-detail-item {
+    margin-bottom: 3px;
+}
+
+.ssl-device-flags {
+    display: block;
+    color: var(--eb-text-secondary, #57606a);
+    font-size: 0.78rem;
+}
+
+.ssl-raw-error-list code {
+    font-size: 0.78rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.ssl-effect-summary {
+    margin: 0;
+    padding: 8px 10px;
+    border-left: 3px solid var(--settings-orange);
+    background: var(--settings-surface);
+    border-radius: 3px;
+    overflow-wrap: anywhere;
+}
+
+.ssl-active-test-panel {
+    padding: 10px 12px;
+    border: 1px solid var(--settings-border);
+    border-radius: 4px;
+    background: var(--settings-surface);
+}
+
+.ssl-active-test-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.ssl-active-test-meta {
+    margin: 2px 0;
+    font-size: 0.86rem;
+}
+
+.ssl-active-test-new-failures,
+.ssl-active-test-keep-hint {
+    margin: 4px 0 8px;
+    font-size: 0.88rem;
+}
+
+.ssl-domain-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.settings-ssl-fails .ssl-fails-notice,
+.settings-ssl-exceptions .ssl-exceptions-notice {
+    margin: 8px 0;
+}
+
+.settings-ssl-fails .ssl-fails-action-error,
+.settings-ssl-exceptions .ssl-exceptions-action-error,
+.settings-ssl-fails .ssl-fails-overview-error,
+.settings-ssl-fails .ssl-fails-suggestions-error,
+.settings-ssl-exceptions .ssl-exceptions-load-error {
+    margin: 8px 0;
+}
+
+.settings-ssl-fails-hidden {
+    margin-top: 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--settings-border);
+}
+
+.ssl-fails-hidden-list {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ssl-hidden-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ssl-hidden-label {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.ssl-clear-errors-hint {
+    font-size: 0.84rem;
+}
+
+.settings-action-menu-root {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.settings-action-menu-caret {
+    margin-inline-start: 4px;
+    font-size: 0.8em;
+}
+
+.settings-action-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 40;
+    min-width: 240px;
+    max-width: min(340px, 90vw);
+    max-height: 340px;
+    margin: 0;
+    padding: 4px 0;
+    overflow-y: auto;
+    list-style: none;
+    background: var(--settings-surface);
+    color: var(--eb-text-primary, #1f2328);
+    border: 1px solid var(--settings-border);
+    border-radius: 6px;
+    box-shadow: var(--eb-shadow-md, 0 6px 18px rgba(0, 0, 0, 0.18));
+}
+
+.settings-action-menu-item {
+    display: block;
+    width: 100%;
+    min-height: 38px;
+    padding: 8px 12px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.9rem;
+    text-align: left;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.settings-action-menu-item:hover:not(:disabled),
+.settings-action-menu-item:focus-visible {
+    background: var(--eb-bg-hover, #e8edf3);
+    outline: 2px solid var(--settings-orange);
+    outline-offset: -2px;
+}
+
+.settings-action-menu-item.is-danger {
+    color: var(--eb-error-text, #b3261e);
+}
+
+.settings-action-menu-item:disabled {
+    color: var(--eb-text-disabled, #8a939e);
+    cursor: default;
+}
+
+.settings-undo-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    z-index: 60;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    max-width: calc(100vw - 24px);
+    padding: 8px 12px 8px 16px;
+    border-radius: 6px;
+    border: 1px solid var(--settings-border);
+    background: var(--eb-bg-tooltip, #1f2328);
+    color: #ffffff;
+    box-shadow: var(--eb-shadow-md, 0 6px 18px rgba(0, 0, 0, 0.25));
+    transform: translateX(-50%);
+    transition: opacity 150ms ease-out;
+}
+
+.settings-undo-toast-action {
+    color: #ffd7b8;
+    font-weight: 600;
+}
+
+.settings-undo-toast-action:hover,
+.settings-undo-toast-action:focus-visible {
+    color: #ffffff;
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+}
+
+.ssl-test-fieldset {
+    margin: 0 0 12px;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.ssl-test-fieldset legend {
+    margin-bottom: 4px;
+    font-weight: 600;
+    color: var(--eb-text-primary, #1f2328);
+}
+
+.ssl-test-duration-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+}
+
+.ssl-test-device-list {
+    margin: 2px 0 4px 24px;
+    padding-left: 8px;
+    border-left: 2px solid var(--settings-border);
+}
+
+.ssl-test-scope-hint,
+.ssl-test-copy,
+.ssl-exact-copy,
+.ssl-test-effect-extra,
+.ssl-test-server-effect {
+    font-size: 0.86rem;
+    overflow-wrap: anywhere;
+}
+
+.ssl-test-preview-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.ssl-test-preview-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 8px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--settings-border);
+    border-radius: 4px;
+    background: var(--eb-bg-subtle, #f2f4f8);
+    min-width: 0;
+}
+
+.ssl-test-subheading {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.ssl-test-effect,
+.ssl-test-effect-extra,
+.ssl-test-server-effect {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.ssl-test-warning-list {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    overflow-wrap: anywhere;
+}
+
+.ssl-test-conflict,
+.ssl-test-no-ip,
+.ssl-exact-conflict {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.ssl-exact-devices {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.86rem;
+    overflow-wrap: anywhere;
+}
+
+.settings-ssl-exceptions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ssl-exceptions-section {
+    min-width: 0;
+    margin-top: 8px;
+}
+
+.ssl-exceptions-row-actions {
+    white-space: nowrap;
+}
+
+.ssl-exceptions-temp-section .settings-table-scroll,
+.ssl-exceptions-exact-section .settings-table-scroll,
+.ssl-exceptions-audit-section .settings-table-scroll,
+.settings-ssl-fails .settings-table-scroll {
+    max-width: 100%;
+}
+
+.ssl-exceptions-countdown {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.ssl-rule-highlight {
+    background-color: var(--eb-accent-soft, #fff1e7) !important;
+    box-shadow: inset 3px 0 0 var(--settings-orange);
+}
+
+.central-rules-item.ssl-rule-highlight {
+    padding-inline-start: 8px;
+    border-radius: 3px;
+}
+
+.settings-ssl-fails .settings-ssl-fails-table-scroll td,
+.settings-ssl-exceptions .settings-table-scroll td,
+.settings-ssl-exceptions .settings-table-scroll th {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 599px) {
+    .ssl-domain-details-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ssl-domain-actions,
+    .ssl-domain-detail-actions,
+    .ssl-app-actions-inner,
+    .ssl-exceptions-row-actions {
+        align-items: stretch;
+    }
+
+    .ssl-exceptions-row-actions {
+        white-space: normal;
+    }
+
+    .settings-action-menu {
+        right: auto;
+        left: 0;
+        max-width: calc(100vw - 32px);
+    }
+
+    .settings-undo-toast {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        transform: none;
+        max-width: none;
+    }
+}
+
+@media (max-width: 599px), (pointer: coarse) {
+    .settings-action-menu-trigger,
+    .settings-action-menu-item,
+    .ssl-row-expand,
+    .ssl-temp-revoke,
+    .ssl-action-test-once,
+    .ssl-action-dns,
+    .ssl-app-trust,
+    .ssl-app-details,
+    .ssl-app-hide,
+    .ssl-unhide,
+    .ssl-clear-errors,
+    .ssl-audit-undo,
+    .ssl-exceptions-row-actions .eb-button,
+    .settings-undo-toast-action,
+    .settings-ssl-fails .ssl-rule-chip {
+        min-height: 44px;
+    }
+
+    .settings-action-menu-trigger,
+    .ssl-action-test-once,
+    .ssl-action-dns,
+    .ssl-app-trust,
+    .ssl-app-details,
+    .ssl-app-hide,
+    .ssl-unhide,
+    .ssl-clear-errors,
+    .ssl-temp-revoke,
+    .ssl-audit-undo,
+    .ssl-exceptions-row-actions .eb-button {
+        padding-top: 8px;
+        padding-bottom: 8px;
+    }
+
+    .ssl-row-expand {
+        min-width: 44px;
+    }
+
+    .settings-action-menu-item {
+        padding-top: 10px;
+        padding-bottom: 10px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .settings-undo-toast {
+        transition: none;
+    }
+}

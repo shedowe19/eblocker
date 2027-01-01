@@ -1881,6 +1881,23 @@ points:
   rewrites the artifacts and triggers a Squid reload; artifact write failures
   return `500 SSL_EXCEPTION_ARTIFACT_FAILED` and roll back/restore the previous
   ACL files for retry by the next 10 s sweep (reload itself is asynchronous).
+* HTTPS suggested exceptions UI (#101 P4–P7): the HTTPS tabs add
+  "HTTPS exceptions" (`#!/https/exceptions`) next to Communication
+  Failures. Test-once/stop/undo, permanent exact allow, legacy
+  app/website dialogs, dismissal and "Open rule" all call the backend
+  endpoints above and reload `GET /ssl/errors` + `GET /ssl/exceptions`
+  after each action; stale responses are ignored by request generation.
+  A failed undo returns `409 UNDO_CONFLICT` (target changed or 24 h
+  window expired) and the UI refreshes and shows a localized message;
+  `500 SSL_EXCEPTION_ARTIFACT_FAILED` rolls back on the server and stays
+  retryable in the dialog/alert. "Delete all recordings" keeps exceptions,
+  dismissals and audit; turning recording off revokes active temporary
+  tests (`RECORDING_DISABLED`) and the exceptions view refreshes.
+  "DNS-Freigabe…" only opens device details → Rules tab prefilled with
+  `domain`, `action=ALLOW`, `includeSubdomains=false` and the suggestion
+  device (URL query contract:
+  `#!/devices/details?deviceId=…&tab=rules&domain=…&action=ALLOW&includeSubdomains=false`)
+  and never creates a central rule without preview/confirm.
 * Cache/CA mismatch after CA regeneration: `clear_certificate_cache`
   recreates `/var/lib/ssl_db` with `security_file_certgen` and chowns it to
   `proxy`.

@@ -9,6 +9,7 @@ import { ipAddressSortKey } from '../../services/utils';
 import { useTableSort } from '../../utils/tableSort';
 import type { TrustedAppModule } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
+import SslDistinctionCallout from '../SslDistinctionCallout.vue';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -122,6 +123,7 @@ onMounted(() => {
 <template>
     <div class="settings-child-view settings-trusted-domains">
         <HelpIcon template="app/components/ssl/trustedDomains/help-ssl-domains.template.html" />
+        <SslDistinctionCallout />
         <div class="settings-action-bar">
             <div class="settings-action-bar-left">
                 <button v-if="!editMode" type="button" class="eb-button eb-button-primary" @click="newDomain">

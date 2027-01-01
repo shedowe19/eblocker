@@ -62,6 +62,7 @@ import {
     TrustedAppsService,
     TrustedDomainsService
 } from './services/ssl';
+import { SslExceptionsService } from './services/sslExceptions';
 import { HttpsShieldService } from './services/httpsShield';
 import { DnsService, NetworkService } from './services/network';
 import { LocalDnsZonesService } from './services/localDnsZones';
@@ -126,6 +127,7 @@ import AnalysisDetailsPage from './components/pages/AnalysisDetailsPage.vue';
 import SslStatusPage from './components/pages/SslStatusPage.vue';
 import SslCertificatePage from './components/pages/SslCertificatePage.vue';
 import SslFailsPage from './components/pages/SslFailsPage.vue';
+import SslExceptionsPage from './components/pages/SslExceptionsPage.vue';
 import TrustedAppsPage from './components/pages/TrustedAppsPage.vue';
 import TrustedAppsDetailsPage from './components/pages/TrustedAppsDetailsPage.vue';
 import TrustedDomainsPage from './components/pages/TrustedDomainsPage.vue';
@@ -206,6 +208,7 @@ const trustedApps = new TrustedAppsService(api, i18n, logger);
 const trustedDomains = new TrustedDomainsService(api);
 const httpsShield = new HttpsShieldService(api, logger);
 const sslSuggestions = new SslSuggestionsService(trustedApps, device, ssl);
+const sslExceptions = new SslExceptionsService(api);
 const dns = new DnsService(api, i18n, logger);
 const localDnsZones = new LocalDnsZonesService(api);
 const centralDomainRules = new CentralDomainRulesService(api);
@@ -255,6 +258,7 @@ const pageComponents: Record<string, Component> = {
     sslStatus: SslStatusPage,
     sslCertificate: SslCertificatePage,
     sslFails: SslFailsPage,
+    sslExceptions: SslExceptionsPage,
     trustedApps: TrustedAppsPage,
     trustedAppsDetails: TrustedAppsDetailsPage,
     trustedDomains: TrustedDomainsPage,
@@ -478,6 +482,7 @@ const ctx: SettingsContext = {
     dnsStatistics,
     ssl,
     sslSuggestions,
+    sslExceptions,
     trustedApps,
     trustedDomains,
     httpsShield,

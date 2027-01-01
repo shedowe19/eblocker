@@ -1786,6 +1786,7 @@
                     "HEADING": "Central domain rules",
                     "INTRO": "Allow or block a domain centrally for this device or for all devices of a user list. You will see all affected devices, counter-rules and protection requirements before you confirm.",
                     "PRECEDENCE": "Precedence: central rules override local allow/block lists (including the operating user's custom lists and URL pattern whitelists) on the affected devices. Malware and parental-control protection remain active and are not bypassed by a central allow rule.",
+                    "PREFILL_FROM_HTTPS" : "Prefilled DNS allow from the HTTPS failure page: this changes only domain filtering for this device – TLS inspection stays active. Check the preview and confirm explicitly.",
                     "DOMAIN": {
                         "LABEL": "Domain",
                         "PLACEHOLDER": "example.com"
@@ -4597,13 +4598,32 @@
         "SSL_FAILS" : {
             "ACTION" : {
                 "ADD_DOMAINS_EXISTING_APP" : "Add to existing App",
-                "ADD_DOMAINS_TO_WHITELIST" : "Add to whitelist",
+                "ADD_DOMAINS_TO_WHITELIST" : "Allow HTTPS exception",
                 "CLEAR_ERRORS" : "Delete all Recordings",
                 "MARK_TRUSTED" : "Mark as trusted",
-                "NEW_APP_DEFINITION" : "Add new App"
+                "NEW_APP_DEFINITION" : "Add new App",
+                "ACTIONS" : "Actions",
+                "ACTIONS_FOR" : "Actions for {{host}}",
+                "ALLOW_PERMANENT" : "Allow permanently",
+                "DETAILS" : "Details",
+                "DNS_ALLOW" : "DNS allow…",
+                "EXACT" : "Exact domain only (recommended)",
+                "EXISTING_APP" : "Add to existing App",
+                "HIDE" : "Hide",
+                "MORE" : "More",
+                "NEW_APP" : "New App",
+                "OPEN_RULE" : "Open rule",
+                "REFRESH" : "Refresh",
+                "RETRY" : "Retry",
+                "STOP_AND_REVOKE" : "Stop & revoke",
+                "TEST_ONCE" : "Test once",
+                "TEST_ONCE_MINUTES" : "Test once ({{minutes}} min)",
+                "TRUST_APP" : "Trust app",
+                "TRUSTED_WEBSITE" : "Trusted website (previous behavior)",
+                "UNHIDE" : "Show again"
             },
             "RECORDING_DESCRIPTION" : "Sometimes, apps or websites do not function correctly, when the eBlocker monitors their encrypted communication.<br />In order to detect and solve problems related to HTTPS communication failures, eBlocker can record these failures.<br />These recordings can be very helpful to identify affected apps and websites.<br />HTTPS communication failures can be a hint that certain apps or websites do not function correctly, while the eBlocker monitors their encrypted communication.<br/>",
-            "RECORDING_RECORDED" : "Your eBlocker recorded HTTPS communication failures. If you trust the related websites, you can mark the apps as trusted or add the websites to the list of trusted websites. Your eBlocker will not attempt to monitor any encrypted communication with trusted websites.",
+            "RECORDING_RECORDED" : "Your eBlocker recorded HTTPS communication failures. For each suggestion you can test an exact-host HTTPS exception temporarily, allow it permanently for the exact host, or hide it. Legacy apps and trusted websites still cover subdomains; DNS blocks need a separate DNS allow rule.",
             "RECORDING_TITLE" : "Recording of HTTPS communication failures",
             "SWITCH" : {
                 "RECORDING_DISABLED" : "Recording of HTTPS communication failures disabled",
@@ -4617,7 +4637,7 @@
                 "PAGE_SIZE" : "Entries per page",
                 "PREV" : "Previous",
                 "NEXT" : "Next",
-                "RANGE" : "{{ start }}\u2013{{ end }} of {{ count }}"
+                "RANGE" : "{{ start }}–{{ end }} of {{ count }}"
             },
             "LABEL" : "Communication Failures",
             "TABLE_APP" : {
@@ -4638,7 +4658,7 @@
                     "LAST_SEEN" : "Last Seen"
                 },
                 "NO_ACTION" : "-",
-                "WHITELIST_ENABLED" : "Added to whitelist"
+                "WHITELIST_ENABLED" : "HTTPS exception allowed"
             },
             "TITLE" : "HTTPS Communication Failures",
             "TITLE_APP_SUGGESTIONS" : "Suggested trusted apps",
@@ -4648,9 +4668,263 @@
                 "APP_ENABLED" : "App is trusted",
                 "DOMAIN_APP" : "Added to app",
                 "DOMAIN_NO_ACTION" : "No action executed.",
-                "DOMAIN_WHITELIST" : "Added to whitelist"
+                "DOMAIN_WHITELIST" : "HTTPS exception allowed"
             },
-            "NOTIFICATION" : {"ERROR_SAVE_RECORDING": "Could not save the HTTPS error recording setting."}
+            "NOTIFICATION" : {
+                "ERROR_SAVE_RECORDING" : "Could not save the HTTPS error recording setting.",
+                "ERROR_CLEAR_ERRORS" : "Could not delete the recordings."
+            },
+            "DESCRIPTION_HIDDEN_ONLY" : "All recorded HTTPS failures are currently hidden. Show a suggestion again below to act on it.",
+            "CALLOUT" : {
+                "TITLE" : "HTTPS exception vs. DNS allow",
+                "HTTPS_VS_DNS" : "An HTTPS exception only ends TLS inspection for exactly this host. It does not lift DNS or filter blocks – a DNS allow is required for that. Conversely, a DNS allow does not fix certificate warnings."
+            },
+            "BADGE" : {
+                "EXACT" : "exact",
+                "IP" : "IP"
+            },
+            "COLUMN" : {
+                "REASON" : "Reason",
+                "FREQUENCY" : "Frequency",
+                "EXISTING_RULE" : "Existing rule"
+            },
+            "REASON" : {
+                "CERT_ERROR" : "Certificate warning (e.g. self-signed, untrusted CA or domain mismatch)",
+                "TLS_RESET" : "TLS connection reset (often app pinning)",
+                "OTHER" : "Other HTTPS failure",
+                "UNKNOWN" : "Unknown failure"
+            },
+            "FREQUENCY" : {
+                "RATE" : "{{count}}× in {{days}} days",
+                "FIRST" : "First: {{first}}",
+                "WINDOW" : "{count, select, 1{1 failure in {{days}} days (first {{first}}, last {{last}})} other{{count} failures in {{days}} days (first {{first}}, last {{last}})}}"
+            },
+            "DEVICE" : {
+                "HTTPS_LABEL" : "HTTPS inspection",
+                "RECORDING_LABEL" : "Error recording",
+                "SSL_OFF_COUNT" : "{count, select, 1{HTTPS inspection off on 1 device} other{HTTPS inspection off on {count} devices}}",
+                "RECORDING_OFF_COUNT" : "{count, select, 1{recording off on 1 device} other{recording off on {count} devices}}"
+            },
+            "FLAG" : {
+                "ON" : "on",
+                "OFF" : "off",
+                "UNKNOWN" : "unknown"
+            },
+            "RULE" : {
+                "CHIP" : "{{type}}: {{name}}",
+                "NONE" : "None",
+                "TYPE" : {
+                    "HTTPS_EXACT" : "HTTPS exception (exact)",
+                    "HTTPS_TRUSTED_WEBSITE" : "Trusted website (legacy)",
+                    "HTTPS_APP" : "Trusted app (legacy)",
+                    "DNS_CENTRAL_ALLOW" : "Central DNS allow",
+                    "DNS_LOCAL_ALLOW" : "Local DNS allow",
+                    "UNKNOWN" : "Rule"
+                }
+            },
+            "ROW" : {
+                "EXPAND" : "Show details for {{host}}",
+                "COLLAPSE" : "Hide details for {{host}}"
+            },
+            "DETAIL" : {
+                "DOMAIN_EXACT" : "Exact domain",
+                "NO_SUBDOMAINS" : "No subdomains",
+                "DEVICES" : "Devices",
+                "REASON" : "Reason",
+                "RAW_ERRORS_SHOW" : "Show raw errors",
+                "RAW_ERRORS_HIDE" : "Hide raw errors",
+                "FREQUENCY" : "Frequency",
+                "LAST_OCCURRENCE" : "Last occurrence",
+                "EXISTING_RULE" : "Existing rule",
+                "EFFECT" : "Effect"
+            },
+            "EFFECT" : {
+                "SUMMARY" : "TLS inspection is skipped only for exact host {{host}} on {{devices}}; DNS, filter, parental-control and malware protection stay active; no subdomains."
+            },
+            "ACTIVE_TEST" : {
+                "HEADING" : "Temporary test active",
+                "META" : "Scope: {{scope}}",
+                "NEW_FAILURES" : "New failures occurred during the test – possibly a different host or subdomain.",
+                "KEEP_HINT" : "No new failures during the test window – keeping the exception permanently may help."
+            },
+            "COUNTDOWN" : {
+                "STARTED" : "Test exception for {{host}} started for {{minutes}} minutes.",
+                "ONE_MINUTE" : "One minute left for the test exception for {{host}}.",
+                "EXPIRED" : "The test exception for {{host}} has expired.",
+                "DONE" : "Expired"
+            },
+            "TEST" : {
+                "DIALOG_ARIA" : "Test HTTPS exception once",
+                "TITLE" : "Test {{host}} once",
+                "COPY_RETRY" : "eBlocker cannot replay the app's TLS connection itself. Start the test, then retry the app on the selected device while the window is active.",
+                "DURATION_LEGEND" : "Duration",
+                "DURATION_MINUTES" : "{{minutes}} min",
+                "SCOPE_LEGEND" : "Device scope",
+                "SCOPE_AFFECTED_DEVICES" : "Only affected devices: {{devices}}",
+                "SCOPE_ALL_DEVICES" : "All devices",
+                "SCOPE_ALL_HINT" : "“All devices” is an explicit choice and affects every device, including devices without recorded failures.",
+                "NO_DEVICE_SELECTED" : "No device selected",
+                "PREVIEW_LOADING" : "Checking effect and warnings…",
+                "EFFECT_HEADING" : "Effect",
+                "EFFECT_SUMMARY" : "TLS inspection is disabled for exact host {{host}} on {{scope}} for {{minutes}} minutes; no subdomains.",
+                "EFFECT_STAYS" : "DNS, filter, parental-control and malware filtering stay active. Other hosts and subdomains are not affected.",
+                "SERVER_DETAILS" : "Server detail",
+                "BLOCKED" : "This action is blocked by the current state.",
+                "WARNINGS_HEADING" : "Warnings",
+                "EXISTING_TEMP_CONFLICT" : "A temporary test for this host is already active. Stop it first or wait until it expires.",
+                "PER_DEVICE_NO_IP_BLOCKED" : "At least one selected device has no known IP address, so a device-scoped test cannot match it. Choose “All devices” explicitly to continue.",
+                "IP_DISABLED" : "Temporary tests are only available for host names, not IP addresses. Use a permanent exact exception instead.",
+                "ACTIVE_HINT" : "A test is already active for this host.",
+                "ACTION" : {
+                    "START" : "Start test ({{minutes}} min)",
+                    "CANCEL" : "Cancel"
+                }
+            },
+            "EXACT" : {
+                "DIALOG_ARIA" : "Allow exact HTTPS exception",
+                "TITLE" : "Allow HTTPS exception for {{host}}",
+                "COPY_EXACT" : "Creates a permanent HTTPS exception for exactly this host on all devices. No subdomains; DNS and filter rules stay active.",
+                "LABEL_OPTIONAL" : "Label (optional)",
+                "LABEL_PLACEHOLDER" : "e.g. Banking app",
+                "EFFECT_SUMMARY" : "TLS inspection is permanently disabled for exact host {{host}} on all devices; no subdomains.",
+                "EXISTING_CONFLICT" : "A permanent exact HTTPS exception already exists for this host.",
+                "AFFECTED_DEVICES" : "Affected devices",
+                "ACTION" : {
+                    "CANCEL" : "Cancel",
+                    "CONFIRM" : "Allow exception"
+                }
+            },
+            "WARNING" : {
+                "HTTPS_INSPECTION_DISABLED" : "HTTPS inspection is disabled globally. The exception is stored, but has no effect until HTTPS inspection is enabled.",
+                "LEGACY_SUBDOMAIN_RULE" : "An enabled legacy app or trusted website already covers this host and its subdomains via Squid's leading-dot behavior. The new exact exception covers only this exact host.",
+                "HTTPS_TLS_INSPECTION_UNCHANGED" : "HTTPS inspection stays active. This DNS allow rule does not fix certificate warnings.",
+                "DEVICE_NO_IP" : "{{device}} has no known IP address; a device-scoped temporary exception cannot match it.",
+                "DEVICE_DISABLED" : "{{device}}: eBlocker is disabled for this device.",
+                "DEVICE_PAUSED" : "{{device}}: eBlocker is paused for this device.",
+                "HTTPS_NOT_ENABLED" : "{{device}}: HTTPS inspection is disabled; domain blocking works, but URL pattern blocking is not fully effective.",
+                "MALWARE_PARENTAL_UNCHANGED" : "Malware and parental-control protection remain active.",
+                "CENTRAL_OVERRIDES_LOCAL" : "Central rules take precedence over local allow/block lists."
+            },
+            "LEGACY_WARN" : {
+                "TITLE" : "Legacy exception covers subdomains",
+                "TEXT" : "Apps and trusted websites are legacy exceptions: Squid stores them with a leading dot, so they cover {{host}} and all subdomains. The recommended exact HTTPS exception covers only {{host}}.",
+                "PREVIEW_WARNINGS" : "Preview warnings: {{warnings}}",
+                "CONTINUE" : "Continue",
+                "CANCEL" : "Cancel"
+            },
+            "HIDDEN" : {
+                "TITLE" : "Hidden suggestions ({{count}})",
+                "INTRO" : "Hidden suggestions change no filter or TLS setting. New failures for the same host make them appear again.",
+                "KIND_DOMAIN" : "domain",
+                "KIND_APP" : "app"
+            },
+            "TOAST" : {
+                "SAVED" : "Saved",
+                "UNDO" : "Undo"
+            },
+            "NOTICE" : {
+                "APP_TRUSTED" : "App “{{app}}” is now trusted (legacy, covers subdomains).",
+                "CLEARED_ERRORS" : "Recorded failures were deleted. HTTPS exceptions, hidden suggestions and the audit log remain.",
+                "EXACT_CREATED" : "Permanent exact HTTPS exception for {{host}} saved.",
+                "EXACT_DELETED" : "Permanent exact HTTPS exception for {{host}} deleted.",
+                "HIDDEN" : "Suggestion {{target}} hidden.",
+                "LEGACY_SAVED" : "Legacy exception saved for {{host}}. It covers subdomains.",
+                "RECORDING_DISABLED_REVOKES_TESTS" : "Recording disabled. Active temporary test exceptions were revoked by the backend.",
+                "TEMP_REVOKED" : "Temporary test for {{host}} stopped and revoked.",
+                "TEST_STARTED" : "Temporary test for {{host}} started ({{minutes}} min). Retry the app on the selected device now.",
+                "UNDONE" : "Change undone.",
+                "UNHIDDEN" : "Suggestion {{target}} shown again."
+            },
+            "ERROR" : {
+                "ARTIFACT_FAILED" : "The exception could not be written to the Squid configuration. Nothing was changed; please retry.",
+                "BODY_TOO_LARGE" : "The request is too large.",
+                "CONFLICT" : "The change conflicts with the current state. The view was refreshed.",
+                "DELETE_FAILED" : "The HTTPS exception could not be deleted.",
+                "DEVICE_NOT_FOUND" : "The selected device was not found.",
+                "DEVICE_REQUIRED" : "Select at least one device or explicitly choose “All devices”.",
+                "DISMISS_FAILED" : "The suggestion could not be hidden or shown.",
+                "EXACT_FAILED" : "The permanent exact HTTPS exception could not be saved.",
+                "INVALID_HOST" : "The host name is invalid.",
+                "INVALID_INPUT" : "The input is invalid.",
+                "INVALID_KEY" : "The suggestion key is invalid.",
+                "IP_EXACT_ONLY" : "IP addresses can only be used for permanent exact exceptions.",
+                "LABEL_TOO_LONG" : "The label is longer than 60 characters.",
+                "LOAD_EXCEPTIONS_FAILED" : "HTTPS exceptions and active tests could not be loaded.",
+                "LOAD_FAILED" : "HTTPS suggestions could not be loaded.",
+                "NOT_FOUND" : "The entry was not found or has already been removed.",
+                "OFFLINE" : "The eBlocker could not be reached. Check the connection and retry.",
+                "PREVIEW" : "The effect preview could not be loaded.",
+                "REVOKE_FAILED" : "The temporary test exception could not be revoked.",
+                "SAVE_FAILED" : "The change could not be saved.",
+                "SERVER_ERROR" : "The server reported an error.",
+                "SERVICE_UNAVAILABLE" : "The HTTPS exception service is not available.",
+                "TEMP_EXPIRED" : "The temporary test exception has already expired.",
+                "TEMP_HOST_LIMIT" : "Too many different hosts have temporary test exceptions (limit 64).",
+                "TEMP_LIMIT" : "Too many temporary test exceptions are active (limit 20).",
+                "TEST_FAILED" : "The temporary test exception could not be created.",
+                "UNDO_CONFLICT" : "This change can no longer be undone because the target changed or the 24-hour window expired. The view was refreshed.",
+                "UNDO_FAILED" : "The change could not be undone."
+            },
+            "AUDIT" : {
+                "ACTION" : {
+                    "TEMP_CREATE" : "Temporary test created",
+                    "TEMP_REVOKE" : "Temporary test revoked",
+                    "EXACT_CREATE" : "Exact HTTPS exception created",
+                    "EXACT_DELETE" : "Exact HTTPS exception deleted",
+                    "DISMISS" : "Suggestion hidden",
+                    "UNDISMISS" : "Suggestion shown again",
+                    "RECORDING_DISABLED" : "Recording disabled – test revoked",
+                    "UNKNOWN" : "Change"
+                }
+            },
+            "DNS" : {
+                "IP_DISABLED" : "DNS allow rules are only available for host names, not IP addresses."
+            },
+            "CLEAR_ERRORS_HINT" : "Only recorded failures are deleted. Active HTTPS exceptions, hidden suggestions and the audit log remain.",
+            "EXCEPTIONS" : {
+                "ACTION_DELETE" : "Delete",
+                "ALL_DEVICES" : "All devices",
+                "AUDIT_EMPTY" : "No audit entries yet.",
+                "AUDIT_HEADING" : "Recent audit (last 50, undo window 24 h)",
+                "AUDIT_INTRO" : "Every change is checked by the server before it is undone. If the target changed in the meantime, undo is rejected.",
+                "AUDIT_STATE_EXPIRED" : "Undo window expired",
+                "AUDIT_STATE_UNDOABLE" : "Can be undone",
+                "AUDIT_STATE_UNDONE" : "Undone",
+                "COLUMN" : {
+                    "HOST" : "Host",
+                    "LABEL" : "Label",
+                    "SCOPE" : "Scope",
+                    "CREATED" : "Created",
+                    "EXPIRES" : "Expires",
+                    "REMAINING" : "Remaining",
+                    "STATE" : "State",
+                    "ACTIONS" : "Actions",
+                    "TIME" : "Time",
+                    "ACTION" : "Action",
+                    "TARGET" : "Target"
+                },
+                "DELETE_CONFIRM" : {
+                    "TITLE" : "Delete HTTPS exception?",
+                    "TEXT" : "Remove the permanent exact HTTPS exception for {{host}}? You can undo this for 24 hours.",
+                    "OK" : "Delete",
+                    "CANCEL" : "Cancel"
+                },
+                "EMPTY" : "No HTTPS exceptions or test windows yet. Create one from the HTTPS communication failures page.",
+                "EXACT_EMPTY" : "No permanent exact exceptions.",
+                "EXACT_HEADING" : "Permanent exact exceptions",
+                "EXACT_INTRO" : "Skip TLS inspection only for these exact hosts on all devices. No subdomains; DNS and filter rules stay active.",
+                "EXPIRED_NOTICE" : "A temporary test exception expired and was removed from the ACLs.",
+                "LOADING" : "Loading HTTPS exceptions…",
+                "REMAINING_EXPIRED" : "Expired",
+                "SCOPE_ALL_EXACT" : "All devices, exact host",
+                "STATE_ACTIVE" : "Active",
+                "TEMP_EMPTY" : "No active temporary test exceptions.",
+                "TEMP_HEADING" : "Active temporary test exceptions",
+                "TEMP_INTRO" : "Temporary exact-host exceptions expire automatically on the server; you can stop them early. The device admin still has to retry the app."
+            }
+        },
+        "SSL_EXCEPTIONS" : {
+            "LABEL" : "HTTPS exceptions"
         },
         "SSL_STATUS" : {
             "ACTION" : {
@@ -5727,7 +6001,7 @@
             },
             "FAILS" : {
                 "OVERVIEW" : {
-                    "P1" : "In the HTTPS Connection Errors section, you can examine the data stream of individual applications with a simple tool and, if necessary, create exceptions if an app or a Web page does not work correctly when HTTPS support is activated. The recorded HTTPS connection errors help you determine which apps are affected and which domain/IP addresses should be defined as exceptions for the respective app.",
+                    "P1" : "In the HTTPS Connection Errors section, you can examine the data stream of individual applications with a simple tool and, if necessary, create exceptions if an app or a Web page does not work correctly when HTTPS support is activated. The recorded HTTPS connection errors help you determine which apps are affected and which domain/IP addresses should be defined as exceptions for the respective app. For a single host, prefer an exact HTTPS exception (temporary test or permanent), and use a DNS allow only when DNS or filter lists block the host; TLS inspection and filter rules are different things.",
                     "TITLE" : "Communication Failures"
                 }
             },

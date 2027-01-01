@@ -27,6 +27,7 @@ export const HELP_STATE_TOPICS: Readonly<Record<string, string>> = {
     sslstatus: 'https',
     sslcertificate: 'https',
     sslfails: 'https',
+    sslexceptions: 'https',
     manualrecording: 'https',
     httpsShield: 'https',
 

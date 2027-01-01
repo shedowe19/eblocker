@@ -70,6 +70,7 @@ import type { HttpsShieldService } from './services/httpsShield';
 import type { DnsService, NetworkService } from './services/network';
 import type { LocalDnsZonesService } from './services/localDnsZones';
 import type { CentralDomainRulesService } from './services/centralDomainRules';
+import type { SslExceptionsService } from './services/sslExceptions';
 import type {
     DoctorService,
     TorService,
@@ -125,6 +126,7 @@ export interface SettingsContext {
     dnsStatistics: DnsStatisticsService;
     ssl: SslService;
     sslSuggestions: SslSuggestionsService;
+    sslExceptions: SslExceptionsService;
     trustedApps: TrustedAppsService;
     trustedDomains: TrustedDomainsService;
     httpsShield: HttpsShieldService;
