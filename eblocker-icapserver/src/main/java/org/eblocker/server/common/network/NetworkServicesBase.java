@@ -109,6 +109,10 @@ public abstract class NetworkServicesBase implements NetworkServices {
         return dataSource;
     }
 
+    protected NetworkInterfaceWrapper getNetworkInterface() {
+        return networkInterface;
+    }
+
     protected WireGuardProviderRuntimeState getWireGuardProviderRuntimeState() {
         return dataSource != null ? dataSource.get(WireGuardProviderRuntimeState.class) : null;
     }

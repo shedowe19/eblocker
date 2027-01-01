@@ -39,6 +39,14 @@ public class Simulator {
         this.chain = chain;
     }
 
+    public Action udpPacket(String sourceIp, String destinationIp, int destinationPort, int sourcePort, String sourceMac) {
+        return getAction(new Packet(Protocol.UDP, sourceIp, destinationIp, destinationPort, sourcePort, Rule.State.NEW, 0, sourceMac));
+    }
+
+    public Action udpPacket(String sourceIp, String destinationIp, int destinationPort, int sourcePort) {
+        return udpPacket(sourceIp, destinationIp, destinationPort, sourcePort, null);
+    }
+
     public void addSubChain(Chain subChain) {
         subChains.add(subChain);
     }
@@ -52,11 +60,11 @@ public class Simulator {
     }
 
     public Action tcpPacket(String sourceIp, String destinationIp, int destinationPort, String sourceMac) {
-        return getAction(new Packet(Protocol.TCP, sourceIp, destinationIp, destinationPort, Rule.State.NEW, 0, sourceMac));
+        return getAction(new Packet(Protocol.TCP, sourceIp, destinationIp, destinationPort, 0, Rule.State.NEW, 0, sourceMac));
     }
 
     public Action udpPacket(String sourceIp, String destinationIp, int destinationPort, String sourceMac) {
-        return getAction(new Packet(Protocol.UDP, sourceIp, destinationIp, destinationPort, Rule.State.NEW, 0, sourceMac));
+        return getAction(new Packet(Protocol.UDP, sourceIp, destinationIp, destinationPort, 0, Rule.State.NEW, 0, sourceMac));
     }
 
     public Action tcpPacket(String sourceIp, String destinationIp, int destinationPort, Rule.State state) {
@@ -68,11 +76,11 @@ public class Simulator {
     }
 
     public Action tcpPacket(String sourceIp, String destinationIp, int destinationPort, Rule.State state, int mark) {
-        return getAction(new Packet(Protocol.TCP, sourceIp, destinationIp, destinationPort, state, mark, null));
+        return getAction(new Packet(Protocol.TCP, sourceIp, destinationIp, destinationPort, 0, state, mark, null));
     }
 
     public Action udpPacket(String sourceIp, String destinationIp, int destinationPort, Rule.State state, int mark) {
-        return getAction(new Packet(Protocol.UDP, sourceIp, destinationIp, destinationPort, state, mark, null));
+        return getAction(new Packet(Protocol.UDP, sourceIp, destinationIp, destinationPort, 0, state, mark, null));
     }
 
     private Action getAction(Packet packet) {
@@ -113,6 +121,9 @@ public class Simulator {
             return false;
         }
         if (!matchMac(rule.getSourceMac(), packet.sourceMac)) {
+            return false;
+        }
+        if (!matchPort(rule.getSourcePort(), packet.sourcePort)) {
             return false;
         }
         if (!matchPort(rule.getDestinationPort(), packet.destinationPort)) {
@@ -199,15 +210,18 @@ public class Simulator {
         String sourceIp;
         String destinationIp;
         int destinationPort;
+        int sourcePort;
         Rule.State state;
         int mark;
         String sourceMac;
 
-        private Packet(Protocol protocol, String sourceIp, String destinationIp, int destinationPort, Rule.State state, int mark, String sourceMac) {
+        private Packet(Protocol protocol, String sourceIp, String destinationIp, int destinationPort, int sourcePort,
+                       Rule.State state, int mark, String sourceMac) {
             this.protocol = protocol;
             this.sourceIp = sourceIp;
             this.destinationIp = destinationIp;
             this.destinationPort = destinationPort;
+            this.sourcePort = sourcePort;
             this.state = state;
             this.mark = mark;
             this.sourceMac = sourceMac;

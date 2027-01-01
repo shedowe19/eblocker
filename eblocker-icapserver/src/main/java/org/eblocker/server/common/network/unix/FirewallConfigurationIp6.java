@@ -30,6 +30,7 @@ import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.common.network.unix.firewall.IpAddressFilter;
 import org.eblocker.server.common.network.unix.firewall.TableGeneratorBase;
 import org.eblocker.server.common.network.unix.firewall.TableGeneratorIp6;
+import org.eblocker.server.common.network.unix.firewall.TorStrictFirewallSnapshot;
 import org.eblocker.server.http.service.ParentalControlAccessRestrictionsService;
 
 import java.io.IOException;
@@ -45,6 +46,7 @@ public class FirewallConfigurationIp6 extends FirewallConfigurationBase {
     private final NetworkInterfaceWrapper networkInterface;
     private final Ip6PrefixMonitor ip6PrefixMonitor;
     private WireGuardProviderRuntimeState wireGuardProviderState;
+    private TorStrictFirewallSnapshot torStrictState = TorStrictFirewallSnapshot.empty();
 
     @Inject
     public FirewallConfigurationIp6(
@@ -91,6 +93,7 @@ public class FirewallConfigurationIp6 extends FirewallConfigurationBase {
         tableGenerator.setWireGuardServerEnabled(enableWireGuardServer && enableWireGuardIpv6);
         tableGenerator.setWireGuardPeers(wireGuardPeers);
         tableGenerator.setWireGuardProviderState(wireGuardProviderState);
+        tableGenerator.setTorStrictState(torStrictState);
         return super.enable(allDevices, anonVpnClients, masquerade, enableSSL, enableEblockerDns,
                 enableOpenVpnServer, enableMalwareSet, applyFirewallRules);
     }
@@ -102,6 +105,10 @@ public class FirewallConfigurationIp6 extends FirewallConfigurationBase {
      */
     public void setWireGuardProviderState(WireGuardProviderRuntimeState wireGuardProviderState) {
         this.wireGuardProviderState = wireGuardProviderState;
+    }
+
+    public void setTorStrictState(TorStrictFirewallSnapshot torStrictState) {
+        this.torStrictState = torStrictState != null ? torStrictState : TorStrictFirewallSnapshot.empty();
     }
 
     @Override

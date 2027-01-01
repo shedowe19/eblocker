@@ -31,6 +31,7 @@ type Config struct {
 	IdleTimeout        time.Duration
 	InsecureSkipVerify bool
 	RootCAs            *x509.CertPool
+	StrictStatePath    string
 
 	// DeviceEvents is an optional metadata-only local event sink for
 	// DEVICE_ANALYSIS capture (P4.2). Nil keeps the sink inert.
@@ -406,13 +407,20 @@ type ForwarderHandler struct {
 	transport   *FingerprintTransport
 	dialTimeout time.Duration
 	verbose     bool
+	strictState *strictStateCache
 }
 
 func NewForwarderHandler(t *FingerprintTransport, dialTimeout time.Duration, verbose bool) *ForwarderHandler {
+	return NewForwarderHandlerWithStrict(t, dialTimeout, verbose, nil)
+}
+
+func NewForwarderHandlerWithStrict(t *FingerprintTransport, dialTimeout time.Duration, verbose bool,
+	strictState *strictStateCache) *ForwarderHandler {
 	return &ForwarderHandler{
 		transport:   t,
 		dialTimeout: dialTimeout,
 		verbose:     verbose,
+		strictState: strictState,
 	}
 }
 
@@ -426,6 +434,14 @@ func loggableURL(u *url.URL) string {
 }
 
 func (h *ForwarderHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.strictState != nil {
+		deviceID := strings.TrimSpace(r.Header.Get("X-eBlocker-Device-Id"))
+		if deviceID != "" && h.strictState.IsStrictDevice(deviceID) {
+			w.Header().Set("X-eBlocker-Proxy-Error", "1")
+			http.Error(w, "Forbidden: strict Tor mode", http.StatusForbidden)
+			return
+		}
+	}
 	if r.Method == http.MethodConnect {
 		h.handleConnect(w, r)
 		return
@@ -582,6 +598,9 @@ func main() {
 	deviceEventsState := flag.String("device-events-state",
 		envDefault("EBLOCKER_DEVICE_EVENTS_STATE", defaultDeviceEventsState),
 		"active-run registration file read before emitting device analysis events")
+	torStrictState := flag.String("tor-strict-state",
+		envDefault("EBLOCKER_TOR_STRICT_STATE", defaultStrictStatePath),
+		"strict Tor state file; listed devices are rejected (fail closed)")
 	verbose := registerVerboseFlag(flag.CommandLine)
 	flag.Parse()
 
@@ -589,21 +608,23 @@ func main() {
 	defer events.Close()
 
 	cfg := Config{
-		ListenAddr:    *listenAddr,
-		Fingerprint:   *fingerprint,
-		DialTimeout:   *dialTimeout,
-		HeaderTimeout: *headerTimeout,
-		IdleTimeout:   *idleTimeout,
-		DeviceEvents:  events,
+		ListenAddr:      *listenAddr,
+		Fingerprint:     *fingerprint,
+		DialTimeout:     *dialTimeout,
+		HeaderTimeout:   *headerTimeout,
+		IdleTimeout:     *idleTimeout,
+		StrictStatePath: *torStrictState,
+		DeviceEvents:    events,
 	}
 	transport, err := NewFingerprintTransport(cfg)
 	if err != nil {
 		log.Fatalf("init transport: %v", err)
 	}
 
+	strictState := newStrictStateCache(cfg.StrictStatePath)
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           NewForwarderHandler(transport, cfg.DialTimeout, *verbose),
+		Handler:           NewForwarderHandlerWithStrict(transport, cfg.DialTimeout, *verbose, strictState),
 		ReadHeaderTimeout: 30 * time.Second,
 		IdleTimeout:       cfg.IdleTimeout,
 	}

@@ -954,6 +954,39 @@ public class EblockerDnsServer {
     }
 
     /**
+     * Client IPs for which CoreDNS must answer external names with REFUSED
+     * without forwarding (strict Tor mode fail-closed DNS). Local names and
+     * local zones still answer. Pass an empty collection to clear.
+     */
+    public synchronized void setStrictTorBlockedIps(Collection<String> ips) {
+        DnsServerConfig config = getConfig();
+        List<String> normalized = new ArrayList<>();
+        if (ips != null) {
+            for (String ip : ips) {
+                if (ip != null && !ip.trim().isEmpty() && !normalized.contains(ip.trim())) {
+                    normalized.add(ip.trim());
+                }
+            }
+        }
+        java.util.Collections.sort(normalized);
+        List<String> current = config.getStrictTorBlockedIps();
+        if (current == null) {
+            current = java.util.Collections.emptyList();
+        }
+        if (current.equals(normalized)) {
+            return;
+        }
+        config.setStrictTorBlockedIps(normalized);
+        saveConfig(config);
+    }
+
+    public synchronized List<String> getStrictTorBlockedIps() {
+        DnsServerConfig config = getConfig();
+        List<String> ips = config.getStrictTorBlockedIps();
+        return ips != null ? new ArrayList<>(ips) : java.util.Collections.emptyList();
+    }
+
+    /**
      * Read-only view of the per-device resolver mapping for the Tor read model.
      * Returns the explicit device override, or null when the default resolver
      * applies.
@@ -1130,6 +1163,7 @@ public class EblockerDnsServer {
         config.setLocalDnsRecords(getBuiltinLocalDnsRecords());
         config.setLocalDnsZones(new ArrayList<>());
         config.setFilteredPeers(Collections.emptySet());
+        config.setStrictTorBlockedIps(Collections.emptyList());
         config.setVpnSubnetIp(vpnSubnetIp);
         config.setVpnSubnetNetmask(vpnSubnetNetmask);
 

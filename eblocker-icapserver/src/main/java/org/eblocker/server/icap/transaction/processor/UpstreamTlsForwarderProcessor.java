@@ -328,7 +328,8 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
             return false;
         }
         Device device = deviceService != null ? deviceService.getDeviceById(session.getDeviceId()) : null;
-        if (device != null && (device.isRoutedThroughTor() || device.isUseAnonymizationService())) {
+        if (device != null && (device.isRoutedThroughTor() || device.isUseAnonymizationService()
+                || device.isTorStrictMode())) {
             return false;
         }
 

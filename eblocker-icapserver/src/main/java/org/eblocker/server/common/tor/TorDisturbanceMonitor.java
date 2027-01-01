@@ -19,6 +19,7 @@ public class TorDisturbanceMonitor {
     private final TorDisturbanceRing ring;
     private final TorAbortGuardStore abortGuardStore;
     private final TorAbortGuardRecovery abortGuardRecovery;
+    private volatile TorStrictModeService torStrictModeService;
     private boolean initialized;
 
     @Inject
@@ -34,6 +35,11 @@ public class TorDisturbanceMonitor {
             developerModeService.addTeardownListener(this::onDeveloperModeDeactivated);
             developerModeService.addActivationListener(this::onDeveloperModeActivated);
         }
+    }
+
+    @Inject(optional = true)
+    public void setTorStrictModeService(TorStrictModeService torStrictModeService) {
+        this.torStrictModeService = torStrictModeService;
     }
 
     @SubSystemInit
@@ -53,7 +59,13 @@ public class TorDisturbanceMonitor {
             abortGuardRecovery.start();
         }
         if (controlClient != null && ring != null) {
-            controlClient.startEventMonitor(ring::record);
+            controlClient.startEventMonitor(event -> {
+                ring.record(event);
+                TorStrictModeService strict = torStrictModeService;
+                if (strict != null) {
+                    strict.onTorEvent(event);
+                }
+            });
         }
     }
 

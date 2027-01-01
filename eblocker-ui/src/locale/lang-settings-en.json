@@ -4780,11 +4780,21 @@
                     "EXIT_RESTRICTED" : "Exit nodes restricted",
                     "ACTIVE_BLOCKS" : "Active blocks",
                     "PLANNED_BLOCKS" : "Planned blocks",
+                    "DISABLED" : "Strict mode disabled",
+                    "DEVICE_DISABLED" : "Strict mode inactive: device is disabled",
+                    "NOT_ROUTED" : "Strict mode inactive: device is not routed through Tor",
+                    "ENFORCEMENT_PENDING" : "Strict-mode enforcement pending",
+                    "ENFORCEMENT_FAILED" : "Strict-mode enforcement failed",
                     "DEFERRED" : "Fail-closed strict mode is not enforced in this version; no Tor routing behaviour is changed."
                 },
                 "STRICT_MODE_REASON" : {
                     "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Strict-mode enforcement deferred",
-                    "UNKNOWN" : "Unknown reason"
+                    "STRICT_DISABLED" : "Strict mode disabled",
+                    "DEVICE_DISABLED" : "Device disabled",
+                    "DEVICE_NOT_USING_TOR" : "Device not routed through Tor",
+                    "ENFORCEMENT_PENDING" : "Enforcement pending",
+                    "ENFORCEMENT_FAILED" : "Enforcement failed",
+                                        "UNKNOWN" : "Unknown reason"
                 },
                 "STRICT_MODE_BLOCK" : {
                     "IPV4" : "IPv4",
@@ -4813,7 +4823,8 @@
                     "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Per-device fail-closed strict-mode enforcement is deferred.",
                     "DEVICE_NOT_USING_TOR" : "The target device itself is not routed through Tor; probes ran against the global Tor path.",
                     "STRICT_ABORT_INTERRUPTS_TOR_GLOBALLY" : "This check interrupts Tor globally for all devices (runtime DisableNetwork=1), not only for the selected device.",
-                    "UNKNOWN" : "Unknown note"
+                    "STRICT_MODE_ENFORCED" : "Per-device fail-closed strict-mode enforcement is active.",
+                                        "UNKNOWN" : "Unknown note"
                 },
                 "NOTE" : {
                     "TLS_QUIC_BYPASS" : "TLS-forwarder and QUIC-proxy traffic bypasses Tor inspection and is not covered by this status or these probes."
@@ -4897,7 +4908,10 @@
                         "STRICT_MODE_NOT_ENFORCED" : "Strict mode not enforced",
                         "FAILED" : "Failed",
                         "PASSED" : "Passed",
-                        "UNKNOWN" : "Unknown result"
+                        "RESTORE_UNVERIFIED" : "Restore not verified",
+                        "STRICT_MODE_NOT_ENABLED" : "Strict mode not enabled",
+                        "STRICT_ENFORCEMENT_NOT_APPLIED" : "Strict-mode enforcement not applied",
+                                                "UNKNOWN" : "Unknown result"
                     },
                     "STRICT_REASON" : {
                         "CONTROL_UNAVAILABLE" : "Control connection unavailable",
@@ -4910,7 +4924,10 @@
                         "STRICT_MODE_NOT_ENFORCED" : "Strict mode not enforced",
                         "ABORTED" : "Aborted",
                         "TIMEOUT" : "Timed out",
-                        "UNKNOWN" : "Unknown reason"
+                        "STRICT_MODE_NOT_ENABLED" : "Strict mode not enabled",
+                        "STRICT_ENFORCEMENT_NOT_APPLIED" : "Strict-mode enforcement not applied",
+                        "RESTORE_UNVERIFIED" : "Restore not verified",
+                                                "UNKNOWN" : "Unknown reason"
                     },
                     "TOR_EVENT" : {
                         "PATH_DECISION" : "Path check: IPv4 {ipv4}, IPv6 {ipv6}",

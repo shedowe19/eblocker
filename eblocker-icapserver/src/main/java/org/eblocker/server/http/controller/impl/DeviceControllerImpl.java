@@ -327,6 +327,9 @@ public class DeviceControllerImpl implements DeviceController {
         // DeviceService.updateWireGuardAuthorization seam). Generic device
         // updates must preserve the persisted value even if old clients omit it.
         device.setWireGuardEnabled(current.isWireGuardEnabled());
+        // Strict Tor mode is changed only through the dedicated confirm-gated
+        // endpoint; generic device PUTs must preserve the persisted value.
+        device.setTorStrictMode(current.isTorStrictMode());
 
         /*
          * The default system user must not be changed. EB1-2220 describes an issue where possible two eBlockers

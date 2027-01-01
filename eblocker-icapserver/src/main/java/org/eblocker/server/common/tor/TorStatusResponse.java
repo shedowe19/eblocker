@@ -154,6 +154,11 @@ public class TorStatusResponse {
         public boolean failClosed;
         public String reason;
         public String noteKey;
+        public String state;
+        public String outageSince;
+        public String lastTransitionAt;
+        public String appliedAt;
+        public Long generation;
         public Boolean torStrictNodes;
         public boolean exitNodesRestricted;
         public Blocks blocks = new Blocks();

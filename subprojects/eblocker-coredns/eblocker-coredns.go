@@ -35,6 +35,7 @@ import (
 	_ "github.com/eblocker/eblocker-coredns/filterstats"
 	_ "github.com/eblocker/eblocker-coredns/localzones"
 	_ "github.com/eblocker/eblocker-coredns/resolverstats"
+	_ "github.com/eblocker/eblocker-coredns/strictrefuse"
 
 	log "github.com/coredns/coredns/plugin/pkg/log"
 
@@ -56,6 +57,7 @@ var directives = []string{
 	"domainfilter", // results depend on the client => may not be cached
 	"template",     // suppress HTTPS/SVCB h3 advertisements before cache/forward
 	"localzones",   // forward configured local zones before cache/global forward
+	"strictrefuse", // strict Tor outage view: REFUSED after localzones, never forwards
 	"cachestats",   // count cache hits/misses before/at the cache
 	"cache",
 	"resolverstats",

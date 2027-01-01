@@ -11,6 +11,89 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Tor strict mode round-2 review fixes (PR #173 / #92):** resolver
+  invariant now uses the effective resolver (assigned per-device override ??
+  global default resolver) consistently in normalization, verification,
+  applied signature and live enforcement, so global default resolver `tor`
+  without an override enforces normally without a pending/re-apply loop;
+  resolver normalization/validation runs before the IPv4/IPv6 firewall apply
+  so resolver failures do not regenerate firewall rules on retry. Added an
+  ACTIVE-only IPv4 DHCP client exception before the strict MAC DROP (UDP
+  source port 68 → destination port 67 from 0.0.0.0 to 255.255.255.255,
+  subnet broadcast, eBlocker or gateway; OUTAGE keeps drop-all) with golden
+  rules/simulator tests; `Rule`/`Simulator` gained minimal source-port
+  matching. Removed a vacuous verifier test assertion (now asserts SETCONF
+  and restore). Documented MAC-randomization/new-device identity and the
+  CoreDNS unlisted-client/firewall-primary reload-lag residual plus DHCP
+  tradeoff in RUNBOOK/DEVELOPER_MODE; contract/design/REPORT updated. No new
+  config keys (reference stays 457).
+- **Tor strict mode security review fixes (PR #173 / #92):** fail-closed
+  identity model tightened: IPv6 DNS-to-eBlocker mangle exceptions are
+  IP-keyed to the device's known IPv6 addresses (same set as
+  `StrictTorBlockedIps`/resolver mapping); MAC rules remain only for
+  destination-restricted ICMPv6 ND/RS/NA (link-local, `ff02::/16`,
+  eBlocker) and the MAC DROP. IPv4 adds strict-device `-m mac --mac-source`
+  DROP rules in `TOR-STRICT` (all states, incl. LAN/admin; no MAC DNS) so
+  secondary/spoofed IPv4 cannot escape Tor routing, while known IPv4 rules
+  remain for slice-B probes. `TorStrictModeService` enforces and verifies
+  the device resolver `tor` invariant before recording applied (live
+  `isEnforcedFor` also requires it; mismatch keeps `enforcement_pending`),
+  reconciles on device IP changes, cleans stale blocked DNS/state-file
+  artifacts on boot/failed-disable restart, and fails apply rather than
+  silently skipping null firewall/DNS/Squid/state-file layers; snapshot
+  excludes gateway/eBlocker IPs like MACs. Squid reload outcome is tracked
+  (`UNKNOWN/SUCCESS/FAILED`) and strict apply forces a verified synchronous
+  reload when ACL changed or last reload unknown/failed. `TOR_PROBE`
+  strict-abort now resolves the target device and no-ops without touching
+  Tor unless strict is enabled, enforced and global state `ACTIVE`
+  (`strict_mode_not_enabled` / `strict_enforcement_not_applied`), cannot
+  pass if enforcement is lost during/after the probe, and
+  `strictRestoreVerified` checks applied ACTIVE + enforced state (not only
+  health state); legacy service-less verifier unit wiring unchanged.
+  Minimal DE/EN i18n keys/mappings added so the existing Doctor Tor card
+  shows the new strict mode reason/note/probe tokens honestly (no redesign;
+  full slice-C UI remains separate). New tests: IPv4/IPv6 golden firewall
+  rules (IP-keyed DNS, MAC drops, ND destination scope), unlisted IPv6
+  firewall simulation, restore resolver normalization/pending, device IP
+  change reconcile, stale artifact cleanup after failed disable/restart,
+  null-layer failure, Squid failed-async-reload forced reload, strict-abort
+  no-op/precondition/applied-state matrix, endpoint 413, UI i18n mapping
+  spec. No new config keys (reference stays 457).
+- **Tor strict mode enforcement (#92 remainder, slice A):** per-device opt-in
+  fail-closed strict Tor mode (`Device.torStrictMode`, default false, Redis
+  persistence, v7/legacy backup and redaction allowlist, generic device PUT
+  preserves value; cleared by `AnonymousService.disableTor`/`enableVpn`,
+  provider assignment and Tor/VPN switches; device disable keeps flag
+  inactive). New confirm-gated admin endpoint
+  `PUT /api/adminconsole/tor/strict/{deviceId}` (strict JSON
+  `{enabled,confirm}`; stable 400 tokens `confirmationRequired`/`notRouted`/
+  `deviceDisabled`, 404 unknown device, content-free AUDIT; enable
+  normalises resolver to `tor`). `TorStrictModeService` health state machine
+  (`UNKNOWN` boot fail-closed, first failure → `OUTAGE`, recovery after
+  `tor.strict.recovery.stable-polls` healthy polls, `tor.strict.poll.seconds`
+  poll, event triggers, explicit evaluate) applies mangle `TOR-STRICT` chain
+  first in IPv4/IPv6 `PREROUTING` (ACTIVE drops UDP/443 only; OUTAGE/UNKNOWN
+  allows DNS to eBlocker then drops all incl. LAN/admin; IPv6 always blocks
+  except DNS to eBlocker and ICMPv6 ND/RS/NA), synchronous DNS blocked
+  `REFUSED` view (`DnsServerConfig.strictTorBlockedIps`, CoreDNS
+  `strictrefuse` keeping hosts/local zones), Squid ACL sync/reload, atomic
+  `0644` Go state file `/opt/eblocker-icap/network/tor-strict.state`, then
+  enforced/generation; failures retain safe rules + bounded retry and
+  content-free AUDIT. QUIC proxy rejects strict client IPs at handshake and
+  TLS forwarder rejects strict device headers via state file (firewall
+  primary, ~1 s mtime cache, missing/invalid warn only), Java TLS-forwarder
+  excludes strict devices. Status `strictMode` fills real
+  supported/available/enabled/enforced/failClosed/state/reason/outageSince/
+  lastTransitionAt/appliedAt/generation/blocks, `plannedBlocks=[]`,
+  `capabilities.strictModeEnforcement=true`; `TOR_PROBE strict-abort` takes
+  `strictModeEnforced` from the real service and adds additive
+  `strictState`/`strictRestoreVerified`/`deviceBoundLeakProbe:false` plus
+  `restore_unverified` when strict recovery cannot be confirmed within the
+  bounded ≤10 s restore wait; `deviceBoundLeakProbe`/`torTcpEgressProbe`
+  remain false. Device delete/reset and backup restore reconcile the strict
+  set; Redis `tor:strict:state` is informational only. New config keys
+  `tor.strict.poll.seconds=2` and `tor.strict.recovery.stable-polls=3`
+  (reference now 457 keys). Full strict-mode device toggle/redesigned UI remains slice C; minimal DE/EN token-compat i18n was added in the review-fix commit.
 - **Device analysis pre-roll review follow-ups (#99, PR #172 review):**
   `endRun` now accepts a `PENDING`/preparing `DEVICE_ANALYSIS` run
   (`POST /runs/{id}/end` → `COMPLETED` with honest empty/truncated result:

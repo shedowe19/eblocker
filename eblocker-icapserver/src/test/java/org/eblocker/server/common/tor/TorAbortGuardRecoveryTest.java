@@ -150,6 +150,31 @@ class TorAbortGuardRecoveryTest {
     }
 
     @Test
+    void monitorForwardsTorEventsToStrictModeService() {
+        TorControlClient control = org.mockito.Mockito.mock(TorControlClient.class);
+        TorDisturbanceRing ring = org.mockito.Mockito.mock(TorDisturbanceRing.class);
+        TorAbortGuardStore guardStore = org.mockito.Mockito.mock(TorAbortGuardStore.class);
+        TorAbortGuardRecovery recovery = org.mockito.Mockito.mock(TorAbortGuardRecovery.class);
+        org.eblocker.server.http.service.DeveloperModeService modeService =
+                org.mockito.Mockito.mock(org.eblocker.server.http.service.DeveloperModeService.class);
+        java.util.concurrent.atomic.AtomicReference<java.util.function.Consumer<TorDisturbanceEvent>> consumer =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        org.mockito.Mockito.doAnswer(inv -> {
+            consumer.set(inv.getArgument(0));
+            return null;
+        }).when(control).startEventMonitor(org.mockito.ArgumentMatchers.any());
+        TorStrictModeService strict = org.mockito.Mockito.mock(TorStrictModeService.class);
+        TorDisturbanceMonitor monitor = new TorDisturbanceMonitor(control, ring, guardStore, recovery, modeService);
+        monitor.setTorStrictModeService(strict);
+        monitor.init();
+        TorDisturbanceEvent event = new TorDisturbanceEvent(CLOCK.instant(), "WARN",
+                "CIRCUIT_NOT_ESTABLISHED", "circuit not established", CLOCK.instant());
+        consumer.get().accept(event);
+        org.mockito.Mockito.verify(ring).record(event);
+        org.mockito.Mockito.verify(strict).onTorEvent(event);
+    }
+
+    @Test
     void realRecoveryRestartsAfterDeveloperModeReactivationAndRecoversGuard() throws Exception {
         assertTrue(previousProcessStore().begin("run-re", "device-1", new TorControlClient.ConfResult(true, false, null)));
         FakeControl control = new FakeControl(CLOCK);

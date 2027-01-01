@@ -4780,11 +4780,21 @@
                     "EXIT_RESTRICTED" : "Exit-Knoten eingeschränkt",
                     "ACTIVE_BLOCKS" : "Aktive Sperren",
                     "PLANNED_BLOCKS" : "Geplante Sperren",
+                    "DISABLED" : "Strikter Modus deaktiviert",
+                    "DEVICE_DISABLED" : "Strikter Modus inaktiv: Gerät ist deaktiviert",
+                    "NOT_ROUTED" : "Strikter Modus inaktiv: Gerät wird nicht über Tor geleitet",
+                    "ENFORCEMENT_PENDING" : "Durchsetzung des strikten Modus ausstehend",
+                    "ENFORCEMENT_FAILED" : "Durchsetzung des strikten Modus fehlgeschlagen",
                     "DEFERRED" : "Der fail-closed strikte Modus ist in dieser Version nicht durchgesetzt; das Tor-Routing wird nicht geändert."
                 },
                 "STRICT_MODE_REASON" : {
                     "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Durchsetzung des strikten Modus verschoben",
-                    "UNKNOWN" : "Unbekannter Grund"
+                    "STRICT_DISABLED" : "Strikter Modus deaktiviert",
+                    "DEVICE_DISABLED" : "Gerät deaktiviert",
+                    "DEVICE_NOT_USING_TOR" : "Gerät nicht über Tor geleitet",
+                    "ENFORCEMENT_PENDING" : "Durchsetzung ausstehend",
+                    "ENFORCEMENT_FAILED" : "Durchsetzung fehlgeschlagen",
+                                        "UNKNOWN" : "Unbekannter Grund"
                 },
                 "STRICT_MODE_BLOCK" : {
                     "IPV4" : "IPv4",
@@ -4813,7 +4823,8 @@
                     "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Die gerätebezogene Fail-Closed-Durchsetzung des strikten Modus ist verschoben.",
                     "DEVICE_NOT_USING_TOR" : "Das Zielgerät selbst wird nicht über Tor geleitet; die Prüfungen liefen gegen den globalen Tor-Pfad.",
                     "STRICT_ABORT_INTERRUPTS_TOR_GLOBALLY" : "Diese Prüfung unterbricht Tor global für alle Geräte (Laufzeit-DisableNetwork=1), nicht nur für das ausgewählte Gerät.",
-                    "UNKNOWN" : "Unbekannter Hinweis"
+                    "STRICT_MODE_ENFORCED" : "Die gerätebezogene Fail-Closed-Durchsetzung des strikten Modus ist aktiv.",
+                                        "UNKNOWN" : "Unbekannter Hinweis"
                 },
                 "NOTE" : {
                     "TLS_QUIC_BYPASS" : "TLS-Forwarder- und QUIC-Proxy-Verkehr umgeht die Tor-Prüfung und wird von diesem Status und diesen Prüfungen nicht erfasst."
@@ -4897,7 +4908,10 @@
                         "STRICT_MODE_NOT_ENFORCED" : "Strikter Modus nicht durchgesetzt",
                         "FAILED" : "Fehlgeschlagen",
                         "PASSED" : "Bestanden",
-                        "UNKNOWN" : "Unbekanntes Ergebnis"
+                        "RESTORE_UNVERIFIED" : "Wiederherstellung nicht bestätigt",
+                        "STRICT_MODE_NOT_ENABLED" : "Strikter Modus nicht aktiviert",
+                        "STRICT_ENFORCEMENT_NOT_APPLIED" : "Durchsetzung des strikten Modus nicht angewendet",
+                                                "UNKNOWN" : "Unbekanntes Ergebnis"
                     },
                     "STRICT_REASON" : {
                         "CONTROL_UNAVAILABLE" : "Steuerverbindung nicht verfügbar",
@@ -4910,7 +4924,10 @@
                         "STRICT_MODE_NOT_ENFORCED" : "Strikter Modus nicht durchgesetzt",
                         "ABORTED" : "Abgebrochen",
                         "TIMEOUT" : "Zeitüberschreitung",
-                        "UNKNOWN" : "Unbekannter Grund"
+                        "STRICT_MODE_NOT_ENABLED" : "Strikter Modus nicht aktiviert",
+                        "STRICT_ENFORCEMENT_NOT_APPLIED" : "Durchsetzung des strikten Modus nicht angewendet",
+                        "RESTORE_UNVERIFIED" : "Wiederherstellung nicht bestätigt",
+                                                "UNKNOWN" : "Unbekannter Grund"
                     },
                     "TOR_EVENT" : {
                         "PATH_DECISION" : "Pfadprüfung: IPv4 {ipv4}, IPv6 {ipv6}",
