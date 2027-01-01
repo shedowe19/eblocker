@@ -252,6 +252,17 @@ if grep -Fq 'systemctl status eblocker-updater' "$REPO_ROOT/eblocker-icapserver/
 fi
 grep -Fq 'ExecStopPost=/bin/rm -f /run/eblocker-updater-running' "$SERVICE" \
     || fail "eblocker-updater.service lacks ExecStopPost marker cleanup"
+grep -Fxq 'StandardOutput=append:/var/log/eblocker/install-eblocker-updates.log' "$SERVICE" \
+    || fail "eblocker-updater.service must append stdout log so ExecStopPost does not truncate it"
+grep -Fxq 'StandardError=append:/var/log/eblocker/install-eblocker-updates.errors.log' "$SERVICE" \
+    || fail "eblocker-updater.service must append stderr log so ExecStopPost does not truncate it"
+if grep -Eq '^Standard(Output|Error)=truncate:' "$SERVICE"; then
+    fail "eblocker-updater.service still truncates logs via systemd truncate: mode"
+fi
+grep -Fq 'truncate_updater_logs' "$TARGET" \
+    || fail "install script does not truncate updater logs once at startup"
+grep -Fq 'truncate_updater_logs()' "$COMMON" \
+    || fail "updater common library lacks startup log truncation helper"
 grep -Fq 'UMask=0077' "$REBOOT_SERVICE" \
     || fail "eblocker-reboot.service lacks UMask=0077"
 grep -Fq 'TimeoutStartSec=90000s' "$REBOOT_SERVICE" \
@@ -263,6 +274,8 @@ if grep -Fq 'touch /run/reboot-required' "$REPO_ROOT/eblocker-icapserver/src/deb
 fi
 grep -Fq 'test-restart-bundling.sh' "$REPO_ROOT/.github/workflows/verify.yml" \
     || fail "verify workflow does not run test-restart-bundling.sh"
+grep -Fq 'test-updater-logging.sh' "$REPO_ROOT/.github/workflows/verify.yml" \
+    || fail "verify workflow does not run test-updater-logging.sh"
 grep -Fq 'test-packaged-helpers.sh' "$REPO_ROOT/.github/workflows/verify.yml" \
     || fail "verify workflow does not run extracted-deb helper checks"
 pass "restart bundling/drain helpers, units, defaults and postinst guards are wired"

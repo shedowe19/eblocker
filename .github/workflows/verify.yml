@@ -146,6 +146,7 @@ jobs:
           bash tests/updater/test-install-eblocker-updates.sh
           bash tests/updater/test-quiet-network.sh
           bash tests/updater/test-restart-bundling.sh
+          bash tests/updater/test-updater-logging.sh
 
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the

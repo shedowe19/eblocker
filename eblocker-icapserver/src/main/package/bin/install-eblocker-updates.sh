@@ -18,14 +18,24 @@
 
 ERROR_TAG="eBlocker_Update_Error"
 
-# For diagnostics report:
-echo "Starting eBlocker updates at: $(date)"
-
 # Minimal path needed for apt-get
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 # We have no terminal
 export DEBIAN_FRONTEND=noninteractive
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=updater-common.sh
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/updater-common.sh"
+# The systemd unit uses append: so ExecStopPost does not truncate the logs on
+# service stop; truncate them once here before the first log line to keep one
+# bounded run per log.
+truncate_updater_logs
+init_quiet_update_settings
+
+# For diagnostics report:
+echo "Starting eBlocker updates at: $(date)"
 
 # Change file permission if running on Debian Stretch and above.
 # Local-mode installations do not need licence certificate files; missing or
@@ -37,12 +47,6 @@ if id -u _apt > /dev/null 2>&1; then
         fi
     done
 fi
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=updater-common.sh
-# shellcheck disable=SC1091
-source "$SCRIPT_DIR/updater-common.sh"
-init_quiet_update_settings
 
 # Abort if the simulation itself fails. Never install a plan removing core packages.
 CHECK_CMD='apt-get -y --just-print dist-upgrade'

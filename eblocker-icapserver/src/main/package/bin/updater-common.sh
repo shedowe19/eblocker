@@ -79,6 +79,22 @@ now_seconds() {
     echo "$SECONDS"
 }
 
+updater_log_dir() {
+    echo "${EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker}"
+}
+
+# eblocker-updater.service opens its logs in append mode so systemd does not
+# truncate them when ExecStopPost runs on service stop. Truncate both logs once
+# at the start of each run to keep each log bounded to the current run and keep
+# updates-failed reporting only the latest attempt's errors.
+truncate_updater_logs() {
+    local dir file
+    dir=$(updater_log_dir)
+    for file in "$dir/install-eblocker-updates.log" "$dir/install-eblocker-updates.errors.log"; do
+        ( : > "$file" ) 2>/dev/null || true
+    done
+}
+
 # State/flag paths are environment-overridable for deterministic tests.
 running_marker_file() {
     echo "${EBLOCKER_UPDATE_RUNNING_MARKER:-/run/eblocker-updater-running}"
