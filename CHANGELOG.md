@@ -11,6 +11,33 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Tor strict mode probes (PR #173 follow-up / #92 slice B):** local Tor TCP
+  egress probe `torTcpEgressProbe` (`method:"tor_transport"`,
+  `scope:"tor_path"`, HTTP CONNECT to `ipv4.eblocker.org:443` via
+  `127.0.0.1:tor.port`; 2xx `over_tor`, refused/501/502/timeout `blocked`, no
+  payload; capability true only when TransPort is configured/wired). New
+  packaged root helper `/opt/eblocker-icap/scripts/eblocker-tor-probe`
+  (`setup` creates netns `eb-tor-probe` + veth pair without host IP and
+  self-tests; `probe-v4`/`probe-v6` inject packets with the device source IP
+  via temporary host route/permanent neighbor and print one-line JSON
+  results; `teardown`; strict argument validation, bounded timeouts, cleanup
+  on error, no packet capture) invoked lazily through `ScriptRunner`/sudo
+  wrapper; `deviceBoundLeakProbe` flips only after setup+self-test success
+  (otherwise false + note `device_bound_probe_unavailable` + `unsupported`
+  rows `probe_helper_unavailable`). Strict-abort adds device-scope rows
+  (`device_dns` UDP/53 to eBlocker for `ipv4.eblocker.org` A /
+  `ipv6.eblocker.org` AAAA and `device_tcp` TCP/443 to endpoint literals),
+  requires real device IPv4 DNS+TCP evidence and no direct answer (IPv6
+  unsupported flagged `ipv6Unsupported:true`), adds result token
+  `device_probe_unavailable`, reports `strictAbort.deviceBoundLeakProbe`
+  truthfully, tears down the helper on shutdown/abort and still restores Tor
+  on helper timeout/crash. Status/`TOR_PROBE` capabilities and notes reflect
+  real readiness; `probes_host_scope_only` is dropped once device probes are
+  ready. Tests cover TransPort classification, helper invocation/validation/
+  timeout/malformed/unavailable, device row mapping, verifier matrix, HTTP
+  result/capabilities and packaging/executable/whitelist; no new config keys
+  (reference stays 457); UI labels remain slice C.
+
 - **Tor strict mode round-2 review fixes (PR #173 / #92):** resolver
   invariant now uses the effective resolver (assigned per-device override ??
   global default resolver) consistently in normalization, verification,

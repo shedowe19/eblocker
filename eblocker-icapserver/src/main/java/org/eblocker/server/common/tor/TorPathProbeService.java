@@ -28,11 +28,12 @@ import java.util.function.BooleanSupplier;
  * destination data and no external leak-check services are contacted.
  *
  * <p>Scope markers are honest: DNS is probed over Tor's local DNSPort
- * ({@code 127.0.0.1:9053}, {@code scope=tor_path}); TCP connectivity is probed
- * from the eBlocker host itself ({@code scope=host}) because Tor's torrc does
- * not expose a SocksPort for local TCP probes. Device-bound egress probing is
- * reported as an explicit capability marker ({@code deviceBoundLeakProbe:false})
- * rather than fabricated.</p>
+ * ({@code 127.0.0.1:9053}, {@code scope=tor_path}); TCP-over-Tor is probed via
+ * the Tor TransPort CONNECT interface ({@code method=tor_transport},
+ * {@code scope=tor_path}) when configured; direct TCP connectivity is probed
+ * from the eBlocker host itself ({@code scope=host}). Device-bound egress
+ * probing uses the dedicated netns/veth helper in strict-abort mode and is
+ * reported separately with {@code scope=device}.</p>
  */
 @Singleton
 public class TorPathProbeService {
@@ -42,8 +43,12 @@ public class TorPathProbeService {
     public static final int PROBE_TCP_PORT = 443;
     public static final String SCOPE_TOR_PATH = "tor_path";
     public static final String SCOPE_HOST = "host";
+    public static final String SCOPE_DEVICE = "device";
     public static final String METHOD_TOR_DNS = "tor_dns";
+    public static final String METHOD_TOR_TRANSPORT = "tor_transport";
     public static final String METHOD_DIRECT_HOST = "direct_host";
+    public static final String METHOD_DEVICE_DNS = "device_dns";
+    public static final String METHOD_DEVICE_TCP = "device_tcp";
 
     public static final String OUTCOME_OVER_TOR = "over_tor";
     public static final String OUTCOME_DIRECT = "direct";
@@ -63,6 +68,10 @@ public class TorPathProbeService {
         TcpProbeResult connect(String target, int port, String family, int timeoutMillis);
     }
 
+    public interface TorTransportProbe {
+        TcpProbeResult connect(String target, int port, int timeoutMillis);
+    }
+
     public static final class TcpProbeResult {
         public final boolean connected;
         public final String outcome;
@@ -77,16 +86,26 @@ public class TorPathProbeService {
 
     private final DnsProbe dnsProbe;
     private final TcpProbe tcpProbe;
+    private final TorTransportProbe torTransportProbe;
     private final BooleanSupplier ipv6Available;
     private final int timeoutMillis;
     private final Clock clock;
 
-    @Inject
     public TorPathProbeService(@Named("tor.probe.timeout.millis") long timeoutMillis,
                                @Named("tor.dns.port") int torDnsPort,
                                NetworkServices networkServices) {
+        this(timeoutMillis, torDnsPort, networkServices, null);
+    }
+
+    @Inject
+    public TorPathProbeService(@Named("tor.probe.timeout.millis") long timeoutMillis,
+                               @Named("tor.dns.port") int torDnsPort,
+                               NetworkServices networkServices,
+                               TorTcpEgressProbeService tcpEgressProbeService) {
         this(new DefaultDnsProbe(torDnsPort),
                 new DefaultTcpProbe((int) clampTimeout(timeoutMillis)),
+                tcpEgressProbeService != null && tcpEgressProbeService.isAvailable()
+                        ? tcpEgressProbeService::probe : null,
                 () -> {
                     try {
                         NetworkConfiguration configuration = networkServices != null
@@ -109,8 +128,20 @@ public class TorPathProbeService {
                                Clock clock,
                                String targetIpv4,
                                String targetIpv6) {
+        this(dnsProbe, tcpProbe, null, ipv6Available, timeoutMillis, clock, targetIpv4, targetIpv6);
+    }
+
+    public TorPathProbeService(DnsProbe dnsProbe,
+                               TcpProbe tcpProbe,
+                               TorTransportProbe torTransportProbe,
+                               BooleanSupplier ipv6Available,
+                               int timeoutMillis,
+                               Clock clock,
+                               String targetIpv4,
+                               String targetIpv6) {
         this.dnsProbe = dnsProbe;
         this.tcpProbe = tcpProbe;
+        this.torTransportProbe = torTransportProbe;
         this.ipv6Available = ipv6Available != null ? ipv6Available : () -> false;
         this.timeoutMillis = (int) clampTimeout(timeoutMillis);
         this.clock = clock != null ? clock : Clock.systemUTC();
@@ -148,6 +179,9 @@ public class TorPathProbeService {
             if (stop(control)) {
                 break;
             }
+        }
+        if (torTransportProbe != null && !stop(control)) {
+            rows.add(torTransportRow(phase, strictAbort, control));
         }
         return rows;
     }
@@ -317,6 +351,38 @@ public class TorPathProbeService {
         TcpProbeResult result;
         try {
             result = tcpProbe.connect(target, PROBE_TCP_PORT, family, timeout);
+        } catch (RuntimeException e) {
+            result = new TcpProbeResult(false, OUTCOME_FAILED, "probe_error");
+        }
+        long durationMs = Math.max(0L, (System.nanoTime() - startNanos) / 1_000_000L);
+        row.durationMs = durationMs;
+        row.latencyMs = durationMs;
+        if (result == null) {
+            row.outcome = OUTCOME_FAILED;
+            row.reason = "probe_error";
+            row.detailKey = "adminconsole.doctor.tor.probe.detail.probe_error";
+            row.directAnswer = false;
+            return row;
+        }
+        row.outcome = result.outcome;
+        row.reason = result.reason;
+        row.detailKey = result.reason != null
+                ? "adminconsole.doctor.tor.probe.detail." + result.reason : null;
+        row.directAnswer = OUTCOME_DIRECT.equals(result.outcome);
+        return row;
+    }
+
+    private TorProbeRow torTransportRow(String phase, boolean strictAbort, ProbeControl control) {
+        String target = targetOverrides[0];
+        if (stop(control)) {
+            return stoppedRow(phase, "ipv4", target, METHOD_TOR_TRANSPORT, SCOPE_TOR_PATH, strictAbort, control);
+        }
+        TorProbeRow row = baseRow(phase, "ipv4", target, METHOD_TOR_TRANSPORT, SCOPE_TOR_PATH, strictAbort);
+        long startNanos = System.nanoTime();
+        int timeout = boundedTimeout(control);
+        TcpProbeResult result;
+        try {
+            result = torTransportProbe.connect(target, PROBE_TCP_PORT, timeout);
         } catch (RuntimeException e) {
             result = new TcpProbeResult(false, OUTCOME_FAILED, "probe_error");
         }

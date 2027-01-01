@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class TorStrictAbortVerifierTest {
 
@@ -38,6 +39,30 @@ class TorStrictAbortVerifierTest {
                 clock);
     }
 
+    private TorDeviceLeakProbeService blockedDeviceProbe(Clock clock) {
+        TorDeviceLeakProbeService probe = mock(TorDeviceLeakProbeService.class);
+        TorDeviceLeakProbeService.ProbeOutcome outcome = new TorDeviceLeakProbeService.ProbeOutcome();
+        outcome.available = true;
+        for (String family : new String[]{"ipv4", "ipv6"}) {
+            for (String method : new String[]{"device_dns", "device_tcp"}) {
+                TorProbeRow row = new TorProbeRow();
+                row.phase = "strict_abort";
+                row.family = family;
+                row.target = "ipv4".equals(family) ? "ipv4.eblocker.org" : "ipv6.eblocker.org";
+                row.method = method;
+                row.scope = "device";
+                row.outcome = "blocked";
+                row.reason = "timeout";
+                row.directAnswer = false;
+                row.at = clock.instant().toString();
+                outcome.rows.add(row);
+            }
+        }
+        outcome.ipv6Unsupported = false;
+        when(probe.probe(anyString(), anyString(), any())).thenReturn(outcome);
+        return probe;
+    }
+
     private ProbeControl control(Clock clock) {
         return new ProbeControl(clock, clock.millis() + 30_000);
     }
@@ -46,7 +71,8 @@ class TorStrictAbortVerifierTest {
     void interruptsRestoresAndPassesOnlyWhenStrictModeEnforcedAndNoDirectAnswer() {
         FakeControl control = new FakeControl(CLOCK);
         TorAbortGuardStore guard = mock(TorAbortGuardStore.class);
-        TorStrictAbortVerifier verifier = new TorStrictAbortVerifier(control, blockedProbeService(CLOCK), guard);
+        TorStrictAbortVerifier verifier = new TorStrictAbortVerifier(control, blockedProbeService(CLOCK),
+                guard, null, blockedDeviceProbe(CLOCK), 10_000L);
         ProbeControl probeControl = control(CLOCK);
 
         TorProbeExecution.StrictAbortOutcome outcome = verifier.verify("run-1", "device-1", probeControl, true);
@@ -61,7 +87,10 @@ class TorStrictAbortVerifierTest {
         assertEquals(Boolean.FALSE, outcome.directAnswerDetected);
         assertEquals(Boolean.TRUE, outcome.ipv4NoDirectAnswer);
         assertEquals(Boolean.TRUE, outcome.ipv6NoDirectAnswer);
-        assertEquals(4, outcome.rows.size());
+        assertEquals(8, outcome.rows.size());
+        assertTrue(outcome.deviceBoundLeakProbe);
+        assertTrue(outcome.rows.stream().anyMatch(r -> "device".equals(r.scope) && "device_dns".equals(r.method)));
+        assertTrue(outcome.rows.stream().anyMatch(r -> "device".equals(r.scope) && "device_tcp".equals(r.method)));
         assertEquals("strict_abort", outcome.rows.get(0).phase);
         assertEquals("blocked", outcome.rows.get(0).outcome);
         assertFalse(control.present, "DisableNetwork must be restored to its previous unset state");
@@ -143,7 +172,8 @@ class TorStrictAbortVerifierTest {
         FakeControl zeroControl = new FakeControl(CLOCK);
         zeroControl.present = true;
         zeroControl.value = "0";
-        TorProbeExecution.StrictAbortOutcome zero = new TorStrictAbortVerifier(zeroControl, blockedProbeService(CLOCK), null)
+        TorProbeExecution.StrictAbortOutcome zero = new TorStrictAbortVerifier(zeroControl,
+                blockedProbeService(CLOCK), null, null, blockedDeviceProbe(CLOCK), 10_000L)
                 .verify("run-z", "device-1", control(CLOCK), true);
         assertEquals("0", zero.previousDisableNetwork);
         assertTrue(zero.restored);

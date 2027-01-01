@@ -16,6 +16,7 @@ import org.eblocker.server.common.recorder.DomainRequestRecorder;
 import org.eblocker.server.common.squid.SquidWarningService;
 import org.eblocker.server.common.status.StartupStatusReporter;
 import org.eblocker.server.common.tor.TorControlClient;
+import org.eblocker.server.common.tor.TorDeviceLeakProbeService;
 import org.eblocker.server.common.tor.TorDisturbanceRing;
 import org.eblocker.server.common.tor.TorGeoIpDatabase;
 import org.eblocker.server.common.tor.TorPathProbeService;
@@ -25,6 +26,7 @@ import org.eblocker.server.common.tor.TorStatusResponse;
 import org.eblocker.server.common.tor.TorStatusService;
 import org.eblocker.server.common.tor.TorStrictAbortVerifier;
 import org.eblocker.server.common.tor.TorStrictModeService;
+import org.eblocker.server.common.tor.TorTcpEgressProbeService;
 import org.eblocker.server.common.tor.TorPathState;
 import org.eblocker.server.http.controller.impl.AnonymousControllerImpl;
 import org.eblocker.server.common.session.SessionStore;
@@ -116,6 +118,8 @@ class TorDoctorHttpTest {
     private TorDisturbanceRing ring;
     private TorStatusService torStatusService;
     private TorStrictModeService strictModeService;
+    private TorTcpEgressProbeService tcpEgressProbeService;
+    private TorDeviceLeakProbeService deviceLeakProbeService;
     private org.eblocker.server.common.diagnostics.DiagnosticRunService runService;
     private org.eblocker.server.common.diagnostics.DiagnosticAuditStore auditStore;
     private DoctorController doctorController;
@@ -219,18 +223,24 @@ class TorDoctorHttpTest {
                     && target.isEnabled() && target.isUseAnonymizationService() && target.isRoutedThroughTor());
             return null;
         }).when(strictModeService).setStrictMode(any(Device.class), anyBoolean());
+        tcpEgressProbeService = mock(TorTcpEgressProbeService.class);
+        when(tcpEgressProbeService.isAvailable()).thenReturn(true);
+        deviceLeakProbeService = mock(TorDeviceLeakProbeService.class);
         torStatusService = new TorStatusService(torControl, torController, geoIp, deviceService, dnsServer,
-                ring, new TorProbeHistory(), clock, 3L, 9053, strictModeService);
+                ring, new TorProbeHistory(), clock, 3L, 9053, strictModeService,
+                tcpEgressProbeService, deviceLeakProbeService);
 
         TorPathProbeService pathProbe = new TorPathProbeService(
                 (name, type, timeout) -> "error: timeout",
                 (target, p, family, timeout) -> "ipv4".equals(family)
                         ? new TorPathProbeService.TcpProbeResult(true, "direct", null)
                         : new TorPathProbeService.TcpProbeResult(false, "blocked", "refused"),
+                (target, p, timeout) -> new TorPathProbeService.TcpProbeResult(false, "blocked", "timeout"),
                 () -> true, 500, clock, "ipv4.eblocker.org", "ipv6.eblocker.org");
-        TorStrictAbortVerifier verifier = new TorStrictAbortVerifier(new HttpFakeControl(clock), pathProbe, null, strictModeService);
+        TorStrictAbortVerifier verifier = new TorStrictAbortVerifier(new HttpFakeControl(clock), pathProbe, null,
+                strictModeService, deviceLeakProbeService);
         TorProbeService probeService = new TorProbeService(torStatusService, pathProbe, verifier,
-                new TorProbeHistory(), deviceService, clock, strictModeService);
+                new TorProbeHistory(), deviceService, clock, strictModeService, deviceLeakProbeService);
         executor = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "tor-doctor-http-test");
             t.setDaemon(true);
@@ -399,6 +409,9 @@ class TorDoctorHttpTest {
         assertEquals(0, json.get("strictMode").get("plannedBlocks").size());
         assertTrue(json.get("capabilities").get("strictModeEnforcement").asBoolean());
         assertFalse(json.get("capabilities").get("deviceBoundLeakProbe").asBoolean());
+        assertTrue(json.get("capabilities").get("torTcpEgressProbe").asBoolean());
+        assertTrue(json.get("notes").toString().contains("device_bound_probe_unavailable"));
+        assertTrue(ok.body().contains("\"notes\":[\"tls_quic_bypass_not_inspected\",\"ipv6_not_carried_by_tor\",\"probes_host_scope_only\",\"device_bound_probe_unavailable\""));
         assertFalse(ok.body().contains("cookie"));
         assertFalse(ok.body().contains("AUTHENTICATE"));
     }
@@ -542,7 +555,8 @@ class TorDoctorHttpTest {
         assertFalse(activeStrict.get("blocks").get("lan").asBoolean());
         assertTrue(activeJson.get("capabilities").get("strictModeEnforcement").asBoolean());
         assertFalse(activeJson.get("capabilities").get("deviceBoundLeakProbe").asBoolean());
-        assertFalse(activeJson.get("capabilities").get("torTcpEgressProbe").asBoolean());
+        assertTrue(activeJson.get("capabilities").get("torTcpEgressProbe").asBoolean());
+        assertTrue(activeJson.get("notes").toString().contains("device_bound_probe_unavailable"));
 
         when(strictModeService.getState()).thenReturn(TorPathState.OUTAGE);
         when(strictModeService.getAppliedState()).thenReturn(TorPathState.OUTAGE);
@@ -640,6 +654,26 @@ class TorDoctorHttpTest {
             }
             return null;
         }).when(strictModeService).evaluateNow(anyString());
+        when(deviceLeakProbeService.isAvailable()).thenReturn(true);
+        TorDeviceLeakProbeService.ProbeOutcome deviceOutcome = new TorDeviceLeakProbeService.ProbeOutcome();
+        deviceOutcome.available = true;
+        for (String family : new String[]{"ipv4", "ipv6"}) {
+            for (String method : new String[]{"device_dns", "device_tcp"}) {
+                org.eblocker.server.common.tor.TorProbeRow row = new org.eblocker.server.common.tor.TorProbeRow();
+                row.phase = "strict_abort";
+                row.family = family;
+                row.target = "ipv4".equals(family) ? "ipv4.eblocker.org" : "ipv6.eblocker.org";
+                row.method = method;
+                row.scope = "device";
+                row.outcome = "blocked";
+                row.reason = "timeout";
+                row.directAnswer = false;
+                row.at = clock.instant().toString();
+                deviceOutcome.rows.add(row);
+            }
+        }
+        when(deviceLeakProbeService.probe(anyString(), anyString(), any())).thenReturn(deviceOutcome);
+        torStatusService.invalidate("device-1");
         HttpResult strict = send("POST", PROBE_ALIAS,
                 "{\"deviceId\":\"device-1\",\"params\":{\"mode\":\"strict-abort\",\"confirm\":true}}", TOKEN);
         assertEquals(200, strict.status, strict.body());
@@ -651,7 +685,37 @@ class TorDoctorHttpTest {
         assertEquals("passed", strictAbort.get("result").asText());
         assertTrue(strictAbort.get("restored").asBoolean());
         assertTrue(strictAbort.get("restoreVerified").asBoolean());
-        assertFalse(strictAbort.get("deviceBoundLeakProbe").asBoolean());
+        assertTrue(strictAbort.get("deviceBoundLeakProbe").asBoolean());
+        assertTrue(strictDone.get("result").get("capabilities").get("deviceBoundLeakProbe").asBoolean());
+        assertTrue(strictDone.get("result").get("capabilities").get("torTcpEgressProbe").asBoolean());
+        boolean hasDeviceRow = false;
+        boolean hasTorTransportRow = false;
+        for (JsonNode row : strictDone.get("result").get("rows")) {
+            if ("device".equals(row.get("scope").asText())
+                    && ("device_dns".equals(row.get("method").asText()) || "device_tcp".equals(row.get("method").asText()))) {
+                hasDeviceRow = true;
+            }
+            if ("tor_transport".equals(row.get("method").asText()) && "tor_path".equals(row.get("scope").asText())) {
+                hasTorTransportRow = true;
+            }
+        }
+        assertTrue(hasDeviceRow);
+        assertTrue(hasTorTransportRow);
+    }
+
+    @Test
+    void statusCapabilitiesFlipOnlyWhenProbeHelpersAreReady() throws Exception {
+        when(deviceLeakProbeService.isAvailable()).thenReturn(true);
+        torStatusService.invalidate("device-1");
+        HttpResult ok = send("GET", STATUS + "?deviceId=device-1", null, TOKEN);
+        assertEquals(200, ok.status, ok.body());
+        JsonNode json = JSON.readTree(ok.body());
+        assertTrue(json.get("capabilities").get("deviceBoundLeakProbe").asBoolean());
+        assertTrue(json.get("capabilities").get("torTcpEgressProbe").asBoolean());
+        String notes = json.get("notes").toString();
+        assertFalse(notes.contains("probes_host_scope_only"));
+        assertFalse(notes.contains("device_bound_probe_unavailable"));
+        assertTrue(notes.contains("strict_mode_enforced"));
     }
 
     private JsonNode awaitTerminal(String runId) throws Exception {
