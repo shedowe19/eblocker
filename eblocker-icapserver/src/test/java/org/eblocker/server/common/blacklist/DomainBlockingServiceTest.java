@@ -58,7 +58,9 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -220,17 +222,30 @@ class DomainBlockingServiceTest {
     @Test
     void testCentralRulesOverrideLocalRulesButNotMalwareProtection() {
         when(centralDomainRuleService.resolveRulesForDevice(enabledDevice)).thenReturn(List.of(
-                new CentralDomainRuleService.ResolvedRule("whitelist.ads.com", org.eblocker.server.http.model.CentralDomainRule.Action.BLOCK, false),
-                new CentralDomainRuleService.ResolvedRule("blacklist-ads.com", org.eblocker.server.http.model.CentralDomainRule.Action.ALLOW, false),
+                new CentralDomainRuleService.ResolvedRule("whitelist.ads.com", org.eblocker.server.http.model.CentralDomainRule.Action.BLOCK, false, 11, org.eblocker.server.http.model.CentralDomainRule.Scope.DEVICE),
+                new CentralDomainRuleService.ResolvedRule("blacklist-ads.com", org.eblocker.server.http.model.CentralDomainRule.Action.ALLOW, false, 12, org.eblocker.server.http.model.CentralDomainRule.Scope.USER),
                 new CentralDomainRuleService.ResolvedRule("malware.com", org.eblocker.server.http.model.CentralDomainRule.Action.ALLOW, false),
                 new CentralDomainRuleService.ResolvedRule("central-blocked.com", org.eblocker.server.http.model.CentralDomainRule.Action.BLOCK, true)));
         service.init();
 
-        assertTrue(service.isBlocked(enabledDevice, "whitelist.ads.com").isBlocked());
-        assertFalse(service.isBlocked(enabledDevice, "blacklist-ads.com").isBlocked());
+        DomainBlockingService.Decision centralBlocked = service.isBlocked(enabledDevice, "whitelist.ads.com");
+        assertTrue(centralBlocked.isBlocked());
+        assertEquals("central", centralBlocked.getRuleType());
+        assertEquals("11", centralBlocked.getRuleId());
+        assertEquals("whitelist.ads.com", centralBlocked.getRuleName());
+        assertEquals("DEVICE", centralBlocked.getRuleScope());
+        DomainBlockingService.Decision centralAllowed = service.isBlocked(enabledDevice, "blacklist-ads.com");
+        assertFalse(centralAllowed.isBlocked());
+        assertEquals("central", centralAllowed.getRuleType());
+        assertEquals("12", centralAllowed.getRuleId());
+        assertEquals("blacklist-ads.com", centralAllowed.getRuleName());
+        assertEquals("USER", centralAllowed.getRuleScope());
         assertTrue(service.isBlocked(enabledDevice, "malware.com").isBlocked());
         assertTrue(service.isBlocked(enabledDevice, "sub.central-blocked.com").isBlocked());
-        assertFalse(service.isBlocked(enabledDevice, "other.com").isBlocked());
+        DomainBlockingService.Decision otherAllowed = service.isBlocked(enabledDevice, "other.com");
+        assertFalse(otherAllowed.isBlocked());
+        assertEquals("none", otherAllowed.getRuleType());
+        assertNull(otherAllowed.getRuleId());
         assertFalse(service.isBlocked(disabledDevice, "central-blocked.com").isBlocked());
         verify(centralDomainRuleService).addListener(Mockito.any(Runnable.class));
     }

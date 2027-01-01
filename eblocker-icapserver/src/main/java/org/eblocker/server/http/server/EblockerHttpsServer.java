@@ -1088,6 +1088,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .action("getFirewall", HttpMethod.GET)
                 .name("adminconsole.statistics.firewall.route");
         server
+                .uri("/api/adminconsole/developer/statistics/firewall/decisions", statisticsController)
+                .action("getFirewallDecisions", HttpMethod.GET)
+                .name("adminconsole.statistics.firewallDecisions.route");
+        server
                 .uri("/api/adminconsole/developer/statistics/https", statisticsController)
                 .action("getHttps", HttpMethod.GET)
                 .name("adminconsole.statistics.https.route");
@@ -1871,6 +1875,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/device-recorder/{deviceId}", domainRecorderController)
                 .action("resetRecording", HttpMethod.DELETE)
                 .name("adminconsole.deviceRecorder.reset.route");
+        server
+                .uri("/api/adminconsole/device-recorder/{deviceId}/decisions", domainRecorderController)
+                .action("getDeviceDecisions", HttpMethod.GET)
+                .name("adminconsole.deviceRecorder.decisions.route");
 
         // ** New Adminconsole: SSL
         server

@@ -20,12 +20,18 @@ import com.google.inject.Inject;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.DeviceRecording;
 import org.eblocker.server.common.recorder.DomainRequestRecorder;
+import org.eblocker.server.common.recorder.DeviceEventSanitizer;
+import org.eblocker.server.common.recorder.FilterDecisionEvent;
 import org.eblocker.server.common.recorder.RecordedDomainCounter;
+import org.eblocker.server.common.statistics.DecisionQueryService;
+import org.eblocker.server.common.statistics.FirewallDecisionsResponse;
+import org.eblocker.server.common.statistics.StatisticsQueryValidator;
 import org.eblocker.server.http.controller.DomainRecorderController;
 import org.eblocker.server.http.security.DashboardAuthorizationProcessor;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
+import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.NotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,15 +42,22 @@ public class DomainRecorderControllerImpl implements DomainRecorderController {
     private static final Logger LOG = LoggerFactory.getLogger(DomainRecorderControllerImpl.class);
     private final DomainRequestRecorder domainRequestRecorder;
     private final DeviceService deviceService;
+    private final DecisionQueryService decisionQueryService;
 
     public DomainRecorderControllerImpl(DomainRequestRecorder domainRequestRecorder) {
-        this(domainRequestRecorder, null);
+        this(domainRequestRecorder, null, null);
+    }
+
+    public DomainRecorderControllerImpl(DomainRequestRecorder domainRequestRecorder, DeviceService deviceService) {
+        this(domainRequestRecorder, deviceService, null);
     }
 
     @Inject
-    public DomainRecorderControllerImpl(DomainRequestRecorder domainRequestRecorder, DeviceService deviceService) {
+    public DomainRecorderControllerImpl(DomainRequestRecorder domainRequestRecorder, DeviceService deviceService,
+                                        DecisionQueryService decisionQueryService) {
         this.domainRequestRecorder = domainRequestRecorder;
         this.deviceService = deviceService;
+        this.decisionQueryService = decisionQueryService;
     }
 
     @Override
@@ -77,6 +90,31 @@ public class DomainRecorderControllerImpl implements DomainRecorderController {
     @Override
     public void resetRecording(Request request, Response response) {
         domainRequestRecorder.resetRecording(getDeviceId(request));
+    }
+
+    @Override
+    public FirewallDecisionsResponse getDeviceDecisions(Request request, Response response) {
+        if (response != null) {
+            response.setHeader("Cache-Control", "no-store");
+        }
+        String deviceId = request.getHeader(DashboardAuthorizationProcessor.DEVICE_ID_KEY);
+        if (deviceId == null || deviceId.trim().isEmpty()) {
+            throw new NotFoundException("Could not find required parameter 'deviceId' in request");
+        }
+        String trimmed = deviceId.trim();
+        if (DeviceEventSanitizer.token(trimmed, FilterDecisionEvent.MAX_DEVICE_ID_LENGTH) == null) {
+            throw new BadRequestException(StatisticsQueryValidator.ERROR_INVALID_REQUEST);
+        }
+        Device device = deviceService != null ? deviceService.getDeviceById(trimmed) : null;
+        if (device == null) {
+            throw new NotFoundException("Device not found");
+        }
+        Map<String, String> query = StatisticsQueryValidator.validate(request,
+                StatisticsQueryValidator.DEVICE_DECISION_QUERY_KEYS);
+        if (decisionQueryService == null) {
+            throw new IllegalStateException("Decision query service unavailable");
+        }
+        return decisionQueryService.queryForDevice(trimmed, query);
     }
 
     private String getDeviceId(Request request) {

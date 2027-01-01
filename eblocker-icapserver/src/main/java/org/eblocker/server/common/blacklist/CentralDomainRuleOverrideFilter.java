@@ -28,12 +28,18 @@ public class CentralDomainRuleOverrideFilter implements DomainFilter<String> {
     @Nonnull
     @Override
     public FilterDecision<String> isBlocked(String domain) {
-        CentralDomainRule.Action action = CentralDomainRuleService.evaluate(rules, domain);
-        if (action == CentralDomainRule.Action.BLOCK) {
-            return new FilterDecision<>(domain, true, this);
-        }
-        if (action == CentralDomainRule.Action.ALLOW) {
-            return new FilterDecision<>(domain, false, this);
+        CentralDomainRuleService.ResolvedRule match = CentralDomainRuleService.match(rules, domain);
+        if (match != null) {
+            // Exact rule reference: central rule id when available, matched
+            // rule domain as captured name, scope DEVICE/USER for verification.
+            String ruleRef = match.id() != null ? String.valueOf(match.id()) : match.domain();
+            String scope = match.scope() != null ? match.scope().name() : null;
+            if (match.action() == CentralDomainRule.Action.BLOCK) {
+                return new FilterDecision<>(domain, true, this, "central", ruleRef, scope, match.domain());
+            }
+            if (match.action() == CentralDomainRule.Action.ALLOW) {
+                return new FilterDecision<>(domain, false, this, "central", ruleRef, scope, match.domain());
+            }
         }
         return delegate.isBlocked(domain);
     }

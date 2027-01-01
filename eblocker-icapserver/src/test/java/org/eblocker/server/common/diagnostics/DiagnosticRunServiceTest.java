@@ -575,6 +575,8 @@ class DiagnosticRunServiceTest {
             jedis.rpush(DiagnosticRunStore.eventsKey(run.getId()), "{}");
             jedis.set("recording:analysis:keep", "keep");
             jedis.set("other:key", "keep");
+            jedis.rpush("pf:decisions:device-1", "{\"v\":1}");
+            jedis.set("pf:decisions:device-1:meta", "{}");
         }
         assertFalse(auditStore.list(10).isEmpty());
 
@@ -593,6 +595,8 @@ class DiagnosticRunServiceTest {
             assertNull(jedis.get(DiagnosticAuditStore.AUDIT_KEY));
             assertEquals("keep", jedis.get("recording:analysis:keep"));
             assertEquals("keep", jedis.get("other:key"));
+            assertEquals(1L, jedis.llen("pf:decisions:device-1"));
+            assertEquals("{}", jedis.get("pf:decisions:device-1:meta"));
         }
     }
 

@@ -18,6 +18,7 @@ package org.eblocker.server.http.controller;
 
 import org.eblocker.server.common.data.DeviceRecording;
 import org.eblocker.server.common.recorder.RecordedDomainCounter;
+import org.eblocker.server.common.statistics.FirewallDecisionsResponse;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 
@@ -27,4 +28,5 @@ public interface DomainRecorderController {
     Map<String, RecordedDomainCounter> getRecordedDomains(Request request, Response response);
     void resetRecording(Request request, Response response);
     DeviceRecording getAdminRecording(Request request, Response response);
+    FirewallDecisionsResponse getDeviceDecisions(Request request, Response response);
 }

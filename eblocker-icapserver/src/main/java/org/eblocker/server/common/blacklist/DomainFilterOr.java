@@ -63,11 +63,17 @@ public class DomainFilterOr<T> implements DomainFilter<T> {
     @Nonnull
     @Override
     public FilterDecision<T> isBlocked(T domain) {
-        return filters.stream()
-                .map(filter -> filter.isBlocked(domain))
-                .filter(FilterDecision::isBlocked)
-                .findFirst()
-                .orElse(new FilterDecision<>(domain, false, this));
+        FilterDecision<T> provenanceAllow = null;
+        for (DomainFilter<T> filter : filters) {
+            FilterDecision<T> decision = filter.isBlocked(domain);
+            if (decision.isBlocked()) {
+                return decision;
+            }
+            if (provenanceAllow == null && decision.getRuleType() != null) {
+                provenanceAllow = decision;
+            }
+        }
+        return provenanceAllow != null ? provenanceAllow : new FilterDecision<>(domain, false, this);
     }
 
     @Nonnull

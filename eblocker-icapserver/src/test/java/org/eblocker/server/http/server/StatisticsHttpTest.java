@@ -35,6 +35,8 @@ import org.eblocker.server.common.recorder.RecordedDomainCounter;
 import org.eblocker.server.common.service.FilterStatisticsService;
 import org.eblocker.server.common.squid.FailedConnection;
 import org.eblocker.server.common.squid.SquidWarningService;
+import org.eblocker.server.common.statistics.DecisionQueryService;
+import org.eblocker.server.common.statistics.FirewallDecisionsResponse;
 import org.eblocker.server.common.statistics.StatisticsCache;
 import org.eblocker.server.common.statistics.StatisticsHubService;
 import org.eblocker.server.common.status.StartupStatusReporter;
@@ -43,6 +45,7 @@ import org.eblocker.server.common.network.BaseURLs;
 import org.eblocker.server.http.controller.*;
 import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
 import org.eblocker.server.http.controller.boot.SystemStatusController;
+import org.eblocker.server.http.controller.impl.DomainRecorderControllerImpl;
 import org.eblocker.server.http.controller.impl.StatisticsControllerImpl;
 import org.eblocker.server.http.security.AppContext;
 import org.eblocker.server.http.security.DashboardAuthorizationProcessor;
@@ -97,6 +100,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class StatisticsHttpTest {
@@ -122,6 +126,7 @@ class StatisticsHttpTest {
     private DeveloperPrivilegedService developerPrivilegedService;
     private SystemUpdater systemUpdater;
     private EventService eventService;
+    private DecisionQueryService decisionQueryService;
     private EblockerHttpsServer server;
     private WebServer.BoundConnector connector;
     private int port;
@@ -278,7 +283,13 @@ class StatisticsHttpTest {
 
         DeveloperModeService modeService = mock(DeveloperModeService.class);
         when(modeService.isActive()).thenAnswer(inv -> developerModeActive.get());
-        StatisticsController statisticsController = new StatisticsControllerImpl(modeService, hubService);
+        decisionQueryService = mock(DecisionQueryService.class);
+        when(decisionQueryService.query(any())).thenReturn(sampleDecisionResponse());
+        when(decisionQueryService.queryForDevice(anyString(), any())).thenReturn(sampleDecisionResponse());
+        StatisticsController statisticsController = new StatisticsControllerImpl(
+                modeService, hubService, decisionQueryService);
+        DomainRecorderController domainRecorderController = new DomainRecorderControllerImpl(
+                domainRequestRecorder, deviceService, decisionQueryService);
 
         JsonWebTokenHandler tokenHandler = mock(JsonWebTokenHandler.class);
         when(tokenHandler.verifyToken(TOKEN)).thenReturn(
@@ -350,7 +361,7 @@ class StatisticsHttpTest {
                 mock(TasksController.class),
                 mock(ConnectionCheckController.class),
                 mock(BlockerController.class),
-                mock(DomainRecorderController.class),
+                domainRecorderController,
                 mock(DoctorController.class),
                 mock(DiagnosticToolsController.class),
                 statisticsController,
@@ -382,6 +393,7 @@ class StatisticsHttpTest {
         named.put("adminconsole.statistics.devices.route", "/devices");
         named.put("adminconsole.statistics.dns.route", "/dns");
         named.put("adminconsole.statistics.firewall.route", "/firewall");
+        named.put("adminconsole.statistics.firewallDecisions.route", "/firewall/decisions");
         named.put("adminconsole.statistics.https.route", "/https");
         named.put("adminconsole.statistics.vpnTor.route", "/vpn-tor");
         named.put("adminconsole.statistics.system.route", "/system");
@@ -393,6 +405,14 @@ class StatisticsHttpTest {
             assertEquals(BASE + entry.getValue(), route.getPattern());
             assertEquals(List.of(HttpMethod.GET), mapping.getAllowedMethods(BASE + entry.getValue()));
         }
+        Route deviceDecisions = mapping.getNamedRoute(
+                "adminconsole.deviceRecorder.decisions.route", HttpMethod.GET);
+        assertNotNull(deviceDecisions, "missing device decisions route");
+        assertTrue(getRoutes.indexOf(deviceDecisions) >= 0 && getRoutes.indexOf(deviceDecisions) < staticIndex,
+                "device decisions route must precede static catch-all");
+        assertEquals("/api/adminconsole/device-recorder/{deviceId}/decisions", deviceDecisions.getPattern());
+        assertEquals(List.of(HttpMethod.GET),
+                mapping.getAllowedMethods("/api/adminconsole/device-recorder/device-1/decisions"));
     }
 
     @Test
@@ -570,6 +590,122 @@ class StatisticsHttpTest {
         assertTrue(devicesRoot.get("deviceFilter").get("supported").asBoolean());
         assertTrue(devicesRoot.get("deviceFilter").get("applied").asBoolean());
         assertEquals(1, devicesRoot.get("devices").size());
+    }
+
+    @Test
+    void firewallDecisionsEndpointRequiresDeveloperModeAdminAndCachesNoStore() throws Exception {
+        String path = BASE + "/firewall/decisions?preset=1h&deviceId=device-1&view=partial"
+                + "&target=blocked.example&layer=DNS&decision=blocked&limit=25";
+        HttpResult result = send("GET", path, null, TOKEN);
+        assertEquals(200, result.status, result.body());
+        assertEquals("no-store", result.cacheControl());
+        assertNoRawJackson(result.body());
+        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        JsonNode root = mapper.readTree(result.body());
+        assertEquals("device-1", root.get("context").get("deviceId").asText());
+        assertEquals(128L, root.get("summary").get("attempts").asLong());
+        assertEquals("partiallyBlocked", root.get("items").get(0).get("targetClass").asText());
+        assertEquals("mixedTime", root.get("items").get(0).get("partialReasons").get(0).asText());
+        assertEquals("filterList", root.get("items").get(0).get("jump").get("kind").asText());
+        assertTrue(root.get("coverage").has("decisionStart"));
+        assertTrue(root.get("coverage").has("layers"));
+        verify(decisionQueryService).query(Map.of(
+                "preset", "1h", "deviceId", "device-1", "view", "partial",
+                "target", "blocked.example", "layer", "DNS", "decision", "blocked", "limit", "25"));
+
+        HttpResult none = send("GET", path, null, null);
+        assertEquals(401, none.status, none.body());
+        HttpResult dashboard = send("GET", path, null, DASHBOARD_TOKEN);
+        assertEquals(401, dashboard.status, dashboard.body());
+        developerModeActive.set(false);
+        HttpResult inactive = send("GET", path, null, TOKEN);
+        assertEquals(403, inactive.status, inactive.body());
+        assertTrue(inactive.body().contains("adminconsole.developer.error.inactive"), inactive.body());
+    }
+
+    @Test
+    void firewallDecisionsEndpointValidatesQueryStrictlyAndRejectsPost() throws Exception {
+        HttpResult unknown = send("GET", BASE + "/firewall/decisions?preset=1h&unknown=1", null, TOKEN);
+        assertEquals(400, unknown.status, unknown.body());
+        assertTrue(unknown.body().contains("adminconsole.statistics.error.invalidRequest"), unknown.body());
+        HttpResult duplicate = send("GET", BASE + "/firewall/decisions?preset=1h&preset=6h", null, TOKEN);
+        assertEquals(400, duplicate.status, duplicate.body());
+        assertTrue(duplicate.body().contains("adminconsole.statistics.error.invalidRequest"), duplicate.body());
+        HttpResult post = send("POST", BASE + "/firewall/decisions", "{}", TOKEN);
+        assertEquals(405, post.status, post.body());
+    }
+
+    @Test
+    void deviceDecisionsEndpointRequiresAdminRejectsDashboardAndReturnsNoStore() throws Exception {
+        String path = "/api/adminconsole/device-recorder/device-1/decisions?preset=1h&view=partial";
+        HttpResult result = send("GET", path, null, TOKEN);
+        assertEquals(200, result.status, result.body());
+        assertEquals("no-store", result.cacheControl());
+        assertNoRawJackson(result.body());
+        verify(decisionQueryService).queryForDevice("device-1", Map.of("preset", "1h", "view", "partial"));
+
+        HttpResult none = send("GET", path, null, null);
+        assertEquals(401, none.status, none.body());
+        HttpResult dashboard = send("GET", path, null, DASHBOARD_TOKEN);
+        assertEquals(401, dashboard.status, dashboard.body());
+
+        HttpResult unknown = send("GET",
+                "/api/adminconsole/device-recorder/device-unknown/decisions?preset=1h", null, TOKEN);
+        assertEquals(404, unknown.status, unknown.body());
+        HttpResult malformed = send("GET",
+                "/api/adminconsole/device-recorder/bad%20id/decisions?preset=1h", null, TOKEN);
+        assertEquals(400, malformed.status, malformed.body());
+        assertTrue(malformed.body().contains("adminconsole.statistics.error.invalidRequest"), malformed.body());
+        HttpResult oversized = send("GET",
+                "/api/adminconsole/device-recorder/" + "a".repeat(129) + "/decisions?preset=1h", null, TOKEN);
+        assertEquals(400, oversized.status, oversized.body());
+        assertTrue(oversized.body().contains("adminconsole.statistics.error.invalidRequest"), oversized.body());
+        HttpResult badParam = send("GET",
+                "/api/adminconsole/device-recorder/device-1/decisions?preset=1h&deviceId=device-1", null, TOKEN);
+        assertEquals(400, badParam.status, badParam.body());
+        assertTrue(badParam.body().contains("adminconsole.statistics.error.invalidRequest"), badParam.body());
+        HttpResult post = send("POST", path, "{}", TOKEN);
+        assertEquals(405, post.status, post.body());
+    }
+
+    private static FirewallDecisionsResponse sampleDecisionResponse() {
+        FirewallDecisionsResponse response = new FirewallDecisionsResponse();
+        response.context.from = NOW.minus(Duration.ofHours(1));
+        response.context.to = NOW;
+        response.context.timezone = "Europe/Berlin";
+        response.context.deviceId = "device-1";
+        response.context.retentionStart = NOW.minus(Duration.ofHours(24));
+        response.coverage.decisionStart = NOW.minus(Duration.ofHours(2));
+        response.coverage.recordingEnabled = true;
+        response.coverage.layers.add(new FirewallDecisionsResponse.LayerCoverage());
+        response.summary.attempts = 128;
+        response.summary.allowed = 84;
+        response.summary.blocked = 44;
+        response.summary.targets = 19;
+        response.summary.partialTargets = 2;
+        response.summary.stageMixTargets = 3;
+        FirewallDecisionsResponse.Item item = new FirewallDecisionsResponse.Item();
+        item.id = "device-1:1042";
+        item.ts = NOW.minus(Duration.ofMinutes(1));
+        item.device.id = "device-1";
+        item.device.name = "Living Room";
+        item.target = "blocked.example";
+        item.layer = "DNS";
+        item.source = "request-handler";
+        item.decision = "blocked";
+        item.rule.type = "list";
+        item.rule.listId = 7;
+        item.rule.listName = "Test domain list";
+        item.ruleState = "active";
+        item.targetClass = "partiallyBlocked";
+        item.partialReasons = List.of("mixedTime");
+        item.jump.kind = "filterList";
+        item.jump.listId = 7;
+        item.jump.highlight = "blocked.example";
+        response.items.add(item);
+        response.page.limit = 50;
+        response.page.scanned = 64;
+        return response;
     }
 
     private void assertEnvelope(JsonNode root, String endpoint) {
@@ -888,10 +1024,11 @@ class StatisticsHttpTest {
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
         HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        return new HttpResult(response.statusCode(), response.body());
+        return new HttpResult(response.statusCode(), response.body(),
+                response.headers().firstValue("Cache-Control").orElse(null));
     }
 
-    private record HttpResult(int status, String body) {
+    private record HttpResult(int status, String body, String cacheControl) {
     }
 
     private static final class MutableClock extends Clock {

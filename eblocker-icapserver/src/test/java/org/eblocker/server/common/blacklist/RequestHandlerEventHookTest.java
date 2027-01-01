@@ -68,7 +68,7 @@ class RequestHandlerEventHookTest {
 
         verify(recorder).recordDnsQuery("device:10101099", "www.pouet.net", null, "request-handler");
         verify(recorder).recordFilterDecision("device:10101099", "www.pouet.net", "blocked", "list",
-                "target", 100, null, 1, "target", "request-handler");
+                null, 100, null, 1, "target", "request-handler");
         verify(recorder).recordAbort("device:10101099", "www.pouet.net", "blocked", "request-handler");
     }
 
@@ -78,7 +78,7 @@ class RequestHandlerEventHookTest {
         assertEquals("ERR", response);
 
         verify(recorder).recordDnsQuery("device:10101099", "xkcd.org", null, "request-handler");
-        verify(recorder).recordFilterDecision("device:10101099", "xkcd.org", "allowed", "list",
+        verify(recorder).recordFilterDecision("device:10101099", "xkcd.org", "allowed", "none",
                 null, null, null, null, null, "request-handler");
         verify(recorder, never()).recordAbort(anyString(), anyString(), anyString(), anyString());
     }

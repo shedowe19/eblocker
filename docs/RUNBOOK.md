@@ -973,14 +973,55 @@ statistics and filter caches and are never touched by unrelated cleanup.
 * Developer Mode deactivation cancels active runs (invoking runner
   `onCancel` callbacks), then deletes all keys whose name starts with
   `analysis:` (including `analysis:audit`), leaving unrelated Redis keys
-  (e.g. `recording:*`, `filter:*`) untouched. Start gating is re-checked
+  (e.g. `recording:*`, `filter:*`, `pf:decisions:*`) untouched. Start gating is re-checked
   under the same service lock as creation and this cleanup, so a concurrent
   start after deactivation returns 403 and leaves no run/audit. Audit actor
   refs for admin-console requests are `admin`/`adminconsole` (the JWT has no
   user/session claim; device sessions are never recorded).
 * Factory reset runs `factory_reset`, which stops `redis-server` and deletes
-  `/var/lib/redis/*`; all `analysis:*` keys and any other Redis data are
-  removed with the reset. No migration of existing Redis keys is required.
+  `/var/lib/redis/*`; all `analysis:*`, `pf:decisions:*` and any other Redis
+  data are removed with the reset. No migration of existing Redis keys is
+  required.
+
+### Personal-firewall filter decisions (#97, PR1)
+
+Always-on metadata-only decision store for devices with
+`domainRecordingEnabled` (independent of Developer Mode and diagnostic runs;
+prefix `pf:decisions:*`, never `analysis:*`). No new configuration keys
+(`docs/configuration-reference.md` remains at 457 keys): retention reuses
+`domainRecorder.binLifetimeInSeconds` (default 86400 s = 24 h), bounds are
+injected defaults (5,000 events / ~2 MiB per device, bounded queue 1024,
+latest in-memory ring ≤200 events).
+
+| Key | Content | TTL / cap | Cleanup |
+| --- | --- | --- | --- |
+| `pf:decisions:{deviceId}` | Redis list newest-first of schema-v1 decision events `{v,seq,ts,deviceId,target,layer,source,decision,rule,ruleScope}` (metadata/hostname only; no URL paths/queries, headers, cookies, bodies, client IPs, DNS answers, TLS payloads or packets; `rule` types `list|pattern|central|exception|whitelist|https_exception|none`; central rows carry exact rule id in `ruleId` + matched domain in `listName` + scope) | ≤5,000 events and ~2 MiB per device; storage cap drops oldest first with visible `dropped` count (queue overflow drops incoming fail-open and counts it); TTL 24 h refreshed on write; persisted epoch/seq restored on restart | TTL; device deletion (`GET`/delete listener purges `pf:decisions:{deviceId}*`); factory reset wipes `/var/lib/redis/*`; NOT touched by Developer Mode deactivation or dashboard "Anzeige leeren" |
+| `pf:decisions:{deviceId}:meta` | JSON metadata `{epoch,dropped,bytes,count,lastSeq,firstEventAt}` | same expiry as list | same as list |
+| `pf:decisions:index` | Set of device ids with decision data (entries are not individually pruned on expiry/TTL) | refreshed with writes; expires after retention | same as list |
+
+* **Auth/API:** decisions are admin-only. Statistics endpoint
+  `GET /api/adminconsole/developer/statistics/firewall/decisions` requires
+  admin-console JWT + active Developer Mode (403
+  `adminconsole.developer.error.inactive` when inactive). Device endpoint
+  `GET /api/adminconsole/device-recorder/{deviceId}/decisions` requires
+  admin-console JWT only (same scope as `/api/adminconsole/device-recorder/{deviceId}`),
+  missing path id 404, malformed/oversized path id 400, unknown valid device 404, recording toggle off returns honest
+  `recordingEnabled:false`/`recording_disabled` while prior events remain
+  until TTL. Both responses are `Cache-Control: no-store`, read-only, no
+  write/handoff endpoint, limit 1–200 (default 50), cursor pagination, bounded
+  scan (20,000 events/request, `scanTruncated` marker).
+* **Operations:** inspect keys without dumping domain content:
+  `redis-cli --scan --pattern 'pf:decisions:*'`,
+  `redis-cli ttl pf:decisions:<deviceId>`,
+  `redis-cli llen pf:decisions:<deviceId>`,
+  `redis-cli get pf:decisions:<deviceId>:meta`. Event rows contain hostnames
+  (personal data) for at most 24 h; do not export or log them. Recording is
+  fail-open/asynchronous: queue overflow, storage caps and Redis failures
+  never alter filtering and are surfaced as `coverage.dropped`/`truncated`
+  or source `source_unavailable`. Missing TLS/QUIC layers are reported as
+  `not_instrumented` in v1. API/response contract is in evidence
+  `impl-pf-decisions-97/api-contract.md`; query/classification semantics are
+  in `docs/DEVELOPER_MODE.md` (P1.6).
 * Run limits/config defaults (`configuration.properties`,
   `docs/configuration-reference.md`): `analysis.retention.seconds=604800`,
   `analysis.run.ttlSeconds=3600`, `analysis.run.maxConcurrent=2`,
@@ -1553,7 +1594,8 @@ existing services and require admin-console JWT plus active Developer Mode.
   minute-resolution window totals and series (bins clipped to the requested
   window); `DomainRequestRecorder` aggregates per-domain counters over the
   whole recording range without a time axis, so domain totals/top domains
-  are `partial`/`no_time_resolution` until #97. Domain totals/top domains
+  are `partial`/`no_time_resolution`; per-request decisions are served by the
+  #97 `pf.decisions` API (P1.6 in DEVELOPER_MODE.md). Domain totals/top domains
   are deduplicated per unique domain across devices (`domains.total ==
   totalDomains`; mixed DNS blocked/allowed across devices is
   `partiallyBlocked`). With a device filter, since-boot filter totals are
@@ -1644,7 +1686,8 @@ Redis hash `dns_cache_bins` (legacy `dns_cache_stats` semantics unchanged).
   show actual coverage, and `status` is `partial`/`bin_resolution`
   (`missing`/`no_data` or `source_unavailable` when no/failed bins). Legacy
   `domains`/`topDomains` remain full-recording (`partial`/
-  `no_time_resolution`); exact per-domain request timestamps stay #97.
+  `no_time_resolution`); exact per-request timestamps/rule provenance come from
+  the #97 `pf:decisions:*` event store/API, not from changed recorder bins.
 * **HTTPS:** `series` gains `https.failures` bucketed from stored failure
   occurrence timestamps (count + certError/tlsReset/other per bucket,
   clipped to window/compare bounds, ≤240 points each) with compare
