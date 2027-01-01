@@ -18,6 +18,9 @@ package org.eblocker.server.http.controller.impl;
 
 import com.google.inject.Inject;
 import org.eblocker.server.common.data.DoctorDiagnosisResult;
+import org.eblocker.server.common.tor.TorStatusQueryValidator;
+import org.eblocker.server.common.tor.TorStatusResponse;
+import org.eblocker.server.common.tor.TorStatusService;
 import org.eblocker.server.http.controller.DoctorController;
 import org.eblocker.server.http.service.DoctorService;
 import org.eblocker.server.http.web.Request;
@@ -32,14 +35,29 @@ public class DoctorControllerImpl implements DoctorController {
     private static final Logger log = LoggerFactory.getLogger(DoctorControllerImpl.class);
 
     private final DoctorService doctorService;
+    private final TorStatusService torStatusService;
 
     @Inject
-    public DoctorControllerImpl(DoctorService doctorService) {
+    public DoctorControllerImpl(DoctorService doctorService, TorStatusService torStatusService) {
         this.doctorService = doctorService;
+        this.torStatusService = torStatusService;
+    }
+
+    public DoctorControllerImpl(DoctorService doctorService) {
+        this(doctorService, null);
     }
 
     @Override
     public List<DoctorDiagnosisResult> runDiagnosis(Request request, Response response) {
         return doctorService.runDiagnosis();
+    }
+
+    @Override
+    public TorStatusResponse getTorStatus(Request request, Response response) {
+        String deviceId = TorStatusQueryValidator.validateDeviceId(request);
+        if (torStatusService == null) {
+            throw new IllegalStateException("Tor status service unavailable");
+        }
+        return torStatusService.getStatus(deviceId);
     }
 }

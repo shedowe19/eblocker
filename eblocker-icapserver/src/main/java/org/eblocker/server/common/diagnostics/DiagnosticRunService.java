@@ -71,6 +71,8 @@ public class DiagnosticRunService {
             "adminconsole.diagnostics.error.conflictActiveManualRecording";
     public static final String ERROR_CONFLICT_REPORT =
             "adminconsole.diagnostics.error.conflictActiveDiagnosticsReport";
+    public static final String ERROR_CONFLICT_TOR_PROBE =
+            "adminconsole.diagnostics.error.conflictActiveTorProbe";
     public static final String ERROR_INVALID_MARKER = "adminconsole.diagnostics.error.invalidMarker";
     public static final String ERROR_MARKER_LIMIT = "adminconsole.diagnostics.error.markerLimit";
     public static final String ERROR_INVALID_EXCEPTION = "adminconsole.diagnostics.error.invalidException";
@@ -1436,6 +1438,12 @@ public class DiagnosticRunService {
                 if (value instanceof Integer || value instanceof Long || value instanceof Short || value instanceof Byte) {
                     result.put(key, value);
                 } else if (value instanceof String) {
+                    result.put(key, value);
+                } else {
+                    throw new BadRequestException(ERROR_INVALID_PARAMS);
+                }
+            } else if (DiagnosticToolParams.CONFIRM.equals(key)) {
+                if (value instanceof Boolean) {
                     result.put(key, value);
                 } else {
                     throw new BadRequestException(ERROR_INVALID_PARAMS);

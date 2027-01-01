@@ -353,6 +353,27 @@ class DeviceEventRecorderTest {
     }
 
     @Test
+    void torSummaryEventIsMeasuredAllowlistedAndNotInstrumentedListUpdated() {
+        DiagnosticRun run = run("run-000000000000000000000007", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        DeviceEventQueryResult empty = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(empty, DeviceEventStage.TOR));
+        assertFalse(DeviceEventRecorder.NOT_INSTRUMENTED_STAGES.contains(DeviceEventStage.TOR));
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED, availabilityOf(empty, DeviceEventStage.QUIC));
+
+        recorder.recordTorSummary("device-1", "probe_ipv4_over_tor_ipv6_failed", 42L, "tor-probe");
+        DeviceEventQueryResult result = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(1, result.getEvents().size());
+        DeviceEvent event = result.getEvents().get(0);
+        assertEquals(DeviceEventStage.TOR, event.getStage());
+        assertEquals("probe_ipv4_over_tor_ipv6_failed", event.getDecision());
+        assertEquals(42L, event.getLatencyMs());
+        assertEquals("tor-probe", event.getSource());
+        assertNull(event.getDomain());
+        assertEquals(DeviceEventAvailability.MEASURED, availabilityOf(result, DeviceEventStage.TOR));
+    }
+
+    @Test
     void availabilityMarksNotInstrumentedStagesAndMeasuredStages() {
         DiagnosticRun run = run("run-000000000000000000000008", "device-1", DiagnosticRunState.RUNNING, clock.instant());
         recorder.onRunStarted(run);

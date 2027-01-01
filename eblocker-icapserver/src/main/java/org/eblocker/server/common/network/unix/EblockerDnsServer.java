@@ -953,6 +953,24 @@ public class EblockerDnsServer {
         setClientResolverConfig(device, null);
     }
 
+    /**
+     * Read-only view of the per-device resolver mapping for the Tor read model.
+     * Returns the explicit device override, or null when the default resolver
+     * applies.
+     */
+    public synchronized String getAssignedResolver(String deviceId) {
+        if (deviceId == null || state == null || state.getResolverByDeviceId() == null) {
+            return null;
+        }
+        return state.getResolverByDeviceId().get(deviceId);
+    }
+
+    public synchronized String getDefaultResolver() {
+        DnsServerConfig config = getConfig();
+        return config != null ? config.getDefaultResolver() : null;
+    }
+
+
     private synchronized void updateDhcpNameServers() {
         List<String> nameServers = new ArrayList<>(dhcpLeaseNameServers);
         nameServers.addAll(routerAdvertisedNameServers);

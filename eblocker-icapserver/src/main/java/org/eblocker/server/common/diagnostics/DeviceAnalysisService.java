@@ -968,8 +968,14 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
             DeviceEventStage stage = entry.getStage();
             DeviceEventAvailability avail = entry.getAvailability();
             if (stage == DeviceEventStage.TOR && avail != DeviceEventAvailability.MEASURED) {
-                sources.add(new DeviceAnalysisSource(stage, "missing",
-                        torRouted ? "not_instrumented" : "device_not_routed", avail, null));
+                if (!torRouted) {
+                    sources.add(new DeviceAnalysisSource(stage, "missing", "device_not_routed", avail, null));
+                } else if (avail == DeviceEventAvailability.NO_DATA) {
+                    // TOR is instrumented by the P3 Tor-Doktor probe hook; no summary event in this run
+                    sources.add(new DeviceAnalysisSource(stage, "missing", "no_data", avail, null));
+                } else {
+                    sources.add(new DeviceAnalysisSource(stage, "missing", "not_instrumented", avail, null));
+                }
             } else if (avail == DeviceEventAvailability.MEASURED) {
                 sources.add(new DeviceAnalysisSource(stage, "measured", null, avail,
                         counts.getOrDefault(stage.name(), 0)));

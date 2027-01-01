@@ -600,6 +600,27 @@ class DeviceAnalysisServiceTest {
     }
 
     @Test
+    void torStageIsMeasuredWhenTorDoktorInstrumentationEmitsSummaryEvents() {
+        Device routed = new Device();
+        routed.setId("device-2");
+        routed.setName("Tor Device");
+        routed.setEnabled(true);
+        routed.setUseAnonymizationService(true);
+        when(deviceService.getDeviceById("device-2")).thenReturn(routed);
+        routed.setRouteThroughTor(true);
+        DiagnosticRun run = startAnalysis("device-2", null);
+        clock.advanceSeconds(2);
+        recorder.recordTorSummary("device-2", "over_tor", 25L, "tor-probe");
+        DeviceAnalysisSummary summary = service.getSummary(run.getId());
+        DeviceAnalysisSource tor = sourceOf(summary, DeviceEventStage.TOR);
+        assertEquals("measured", tor.getStatus());
+        assertNull(tor.getReason());
+        assertEquals(1, tor.getCount());
+        assertEquals(1, summary.getCountsByStage().get("TOR"));
+        runService.endRun(run.getId(), DiagnosticActor.adminconsole());
+    }
+
+    @Test
     void markersCanBeRenamedRemovedAndReferenceChangedWhileContentFree() throws Exception {
         DiagnosticRun run = startDefaultAnalysis();
         clock.advanceSeconds(2);

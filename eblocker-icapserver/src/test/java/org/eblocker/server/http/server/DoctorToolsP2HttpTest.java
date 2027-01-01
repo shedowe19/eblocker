@@ -313,8 +313,8 @@ class DoctorToolsP2HttpTest {
         assertTrue(findTool(array, "PF_DOMAIN_RECORDING").get("runsUntilDisabled").asBoolean());
         assertTrue(findTool(array, "SSL_ERROR_RECORDING").get("runsUntilDisabled").asBoolean());
         JsonNode tor = findTool(array, "TOR_PROBE");
-        assertEquals("placeholder", tor.get("availability").asText());
-        assertEquals("issue_92_tor_doktor_pending", tor.get("availabilityReason").asText());
+        assertEquals("available", tor.get("availability").asText());
+        assertTrue(tor.get("availabilityReason") == null || tor.get("availabilityReason").isNull());
         JsonNode analysis = findTool(array, "DEVICE_ANALYSIS");
         assertEquals("available", analysis.get("availability").asText());
         assertTrue(analysis.get("availabilityReason") == null || analysis.get("availabilityReason").isNull());
@@ -506,12 +506,12 @@ class DoctorToolsP2HttpTest {
 
     @Test
     void placeholdersStayHonestAndInactiveDeveloperModeBlocksDeveloperTools() throws Exception {
-        JsonNode placeholder = startRun("{\"tool\":\"TOR_PROBE\",\"deviceId\":\"device-1\"}");
-        String torId = placeholder.get("id").asText();
-        assertEquals("RUNNING", placeholder.get("state").asText());
-        assertEquals("placeholder", placeholder.get("availability").asText());
-        assertEquals("issue_92_tor_doktor_pending", placeholder.get("availabilityReason").asText());
-        assertTrue(placeholder.get("result") == null || placeholder.get("result").isNull());
+        JsonNode torRun = startRun("{\"tool\":\"TOR_PROBE\",\"deviceId\":\"device-1\"}");
+        String torId = torRun.get("id").asText();
+        assertEquals("RUNNING", torRun.get("state").asText());
+        assertEquals("available", torRun.get("availability").asText());
+        assertTrue(torRun.get("availabilityReason") == null || torRun.get("availabilityReason").isNull());
+        assertTrue(torRun.get("result") == null || torRun.get("result").isNull());
         JsonNode analysis = startRun("{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-2\"}");
         String analysisId = analysis.get("id").asText();
         assertEquals("available", analysis.get("availability").asText());

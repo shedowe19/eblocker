@@ -859,8 +859,9 @@ statistics and filter caches and are never touched by unrelated cleanup.
   not enter sensitive marker text. `GET /api/adminconsole/diagnostic-tools/runs/{id}/events`
   (paged `afterSeq`, filter `stage`/`domain`, `limit` 1..500; duplicate query
   keys and signed values rejected) returns events plus per-stage
-  `availability` (v1 marks `DNS_CNAME`, `QUIC`, `TLS_HANDSHAKE`, `TOR`,
-  `EXCEPTION` as `not_instrumented` per Q7) and `dropped` counts.
+  `availability` (`DNS_CNAME`, `QUIC`, `TLS_HANDSHAKE` and `EXCEPTION` are
+  `not_instrumented` per Q7/P4; `TOR` is `no_data` until a P3 TOR_PROBE
+  summary is recorded, then `measured`) and `dropped` counts.
 * **Recorder caps/ops (F2/#97):** only active `DEVICE_ANALYSIS` runs capture
   events; non-analysis runs ignore markers and return empty event pages;
   hooks (`RequestHandler`, `PatternBlockerUtils`, `TransactionHandler`) are
@@ -946,13 +947,13 @@ cleanup.
 * **Real vs deferred tools:** `PING`, `TRACEROUTE`, `DNS_QUERY`,
   `SYSTEM_INFO`, `DOCTOR_DIAGNOSIS`, `DIAGNOSTICS_REPORT`,
   `MANUAL_RECORDING`, `PF_DOMAIN_RECORDING` and `SSL_ERROR_RECORDING` are
-  executed/wrapped by `DoctorToolRunnerRegistrar`; `TOR_PROBE` (#92, P3) and
-  `DEVICE_ANALYSIS` (#99, P4 timeline/result) remain placeholder runs with
+  executed/wrapped by `DoctorToolRunnerRegistrar`; since P3 (see below)
+  `TOR_PROBE` (#92) has a real runner (`availability:"available"`);
+  `DEVICE_ANALYSIS` (#99, P4 timeline/result) remains a placeholder run with
   descriptor `availability:"placeholder"` and `availabilityReason`
-  `issue_92_tor_doktor_pending` / `issue_99_device_analysis_pending`
-  (`result` stays empty; `DEVICE_ANALYSIS` still records P0.5 metadata
-  events). If a descriptor shows a placeholder reason, no tool execution or
-  result is expected.
+  `issue_99_device_analysis_pending` (`result` stays empty;
+  `DEVICE_ANALYSIS` still records P0.5 metadata events). If a descriptor
+  shows a placeholder reason, no tool execution or result is expected.
 * **Commands/timeouts/abort:** PING/TRACEROUTE run via the existing
   privileged developer helper with strict host validation and the effective
   run duration (max 15 s / 60 s) passed as timeout; DNS_QUERY uses the
@@ -1043,9 +1044,10 @@ removed.
   `PLAYBACK_MARKER`/`EXCEPTION` events. `DNS_CNAME`, `TLS_HANDSHAKE` and
   `QUIC` are not instrumented in P4.1 (`status:"missing",
   reason:"not_instrumented"`; TLS-forwarder/QUIC-proxy sinks follow in
-  P4.2). `TOR` is reported missing as `device_not_routed` when the device is
-  not Tor-routed or `not_instrumented` when it is (Tor-Doktor hook follows);
-  `DNS_ANSWER` has no hook (`no_data`). Empty runs report
+  P4.2). `TOR` is `measured` when the merged P3 Tor-Doktor hook emits
+  `TOR` summary events (e.g. `TOR_PROBE`), otherwise reported missing as
+  `device_not_routed` when the device is not Tor-routed or
+  `not_instrumented` when it is; `DNS_ANSWER` has no hook (`no_data`). Empty runs report
   `noMeasurement:true` ("keine Messung im Zeitraum"), not an error.
 * **Pre-roll limitation:** starts are synchronous with no preparing phase,
   so the 2 min / 500 event pre-roll buffer is **not implemented**. Markers
@@ -1096,7 +1098,7 @@ removed.
   shows content-free actions (`START, END, CANCEL, MARKER, MARKER_RENAME,
   MARKER_REMOVE, MARKER_REFERENCE, EXCEPTION, EXCEPTION_END, EXCEPTION_EXPIRE,
   FAILED, EXPIRE, INTERRUPT, RETURN, DELETE`). No new config keys (reference
-  remains 449 keys) or Redis keys; only `analysis:*` keys are touched and are
+  remains 453 keys including the merged P3 Tor keys) or Redis keys; only `analysis:*` keys are touched and are
   removed by Developer Mode deactivation / manual delete / TTL cleanup.
   After an icapserver restart active runs become `INTERRUPTED`, persisted
   exception metadata is marked `ENDED` with `endReason:"restart"` and the
@@ -1106,6 +1108,109 @@ removed.
   Mode is active, the device id matches the run, and the run is `RUNNING`
   (`GET …/runs/{id}` shows `progress.events`); unmeasured stages are listed
   honestly in `sources[]` rather than hidden.
+### Tor-Doktor backend (P3, issue #92)
+
+The P3 Tor-Doktor backend adds the Tor read model, control-protocol client,
+local GeoIP lookup, Redis disturbance ring and the real `TOR_PROBE` tool.
+It does **not** change Tor routing behaviour and never edits saved Tor
+settings (torrc/Redis exit countries/device routing). Admin UI follows
+separately.
+
+* **Endpoints (admin-console JWT, registered before the static catch-all):**
+  `GET /api/adminconsole/doctor/tor/status?deviceId=<id>` (read-only status,
+  no Developer Mode required; strict single-deviceId query; cached in memory
+  for `tor.status.cache.seconds` default 3 s) and
+  `POST /api/adminconsole/doctor/tools/tor-probe` (reserved alias equivalent
+  to `POST /api/adminconsole/diagnostic-tools/runs {"tool":"TOR_PROBE",…}`,
+  Developer Mode required, strict JSON/64 KiB/413). `TOR_PROBE` params:
+  optional `mode` `path` (default) or `strict-abort`; `confirm:true`
+  required for `strict-abort`. The full contract is in
+  `/var/lib/eblocker-vm/evidence/impl-tor-doctor/api-contract.md`.
+* **Control port:** `TorControlClient` reuses
+  `tor.telnet.control.port` (9051) and `tor.control.cookie.path` (32-byte
+  cookie read fresh on reconnect; never logged). It speaks control-spec
+  framing (`250-`/`250+`/`250 `, data replies ending in `.`, asynchronous
+  `650` events), parses real v3 `ns/id` router-status lines (IPv4 token
+  after digest/date/time, validated) and `circuit-status` key=value tokens,
+  reads lines through a bounded byte reader (over-long lines rejected while
+  reading), serialises requests, enforces socket timeouts, reconnects once
+  with the rotated cookie and keeps a persistent
+  `SETEVENTS STATUS_CLIENT NOTICE WARN ERR` connection; probe runs cap
+  connect/read/retry timeouts to the remaining non-extendable run deadline.
+  Check manually:
+  `nc -U` is not used; inspect the read model `control` block and
+  `journalctl -u icapserver` for `control_unavailable`/`auth_failed`/`timeout`
+  (no cookie values are logged). The existing `TorController` new-identity/
+  reload path and firewall/Squid Tor rules are unchanged.
+* **Disturbance ring:** Redis list `tor:status:events` keeps the last 20
+  sanitized Tor events (TTL 24 h, refreshed on push), each with
+  `processStartAt` so the read model labels `sinceRestart` when the ring
+  starts with the current icapserver process or `retained` when older
+  entries within TTL remain. Inspect:
+  `redis-cli llen tor:status:events`, `redis-cli ttl tor:status:events`,
+  `redis-cli lindex tor:status:events 0`. No cookie/control commands enter
+  this key. Manual cleanup: `redis-cli del tor:status:events`.
+* **Local GeoIP:** exit country mapping reads only the local `tor-geoipdb`
+  files (`tor.geoip.v4.file=/usr/share/tor/geoip`,
+  `tor.geoip.v6.file=/usr/share/tor/geoip6`, CSV ranges; ensure the
+  `tor-geoipdb` package is installed/updated with Tor). No external lookup
+  or leak-check service is contacted. Missing files degrade to
+  `exit_country_unknown`/`no_local_geoip` warnings; the exit relay fingerprint
+  and address remain visible.
+* **Probes and honest limits:** `mode:"path"` probes only eBlocker-owned
+  `ipv4.eblocker.org`/`ipv6.eblocker.org`: Tor DNSPort
+  (`127.0.0.1:tor.dns.port`, `scope:"tor_path"`) and host TCP connect port
+  443 (`scope:"host"`). Rows use `over_tor|direct|blocked|unsupported|failed`
+  with timestamps/latency; IPv6 unavailable is `unsupported`; per-probe
+  timeout `tor.probe.timeout.millis` (default 2000 ms, clamped 250..10000).
+  Device-bound leak probes and local Tor TCP/SOCKS probes are not available
+  (`capabilities.deviceBoundLeakProbe=false`, `torTcpEgressProbe=false`);
+  TLS/QUIC bypass is reported as a note, not inspected.
+* **Strict-mode abort check (operator warning):** `mode:"strict-abort",
+  confirm:true` temporarily interrupts Tor at runtime with
+  `SETCONF DisableNetwork=1` and restores the exact previous runtime value in
+  a finally guard (`RESETCONF`/`SETCONF DisableNetwork=<previous>`, verified
+  by `GETCONF` with one retry; on cancel/end/expire/timeout/exception too).
+  It never changes torrc, Redis exit countries or device routing. Saved
+  settings stay untouched; restore is attempted after every SETCONF attempt
+  (including OK-then-verification-failure or lost reply) and only reported
+  restored/verified after `GETCONF` confirms. A crash or failed restore
+  leaves the Redis guard `tor:status:abort-guard` (TTL 24 h, refreshed while
+  retrying) that a periodic bounded-backoff recovery loop
+  (`TorAbortGuardRecovery`) retries on startup and while running, skipping
+  guards owned by an active current run, stopping on shutdown/Developer Mode
+  deactivation and restarting on reactivation (wired into production
+  `BackgroundServices.shutdown()`; check
+  `redis-cli exists tor:status:abort-guard`; recovered restores emit a
+  content-free AUDIT line `event=tor_abort_guard_recovered`, malformed entries
+  are discarded after at most 3 attempts with `event=tor_abort_guard_malformed_removed`;
+  after a normal verified restore the key is deleted). Strict abort interrupts Tor globally
+  and reports `strictAbort.interruptScope:"global"`/note
+  `strict_abort_interrupts_tor_globally`. Single concurrency slot only (second start → 409
+  `conflictActiveTorProbe`, reason `torProbe`); Developer Mode only.
+  Because per-device fail-closed routing enforcement is deferred (no Tor
+  routing changes in P3), the result honestly reports
+  `strictMode.strictModeEnforced=false`, `passed=false`,
+  `result:"strict_mode_not_enforced"` (and `strictMode` read-model fields
+  `supported/enforced=false`), while still reporting whether IPv4/IPv6
+  Tor-path probes had no direct answer (`ipv4NoDirectAnswer`/
+  `ipv6NoDirectAnswer`) and host-scope direct egress separately
+  (`hostDirectEgressDetected`). If restore cannot be verified the result is
+  `restore_failed` and the guard key is kept for retry/startup recovery;
+  investigate `tor:status:abort-guard` and Tor's runtime `DisableNetwork`
+  (`GETCONF DisableNetwork` via control port) before restarting Tor.
+* **Result/event/audit:** result is stored in the existing
+  `analysis:run:{id}` metadata under the run TTL (`kind:"tor-probe"`, rows,
+  latency, strictAbort, torEvent), never in audit. Audit uses existing
+  content-free actions (`START/PROBE/END/CANCEL/FAILED/EXPIRE`); no targets,
+  output or cookies are stored. When a `DEVICE_ANALYSIS` capture is active
+  for the device, a content-free `TOR` summary event is appended
+  (`recordTorSummary`), making the `TOR` stage `measured`.
+* **Config keys:** four new keys (config reference now **453** keys):
+  `tor.status.cache.seconds=3` (1..60), `tor.geoip.v4.file`,
+  `tor.geoip.v6.file`, `tor.probe.timeout.millis=2000` (250..10000).
+  Fail-closed strict-mode routing enforcement and the Doctor Tor UI remain
+  deferred.
 
 ### Developer statistics hub backend (P1, issue #95)
 

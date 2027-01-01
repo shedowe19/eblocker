@@ -21,8 +21,13 @@ public final class DiagnosticToolParams {
     public static final String TYPE = "type";
     public static final String PROFILE = "profile";
     public static final String SIZE_LIMIT = "sizeLimit";
+    public static final String MODE = "mode";
+    public static final String CONFIRM = "confirm";
 
-    public static final Set<String> TOOL_PARAM_KEYS = Set.of(HOST, NAME, TYPE, PROFILE, SIZE_LIMIT);
+    public static final String TOR_PROBE_MODE_PATH = "path";
+    public static final String TOR_PROBE_MODE_STRICT_ABORT = "strict-abort";
+
+    public static final Set<String> TOOL_PARAM_KEYS = Set.of(HOST, NAME, TYPE, PROFILE, SIZE_LIMIT, MODE, CONFIRM);
     public static final Set<String> DNS_TYPES = Set.of("A", "AAAA", "CNAME", "MX", "TXT", "NS");
     public static final int MAX_SIZE_LIMIT_MB = 1024;
 
@@ -78,6 +83,21 @@ public final class DiagnosticToolParams {
                         throw invalid();
                     }
                     break;
+                case MODE:
+                    if (!(value instanceof String)) {
+                        throw invalid();
+                    }
+                    String normalizedMode = ((String) value).trim().toLowerCase(java.util.Locale.ROOT);
+                    if (!TOR_PROBE_MODE_PATH.equals(normalizedMode)
+                            && !TOR_PROBE_MODE_STRICT_ABORT.equals(normalizedMode)) {
+                        throw invalid();
+                    }
+                    break;
+                case CONFIRM:
+                    if (!(value instanceof Boolean)) {
+                        throw invalid();
+                    }
+                    break;
                 default:
                     throw invalid();
             }
@@ -87,6 +107,20 @@ public final class DiagnosticToolParams {
         }
         if (allowed.contains(NAME) && !params.containsKey(NAME)) {
             throw invalid();
+        }
+        if (DiagnosticToolRegistry.TOR_PROBE.equals(toolId)) {
+            Object modeValue = params.get(MODE);
+            String mode = modeValue instanceof String
+                    ? ((String) modeValue).trim().toLowerCase(java.util.Locale.ROOT)
+                    : TOR_PROBE_MODE_PATH;
+            Object confirm = params.get(CONFIRM);
+            if (TOR_PROBE_MODE_STRICT_ABORT.equals(mode)) {
+                if (!Boolean.TRUE.equals(confirm)) {
+                    throw invalid();
+                }
+            } else if (Boolean.TRUE.equals(confirm)) {
+                throw invalid();
+            }
         }
     }
 
@@ -102,6 +136,9 @@ public final class DiagnosticToolParams {
         }
         if (DiagnosticToolRegistry.MANUAL_RECORDING.equals(toolId)) {
             return Set.of(SIZE_LIMIT);
+        }
+        if (DiagnosticToolRegistry.TOR_PROBE.equals(toolId)) {
+            return Set.of(MODE, CONFIRM);
         }
         return Set.of();
     }

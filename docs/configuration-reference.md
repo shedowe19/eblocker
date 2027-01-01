@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 449
+**Keys:** 453
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -342,6 +342,10 @@ generation time.
 | `tor.config.template.file.path` | `/opt/eblocker-icap/conf/torrc.template` |  |
 | `tor.dns.port` | `9053` |  |
 | `tor.mark` | `256` |  |
+| `tor.status.cache.seconds` | `3` | Tor-Doktor read model: in-memory status cache TTL in seconds (clamped 1..60, default 3). |
+| `tor.geoip.v4.file` | `/usr/share/tor/geoip` | Local Tor GeoIP databases used for exit-country mapping (no external lookups). |
+| `tor.geoip.v6.file` | `/usr/share/tor/geoip6` |  |
+| `tor.probe.timeout.millis` | `2000` | Tor path probe per-operation timeout in milliseconds (clamped 250..10000, default 2000). |
 | `arp.spoof.healing.packets` | `5` |  |
 | `arp.spoof.online.threshold` | `60` |  |
 | `arp.spoof.suspend.period` | `30` |  |

@@ -1064,6 +1064,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/diagnostic-tools/runs/{id}", diagnosticToolsController)
                 .action("deleteRun", HttpMethod.DELETE)
                 .name("adminconsole.diagnosticTools.runs.delete.route");
+        server
+                .uri("/api/adminconsole/doctor/tools/tor-probe", diagnosticToolsController)
+                .action("startTorProbeRun", HttpMethod.POST)
+                .name("adminconsole.doctor.tools.torProbe.route");
     }
 
     private void addStatisticsRoutes() {
@@ -2531,6 +2535,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/doctor/diagnosis", doctorController)
                 .action("runDiagnosis", HttpMethod.GET)
                 .name("adminconsole.doctor.diagnosis.get");
+        server
+                .uri("/api/adminconsole/doctor/tor/status", doctorController)
+                .action("getTorStatus", HttpMethod.GET)
+                .name("adminconsole.doctor.tor.status.get");
     }
 
     private void addControlBarRoutes() {

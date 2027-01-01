@@ -76,15 +76,13 @@ public class DeviceEventRecorder {
 
     /**
      * Stages that are not instrumented in v1/P4.1 (maintainer decision Q7:
-     * CNAME/QUIC/detailed TLS stages; TOR stays reserved for the Tor-Doktor
-     * instrumentation hook). EXCEPTION is instrumented by the run API in P4
-     * (exception created/expired/ended events).
+     * CNAME/QUIC/detailed TLS stages). EXCEPTION is instrumented by the P4
+     * run API and TOR is instrumented by the F4/#92 Tor-Doktor hook.
      */
     public static final Set<DeviceEventStage> NOT_INSTRUMENTED_STAGES = Collections.unmodifiableSet(EnumSet.of(
             DeviceEventStage.DNS_CNAME,
             DeviceEventStage.TLS_HANDSHAKE,
-            DeviceEventStage.QUIC,
-            DeviceEventStage.TOR));
+            DeviceEventStage.QUIC));
 
     private static final Logger log = LoggerFactory.getLogger(DeviceEventRecorder.class);
 
@@ -455,6 +453,27 @@ public class DeviceEventRecorder {
             record(deviceId, fields);
         } catch (RuntimeException e) {
             warnFailure("abort", e);
+        }
+    }
+
+    /**
+     * Records a bounded, content-free TOR summary event (decision token, optional
+     * latency, source) for an active DEVICE_ANALYSIS run. No targets, cookies or
+     * control data are stored.
+     */
+    public void recordTorSummary(String deviceId, String decision, Long latencyMs, String source) {
+        try {
+            if (!isCapturingDevice(deviceId)) {
+                return;
+            }
+            EventFields fields = new EventFields();
+            fields.stage = DeviceEventStage.TOR;
+            fields.decision = decision;
+            fields.latencyMs = latencyMs;
+            fields.source = source;
+            record(deviceId, fields);
+        } catch (RuntimeException e) {
+            warnFailure("tor", e);
         }
     }
 
