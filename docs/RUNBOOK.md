@@ -1016,9 +1016,13 @@ config keys (reference stays 449), no Redis keys, no Go/CoreDNS changes.
   rate/status/reason, compare counts/rate, timeout/rate comparison) and DNS
   series points include `total`/`timeoutRatePercent`; top-level
   `compareSeries[]` mirrors `comparePoints` as aligned comparison series per
-  nameserver (`scope:"compare"`, compare bounds, ≤240 points). Existing
+  nameserver (`id:"dns.compare.<resolver>.<nameServer>"`,
+  `scope:"compare"`, compare bounds, ≤240 points; separate namespace from
+  `dns.resolver.*`). Existing
   fields and statuses are unchanged. Rates are omitted when the denominator
-  is zero (`no_denominator`); compare failures/bucket guard limits propagate
+  is zero (`no_denominator`) only when the source is available, otherwise the
+  source reason (`no_data`/`source_unavailable`) is used; compare
+  failures/bucket guard limits propagate
   `unavailable/source_unavailable` or `unavailable/no_time_resolution`.
 * **DNS cache:** CoreDNS `cachestats` still stores one cumulative window in
   the `dns_cache_stats` hash (no time bins/history), so window-filtered
@@ -1030,7 +1034,9 @@ config keys (reference stays 449), no Redis keys, no Go/CoreDNS changes.
   the UI. A real window split requires a future timestamped cachestats
   source (not faked here).
 * **Firewall:** `windowDomains` is computed from recorder bins
-  (`domainRecorder.binLengthInSeconds`, default 3600 s): included bins
+  (`domainRecorder.binLengthInSeconds`, default 3600 s; bins are detached
+  copies; persisted reads happen outside the recorder monitor so Redis I/O
+  cannot stall recordRequest): included bins
   overlap the requested window, `boundaryBins`/`boundaryPartial` flag bins
   crossing window edges, `coveredFrom`/`coveredTo` and `resolutionSeconds`
   show actual coverage, and `status` is `partial`/`bin_resolution`

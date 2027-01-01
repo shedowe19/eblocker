@@ -975,7 +975,8 @@ public class StatisticsHubService {
             entry.summary.reason = current.reason;
             entry.aggregateComparison = comparisonUnavailable(context, current.reason);
             entry.timeouts = buildTimeoutBreakdown(context, 0, 0, null, null,
-                    entry.aggregateComparison.status, entry.aggregateComparison.reason);
+                    entry.aggregateComparison.status, entry.aggregateComparison.reason,
+                    entry.status, entry.reason);
             return result;
         }
         if (nameserverOrder.isEmpty()) {
@@ -996,7 +997,8 @@ public class StatisticsHubService {
                 emptyCompareTotal = 0L;
             }
             entry.timeouts = buildTimeoutBreakdown(context, 0, 0, emptyCompareTimeout, emptyCompareTotal,
-                    entry.aggregateComparison.status, entry.aggregateComparison.reason);
+                    entry.aggregateComparison.status, entry.aggregateComparison.reason,
+                    entry.status, entry.reason);
             return result;
         }
 
@@ -1041,7 +1043,8 @@ public class StatisticsHubService {
             String nsCompareStatus = data.comparison != null ? data.comparison.status : null;
             String nsCompareReason = data.comparison != null ? data.comparison.reason : null;
             nsEntry.timeouts = buildTimeoutBreakdown(context, data.summary.timeout, data.summary.total,
-                    nsCompareTimeout, nsCompareTotal, nsCompareStatus, nsCompareReason);
+                    nsCompareTimeout, nsCompareTotal, nsCompareStatus, nsCompareReason,
+                    data.status, data.reason);
             entry.nameservers.add(nsEntry);
             outSeries.add(data.series);
 
@@ -1119,7 +1122,8 @@ public class StatisticsHubService {
         }
         entry.timeouts = buildTimeoutBreakdown(context, summary.timeout, summary.total,
                 compareTimeoutForBreakdown, compareTotalForBreakdown,
-                entry.aggregateComparison.status, entry.aggregateComparison.reason);
+                entry.aggregateComparison.status, entry.aggregateComparison.reason,
+                entry.status, entry.reason);
         return result;
     }
 
@@ -1127,14 +1131,22 @@ public class StatisticsHubService {
                                                                  long windowTimeout, long windowTotal,
                                                                  Long compareTimeout, Long compareTotal,
                                                                  String comparisonStatus,
-                                                                 String comparisonReason) {
+                                                                 String comparisonReason,
+                                                                 String sourceStatus,
+                                                                 String sourceReason) {
         DnsResponse.TimeoutBreakdown breakdown = new DnsResponse.TimeoutBreakdown();
         breakdown.count = windowTimeout;
         breakdown.total = windowTotal;
         Double rate = windowTotal > 0 ? round2(windowTimeout * 100.0 / windowTotal) : null;
         breakdown.ratePercent = rate;
         breakdown.rateStatus = rate != null ? SOURCE_MEASURED : SOURCE_MISSING;
-        breakdown.rateReason = rate != null ? null : REASON_NO_DENOMINATOR;
+        if (rate != null) {
+            breakdown.rateReason = null;
+        } else if (SOURCE_MISSING.equals(sourceStatus)) {
+            breakdown.rateReason = sourceReason != null ? sourceReason : REASON_NO_DATA;
+        } else {
+            breakdown.rateReason = REASON_NO_DENOMINATOR;
+        }
         String status = comparisonStatus != null ? comparisonStatus : "unavailable";
         String reason = comparisonReason;
         if ("ok".equals(status) && compareTimeout != null && compareTotal != null) {
@@ -1308,7 +1320,7 @@ public class StatisticsHubService {
         }
         data.comparison = comparison;
         DnsResponse.CompareSeries compareSeries = new DnsResponse.CompareSeries();
-        compareSeries.id = series.id + ".compare";
+        compareSeries.id = "dns.compare." + sanitizeId(resolver) + "." + sanitizeId(ns);
         compareSeries.windowSeriesId = series.id;
         compareSeries.resolver = resolver;
         compareSeries.nameServer = ns;
@@ -1781,46 +1793,63 @@ public class StatisticsHubService {
         if (from == null || to == null || !from.isBefore(to)) {
             return points;
         }
-        Instant cursor = from;
         long step = Math.max(1L, bucketSeconds);
-        while (cursor.isBefore(to) && points.size() < MAX_POINTS) {
-            Instant next = cursor.plusSeconds(step);
-            if (next.isAfter(to)) {
-                next = to;
-            }
-            long total = 0;
-            long certErrors = 0;
-            long tlsResets = 0;
-            long others = 0;
-            if (occurrences != null) {
-                for (TimedFailureOccurrence occurrence : occurrences) {
-                    if (occurrence == null || occurrence.at == null
-                            || occurrence.at.isBefore(cursor) || !occurrence.at.isBefore(next)) {
-                        continue;
-                    }
-                    total++;
-                    if (occurrence.categories != null) {
-                        for (String category : occurrence.categories) {
-                            if (AutoTrustAppService.CATEGORY_CERT_ERROR.equals(category)) {
-                                certErrors++;
-                            } else if (AutoTrustAppService.CATEGORY_TLS_RESET.equals(category)) {
-                                tlsResets++;
-                            } else {
-                                others++;
-                            }
+        long stepMillis = step * 1000L;
+        long rangeMillis = Duration.between(from, to).toMillis();
+        if (rangeMillis <= 0) {
+            return points;
+        }
+        long bucketCount = (rangeMillis + stepMillis - 1) / stepMillis;
+        int count = (int) Math.min(MAX_POINTS, bucketCount);
+        if (count <= 0) {
+            return points;
+        }
+        long[] totals = new long[count];
+        long[] certErrors = new long[count];
+        long[] tlsResets = new long[count];
+        long[] others = new long[count];
+        if (occurrences != null) {
+            for (TimedFailureOccurrence occurrence : occurrences) {
+                if (occurrence == null || occurrence.at == null
+                        || occurrence.at.isBefore(from) || !occurrence.at.isBefore(to)) {
+                    continue;
+                }
+                long offsetMillis = Duration.between(from, occurrence.at).toMillis();
+                int index = (int) (Math.max(0L, offsetMillis) / stepMillis);
+                if (index >= count) {
+                    continue;
+                }
+                totals[index]++;
+                if (occurrence.categories != null) {
+                    for (String category : occurrence.categories) {
+                        if (AutoTrustAppService.CATEGORY_CERT_ERROR.equals(category)) {
+                            certErrors[index]++;
+                        } else if (AutoTrustAppService.CATEGORY_TLS_RESET.equals(category)) {
+                            tlsResets[index]++;
+                        } else {
+                            others[index]++;
                         }
                     }
                 }
             }
+        }
+        for (int i = 0; i < count; i++) {
+            Instant cursor = from.plusSeconds(step * i);
+            Instant next = from.plusSeconds(step * (i + 1L));
+            if (next.isAfter(to)) {
+                next = to;
+            }
+            if (!cursor.isBefore(next)) {
+                break;
+            }
             Map<String, Object> point = new LinkedHashMap<>();
             point.put("from", iso(cursor));
             point.put("to", iso(next));
-            point.put("count", total);
-            point.put("certError", certErrors);
-            point.put("tlsReset", tlsResets);
-            point.put("other", others);
+            point.put("count", totals[i]);
+            point.put("certError", certErrors[i]);
+            point.put("tlsReset", tlsResets[i]);
+            point.put("other", others[i]);
             points.add(point);
-            cursor = next;
         }
         return points;
     }
@@ -2709,11 +2738,16 @@ public class StatisticsHubService {
         Instant coveredTo = null;
         Long binSeconds = null;
         boolean mixedResolution = false;
+        if (domainRequestRecorder == null) {
+            failed = true;
+        }
         for (Device device : selected) {
+            if (domainRequestRecorder == null) {
+                break;
+            }
             List<RecordedDomainBin> bins;
             try {
-                bins = domainRequestRecorder != null
-                        ? domainRequestRecorder.getRecordedDomainBins(device.getId()) : null;
+                bins = domainRequestRecorder.getRecordedDomainBins(device.getId());
             } catch (RuntimeException e) {
                 failed = true;
                 continue;

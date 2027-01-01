@@ -268,7 +268,7 @@ class StatisticsP15Test {
 
         assertEquals(1, response.compareSeries.size());
         DnsResponse.CompareSeries compareSeries = response.compareSeries.get(0);
-        assertEquals(series.id + ".compare", compareSeries.id);
+        assertEquals("dns.compare.unbound.9.9.9.9", compareSeries.id);
         assertEquals(series.id, compareSeries.windowSeriesId);
         assertEquals("unbound", compareSeries.resolver);
         assertEquals("9.9.9.9", compareSeries.nameServer);
@@ -335,7 +335,7 @@ class StatisticsP15Test {
     }
 
     @Test
-    void dnsTimeoutBreakdownEmptyWindowUsesNoDenominatorAndInsufficientData() throws Exception {
+    void dnsTimeoutBreakdownEmptyWindowUsesSourceReasonAndInsufficientData() throws Exception {
         when(dnsStatisticsService.getResolverStatistics(eq("unbound"), any(Instant.class), anyLong(), eq(ChronoUnit.SECONDS)))
                 .thenReturn(List.of());
         DnsResponse response = newService().getDns(Map.of("preset", "1h"));
@@ -346,7 +346,7 @@ class StatisticsP15Test {
         assertEquals(0L, resolver.timeouts.total);
         assertNull(resolver.timeouts.ratePercent);
         assertEquals("missing", resolver.timeouts.rateStatus);
-        assertEquals("no_denominator", resolver.timeouts.rateReason);
+        assertEquals("no_data", resolver.timeouts.rateReason);
         assertEquals("insufficientData", resolver.timeouts.comparison.status);
         assertEquals("no_data", resolver.timeouts.comparison.reason);
         assertEquals("insufficientData", resolver.timeouts.rateComparison.status);
@@ -692,6 +692,156 @@ class StatisticsP15Test {
         assertEquals(dst.context.getCompareTo().toString(), dstSeries.comparePoints.get(239).get("to"));
         assertPointsBounded(dstSeries.points, dst.context.getFrom(), dst.context.getTo());
         assertPointsBounded(dstSeries.comparePoints, dst.context.getCompareFrom(), dst.context.getCompareTo());
+    }
+
+    @Test
+    void dnsTimeoutBreakdownSourceUnavailableUsesSourceReason() throws Exception {
+        Instant from = NOW.minus(Duration.ofHours(1));
+        when(dnsStatisticsService.getResolverStatistics(eq("unbound"), any(Instant.class), anyLong(), eq(ChronoUnit.SECONDS)))
+                .thenAnswer(inv -> {
+                    Instant start = inv.getArgument(1);
+                    if (start instanceof Instant && start.equals(from)) {
+                        throw new RuntimeException("current source down");
+                    }
+                    return List.of();
+                });
+        DnsResponse response = newService().getDns(Map.of("preset", "1h"));
+        DnsResponse.ResolverEntry resolver = response.resolvers.get(0);
+        assertEquals("missing", resolver.status);
+        assertEquals("source_unavailable", resolver.reason);
+        assertEquals("missing", resolver.timeouts.rateStatus);
+        assertEquals("source_unavailable", resolver.timeouts.rateReason);
+        assertEquals("unavailable", resolver.timeouts.comparison.status);
+        assertEquals("source_unavailable", resolver.timeouts.comparison.reason);
+        assertEquals("unavailable", resolver.timeouts.rateComparison.status);
+        assertEquals("source_unavailable", resolver.timeouts.rateComparison.reason);
+    }
+
+    @Test
+    void firewallWindowDomainsNullRecorderAlignsWithLegacySourceUnavailable() throws Exception {
+        StatisticsHubService serviceWithNullRecorder = new StatisticsHubService(clock, analysisWindow,
+                deviceService, null, filterStatisticsService, dnsStatisticsService, dnsService,
+                squidWarningService, appModuleService, torController, openVpnService, openVpnServerService,
+                developerPrivilegedService, systemUpdater, eventService, () -> systemInfo,
+                new StatisticsCache(clock, Duration.ofSeconds(10), 64));
+        FirewallResponse response = serviceWithNullRecorder.getFirewall(Map.of("preset", "1h"));
+        assertEquals("missing", response.domains.status);
+        assertEquals("source_unavailable", response.domains.reason);
+        assertEquals("missing", response.windowDomains.status);
+        assertEquals("source_unavailable", response.windowDomains.reason);
+        assertEquals("missing", response.sources.stream().filter(s -> "domain.recorder".equals(s.getId()))
+                .findFirst().orElseThrow().getStatus());
+        assertEquals("source_unavailable", response.sources.stream().filter(s -> "domain.recorder".equals(s.getId()))
+                .findFirst().orElseThrow().getReason());
+        assertEquals("missing", response.sources.stream().filter(s -> "domain.recorder.window".equals(s.getId()))
+                .findFirst().orElseThrow().getStatus());
+        assertEquals("source_unavailable", response.sources.stream().filter(s -> "domain.recorder.window".equals(s.getId()))
+                .findFirst().orElseThrow().getReason());
+    }
+
+    @Test
+    void httpsFailureSeriesOnePassMatchesBruteForceBuckets() throws Exception {
+        when(squidWarningService.isEnabled()).thenReturn(true);
+        Instant from = Instant.parse("2027-01-01T09:37:11Z");
+        Instant to = Instant.parse("2027-01-01T09:52:24Z");
+        FailedConnection cert = new FailedConnection(List.of("device-1"), List.of("cert.example"),
+                List.of(CERT_ERROR), Instant.parse("2027-01-01T09:50:00Z"),
+                List.of(Instant.parse("2027-01-01T09:21:58Z"), Instant.parse("2027-01-01T09:37:11Z"),
+                        Instant.parse("2027-01-01T09:37:15Z"), Instant.parse("2027-01-01T09:40:00Z"),
+                        Instant.parse("2027-01-01T09:52:23.999Z")),
+                5, Instant.parse("2027-01-01T09:21:58Z"));
+        FailedConnection reset = new FailedConnection(List.of("device-1"), List.of("reset.example"),
+                List.of(TLS_RESET), Instant.parse("2027-01-01T09:45:00Z"),
+                List.of(Instant.parse("2027-01-01T09:24:00Z"), Instant.parse("2027-01-01T09:45:00Z")),
+                2, Instant.parse("2027-01-01T09:24:00Z"));
+        FailedConnection other = new FailedConnection(List.of("device-1"), List.of("other.example"),
+                List.of("weird failure", CERT_ERROR), Instant.parse("2027-01-01T09:49:00Z"),
+                List.of(Instant.parse("2027-01-01T09:36:00Z"), Instant.parse("2027-01-01T09:49:00Z")),
+                2, Instant.parse("2027-01-01T09:36:00Z"));
+        when(squidWarningService.updatedFailedConnections()).thenReturn(List.of(cert, reset, other));
+
+        HttpsResponse response = newService().getHttps(Map.of("from", from.toString(), "to", to.toString()));
+        StatisticsEnvelope.Series series = response.series.get(0);
+        assertEquals(4L, series.resolutionSeconds);
+        assertEquals(229, series.points.size());
+        assertEquals(229, series.comparePoints.size());
+
+        // Independent brute-force reference over the same occurrences (P1 semantics).
+        List<TimedOccurrence> windowOccurrences = List.of(
+                new TimedOccurrence(Instant.parse("2027-01-01T09:37:11Z"), List.of(CERT_ERROR)),
+                new TimedOccurrence(Instant.parse("2027-01-01T09:37:15Z"), List.of(CERT_ERROR)),
+                new TimedOccurrence(Instant.parse("2027-01-01T09:40:00Z"), List.of(CERT_ERROR)),
+                new TimedOccurrence(Instant.parse("2027-01-01T09:45:00Z"), List.of(TLS_RESET)),
+                new TimedOccurrence(Instant.parse("2027-01-01T09:49:00Z"), List.of("OTHER", CERT_ERROR)),
+                new TimedOccurrence(Instant.parse("2027-01-01T09:52:23.999Z"), List.of(CERT_ERROR)));
+        // "OTHER" normalized to OTHER category by production mapping; brute force uses same categories.
+        assertBucketsEqual(series.points, from, to, 4, windowOccurrences);
+        List<TimedOccurrence> compareOccurrences = List.of(
+                new TimedOccurrence(Instant.parse("2027-01-01T09:21:58Z"), List.of(CERT_ERROR)),
+                new TimedOccurrence(Instant.parse("2027-01-01T09:24:00Z"), List.of(TLS_RESET)),
+                new TimedOccurrence(Instant.parse("2027-01-01T09:36:00Z"), List.of("OTHER", CERT_ERROR)));
+        assertBucketsEqual(series.comparePoints, response.context.getCompareFrom(), response.context.getCompareTo(),
+                4, compareOccurrences);
+        assertEquals(6L, sum(series.points, "count"));
+        assertEquals(5L, sum(series.points, "certError"));
+        assertEquals(1L, sum(series.points, "tlsReset"));
+        assertEquals(1L, sum(series.points, "other"));
+        assertEquals(3L, sum(series.comparePoints, "count"));
+        assertEquals(2L, sum(series.comparePoints, "certError"));
+        assertEquals(1L, sum(series.comparePoints, "tlsReset"));
+        assertEquals(1L, sum(series.comparePoints, "other"));
+        assertPointsBounded(series.points, from, to);
+        assertPointsBounded(series.comparePoints, response.context.getCompareFrom(), response.context.getCompareTo());
+    }
+
+    private static void assertBucketsEqual(List<Map<String, Object>> points, Instant from, Instant to,
+                                           long stepSeconds, List<TimedOccurrence> occurrences) {
+        long rangeMillis = Duration.between(from, to).toMillis();
+        long stepMillis = stepSeconds * 1000L;
+        int expectedCount = (int) ((rangeMillis + stepMillis - 1) / stepMillis);
+        assertEquals(expectedCount, points.size());
+        for (int i = 0; i < expectedCount; i++) {
+            Instant cursor = from.plusSeconds(stepSeconds * i);
+            Instant next = from.plusSeconds(stepSeconds * (i + 1L));
+            if (next.isAfter(to)) {
+                next = to;
+            }
+            long count = 0;
+            long cert = 0;
+            long reset = 0;
+            long other = 0;
+            for (TimedOccurrence occurrence : occurrences) {
+                if (!occurrence.at.isBefore(cursor) && occurrence.at.isBefore(next)) {
+                    count++;
+                    for (String category : occurrence.categories) {
+                        if (CERT_ERROR.equals(category)) {
+                            cert++;
+                        } else if (TLS_RESET.equals(category)) {
+                            reset++;
+                        } else {
+                            other++;
+                        }
+                    }
+                }
+            }
+            Map<String, Object> point = points.get(i);
+            assertEquals(cursor.toString(), point.get("from"));
+            assertEquals(next.toString(), point.get("to"));
+            assertEquals(count, ((Number) point.get("count")).longValue());
+            assertEquals(cert, ((Number) point.get("certError")).longValue());
+            assertEquals(reset, ((Number) point.get("tlsReset")).longValue());
+            assertEquals(other, ((Number) point.get("other")).longValue());
+        }
+    }
+
+    private static final class TimedOccurrence {
+        final Instant at;
+        final List<String> categories;
+
+        private TimedOccurrence(Instant at, List<String> categories) {
+            this.at = at;
+            this.categories = categories;
+        }
     }
 
     private static long sum(List<Map<String, Object>> points, String key) {

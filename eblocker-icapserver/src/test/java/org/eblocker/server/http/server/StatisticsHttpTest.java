@@ -634,7 +634,7 @@ class StatisticsHttpTest {
         assertTrue(root.get("compareSeries").isArray());
         assertEquals(1, root.get("compareSeries").size());
         JsonNode compareSeries = root.get("compareSeries").get(0);
-        assertEquals(series.get("id").asText() + ".compare", compareSeries.get("id").asText());
+        assertEquals("dns.compare.unbound.9.9.9.9", compareSeries.get("id").asText());
         assertEquals(series.get("id").asText(), compareSeries.get("windowSeriesId").asText());
         assertEquals(ns.get("compareSeriesId").asText(), compareSeries.get("id").asText());
         assertEquals("compare", compareSeries.get("scope").asText());

@@ -812,17 +812,20 @@ plugin changes):
   rateReason, compareCount, compareTotal, compareRatePercent, comparison,
   rateComparison}`. Counts come from existing `NameServerStats` timeout/
   total counters; `ratePercent` is emitted only with a known denominator
-  (otherwise `rateStatus:"missing"`, `rateReason:"no_denominator"`);
-  `comparison` compares timeout counts and `rateComparison` compares rates
+  (otherwise `rateStatus:"missing"`; `rateReason:"no_denominator"` only when
+  the source is available with total 0, otherwise the source reason
+  `no_data`/`source_unavailable` is used); `comparison` compares timeout counts and `rateComparison` compares rates
   (delta = percentage points) using the same comparison markers as P1 and
   mirroring resolver/nameserver compare failures or bucket-guard limits
   (`unavailable/source_unavailable`, `unavailable/no_time_resolution`).
   Each DNS series point also adds `total` and `timeoutRatePercent`. A new
   top-level `compareSeries[]` provides aligned comparison series per
-  nameserver (`id:"<seriesId>.compare"`, `windowSeriesId`, `resolver`,
-  `nameServer`, `scope:"compare"`, `from`/`to` = compare bounds, `status`/
-  `reason`, `resolutionSeconds`, `points` mirroring `series.comparePoints`,
-  ≤240 points inside `[compareFrom, compareTo]`); nameserver entries expose
+  nameserver (`id:"dns.compare.<resolver>.<nameServer>"`, a separate
+  namespace so it can never collide with `dns.resolver.*` window series ids,
+  plus `windowSeriesId`, `resolver`, `nameServer`, `scope:"compare"`,
+  `from`/`to` = compare bounds, `status`/`reason`, `resolutionSeconds`,
+  `points` mirroring `series.comparePoints`, ≤240 points inside
+  `[compareFrom, compareTo]`); nameserver entries expose
   `compareSeriesId`. `compare=none` keeps entries with
   `unavailable`/`no_comparison` and empty points.
 * **DNS cache window vs since-boot split (honest deferral):** CoreDNS
