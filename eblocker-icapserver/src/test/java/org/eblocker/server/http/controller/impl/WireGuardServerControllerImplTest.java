@@ -629,6 +629,161 @@ class WireGuardServerControllerImplTest {
         assertEquals("DEVICE_NOT_FOUND", view.getAuthorizationReason());
     }
 
+    @Test
+    void authorizationPutsRejectNonBooleanAndMalformedJsonWithBadRequestKey() {
+        WireGuardAuthorizationManagementService management =
+                Mockito.mock(WireGuardAuthorizationManagementService.class);
+        WireGuardServerControllerImpl authController = new WireGuardServerControllerImpl(
+                modeService, serverService, peerService, clientConfigService, management);
+        List<String> invalidBodies = List.of(
+                "{}",
+                "{\"a\":1}",
+                "\"true\"",
+                "\"false\"",
+                "1",
+                "0",
+                "[]",
+                "null",
+                "{bad",
+                "",
+                "   ",
+                "true false",
+                "true \"junk\"");
+        for (String body : invalidBodies) {
+            Request deviceRequest = ControllerTestUtils.createRequest(body, HttpMethod.PUT,
+                    BASE + "/authorization/devices/device:abc");
+            deviceRequest.addHeader("deviceId", "device:abc");
+            BadRequestException deviceError = assertThrows(BadRequestException.class,
+                    () -> authController.setDeviceAuthorization(deviceRequest, new Response()), body);
+            assertEquals(HttpResponseStatus.BAD_REQUEST, deviceError.getHttpStatus());
+            assertEquals("adminconsole.developer.error.wireguardInvalidAuthorization",
+                    deviceError.getMessage(), body);
+            assertFalse(deviceError.getMessage().contains("Cannot deserialize"), body);
+            assertFalse(deviceError.getMessage().contains("java.lang"), body);
+
+            Request userRequest = ControllerTestUtils.createRequest(body, HttpMethod.PUT,
+                    BASE + "/authorization/users/20");
+            userRequest.addHeader("userId", "20");
+            BadRequestException userError = assertThrows(BadRequestException.class,
+                    () -> authController.setUserAuthorization(userRequest, new Response()), body);
+            assertEquals(HttpResponseStatus.BAD_REQUEST, userError.getHttpStatus());
+            assertEquals("adminconsole.developer.error.wireguardInvalidAuthorization",
+                    userError.getMessage(), body);
+            assertFalse(userError.getMessage().contains("Cannot deserialize"), body);
+        }
+        verifyNoInteractions(management);
+    }
+
+    @Test
+    void peerDevicePutRejectsMalformedOrWrongTypedBodiesWithInvalidDeviceKey() {
+        List<String> invalidBodies = List.of(
+                "{}",
+                "{\"deviceId\":123}",
+                "{\"deviceId\":true}",
+                "{\"deviceId\":[]}",
+                "{\"deviceId\":{}}",
+                "{\"deviceId\":\"\"}",
+                "{\"deviceId\":\"   \"}",
+                "\"device:abc\"",
+                "[]",
+                "null",
+                "{bad",
+                "",
+                "{\"deviceId\":\"device:abc\"} trailing");
+        for (String body : invalidBodies) {
+            Request request = ControllerTestUtils.createRequest(body, HttpMethod.PUT,
+                    BASE + "/peers/7/device");
+            request.addHeader("id", "7");
+            BadRequestException error = assertThrows(BadRequestException.class,
+                    () -> controller.setPeerDevice(request, new Response()), body);
+            assertEquals(HttpResponseStatus.BAD_REQUEST, error.getHttpStatus());
+            assertEquals("adminconsole.developer.error.wireguardInvalidDevice", error.getMessage(), body);
+            assertFalse(error.getMessage().contains("Cannot deserialize"), body);
+        }
+        verifyNoInteractions(peerService);
+
+        WireGuardPeer peer = peer(7, false);
+        when(peerService.setDeviceBinding(7, null)).thenReturn(true);
+        when(peerService.getPeer(7)).thenReturn(peer);
+        Request unbind = ControllerTestUtils.createRequest("{\"deviceId\":null}",
+                HttpMethod.PUT, BASE + "/peers/7/device");
+        unbind.addHeader("id", "7");
+        assertEquals(7, controller.setPeerDevice(unbind, new Response()).getId());
+        verify(peerService).setDeviceBinding(7, null);
+    }
+
+    @Test
+    void createPeerMapsInvalidDeviceAndDuplicateBindingDistinctlyFromNameErrors() {
+        WireGuardPeer peer = peer(7, false);
+        when(peerService.createPeer("Phone", WireGuardExperimentMode.LITE, "device:missing"))
+                .thenThrow(new WireGuardPeerService.InvalidDeviceException("not found"));
+        BadRequestException invalidDevice = assertThrows(BadRequestException.class,
+                () -> controller.createPeer(ControllerTestUtils.createRequest(
+                        "{\"name\":\"Phone\",\"deviceId\":\"device:missing\"}",
+                        HttpMethod.POST, BASE + "/peers"), new Response()));
+        assertEquals(HttpResponseStatus.BAD_REQUEST, invalidDevice.getHttpStatus());
+        assertEquals("adminconsole.developer.error.wireguardInvalidDevice", invalidDevice.getMessage());
+
+        when(peerService.createPeer("Phone", WireGuardExperimentMode.LITE, "device:bound"))
+                .thenThrow(new WireGuardPeerService.DeviceAlreadyBoundException("already bound"));
+        ConflictException alreadyBound = assertThrows(ConflictException.class,
+                () -> controller.createPeer(ControllerTestUtils.createRequest(
+                        "{\"name\":\"Phone\",\"deviceId\":\"device:bound\"}",
+                        HttpMethod.POST, BASE + "/peers"), new Response()));
+        assertEquals(HttpResponseStatus.CONFLICT, alreadyBound.getHttpStatus());
+        assertEquals("adminconsole.developer.error.wireguardPeerUpdateFailed", alreadyBound.getMessage());
+
+        when(peerService.createPeer("Phone", WireGuardExperimentMode.LITE, "device:abc")).thenReturn(peer);
+        Response createdResponse = new Response();
+        WireGuardPeerView created = controller.createPeer(ControllerTestUtils.createRequest(
+                "{\"name\":\"Phone\",\"deviceId\":\"device:abc\"}",
+                HttpMethod.POST, BASE + "/peers"), createdResponse);
+        assertEquals(HttpResponseStatus.CREATED, createdResponse.getResponseStatus());
+        assertEquals(7, created.getId());
+        verify(peerService).createPeer("Phone", WireGuardExperimentMode.LITE, "device:abc");
+
+        for (String body : List.of("{\"name\":\"Phone\",\"deviceId\":123}",
+                "{\"name\":\"Phone\",\"deviceId\":[]}",
+                "{\"name\":\"Phone\",\"deviceId\":\"\"}")) {
+            BadRequestException badDeviceType = assertThrows(BadRequestException.class,
+                    () -> controller.createPeer(ControllerTestUtils.createRequest(body,
+                            HttpMethod.POST, BASE + "/peers"), new Response()), body);
+            assertEquals("adminconsole.developer.error.wireguardInvalidDevice",
+                    badDeviceType.getMessage(), body);
+        }
+
+        for (String body : List.of("{}", "{\"name\":\" \"}", "{\"name\":123}")) {
+            BadRequestException badName = assertThrows(BadRequestException.class,
+                    () -> controller.createPeer(ControllerTestUtils.createRequest(body,
+                            HttpMethod.POST, BASE + "/peers"), new Response()), body);
+            assertEquals("adminconsole.developer.error.wireguardInvalidPeerName",
+                    badName.getMessage(), body);
+        }
+
+        for (String body : List.of("{bad", "[]", "\"x\"", "null", "", "{\"name\":\"x\"} trailing")) {
+            BadRequestException malformed = assertThrows(BadRequestException.class,
+                    () -> controller.createPeer(ControllerTestUtils.createRequest(body,
+                            HttpMethod.POST, BASE + "/peers"), new Response()), body);
+            assertEquals(HttpResponseStatus.BAD_REQUEST, malformed.getHttpStatus());
+            assertEquals("adminconsole.developer.error.invalidRequest", malformed.getMessage(), body);
+            assertFalse(malformed.getMessage().contains("Cannot deserialize"), body);
+        }
+    }
+
+    @Test
+    void lanAccessPutRejectsNonBooleanJsonWithBadRequestKey() {
+        for (String body : List.of("{}", "{\"a\":1}", "\"true\"", "1", "[]", "null", "{bad")) {
+            Request request = ControllerTestUtils.createRequest(body, HttpMethod.PUT,
+                    BASE + "/peers/7/lan-access");
+            request.addHeader("id", "7");
+            BadRequestException error = assertThrows(BadRequestException.class,
+                    () -> controller.setLanAccess(request, new Response()), body);
+            assertEquals("adminconsole.developer.error.invalidRequest", error.getMessage(), body);
+            assertFalse(error.getMessage().contains("Cannot deserialize"), body);
+        }
+        verify(peerService, never()).setLanAccess(anyInt(), anyBoolean());
+    }
+
     private WireGuardPeer peer(int id, boolean lanAccess) {
         WireGuardPeer peer = new WireGuardPeer();
         peer.setId(id);

@@ -1,5 +1,8 @@
 package org.eblocker.server.http.controller.impl;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -14,8 +17,6 @@ import org.eblocker.server.http.model.WireGuardAuthorizationView;
 import org.eblocker.server.http.model.WireGuardClientConfigurationView;
 import org.eblocker.server.http.model.WireGuardModeRequest;
 import org.eblocker.server.http.model.WireGuardPeerAuthorization;
-import org.eblocker.server.http.model.WireGuardPeerCreateRequest;
-import org.eblocker.server.http.model.WireGuardPeerDeviceRequest;
 import org.eblocker.server.http.model.WireGuardPeerRoutingRequest;
 import org.eblocker.server.http.model.WireGuardPeerView;
 import org.eblocker.server.http.model.WireGuardPreflightReport;
@@ -34,6 +35,7 @@ import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.eblocker.server.http.web.exception.NotFoundException;
 import org.eblocker.server.http.web.exception.ServiceException;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -84,7 +86,8 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     @Override
     public Object setMode(Request request, Response response) {
         requireActive();
-        WireGuardModeRequest body = request.getBodyAs(WireGuardModeRequest.class);
+        WireGuardModeRequest body = readBody(request, WireGuardModeRequest.class,
+                "adminconsole.developer.error.invalidRequest");
         if (body == null || body.getMode() == null || body.getMode().trim().isEmpty()) {
             throw new BadRequestException("adminconsole.developer.error.invalidRequest");
         }
@@ -136,7 +139,8 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     public WireGuardEndpointConfig setEndpointConfig(Request request, Response response) {
         requireActive();
         requireLiteOrFullMode();
-        WireGuardEndpointConfig config = request.getBodyAs(WireGuardEndpointConfig.class);
+        WireGuardEndpointConfig config = readBody(request, WireGuardEndpointConfig.class,
+                "adminconsole.developer.error.wireguardInvalidEndpoint");
         try {
             return clientConfigurationService.setEndpointConfig(config);
         } catch (IllegalArgumentException e) {
@@ -157,16 +161,36 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     public WireGuardPeerView createPeer(Request request, Response response) {
         requireActive();
         requireLiteOrFullMode();
-        WireGuardPeerCreateRequest body = request.getBodyAs(WireGuardPeerCreateRequest.class);
-        if (body == null || body.getName() == null || body.getName().trim().isEmpty()) {
+        JsonNode body = readJsonObjectBody(request, "adminconsole.developer.error.invalidRequest");
+        JsonNode nameNode = body.get("name");
+        if (nameNode == null || !nameNode.isTextual() || nameNode.textValue().trim().isEmpty()) {
             throw new BadRequestException("adminconsole.developer.error.wireguardInvalidPeerName");
         }
+        String name = nameNode.textValue();
+        String deviceId = null;
+        if (body.has("deviceId")) {
+            JsonNode deviceNode = body.get("deviceId");
+            if (!deviceNode.isNull()) {
+                if (!deviceNode.isTextual()) {
+                    throw new BadRequestException("adminconsole.developer.error.wireguardInvalidDevice");
+                }
+                deviceId = deviceNode.textValue();
+                if (deviceId == null || deviceId.trim().isEmpty()) {
+                    throw new BadRequestException("adminconsole.developer.error.wireguardInvalidDevice");
+                }
+                deviceId = deviceId.trim();
+            }
+        }
         try {
-            WireGuardPeer peer = body.getDeviceId() != null
-                    ? peerService.createPeer(body.getName(), serverService.getMode(), body.getDeviceId())
-                    : peerService.createPeer(body.getName(), serverService.getMode());
+            WireGuardPeer peer = deviceId != null
+                    ? peerService.createPeer(name, serverService.getMode(), deviceId)
+                    : peerService.createPeer(name, serverService.getMode());
             response.setResponseCode(HttpResponseStatus.CREATED.code());
             return toPeerView(peer);
+        } catch (WireGuardPeerService.InvalidDeviceException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidDevice", e);
+        } catch (WireGuardPeerService.DeviceAlreadyBoundException e) {
+            throw new ConflictException("adminconsole.developer.error.wireguardPeerUpdateFailed", e);
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("adminconsole.developer.error.wireguardInvalidPeerName", e);
         } catch (IllegalStateException e) {
@@ -194,10 +218,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
         requireActive();
         requireLiteOrFullMode();
         int id = parsePeerId(request);
-        Boolean allowLanAccess = request.getBodyAs(Boolean.class);
-        if (allowLanAccess == null) {
-            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
-        }
+        boolean allowLanAccess = readStrictBooleanBody(request, "adminconsole.developer.error.invalidRequest");
         try {
             if (!peerService.setLanAccess(id, allowLanAccess)) {
                 throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
@@ -217,14 +238,31 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
         requireActive();
         requireLiteOrFullMode();
         int id = parsePeerId(request);
-        WireGuardPeerDeviceRequest body = request.getBodyAs(WireGuardPeerDeviceRequest.class);
-        if (body == null) {
-            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        JsonNode body = readJsonObjectBody(request, "adminconsole.developer.error.wireguardInvalidDevice");
+        if (!body.has("deviceId")) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidDevice");
+        }
+        JsonNode deviceNode = body.get("deviceId");
+        String deviceId;
+        if (deviceNode.isNull()) {
+            deviceId = null;
+        } else if (deviceNode.isTextual()) {
+            deviceId = deviceNode.textValue();
+            if (deviceId == null || deviceId.trim().isEmpty()) {
+                throw new BadRequestException("adminconsole.developer.error.wireguardInvalidDevice");
+            }
+            deviceId = deviceId.trim();
+        } else {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidDevice");
         }
         try {
-            if (!peerService.setDeviceBinding(id, body.getDeviceId())) {
+            if (!peerService.setDeviceBinding(id, deviceId)) {
                 throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
             }
+        } catch (WireGuardPeerService.InvalidDeviceException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidDevice", e);
+        } catch (WireGuardPeerService.DeviceAlreadyBoundException e) {
+            throw new ConflictException("adminconsole.developer.error.wireguardPeerUpdateFailed", e);
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("adminconsole.developer.error.wireguardInvalidDevice", e);
         } catch (IllegalStateException e) {
@@ -269,10 +307,8 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
         }
         String deviceId = requireTextHeader(request, "deviceId",
                 "adminconsole.developer.error.wireguardInvalidDevice");
-        Boolean enabled = request.getBodyAs(Boolean.class);
-        if (enabled == null) {
-            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidAuthorization");
-        }
+        boolean enabled = readStrictBooleanBody(request,
+                "adminconsole.developer.error.wireguardInvalidAuthorization");
         try {
             if (!authorizationManagementService.setDeviceAuthorization(deviceId, enabled)) {
                 throw new NotFoundException("adminconsole.developer.error.wireguardDeviceNotFound");
@@ -302,10 +338,8 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
         } catch (NumberFormatException e) {
             throw new BadRequestException("adminconsole.developer.error.wireguardInvalidAuthorization", e);
         }
-        Boolean enabled = request.getBodyAs(Boolean.class);
-        if (enabled == null) {
-            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidAuthorization");
-        }
+        boolean enabled = readStrictBooleanBody(request,
+                "adminconsole.developer.error.wireguardInvalidAuthorization");
         try {
             return authorizationManagementService.setUserAuthorization(userId, enabled);
         } catch (IllegalArgumentException e) {
@@ -326,7 +360,8 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
             throw new NotFoundException("adminconsole.developer.error.wireguardRoutingUnavailable");
         }
         int id = parsePeerId(request);
-        WireGuardPeerRoutingRequest body = request.getBodyAs(WireGuardPeerRoutingRequest.class);
+        WireGuardPeerRoutingRequest body = readBody(request, WireGuardPeerRoutingRequest.class,
+                "adminconsole.developer.error.invalidRequest");
         if (body == null || body.getTunnelMode() == null || body.getTunnelMode().trim().isEmpty()) {
             throw new BadRequestException("adminconsole.developer.error.invalidRequest");
         }
@@ -410,6 +445,52 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
             }
         }
         return view;
+    }
+
+    private <T> T readBody(Request request, Class<T> type, String errorKey) {
+        try {
+            return request.getBodyAs(type);
+        } catch (RuntimeException e) {
+            throw new BadRequestException(errorKey, e);
+        }
+    }
+
+    private JsonNode readJsonObjectBody(Request request, String errorKey) {
+        JsonNode node = readJsonBody(request, errorKey);
+        if (!node.isObject()) {
+            throw new BadRequestException(errorKey);
+        }
+        return node;
+    }
+
+    private JsonNode readJsonBody(Request request, String errorKey) {
+        JsonNode node;
+        try {
+            byte[] body = request.getBodyAsBytes();
+            if (body == null || body.length == 0) {
+                throw new BadRequestException(errorKey);
+            }
+            ObjectMapper mapper = request.getSerializer().getMapper();
+            node = mapper.reader()
+                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readTree(body);
+        } catch (BadRequestException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            throw new BadRequestException(errorKey, e);
+        }
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            throw new BadRequestException(errorKey);
+        }
+        return node;
+    }
+
+    private boolean readStrictBooleanBody(Request request, String errorKey) {
+        JsonNode node = readJsonBody(request, errorKey);
+        if (!node.isBoolean()) {
+            throw new BadRequestException(errorKey);
+        }
+        return node.booleanValue();
     }
 
     private String requireTextHeader(Request request, String headerName, String errorKey) {
