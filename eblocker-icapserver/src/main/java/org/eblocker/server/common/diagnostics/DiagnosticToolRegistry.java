@@ -34,7 +34,6 @@ public class DiagnosticToolRegistry {
 
     public static final String AVAILABILITY_AVAILABLE = "available";
     public static final String AVAILABILITY_PLACEHOLDER = "placeholder";
-    public static final String REASON_TOR_DOKTOR_PENDING = "issue_92_tor_doktor_pending";
     public static final String REASON_DEVICE_ANALYSIS_PENDING = "issue_99_device_analysis_pending";
 
     private final Map<String, DiagnosticToolDescriptor> descriptors = new LinkedHashMap<>();
@@ -162,8 +161,10 @@ public class DiagnosticToolRegistry {
                 30L,
                 "PROBE_RESULT",
                 true);
-        torProbe.setAvailability(AVAILABILITY_PLACEHOLDER);
-        torProbe.setAvailabilityReason(REASON_TOR_DOKTOR_PENDING);
+        torProbe.setAvailability(AVAILABILITY_AVAILABLE);
+        torProbe.setAvailabilityReason(null);
+        torProbe.setAbortSupported(true);
+        torProbe.setParamFields(List.of("mode", "confirm"));
         register(torProbe);
         DiagnosticToolDescriptor deviceAnalysis = new DiagnosticToolDescriptor(
                 DEVICE_ANALYSIS,

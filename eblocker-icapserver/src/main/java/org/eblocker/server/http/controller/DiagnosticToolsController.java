@@ -19,6 +19,8 @@ public interface DiagnosticToolsController {
 
     Object startRun(Request request, Response response);
 
+    Object startTorProbeRun(Request request, Response response);
+
     DiagnosticRun getRun(Request request, Response response);
 
     DiagnosticRun endRun(Request request, Response response);

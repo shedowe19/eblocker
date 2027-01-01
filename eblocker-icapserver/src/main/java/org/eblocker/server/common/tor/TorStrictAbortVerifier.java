@@ -1,0 +1,308 @@
+package org.eblocker.server.common.tor;
+
+import com.google.inject.Inject;
+import com.google.inject.Singleton;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Confirmation-gated strict-mode abort verification. Interrupts the Tor path
+ * at runtime only ({@code SETCONF DisableNetwork=1}), probes IPv4/IPv6, and
+ * always restores the previous runtime value in a finally guard (verified via
+ * GETCONF, with a Redis crash-recovery guard). Saved Tor settings (torrc,
+ * Redis exit countries, device routing) are never edited.
+ *
+ * <p>Honest capability note: per-device fail-closed routing enforcement is
+ * not part of this increment ("no changes to Tor routing behaviour"); the
+ * verification therefore reports {@code strictModeEnforced=false} and
+ * {@code passed=false} unless a future enforcement layer enables it. Host
+ * TCP probes have {@code scope=host} and are reported separately; only the
+ * Tor-path DNS probe rows count as device-path direct-answer evidence.</p>
+ */
+@Singleton
+public class TorStrictAbortVerifier {
+
+    private static final Logger log = LoggerFactory.getLogger(TorStrictAbortVerifier.class);
+
+    public static final long RESTORE_BUDGET_SECONDS = 15L;
+
+    private final TorControlClient controlClient;
+    private final TorPathProbeService pathProbeService;
+    private final TorAbortGuardStore guardStore;
+
+    @Inject
+    public TorStrictAbortVerifier(TorControlClient controlClient,
+                                  TorPathProbeService pathProbeService,
+                                  TorAbortGuardStore guardStore) {
+        this.controlClient = controlClient;
+        this.pathProbeService = pathProbeService;
+        this.guardStore = guardStore;
+    }
+
+    public TorProbeExecution.StrictAbortOutcome verify(String runId,
+                                                       String deviceId,
+                                                       ProbeControl control,
+                                                       boolean strictModeEnforced) {
+        TorProbeExecution.StrictAbortOutcome outcome = new TorProbeExecution.StrictAbortOutcome();
+        outcome.strictModeEnforced = strictModeEnforced;
+        outcome.executed = false;
+        outcome.timedOut = control != null ? control.isTimedOut() : Boolean.FALSE;
+        outcome.aborted = control != null ? control.isAborted() : Boolean.FALSE;
+        outcome.abortReason = control != null ? control.getAbortReason() : null;
+
+        TorControlClient.ConfResult previous = controlClient.getConf("DisableNetwork");
+        if (!previous.isSuccess()) {
+            outcome.result = "unsupported";
+            outcome.reason = "control_unavailable";
+            outcome.executed = false;
+            outcome.interrupted = false;
+            outcome.restored = false;
+            outcome.restoreVerified = false;
+            return outcome;
+        }
+        boolean previousPresent = previous.isPresent();
+        String previousValue = previousPresent ? previous.getValue() : null;
+        if (previousPresent && "1".equals(previousValue)) {
+            outcome.previousDisableNetwork = previousValue;
+            outcome.result = "unsupported";
+            outcome.reason = "tor_already_disabled";
+            outcome.executed = false;
+            outcome.interrupted = false;
+            outcome.restored = true;
+            outcome.restoreVerified = true;
+            return outcome;
+        }
+        outcome.previousDisableNetwork = previousPresent ? (previousValue == null ? "" : previousValue) : null;
+        outcome.executed = true;
+        if (control != null && control.shouldStop()) {
+            // Aborted/timed out before any Tor change: do not interrupt or touch Tor.
+            outcome.rows = new ArrayList<>();
+            outcome.executed = false;
+            outcome.restored = true;
+            outcome.restoreVerified = true;
+            outcome.result = control.isAborted() ? "aborted" : "timeout";
+            outcome.reason = outcome.result;
+            outcome.aborted = control.isAborted();
+            outcome.timedOut = control.isTimedOut();
+            outcome.abortReason = control.getAbortReason();
+            outcome.passed = false;
+            return outcome;
+        }
+
+        boolean setAttempted = false;
+        try {
+            // Any SETCONF attempt may have changed Tor runtime state, even if
+            // the reply is lost or the follow-up verification fails; the
+            // finally guard therefore always restores and verifies.
+            setAttempted = true;
+            if (guardStore != null) {
+                guardStore.begin(runId, deviceId, previous);
+            }
+            boolean setOk = false;
+            try {
+                setOk = controlClient.setConfValue("DisableNetwork", "1");
+            } catch (RuntimeException e) {
+                setOk = false;
+            }
+            TorControlClient.ConfResult afterInterrupt = null;
+            if (setOk) {
+                try {
+                    afterInterrupt = controlClient.getConf("DisableNetwork");
+                } catch (RuntimeException e) {
+                    afterInterrupt = null;
+                }
+            }
+            boolean disabled = setOk && afterInterrupt != null && afterInterrupt.isSuccess()
+                    && afterInterrupt.isPresent() && "1".equals(afterInterrupt.getValue());
+            if (!disabled) {
+                outcome.result = "failed";
+                outcome.reason = "interrupt_failed";
+                outcome.interrupted = false;
+                outcome.rows = new ArrayList<>();
+            } else {
+                outcome.interrupted = true;
+                outcome.interruptMethod = "SETCONF DisableNetwork=1";
+                outcome.interruptScope = "global";
+                List<TorProbeRow> rows = pathProbeService.probeFamilies("strict_abort", true, control);
+                outcome.rows = rows != null ? rows : new ArrayList<>();
+            }
+        } catch (RuntimeException e) {
+            outcome.result = "failed";
+            outcome.reason = "probe_error";
+            log.warn("Strict-mode abort verification failed: {}", e.getClass().getSimpleName());
+        } finally {
+            if (setAttempted) {
+                RestoreResult[] holder = new RestoreResult[1];
+                long restoreDeadline = System.nanoTime()
+                        + java.util.concurrent.TimeUnit.SECONDS.toNanos(RESTORE_BUDGET_SECONDS);
+                TorControlClient.withDeadlineNanos(restoreDeadline,
+                        () -> {
+                            holder[0] = restorePrevious(previousPresent, previousValue);
+                            return null;
+                        });
+                RestoreResult restore = holder[0] != null ? holder[0] : new RestoreResult();
+                outcome.restored = restore.verified;
+                outcome.restoreVerified = restore.verified;
+                if (!restore.verified) {
+                    outcome.restoreError = "restore_failed";
+                    log.warn("Strict-mode abort verification could not verify Tor state restore");
+                } else if (guardStore != null) {
+                    guardStore.clear(runId);
+                }
+                if (guardStore != null) {
+                    guardStore.endActiveRun(runId);
+                }
+            }
+        }
+
+        if (outcome.rows == null) {
+            outcome.rows = new ArrayList<>();
+        }
+        computeProbeOutcome(outcome, control, strictModeEnforced);
+        return outcome;
+    }
+
+    private void computeProbeOutcome(TorProbeExecution.StrictAbortOutcome outcome,
+                                     ProbeControl control,
+                                     boolean strictModeEnforced) {
+        boolean aborted = control != null && control.isAborted();
+        boolean timedOut = control != null && control.isTimedOut();
+        outcome.aborted = aborted;
+        outcome.timedOut = timedOut;
+        outcome.abortReason = control != null ? control.getAbortReason() : null;
+
+        boolean anyTorPathDirectAnswer = false;
+        boolean hostDirectEgress = false;
+        Boolean ipv4Seen = null;
+        Boolean ipv6Seen = null;
+        for (TorProbeRow row : outcome.rows) {
+            if (row == null) {
+                continue;
+            }
+            boolean torPath = TorPathProbeService.SCOPE_TOR_PATH.equals(row.scope);
+            if (torPath && Boolean.TRUE.equals(row.directAnswer)) {
+                anyTorPathDirectAnswer = true;
+            }
+            if (TorPathProbeService.SCOPE_HOST.equals(row.scope)
+                    && TorPathProbeService.OUTCOME_DIRECT.equals(row.outcome)) {
+                hostDirectEgress = true;
+            }
+            if (torPath) {
+                if ("ipv4".equals(row.family)) {
+                    ipv4Seen = ipv4Seen == null ? Boolean.TRUE : ipv4Seen;
+                    if (Boolean.TRUE.equals(row.directAnswer)) {
+                        ipv4Seen = Boolean.FALSE;
+                    }
+                } else if ("ipv6".equals(row.family)) {
+                    ipv6Seen = ipv6Seen == null ? Boolean.TRUE : ipv6Seen;
+                    if (Boolean.TRUE.equals(row.directAnswer)) {
+                        ipv6Seen = Boolean.FALSE;
+                    }
+                }
+            }
+        }
+        outcome.directAnswerDetected = anyTorPathDirectAnswer;
+        outcome.hostDirectEgressDetected = hostDirectEgress;
+        outcome.ipv4NoDirectAnswer = ipv4Seen;
+        outcome.ipv6NoDirectAnswer = ipv6Seen;
+
+        if (outcome.restoreError != null) {
+            outcome.passed = false;
+            outcome.result = "restore_failed";
+            outcome.reason = "restore_failed";
+            return;
+        }
+        if (aborted) {
+            outcome.passed = false;
+            outcome.result = "aborted";
+            outcome.reason = "aborted";
+            return;
+        }
+        if (timedOut) {
+            outcome.passed = false;
+            outcome.result = "timeout";
+            outcome.reason = "timeout";
+            return;
+        }
+        if (!outcome.interrupted) {
+            if (outcome.result == null) {
+                outcome.result = "failed";
+                outcome.reason = outcome.reason != null ? outcome.reason : "interrupt_failed";
+            }
+            outcome.passed = false;
+            return;
+        }
+        if ("failed".equals(outcome.result)) {
+            outcome.passed = false;
+            return;
+        }
+        boolean noDirectAnswer = !anyTorPathDirectAnswer
+                && !Boolean.FALSE.equals(outcome.ipv4NoDirectAnswer)
+                && !Boolean.FALSE.equals(outcome.ipv6NoDirectAnswer);
+        if (!noDirectAnswer) {
+            outcome.passed = false;
+            outcome.result = "failed";
+            outcome.reason = anyTorPathDirectAnswer ? "direct_answer_detected" : "probe_incomplete";
+            return;
+        }
+        if (!strictModeEnforced) {
+            outcome.passed = false;
+            outcome.result = "strict_mode_not_enforced";
+            outcome.reason = "strict_mode_not_enforced";
+            return;
+        }
+        outcome.passed = true;
+        outcome.result = "passed";
+        outcome.reason = null;
+    }
+
+    private RestoreResult restorePrevious(boolean previousPresent, String previousValue) {
+        boolean reset = !previousPresent || previousValue == null || previousValue.isEmpty();
+        RestoreResult result = new RestoreResult();
+        if (previousPresent && "1".equals(previousValue)) {
+            try {
+                TorControlClient.ConfResult after = controlClient.getConf("DisableNetwork");
+                result.verified = after != null && after.isSuccess() && matches(after, true, "1");
+            } catch (RuntimeException e) {
+                result.verified = false;
+            }
+            return result;
+        }
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                if (reset) {
+                    controlClient.resetConf("DisableNetwork");
+                } else {
+                    controlClient.setConfValue("DisableNetwork", previousValue);
+                }
+                TorControlClient.ConfResult after = controlClient.getConf("DisableNetwork");
+                boolean verified = after != null && after.isSuccess()
+                        && matches(after, previousPresent, previousValue);
+                result.verified = verified;
+                if (verified) {
+                    return result;
+                }
+            } catch (RuntimeException e) {
+                result.verified = false;
+            }
+        }
+        return result;
+    }
+
+    static boolean matches(TorControlClient.ConfResult after, boolean previousPresent, String previousValue) {
+        if (after == null || !after.isSuccess()) {
+            return false;
+        }
+        if (!previousPresent || previousValue == null || previousValue.isEmpty()) {
+            return !after.isPresent() || after.getValue() == null || after.getValue().isEmpty();
+        }
+        return after.isPresent() && previousValue.equals(after.getValue());
+    }
+
+    private static final class RestoreResult {
+        private boolean verified;
+    }
+}
