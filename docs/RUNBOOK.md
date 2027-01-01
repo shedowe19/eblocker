@@ -1264,15 +1264,17 @@ separately.
   `torTcpEgressProbe` is true when `tor.port` is configured/wired;
   `deviceBoundLeakProbe` is true only after the packaged root helper
   `/opt/eblocker-icap/scripts/eblocker-tor-probe` passes lazy `setup` +
-  self-test triggered inside the developer-gated `TOR_PROBE` (netns
-  `eb-tor-probe`, veth `ebtorp0`/`ebtorp1`, host side without IP, no packet
-  capture; teardown on shutdown/abort plus startup stale cleanup; check
-  `ip netns list`). Before the first successful setup the capability is
+  self-test triggered inside the developer-gated `TOR_PROBE` (long-lived
+  holder process netns, veth `ebtorp0`/`ebtorp1`, host side without IP, no
+  packet capture; teardown on shutdown/abort plus startup stale cleanup;
+  check `/run/eblocker-tor-probe.netns` and
+  `nsenter -t <pid> [-U] -n ip -o link show ebtorp1`). Before the first successful setup the capability is
   false with the honest note; a failed setup is retried on the next probe.
   Helper dependencies: Debian 12 `iproute2`, `python3` and util-linux
   (`unshare`/`nsenter`/`setsid`). `setup` uses a long-lived `unshare -n`
-  holder (fallback `unshare -Urn`) and runs probes via
-  `nsenter -t <pid> [-U] -n`, so it works under `icapserver.service`
+  holder (fallback `unshare -Un` with non-root uid/gid map `0 65534 1`) and
+  runs probes via `nsenter -t <pid> [-U] -n`, so it works under
+  `icapserver.service`
   without `/run/netns` mount propagation or `CAP_SYS_ADMIN`; the pid file is
   `/run/eblocker-tor-probe.netns`. Helper invocation is restricted by real
   UID (`root`/`icapd`), source IP from
@@ -1290,9 +1292,12 @@ separately.
   route/neighbor for the probe source (`source_route_conflict`/
   `source_neighbor_conflict`) and uses a short-lived host `/32`/`/128` route
   + permanent veth neighbor while a probe runs (no LAN ARP/ND); traps plus a
-  watchdog `/run/eblocker-tor-probe.state` cleanup handle SIGKILL/restart;
-  inspect `ip route`, `ip neigh` and `ip netns list`, and remove
-  `/run/eblocker-tor-probe.state` only after confirming no probe is active.
+  watchdog `/run/eblocker-tor-probe.state` cleanup handle SIGKILL/parent
+  death by removing route/neighbor/state AND killing the holder/removing
+  veth/pid file; startup/teardown reconcile stale holder/veth artifacts.
+  Inspect `ip route`, `ip neigh`, `ip link show ebtorp0` and
+  `/run/eblocker-tor-probe.netns`, and remove `/run/eblocker-tor-probe.state`
+  only after confirming no probe is active.
   When unavailable the capability stays false with note
   `device_bound_probe_unavailable` and device rows are `unsupported
   (probe_helper_unavailable)`; helper timeout/crash yields `failed` rows and
@@ -1601,7 +1606,8 @@ Redis hash `dns_cache_bins` (legacy `dns_cache_stats` semantics unchanged).
   `/run/tor-instances/eblocker/control.authcookie`, group `_tor-eblocker`
   with `icapd` as member), DNSPort 9053, TransPort 12346 (IPv4/IPv6) and
   loopback HTTPTunnelPort 12347 (used by `tor_transport`; Tor's TransPort
-  resets direct HTTP CONNECT). `TorController` writes `torrc` from
+  resets direct HTTP CONNECT; loopback-only, unauthenticated local Tor HTTP
+  CONNECT proxy like other local Tor listeners). `TorController` writes `torrc` from
   `torrc.template` and sends `signal reload`; check that 12347 is listening
   after config reload. Verify listeners with
   `ss -lntup | grep -E '9051|9053|12346|12347'` and check

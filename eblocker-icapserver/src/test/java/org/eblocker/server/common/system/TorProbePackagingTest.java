@@ -111,6 +111,12 @@ class TorProbePackagingTest {
         assertTrue(source.contains("STATE_FILE"));
         assertTrue(source.contains("cleanup_from_state_file"));
         assertTrue(source.contains("start_watchdog"));
+        assertFalse(source.contains("local end=$((SECONDS"));
+        assertTrue(source.contains("end=$((SECONDS + timeout_s))"));
+        assertTrue(source.contains("cleanup_runtime_artifacts"));
+        assertTrue(source.contains("stop_holder"));
+        assertTrue(source.contains("kill -TERM"));
+        assertTrue(source.contains("rm -f \"$STATE_FILE\" \"$PID_FILE\""));
         assertTrue(source.contains("route add"));
         assertTrue(source.contains("question_matches"));
         assertTrue(source.contains("sock.connect"));

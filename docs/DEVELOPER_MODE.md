@@ -1177,7 +1177,8 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   only on 2xx CONNECT, `blocked` on refused/501/502/timeout, resets/EOF
   `failed`, no payload; Tor's TransPort 12346 only accepts NAT original-destination
   traffic and resets direct HTTP CONNECT, so the loopback HTTPTunnelPort is
-  used) and `direct_host` TCP
+  used; note 12347 is a loopback-only unauthenticated local Tor HTTP CONNECT
+  proxy, like other local Tor listeners) and `direct_host` TCP
   connect from the host (`scope:"host"`); rows carry outcome
   `over_tor|direct|blocked|unsupported|failed`, target, timestamp, latency
   and method; IPv6 unavailable is `unsupported`; TLS/QUIC bypass note
@@ -1326,8 +1327,9 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   `/opt/eblocker-icap/scripts/eblocker-tor-probe` through the existing
   ScriptRunner/`ScriptRunnerUnix` sudo wrapper: lazy idempotent `setup`
   starts a small long-lived holder process with `unshare -n` (falling back
-  to `unshare -Urn`) plus a veth pair (`ebtorp0`/`ebtorp1`, host side has no
-  IP, no packet capture) and configures/runs probes through `nsenter -t
+  to `unshare -Un` with non-root uid/gid map `0 65534 1` when CAP_SYS_ADMIN/
+  CAP_SETFCAP are absent) plus a veth pair (`ebtorp0`/`ebtorp1`, host side has
+  no IP, no packet capture) and configures/runs probes through `nsenter -t
   <pid> [-U] -n`; this avoids `/run/netns` mount propagation/CAP_SYS_ADMIN
   and works under the `icapserver.service` sandbox. Self-test verifies
   holder/netns/link presence and UP; `probe-v4`/`probe-v6` inject packets
@@ -1340,8 +1342,11 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   routes/neighbors/state/pid file. Startup (`@SubSystemInit`) and teardown
   reconcile stale holder/veth/route/neighbor artifacts after SIGKILL/crash.
   Endpoint literals are resolved and the icapd allowlist is written before
-  `SETCONF DisableNetwork=1`/helper use. Dependencies: `iproute2`, `python3`
-  and util-linux (`unshare`, `nsenter`, `setsid`).
+  `SETCONF DisableNetwork=1`/helper use. The probe watchdog/parent-death path
+  also kills the holder and removes veth/netns/state/pid file (and a failed
+  PID-file write stops the just-started holder); startup/teardown reconcile
+  stale artifacts. Dependencies: `iproute2`, `python3` and util-linux
+  (`unshare`, `nsenter`, `setsid`).
   `TorDeviceLeakProbeService` builds the four device rows; helper setup is
   triggered lazily inside the developer-gated `TOR_PROBE` (status before
   first successful setup reports the capability false with the honest
@@ -1350,7 +1355,7 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   note `device_bound_probe_unavailable`, rows `unsupported
   (probe_helper_unavailable)`; helper timeout/crash → rows `failed`, restore
   still runs; teardown on shutdown/abort plus startup stale-artifact cleanup.
-  Helper dependencies: Debian 12 `iproute2` (ip netns/veth/route/neigh) and
+  Helper dependencies: Debian 12 `iproute2` (veth/route/neigh) and
   `python3` (probe sockets, DNS validation, allowlist parsing). Local-send /
   no-route helper results (`send_failed`/`no_route`), SERVFAIL and
   non-A/AAAA/unexpected DNS replies (`unexpected_answer`/

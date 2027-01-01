@@ -72,6 +72,7 @@ public class TorControlClient {
     private static final int DEFAULT_MAX_LINE_LENGTH = 64 * 1024;
     private static final int MAX_COMMAND_LENGTH = 2048;
     private static final int MAX_EVENT_LINES = 64;
+    private static final int MAX_SKIPPED_EVENTS = 64;
     private static final int MAX_DATA_BLOCK_BYTES = 4 * 1024 * 1024;
     private static final ThreadLocal<Long> DEADLINE_NANOS = new ThreadLocal<>();
     private static final long DEFAULT_RECONNECT_DELAY_MILLIS = 1000L;
@@ -1083,6 +1084,7 @@ public class TorControlClient {
     }
 
     private void consumeTrailingStatusLine(Connection connection, int expectedCode) throws IOException {
+        int skippedEvents = 0;
         while (true) {
             String raw = connection.readLine();
             if (raw == null) {
@@ -1090,6 +1092,9 @@ public class TorControlClient {
             }
             ParsedLine line = parseLine(raw);
             if (line.code == 650 && expectedCode != 650) {
+                if (++skippedEvents > MAX_SKIPPED_EVENTS) {
+                    throw new TorControlException(ERROR_PROTOCOL);
+                }
                 readContinuation(connection, line);
                 continue;
             }
@@ -1341,10 +1346,14 @@ public class TorControlClient {
         }
 
         private ParsedLine readNonEventLine() throws IOException {
+            int skippedEvents = 0;
             while (true) {
                 ParsedLine line = readParsedLine();
                 if (line.code != 650) {
                     return line;
+                }
+                if (++skippedEvents > MAX_SKIPPED_EVENTS) {
+                    throw new TorControlException(ERROR_PROTOCOL);
                 }
                 // Asynchronous event on the request connection: consume its
                 // full framing (including trailing data terminator) and discard.

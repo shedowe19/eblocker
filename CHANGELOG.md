@@ -11,6 +11,17 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **PR #178 review follow-ups (QA fixes):** reserved loopback port `12347`
+  parity across CoreDNS `localzones`, UI local-DNS validator and
+  ARCHITECTURE docs (Go/UI tests assert `127.0.0.1:12347` rejected); helper
+  watchdog/parent-death cleanup now also kills the holder, removes veth/
+  netns/state/pid file and setup PID-file write failure cleans the started
+  holder; `TorControlClient` interleaved-event-skip loops are bounded
+  (`MAX_SKIPPED_EVENTS=64`, overflow -> `protocol_error`) with raw-protocol
+  test; docs corrected to actual `unshare -Un` + uid/gid map holder and
+  pidfile/nsenter cleanup semantics; loopback-only unauthenticated Tor
+  HTTPTunnelPort 12347 note added to RUNBOOK/DEVELOPER_MODE.
+
 - **VM106 QA fixes (F1–F4):** F1 `TorControlClient` now consumes the trailing
   same-code final status line (`250 OK`/`650 OK`) after `+` data blocks on
   commands and events, validates multiline continuation codes/terminators
@@ -21,7 +32,8 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   persistent-connection desync/Recv-Q leftovers, false strict OUTAGE flapping
   and strict-abort `restore_failed`). F2 device probe helper no longer uses
   `ip netns add`/`/run/netns` mount propagation: `setup` starts a long-lived
-  `unshare -n` holder (fallback `unshare -Urn`) and probes/configures via
+  `unshare -n` holder (fallback `unshare -Un` with non-root uid/gid map
+  `0 65534 1`) and probes/configures via
   `nsenter -t <pid> [-U] -n` with pid file `/run/eblocker-tor-probe.netns`,
   preserving UID/source/destination allowlists, ports 53/443, route/neighbor
   conflict checks, watchdog/trap cleanup and adding startup/teardown stale
@@ -72,7 +84,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `127.0.0.1:tor.port`; 2xx `over_tor`, refused/501/502/timeout `blocked`, no
   payload; capability true only when TransPort is configured/wired). New
   packaged root helper `/opt/eblocker-icap/scripts/eblocker-tor-probe`
-  (`setup` creates netns `eb-tor-probe` + veth pair without host IP and
+  (`setup` creates holder netns + veth pair without host IP and
   self-tests; `probe-v4`/`probe-v6` inject packets with the device source IP
   via temporary host route/permanent neighbor and print one-line JSON
   results; `teardown`; strict argument validation, bounded timeouts, cleanup

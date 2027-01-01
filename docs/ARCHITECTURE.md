@@ -859,7 +859,7 @@ flowchart LR
   `[A-Za-z0-9_.-]{1,15}`) and loopback (`127/8`, `::1`) excluding reserved
   eBlocker service ports (53, 80, 443, 1194, 1344, 3000–3004, 3128, 3130,
   3132, 3140, 3443, 5300, 5354, 5355, 5360–5415, 6379, 7443, 7777, 9000,
-  9051, 9053, 12346). Public, documentation/CGNAT/multicast/broadcast/
+  9051, 9053, 12346, 12347). Public, documentation/CGNAT/multicast/broadcast/
   unspecified, own eBlocker addresses, invalid ports/interfaces and control
   characters are rejected with `LOCAL_ZONE_*` error codes. Descriptions
   never enter the Corefile; the plugin validates tokens again.

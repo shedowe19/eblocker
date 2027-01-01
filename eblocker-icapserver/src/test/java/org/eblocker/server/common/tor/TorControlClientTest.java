@@ -782,4 +782,26 @@ class TorControlClientTest {
         assertTrue(events.stream().anyMatch(e -> e.contains("data-line")), events.toString());
     }
 
+
+    @Test
+    void boundsInterleavedEventSkippingOnCommandAndTrailingStatusLoops() throws Exception {
+        List<String> manyEvents = new ArrayList<>();
+        for (int i = 0; i < 65; i++) {
+            manyEvents.add("650 STATUS_CLIENT NOTICE EVENT_" + i);
+        }
+        List<String> beforeReply = new ArrayList<>(manyEvents);
+        beforeReply.add("250 OK");
+        TorControlReply overflowFirst = runSingleReplyServer(beforeReply, "GETINFO key");
+        assertEquals(TorControlClient.ERROR_PROTOCOL, overflowFirst.getErrorKey());
+
+        List<String> beforeTrailing = new ArrayList<>();
+        beforeTrailing.add("250+data=");
+        beforeTrailing.add("value");
+        beforeTrailing.add(".");
+        beforeTrailing.addAll(manyEvents);
+        beforeTrailing.add("250 OK");
+        TorControlReply overflowTrailing = runSingleReplyServer(beforeTrailing, "GETINFO data");
+        assertEquals(TorControlClient.ERROR_PROTOCOL, overflowTrailing.getErrorKey());
+    }
+
 }

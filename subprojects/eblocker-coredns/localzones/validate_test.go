@@ -85,6 +85,7 @@ func TestValidateTarget(t *testing.T) {
 		{"127.0.0.1", 3128, "", own},
 		{"127.0.0.1", 7443, "", own},
 		{"127.0.0.1", 3140, "", own},
+		{"127.0.0.1", 12347, "", own},
 		{"::1", 5354, "", own},
 		{"0.0.0.0", 53, "", own},
 		{"::", 53, "", own},
@@ -120,5 +121,19 @@ func TestValidDescription(t *testing.T) {
 	}
 	if err := ValidDescription("line1\nline2"); err == nil {
 		t.Fatal("expected control characters to fail")
+	}
+}
+
+func TestReservedLoopbackPortsIncludeStrictTorProbePorts(t *testing.T) {
+	for _, port := range []int{9053, 12346, 12347} {
+		if !IsReservedLoopbackPort(port) {
+			t.Errorf("port %d must be reserved on loopback", port)
+		}
+		if _, err := ValidateTarget("127.0.0.1", port, "", nil); err == nil {
+			t.Errorf("ValidateTarget 127.0.0.1:%d must be rejected", port)
+		}
+	}
+	if IsReservedLoopbackPort(5301) {
+		t.Error("port 5301 should remain allowed")
 	}
 }

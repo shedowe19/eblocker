@@ -156,8 +156,18 @@ read_holder_info() {
 write_holder_info() {
     local tmp="${PID_FILE}.tmp.$$"
     umask 077
-    printf 'PID=%s\nMODE=%s\nSTARTTIME=%s\n' "$HOLDER_PID" "$HOLDER_MODE" "$HOLDER_STARTTIME" > "$tmp"
-    mv -f "$tmp" "$PID_FILE"
+    printf 'PID=%s\nMODE=%s\nSTARTTIME=%s\n' "$HOLDER_PID" "$HOLDER_MODE" "$HOLDER_STARTTIME" > "$tmp" || {
+        rm -f "$tmp" >/dev/null 2>&1 || true
+        return 1
+    }
+    if [[ -d "$PID_FILE" ]]; then
+        rm -f "$tmp" >/dev/null 2>&1 || true
+        return 1
+    fi
+    if ! mv -f "$tmp" "$PID_FILE" 2>/dev/null; then
+        rm -f "$tmp" >/dev/null 2>&1 || true
+        return 1
+    fi
 }
 
 holder_alive() {
@@ -259,20 +269,26 @@ start_holder() {
 }
 
 stop_holder() {
+    local pid="${HOLDER_PID:-}"
+    local mode="${HOLDER_MODE:-}"
+    local starttime="${HOLDER_STARTTIME:-}"
     if read_holder_info; then
-        if [[ -d "/proc/${HOLDER_PID}" ]]; then
-            local current
-            current="$(proc_starttime "$HOLDER_PID")"
-            if [[ -n "$current" && "$current" == "$HOLDER_STARTTIME" ]]; then
-                kill -TERM "$HOLDER_PID" 2>/dev/null || true
-                local i
-                for ((i = 0; i < 40; i++)); do
-                    [[ -d "/proc/${HOLDER_PID}" ]] || break
-                    sleep 0.025
-                done
-                if [[ -d "/proc/${HOLDER_PID}" ]]; then
-                    kill -KILL "$HOLDER_PID" 2>/dev/null || true
-                fi
+        pid="$HOLDER_PID"
+        mode="$HOLDER_MODE"
+        starttime="$HOLDER_STARTTIME"
+    fi
+    if [[ -n "$pid" && -n "$starttime" && "$pid" =~ ^[0-9]+$ && "$starttime" =~ ^[0-9]+$ && -d "/proc/${pid}" ]]; then
+        local current
+        current="$(proc_starttime "$pid")"
+        if [[ -n "$current" && "$current" == "$starttime" ]]; then
+            kill -TERM "$pid" 2>/dev/null || true
+            local i
+            for ((i = 0; i < 40; i++)); do
+                [[ -d "/proc/${pid}" ]] || break
+                sleep 0.025
+            done
+            if [[ -d "/proc/${pid}" ]]; then
+                kill -KILL "$pid" 2>/dev/null || true
             fi
         fi
     fi
@@ -348,6 +364,19 @@ cleanup_from_state_file() {
     return 0
 }
 
+cleanup_runtime_artifacts() {
+    cleanup_from_state_file
+    stop_holder
+    if link_exists "$HOST_LINK"; then
+        "$IP_BIN" link del "$HOST_LINK" >/dev/null 2>&1 || true
+    fi
+    if [[ -n "${OUT_FILE:-}" ]]; then
+        rm -f "$OUT_FILE" >/dev/null 2>&1 || true
+    fi
+    rm -f "$STATE_FILE" "$PID_FILE" >/dev/null 2>&1 || true
+    return 0
+}
+
 write_state_file() {
     local tmp="${STATE_FILE}.tmp.$$"
     umask 077
@@ -364,7 +393,7 @@ start_watchdog() {
     (
         exec 9>&- 2>/dev/null || true
         exec >/dev/null 2>&1 </dev/null
-        local end=$((SECONDS + timeout_s))
+        end=$((SECONDS + timeout_s))
         while (( SECONDS < end )); do
             if ! kill -0 "$parent_pid" 2>/dev/null || ! kill -0 "$script_pid" 2>/dev/null; then
                 sleep 1
@@ -375,6 +404,9 @@ start_watchdog() {
         if [[ -f "$STATE_FILE" ]] && grep -qx "TOKEN=$PROBE_TOKEN" "$STATE_FILE" 2>/dev/null; then
             cleanup_from_state_file
         fi
+        # Script or parent disappeared (SIGKILL/crash) or probe exceeded its
+        # watchdog bound: remove route/neighbor/netns/state and kill holder/veth.
+        cleanup_runtime_artifacts
     ) &
     WATCHDOG_PID=$!
 }
@@ -498,19 +530,12 @@ cmd_setup() {
     [[ -x "$UNSHARE_BIN" ]] || fail setup unshare_unavailable 3
     [[ -x "$SETSID_BIN" ]] || fail setup setsid_unavailable 3
     take_lock setup block
-    cleanup_from_state_file
-    stop_holder
-    if link_exists "$HOST_LINK"; then
-        "$IP_BIN" link del "$HOST_LINK" >/dev/null 2>&1 || true
-    fi
+    cleanup_runtime_artifacts
     "$IP_BIN" netns del eb-tor-probe >/dev/null 2>&1 || true
     cleanup_failed_setup() {
         local rc=$?
         if (( rc != 0 )); then
-            cleanup_from_state_file
-            stop_holder
-            "$IP_BIN" link del "$HOST_LINK" >/dev/null 2>&1 || true
-            rm -f "$STATE_FILE" "$PID_FILE" >/dev/null 2>&1 || true
+            cleanup_runtime_artifacts
         fi
         return "$rc"
     }
@@ -538,13 +563,8 @@ cmd_teardown() {
     [[ $# -eq 1 ]] || fail teardown invalid_arguments
     check_caller teardown
     take_lock teardown block
-    cleanup_from_state_file
-    stop_holder
-    if link_exists "$HOST_LINK"; then
-        "$IP_BIN" link del "$HOST_LINK" >/dev/null 2>&1 || true
-    fi
+    cleanup_runtime_artifacts
     "$IP_BIN" netns del eb-tor-probe >/dev/null 2>&1 || true
-    rm -f "$STATE_FILE" "$PID_FILE" >/dev/null 2>&1 || true
     printf '{"cmd":"teardown","ok":true}\n'
 }
 
@@ -621,10 +641,12 @@ cmd_probe() {
         || fail "$cmd" source_neighbor_conflict 3
     if [[ "$family" == "v4" ]]; then
         holder_cmd "$IP_BIN" addr add "${src}/32" dev "$NS_LINK" || fail "$cmd" address_failed 3
+        holder_cmd "$IP_BIN" route replace default dev "$NS_LINK" || fail "$cmd" route_failed 3
         holder_cmd "$IP_BIN" neigh add "$dst" lladdr "$host_mac" nud permanent dev "$NS_LINK" \
             || fail "$cmd" neighbor_failed 3
     else
         holder_cmd "$IP_BIN" -6 addr add "${src}/128" dev "$NS_LINK" nodad || fail "$cmd" address_failed 3
+        holder_cmd "$IP_BIN" -6 route replace default dev "$NS_LINK" || fail "$cmd" route_failed 3
         holder_cmd "$IP_BIN" -6 neigh add "$dst" lladdr "$host_mac" nud permanent dev "$NS_LINK" \
             || fail "$cmd" neighbor_failed 3
     fi
