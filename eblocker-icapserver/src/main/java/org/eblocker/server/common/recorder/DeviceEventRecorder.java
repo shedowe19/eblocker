@@ -381,6 +381,9 @@ public class DeviceEventRecorder {
 
     public void shutdown() {
         running.set(false);
+        synchronized (lock) {
+            lock.notifyAll();
+        }
     }
 
     /**
@@ -873,6 +876,7 @@ public class DeviceEventRecorder {
     private boolean enqueuePersistenceLocked(PersistRequest request) {
         if (queue.offer(request)) {
             pendingPersistenceTasks++;
+            lock.notifyAll();
             return true;
         }
         PersistRequest dropped = null;
@@ -911,6 +915,7 @@ public class DeviceEventRecorder {
             return false;
         }
         pendingPersistenceTasks++;
+        lock.notifyAll();
         return true;
     }
 
@@ -1009,7 +1014,16 @@ public class DeviceEventRecorder {
     private void runWorker() {
         while (running.get()) {
             try {
-                PersistRequest request = queue.poll(200, TimeUnit.MILLISECONDS);
+                PersistRequest request;
+                synchronized (lock) {
+                    // Queue polling must be serialized with enqueue/drop accounting
+                    // (the enqueue path inspects/removes queued entries under lock).
+                    request = queue.poll();
+                    while (request == null && running.get()) {
+                        lock.wait(200L);
+                        request = queue.poll();
+                    }
+                }
                 if (request != null) {
                     try {
                         processPersistRequest(request);

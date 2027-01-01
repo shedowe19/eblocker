@@ -34,7 +34,11 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `DELETE /runs/{id}` restricted to `DEVICE_ANALYSIS` (other active tools
   rejected with `400 invalidTool` and left running; active device analysis
   cancels/cleans up before removal), comparison marker windows clamped to
-  run start/end/now and rule-resolution cache keyed without seq.
+  run start/end/now and rule-resolution cache keyed without seq. Also fixed
+  a race in `DeviceEventRecorder` persistence queue accounting: the worker
+  now polls under the queue lock and enqueue wakes it, so final snapshots
+  cannot be left queued while `flush()` observes zero pending tasks
+  (CI flake in `finalSnapshotQueueDropIsVisibleInRunProgressAndEventsResponse`).
 - **Doctor active tools UI review fixes (#98, PR #162):** fixed "To manual
   recording" navigating to the real `manualrecording` state; result links
   (`status`/`preview`/recording `status`/`result`) and report download now use
