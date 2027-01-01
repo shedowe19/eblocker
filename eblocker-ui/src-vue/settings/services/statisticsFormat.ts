@@ -33,6 +33,8 @@ const REASON_KEYS: Record<string, string> = {
     missing_timestamps: 'MISSING_TIMESTAMPS',
     occurrences_truncated: 'OCCURRENCES_TRUNCATED',
     no_denominator: 'NO_DENOMINATOR',
+    bin_resolution: 'BIN_RESOLUTION',
+    no_time_dimension: 'NO_TIME_DIMENSION',
     partial_sources: 'PARTIAL_SOURCES',
     no_comparison: 'NO_COMPARISON',
     snapshot_only: 'SNAPSHOT_ONLY',
@@ -165,6 +167,8 @@ export function snapshotFieldKey(id: string | null | undefined): string {
     switch (id) {
         case 'ssl.failures.untimed':
             return PREFIX + 'HTTPS.SNAPSHOT_FIELD.UNTIMED';
+        case 'ssl.failures.occurrences':
+            return PREFIX + 'HTTPS.SNAPSHOT_FIELD.OCCURRENCES';
         case 'tor.bootstrap':
         case 'tor.exit':
         case 'tor.latency':

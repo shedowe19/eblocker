@@ -189,6 +189,35 @@ export interface ResolverSummaryDto {
     reason?: string;
 }
 
+export interface TimeoutBreakdownDto {
+    count?: number | null;
+    total?: number | null;
+    ratePercent?: number | null;
+    rateStatus?: string;
+    rateReason?: string;
+    compareCount?: number | null;
+    compareTotal?: number | null;
+    compareRatePercent?: number | null;
+    comparison?: ComparisonDto;
+    rateComparison?: ComparisonDto;
+}
+
+export interface DnsCompareSeriesDto {
+    id: string;
+    windowSeriesId?: string;
+    resolver?: string;
+    nameServer?: string;
+    unit?: string;
+    scope?: string;
+    status?: string;
+    reason?: string;
+    from?: string | null;
+    to?: string | null;
+    captureStart?: string;
+    resolutionSeconds?: number | null;
+    points?: Array<Record<string, unknown>>;
+}
+
 export interface NameServerComparisonDto {
     status?: string;
     reason?: string;
@@ -201,7 +230,9 @@ export interface NameServerEntryDto {
     name?: string;
     summary?: ResolverSummaryDto;
     comparison?: NameServerComparisonDto;
+    timeouts?: TimeoutBreakdownDto;
     seriesId?: string;
+    compareSeriesId?: string;
     status?: string;
     reason?: string;
 }
@@ -214,6 +245,7 @@ export interface ResolverEntryDto {
     captureStart?: string;
     summary?: ResolverSummaryDto;
     aggregateComparison?: ComparisonDto;
+    timeouts?: TimeoutBreakdownDto;
     nameservers?: NameServerEntryDto[];
 }
 
@@ -247,6 +279,25 @@ export interface DnsCacheDto {
     windowReason?: string;
     comparison?: ComparisonDto;
     sinceBoot?: DnsCacheSinceBootDto;
+    windowScoped?: boolean;
+    windowScopedReason?: string;
+    windowScopedNote?: string;
+    windowCounters?: DnsWindowCountersDto;
+}
+
+export interface DnsWindowCountersDto {
+    status?: string;
+    reason?: string;
+    captureStart?: string;
+    from?: string | null;
+    to?: string | null;
+    hits?: number | null;
+    misses?: number | null;
+    totalLookups?: number | null;
+    hitRate?: number | null;
+    hitRateStatus?: string;
+    hitRateReason?: string;
+    comparison?: ComparisonDto;
 }
 
 export interface LocalZoneEntryDto {
@@ -259,6 +310,7 @@ export interface LocalZoneEntryDto {
 
 export interface DnsResponseDto extends StatisticsEnvelopeDto {
     resolvers?: ResolverEntryDto[];
+    compareSeries?: DnsCompareSeriesDto[];
     cache?: DnsCacheDto;
     localZones?: LocalZoneEntryDto[];
     localZonesTruncated?: boolean;
@@ -300,6 +352,24 @@ export interface TopDomainDto {
     deviceIds?: string[];
 }
 
+export interface FirewallWindowDomainsDto {
+    domains?: FirewallDomainTotalsDto;
+    topDomains?: TopDomainDto[];
+    totalDomains?: number;
+    topDomainsTruncated?: boolean;
+    status?: string;
+    reason?: string;
+    resolutionSeconds?: number | null;
+    from?: string | null;
+    to?: string | null;
+    coveredFrom?: string | null;
+    coveredTo?: string | null;
+    binsIncluded?: number;
+    boundaryBins?: number;
+    boundaryPartial?: boolean;
+    captureStart?: string;
+}
+
 export interface FirewallRecordingDto {
     enabled?: boolean | null;
     start?: string;
@@ -315,6 +385,7 @@ export interface FirewallResponseDto extends StatisticsEnvelopeDto {
     topDomains?: TopDomainDto[];
     totalDomains?: number;
     topDomainsTruncated?: boolean;
+    windowDomains?: FirewallWindowDomainsDto;
     recording?: FirewallRecordingDto;
     comparison?: ComparisonDto;
 }

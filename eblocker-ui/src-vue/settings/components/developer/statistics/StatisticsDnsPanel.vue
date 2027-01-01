@@ -3,10 +3,13 @@ import { computed, inject } from 'vue';
 import { settingsContextKey } from '../../../context';
 import type { AnalysisContext } from '../../../services/analysisContext';
 import type {
+    DnsCompareSeriesDto,
     DnsResponseDto,
+    DnsWindowCountersDto,
     ResolverEntryDto,
     ResolverSummaryDto,
-    StatisticsSeriesDto
+    StatisticsSeriesDto,
+    TimeoutBreakdownDto
 } from '../../../services/statistics';
 import {
     formatBucketSeconds,
@@ -47,6 +50,23 @@ const cacheSinceBootItems = computed(() => {
     return sinceBootItemsFromCache(props.data?.cache?.sinceBoot as unknown as Record<string, unknown>);
 });
 const cache = computed(() => props.data?.cache || null);
+const compareSeriesList = computed<DnsCompareSeriesDto[]>(() => (Array.isArray(props.data?.compareSeries) ? props.data!.compareSeries! : []));
+const cacheWindowCounters = computed<DnsWindowCountersDto | null>(() => cache.value?.windowCounters || null);
+const cacheWindowUnavailableNote = computed(() => {
+    const block = cache.value;
+    if (!block) {
+        return '';
+    }
+    if (block.windowScoped === false
+        || block.windowScopedReason === 'no_time_dimension'
+        || cacheWindowCounters.value?.reason === 'no_time_dimension') {
+        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_UNAVAILABLE');
+    }
+    if (cacheWindowCounters.value && cacheWindowCounters.value.status === 'missing') {
+        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_UNAVAILABLE_GENERIC');
+    }
+    return '';
+});
 
 const CHART_COLORS = {
     valid: '#2563eb',
@@ -65,6 +85,39 @@ function numberText(value: number | null | undefined): string {
 function timestamp(value: string | null | undefined): string {
     return formatStatisticsTimestamp(value || undefined, timezone.value, locale.value, true)
         || i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.NOT_AVAILABLE');
+}
+
+function percentText(value: number | null | undefined): string {
+    if (value === undefined || value === null) {
+        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.NOT_AVAILABLE');
+    }
+    return formatStatisticsNumber(value, locale.value) + ' %';
+}
+
+function timeoutRateText(timeouts: TimeoutBreakdownDto): string {
+    if (timeouts.ratePercent !== undefined && timeouts.ratePercent !== null) {
+        return percentText(timeouts.ratePercent);
+    }
+    return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.NOT_AVAILABLE');
+}
+
+function hasTimeoutCompareValues(timeouts: TimeoutBreakdownDto): boolean {
+    return timeouts.compareCount !== undefined && timeouts.compareCount !== null
+        || timeouts.compareTotal !== undefined && timeouts.compareTotal !== null
+        || timeouts.compareRatePercent !== undefined && timeouts.compareRatePercent !== null;
+}
+
+function timeoutCompareValuesText(timeouts: TimeoutBreakdownDto): string {
+    return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TIMEOUT_COMPARE_VALUES', {
+        count: numberText(timeouts.compareCount),
+        total: numberText(timeouts.compareTotal),
+        rate: percentText(timeouts.compareRatePercent)
+    });
+}
+
+function hasWindowCounterNumbers(counters: DnsWindowCountersDto): boolean {
+    return [counters.hits, counters.misses, counters.totalLookups, counters.hitRate]
+        .some((value) => typeof value === 'number' && Number.isFinite(value));
 }
 
 function summaryItems(summary: ResolverSummaryDto | undefined): Array<{ key: string; label: string; value: string }> {
@@ -90,8 +143,8 @@ function ratingLabel(value: string | null | undefined): string {
     return key && i18n.has(key) ? i18n.t(key) : value;
 }
 
-function pointNumber(point: Record<string, unknown>, key: string): number | null {
-    if (point.noData === true) {
+function pointNumber(point: Record<string, unknown>, key: string, ignoreNoData: boolean = false): number | null {
+    if (!ignoreNoData && point.noData === true) {
         return null;
     }
     const value = point[key];
@@ -106,8 +159,7 @@ function seriesTitle(series: StatisticsSeriesDto): string {
     return parts.length > 0 ? parts.join(' / ') : series.id;
 }
 
-function chartSeriesFor(series: StatisticsSeriesDto): StatisticsChartSeries[] {
-    const points = Array.isArray(series.points) ? series.points : [];
+function chartSeriesForPoints(points: Array<Record<string, unknown>>): StatisticsChartSeries[] {
     return [
         { key: 'valid', label: i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.VALID'), values: points.map((point) => pointNumber(point, 'valid')), color: CHART_COLORS.valid },
         { key: 'invalid', label: i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.INVALID'), values: points.map((point) => pointNumber(point, 'invalid')), color: CHART_COLORS.invalid },
@@ -116,12 +168,51 @@ function chartSeriesFor(series: StatisticsSeriesDto): StatisticsChartSeries[] {
     ];
 }
 
-function pointLabels(series: StatisticsSeriesDto): string[] {
-    const points = Array.isArray(series.points) ? series.points : [];
-    return points.map((point, index) => {
+function pointLabels(points: Array<Record<string, unknown>> | undefined): string[] {
+    return (Array.isArray(points) ? points : []).map((point, index) => {
         const from = typeof point.from === 'string' ? formatStatisticsTimestamp(point.from, timezone.value, locale.value) : '';
         return from || '#' + (index + 1);
     });
+}
+
+function compareSeriesIdForSeries(series: StatisticsSeriesDto): string | undefined {
+    for (const resolver of resolvers.value) {
+        const match = (resolver.nameservers || []).find((ns) => ns.seriesId === series.id && ns.compareSeriesId);
+        if (match?.compareSeriesId) {
+            return match.compareSeriesId;
+        }
+    }
+    return undefined;
+}
+
+function compareSeriesFor(series: StatisticsSeriesDto): DnsCompareSeriesDto | null {
+    if (compareSeriesList.value.length === 0) {
+        return null;
+    }
+    const id = compareSeriesIdForSeries(series);
+    if (id) {
+        const byId = compareSeriesList.value.find((entry) => entry.id === id);
+        if (byId) {
+            return byId;
+        }
+    }
+    return compareSeriesList.value.find((entry) => entry.windowSeriesId === series.id) || null;
+}
+
+function effectiveComparePoints(series: StatisticsSeriesDto): Array<Record<string, unknown>> {
+    const compareSeries = compareSeriesFor(series);
+    if (compareSeries && Array.isArray(compareSeries.points)) {
+        return compareSeries.points;
+    }
+    return Array.isArray(series.comparePoints) ? series.comparePoints : [];
+}
+
+function effectiveCompareStatus(series: StatisticsSeriesDto): string | undefined {
+    return compareSeriesFor(series)?.status || series.compareStatus;
+}
+
+function effectiveCompareReason(series: StatisticsSeriesDto): string | undefined {
+    return compareSeriesFor(series)?.reason || series.compareReason;
 }
 
 function tableRows(points: Array<Record<string, unknown>> | undefined): Array<{
@@ -131,19 +222,26 @@ function tableRows(points: Array<Record<string, unknown>> | undefined): Array<{
     invalid: string;
     timeout: string;
     error: string;
+    total: string;
+    timeoutRate: string;
     medianMs: string;
     noData: boolean;
 }> {
-    return (Array.isArray(points) ? points : []).map((point) => ({
-        from: timestamp(typeof point.from === 'string' ? point.from : undefined),
-        to: timestamp(typeof point.to === 'string' ? point.to : undefined),
-        valid: numberText(pointNumber(point, 'valid')),
-        invalid: numberText(pointNumber(point, 'invalid')),
-        timeout: numberText(pointNumber(point, 'timeout')),
-        error: numberText(pointNumber(point, 'error')),
-        medianMs: numberText(pointNumber(point, 'medianMs')),
-        noData: point.noData === true
-    }));
+    return (Array.isArray(points) ? points : []).map((point) => {
+        const rate = pointNumber(point, 'timeoutRatePercent', true);
+        return {
+            from: timestamp(typeof point.from === 'string' ? point.from : undefined),
+            to: timestamp(typeof point.to === 'string' ? point.to : undefined),
+            valid: numberText(pointNumber(point, 'valid')),
+            invalid: numberText(pointNumber(point, 'invalid')),
+            timeout: numberText(pointNumber(point, 'timeout')),
+            error: numberText(pointNumber(point, 'error')),
+            total: numberText(pointNumber(point, 'total', true)),
+            timeoutRate: rate !== null ? percentText(rate) : i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.NOT_AVAILABLE'),
+            medianMs: numberText(pointNumber(point, 'medianMs')),
+            noData: point.noData === true
+        };
+    });
 }
 
 function noDataCount(points: Array<Record<string, unknown>> | undefined): number {
@@ -175,10 +273,6 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                 :device-filter="props.data.deviceFilter"
                 :requested-context="props.requestedContext"
             />
-            <p class="settings-statistics-note settings-statistics-followup" role="note">
-                {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.P96_NOTE') }}
-            </p>
-
             <section class="settings-statistics-section" aria-labelledby="statistics-dns-resolvers-title">
                 <h4 id="statistics-dns-resolvers-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.RESOLVERS_TITLE') }}</h4>
                 <div v-if="resolvers.length === 0" class="settings-statistics-state settings-empty">
@@ -224,6 +318,40 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                         />
                         <StatisticsStatusBadge :status="resolver.summary?.status" :reason="resolver.summary?.reason" />
                     </div>
+                    <div v-if="resolver.timeouts" class="settings-statistics-timeout-breakdown" data-timeout-breakdown="resolver">
+                        <h6>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TIMEOUT_BREAKDOWN_TITLE') }}</h6>
+                        <dl class="settings-statistics-dl settings-statistics-dl-compact">
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TIMEOUT') }}</dt>
+                                <dd>{{ numberText(resolver.timeouts.count) }}</dd>
+                            </div>
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TOTAL') }}</dt>
+                                <dd>{{ numberText(resolver.timeouts.total) }}</dd>
+                            </div>
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.COL_TIMEOUT_RATE') }}</dt>
+                                <dd>
+                                    {{ timeoutRateText(resolver.timeouts) }}
+                                    <StatisticsStatusBadge :status="resolver.timeouts.rateStatus" :reason="resolver.timeouts.rateReason" />
+                                </dd>
+                            </div>
+                        </dl>
+                        <p v-if="hasTimeoutCompareValues(resolver.timeouts)" class="settings-statistics-cell-meta">
+                            {{ timeoutCompareValuesText(resolver.timeouts) }}
+                        </p>
+                        <div class="settings-statistics-card-row">
+                            <ComparisonValue
+                                :comparison="resolver.timeouts.comparison"
+                                :label="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TIMEOUT_COMPARISON')"
+                            />
+                            <ComparisonValue
+                                v-if="resolver.timeouts.rateComparison"
+                                :comparison="resolver.timeouts.rateComparison"
+                                :label="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TIMEOUT_RATE_COMPARISON')"
+                            />
+                        </div>
+                    </div>
                     <div v-if="resolver.nameservers && resolver.nameservers.length > 0" class="settings-statistics-nameservers">
                         <h6>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.NAMESERVERS_TITLE') }}</h6>
                         <div
@@ -242,6 +370,40 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                                     <dd>{{ item.value }}</dd>
                                 </div>
                             </dl>
+                            <div v-if="ns.timeouts" class="settings-statistics-timeout-breakdown" :data-timeout-breakdown="'nameserver-' + (ns.name || ns.seriesId || '')">
+                                <h6>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TIMEOUT_BREAKDOWN_TITLE') }}</h6>
+                                <dl class="settings-statistics-dl settings-statistics-dl-compact">
+                                    <div class="settings-statistics-dl-item">
+                                        <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TIMEOUT') }}</dt>
+                                        <dd>{{ numberText(ns.timeouts.count) }}</dd>
+                                    </div>
+                                    <div class="settings-statistics-dl-item">
+                                        <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TOTAL') }}</dt>
+                                        <dd>{{ numberText(ns.timeouts.total) }}</dd>
+                                    </div>
+                                    <div class="settings-statistics-dl-item">
+                                        <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.COL_TIMEOUT_RATE') }}</dt>
+                                        <dd>
+                                            {{ timeoutRateText(ns.timeouts) }}
+                                            <StatisticsStatusBadge :status="ns.timeouts.rateStatus" :reason="ns.timeouts.rateReason" />
+                                        </dd>
+                                    </div>
+                                </dl>
+                                <p v-if="hasTimeoutCompareValues(ns.timeouts)" class="settings-statistics-cell-meta">
+                                    {{ timeoutCompareValuesText(ns.timeouts) }}
+                                </p>
+                                <div class="settings-statistics-card-row">
+                                    <ComparisonValue
+                                        :comparison="ns.timeouts.comparison"
+                                        :label="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TIMEOUT_COMPARISON')"
+                                    />
+                                    <ComparisonValue
+                                        v-if="ns.timeouts.rateComparison"
+                                        :comparison="ns.timeouts.rateComparison"
+                                        :label="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TIMEOUT_RATE_COMPARISON')"
+                                    />
+                                </div>
+                            </div>
                             <div class="settings-statistics-card-row">
                                 <span class="settings-statistics-comparison-label">
                                     {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.COMPARISON') }}:
@@ -317,6 +479,43 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                             />
                         </div>
                     </template>
+                    <div v-if="cache.windowCounters || cache.windowScoped !== undefined" class="settings-statistics-cache-window" data-cache-window>
+                        <h6>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_TITLE') }}</h6>
+                        <p v-if="cacheWindowUnavailableNote" class="settings-statistics-note settings-statistics-window-unavailable" role="note">
+                            {{ cacheWindowUnavailableNote }}
+                        </p>
+                        <dl v-if="cache.windowScoped === true && cacheWindowCounters && hasWindowCounterNumbers(cacheWindowCounters)" class="settings-statistics-dl settings-statistics-dl-compact">
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_HITS') }}</dt>
+                                <dd>{{ numberText(cacheWindowCounters.hits) }}</dd>
+                            </div>
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_MISSES') }}</dt>
+                                <dd>{{ numberText(cacheWindowCounters.misses) }}</dd>
+                            </div>
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_TOTAL') }}</dt>
+                                <dd>{{ numberText(cacheWindowCounters.totalLookups) }}</dd>
+                            </div>
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_HIT_RATE') }}</dt>
+                                <dd>{{ percentText(cacheWindowCounters.hitRate) }}</dd>
+                            </div>
+                        </dl>
+                        <div v-if="cacheWindowCounters" class="settings-statistics-card-row">
+                            <StatisticsStatusBadge :status="cacheWindowCounters.status" :reason="cacheWindowCounters.reason" />
+                            <StatisticsStatusBadge :status="cacheWindowCounters.hitRateStatus" :reason="cacheWindowCounters.hitRateReason" />
+                            <span v-if="cacheWindowCounters.from || cacheWindowCounters.to" class="settings-statistics-cell-meta">
+                                {{ formatStatisticsTimestamp(cacheWindowCounters.from, timezone, locale) }} – {{ formatStatisticsTimestamp(cacheWindowCounters.to, timezone, locale) }}
+                            </span>
+                        </div>
+                        <div v-if="cache.windowCounters?.comparison" class="settings-statistics-card-row">
+                            <ComparisonValue
+                                :comparison="cache.windowCounters.comparison"
+                                :label="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMPARISON.LABEL')"
+                            />
+                        </div>
+                    </div>
                 </article>
             </section>
 
@@ -352,8 +551,8 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                     </p>
                     <StatisticsLineChart
                         :title="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CHART_TITLE', { title: seriesTitle(series) })"
-                        :series="chartSeriesFor(series)"
-                        :x-labels="pointLabels(series)"
+                        :series="chartSeriesForPoints(Array.isArray(series.points) ? series.points : [])"
+                        :x-labels="pointLabels(series.points)"
                     />
                     <details class="settings-statistics-table-details">
                         <summary>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.TABLE_DATA') }}</summary>
@@ -367,6 +566,8 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                                         <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.INVALID') }}</th>
                                         <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TIMEOUT') }}</th>
                                         <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.ERROR') }}</th>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TOTAL') }}</th>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.COL_TIMEOUT_RATE') }}</th>
                                         <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.MEDIAN_MS') }}</th>
                                     </tr>
                                 </thead>
@@ -378,6 +579,8 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                                         <td>{{ row.invalid }}</td>
                                         <td>{{ row.timeout }}</td>
                                         <td>{{ row.error }}</td>
+                                        <td>{{ row.total }}</td>
+                                        <td>{{ row.timeoutRate }}</td>
                                         <td>{{ row.medianMs }}</td>
                                     </tr>
                                 </tbody>
@@ -388,12 +591,33 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                         <span class="settings-statistics-comparison-label">
                             {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.COMPARISON') }}:
                         </span>
-                        <ComparisonStatusBadge :status="series.compareStatus" :reason="series.compareReason" />
-                        <span v-if="series.comparePoints && series.comparePoints.length > 0" class="settings-statistics-cell-meta">
-                            {{ compareTotals(series.comparePoints) }}
+                        <ComparisonStatusBadge :status="effectiveCompareStatus(series)" :reason="effectiveCompareReason(series)" />
+                        <span v-if="effectiveComparePoints(series).length > 0" class="settings-statistics-cell-meta">
+                            {{ compareTotals(effectiveComparePoints(series)) }}
                         </span>
                     </div>
-                    <details v-if="series.comparePoints && series.comparePoints.length > 0" class="settings-statistics-table-details">
+                    <template v-if="compareSeriesFor(series)">
+                        <div class="settings-statistics-card-row" :data-compare-series-id="compareSeriesFor(series)?.id">
+                            <span class="settings-statistics-comparison-label">
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.COMPARE_SERIES') }}:
+                            </span>
+                            <span class="settings-statistics-cell-meta">{{ compareSeriesFor(series)?.id }}</span>
+                            <span v-if="compareSeriesFor(series)?.resolutionSeconds" class="settings-statistics-cell-meta">
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.BUCKET') }}:
+                                {{ formatBucketSeconds(compareSeriesFor(series)?.resolutionSeconds, i18n) }}
+                            </span>
+                            <span v-if="compareSeriesFor(series)?.from && compareSeriesFor(series)?.to" class="settings-statistics-cell-meta">
+                                {{ formatStatisticsTimestamp(compareSeriesFor(series)?.from, timezone, locale) }} – {{ formatStatisticsTimestamp(compareSeriesFor(series)?.to, timezone, locale) }}
+                            </span>
+                        </div>
+                    </template>
+                    <StatisticsLineChart
+                        v-if="effectiveComparePoints(series).length > 0"
+                        :title="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.COMPARE_CHART_TITLE', { title: seriesTitle(series) })"
+                        :series="chartSeriesForPoints(effectiveComparePoints(series))"
+                        :x-labels="pointLabels(effectiveComparePoints(series))"
+                    />
+                    <details v-if="effectiveComparePoints(series).length > 0" class="settings-statistics-table-details">
                         <summary>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.COMPARE_SERIES') }}</summary>
                         <div class="settings-table-scroll">
                             <table class="settings-table settings-statistics-table">
@@ -404,15 +628,19 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                                         <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.VALID') }}</th>
                                         <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TIMEOUT') }}</th>
                                         <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.ERROR') }}</th>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.TOTAL') }}</th>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.COL_TIMEOUT_RATE') }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <tr v-for="(row, index) in tableRows(series.comparePoints)" :key="index">
+                                    <tr v-for="(row, index) in tableRows(effectiveComparePoints(series))" :key="index">
                                         <td>{{ row.from }}</td>
                                         <td>{{ row.to }}</td>
                                         <td>{{ row.valid }}</td>
                                         <td>{{ row.timeout }}</td>
                                         <td>{{ row.error }}</td>
+                                        <td>{{ row.total }}</td>
+                                        <td>{{ row.timeoutRate }}</td>
                                     </tr>
                                 </tbody>
                             </table>
