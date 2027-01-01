@@ -327,6 +327,11 @@ class DeviceAnalysisHttpTest {
         assertTrue(descriptor.path("preRollSupported").asBoolean());
         assertTrue(descriptor.path("preRollReason").isMissingNode() || descriptor.path("preRollReason").isNull());
         assertTrue(descriptor.path("exceptionSupported").asBoolean());
+        java.util.List<String> layers = new java.util.ArrayList<>();
+        descriptor.path("exceptionLayers").forEach(node -> layers.add(node.asText()));
+        assertEquals(List.of("dns", "pattern", "https", "pf"), layers);
+        assertTrue(descriptor.path("exceptionDeferredLayers").isArray());
+        assertEquals(0, descriptor.path("exceptionDeferredLayers").size());
 
         assertEquals(400, send("POST", BASE + "/runs",
                 "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\",\"params\":{\"durationSeconds\":60}}",

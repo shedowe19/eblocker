@@ -193,8 +193,8 @@ public class DiagnosticToolRegistry {
         deviceAnalysis.setExceptionDefaultDurationSeconds(300L);
         deviceAnalysis.setExceptionMaxDurationSeconds(1800L);
         deviceAnalysis.setExceptionDurationsSeconds(List.of(60L, 300L, 600L, 900L, 1800L));
-        deviceAnalysis.setExceptionLayers(List.of("dns", "pattern", "https"));
-        deviceAnalysis.setExceptionDeferredLayers(List.of("pf"));
+        deviceAnalysis.setExceptionLayers(List.of("dns", "pattern", "https", "pf"));
+        deviceAnalysis.setExceptionDeferredLayers(List.of());
         register(deviceAnalysis);
     }
 

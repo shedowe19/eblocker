@@ -578,6 +578,19 @@ for this device** from the decision that appears to interfere (DNS, pattern,
 PF or HTTPS, chosen from the blocked event) to test whether playback
 changes. If a privacy exception was meant, only the entry point changes.
 
+**Decision note (2027-01-01):** "PF" in this design means eBlocker Personal
+Firewall domain blocking/recording (CoreDNS `domainfilter`, Squid ACL
+helper, access-denied handler, pattern/HTTPS/QUIC ICAP), not a kernel
+per-domain packet filter. PF is served by the same
+`DomainBlockingService.isBlocked` + `TemporaryExceptionProcessor` hooks;
+descriptor `exceptionLayers` is `["dns","pattern","https","pf"]` with
+`exceptionDeferredLayers:[]` and no firewall state/rules change. Exact
+normalized target/device only; malware/BPJM, parental-control access
+restrictions, HTTPS Shield content/download protection, provider QUIC block
+and strict Tor outage rules are not overridden; Squid ACL helper
+(`ttl=10 negative_ttl=10`) and DNS blocked-TTL caches add up to ~10 s
+activation/expiry lag.
+
 - **Scope/expiry:** one exception per run, one device, one target, created
   from a concrete timeline event with confirmation; 1/5/10/15 min (default
   5), hard cap 30 min and never beyond the run's `endsAt`; automatic expiry

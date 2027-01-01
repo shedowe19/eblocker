@@ -11,6 +11,30 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Device analysis PF exception closure (#99):** the temporary exception
+  contract now declares the PF (Personal Firewall) layer as covered:
+  `DEVICE_ANALYSIS` descriptor `exceptionLayers` is
+  `["dns","pattern","https","pf"]` and `exceptionDeferredLayers` is `[]`; no
+  runtime/firewall change is needed because eBlocker PF domain blocking and
+  recording is served by the already-covered `DomainBlockingService.isBlocked`
+  (CoreDNS `domainfilter`, Squid external ACL helper, access-denied handler)
+  and `TemporaryExceptionProcessor` (pattern, SSL-bumped HTTPS and
+  QUIC-via-ICAP), with PF recording showing allowed during the exception.
+  Exact normalized target on the run's device only (no subdomains/CNAME
+  expansion/IP allowlist); no kernel per-domain packet rule, firewall
+  rules/ipsets, lists, profiles or whitelists change. Documented caveats:
+  Squid external ACL helper cache (`ttl=10 negative_ttl=10`) and blocked DNS
+  TTL 10 s can add up to ~10 s activation/expiry latency; malware
+  URL/pattern, BPJM, parental-control access restrictions, HTTPS Shield
+  content/download protection, provider QUIC block, Tor/private routing and
+  strict Tor outage rules (#92) are not overridden. Added regression tests
+  for real `DomainBlockingService`/domain filter, Squid ACL `RequestHandler`
+  (DNS/HTTP/SNI), access-denied path/access restrictions, pattern/HTTP/HTTPS/
+  QUIC-via-ICAP `TemporaryExceptionProcessor` + PF recording, malware/BPJM/
+  HTTPS-Shield negative paths, processor ordering, and descriptor HTTP/
+  contract fields; existing exception/banner/expiry response fields and
+  config/Redis key counts (455) unchanged; no UI diff.
+
 - **Device analysis preparing phase and 2 min / 500-event pre-roll buffer
   (#99, P4.1 gap):** `DEVICE_ANALYSIS` now starts two-phase when its runner
   supports preparation (production `DeviceAnalysisService`): the run is
@@ -125,8 +149,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   e2e ingest, gating, drop accounting, lifecycle, availability/timeline/
   summary/comparison, device-header scrub); docs (`DEVELOPER_MODE`,
   `RUNBOOK`, evidence contract) updated. Remaining deferrals: `DNS_CNAME`/
-  per-query resolver attribution, Vue Device Analysis UI, preparing-phase
-  pre-roll buffer, PF packet-filter exception override, opt-in report export.
+  per-query resolver attribution, Vue Device Analysis UI, opt-in report export.
 - **P4.2 review round 1 fixes (PR #167):** F1 provision the default runtime
   directory in production using systemd `RuntimeDirectory=eblocker-icap` +
   `RuntimeDirectoryMode=0700` on `icapserver.service` (packaging test asserts
@@ -222,7 +245,8 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   rename/remove/reference (content-free), bounded single-target temporary
   exception (1/5/10/15/30 min, default 5, clamped to run end, lazy +
   scheduler + lifecycle expiry, DNS/pattern/HTTPS override before normal
-  decision with PF deferred, no persistence), before/after comparison with
+  decision covering DNS/pattern/PF/HTTPS via the existing hooks, no
+  persistence), before/after comparison with
   insufficient-data/missing markers, bounded authenticated JSON download,
   manual `DELETE /runs/{id}`, no-content/allowlist tests, docs/contract
   updates; no new config/Redis keys (P4 adds none; reference was 453 including merged P3 Tor keys; P4.2 above adds two keys, now 455). Review round 1

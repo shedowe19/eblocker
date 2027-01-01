@@ -198,8 +198,8 @@ class DeviceAnalysisServiceTest {
         assertTrue(descriptor.getExceptionSupported());
         assertEquals(300L, descriptor.getExceptionDefaultDurationSeconds());
         assertEquals(1800L, descriptor.getExceptionMaxDurationSeconds());
-        assertEquals(List.of("dns", "pattern", "https"), descriptor.getExceptionLayers());
-        assertEquals(List.of("pf"), descriptor.getExceptionDeferredLayers());
+        assertEquals(List.of("dns", "pattern", "https", "pf"), descriptor.getExceptionLayers());
+        assertTrue(descriptor.getExceptionDeferredLayers().isEmpty());
     }
 
     @Test

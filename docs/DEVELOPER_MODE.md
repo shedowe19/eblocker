@@ -791,8 +791,8 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   `preRollReason:null` (omitted/null when supported), `exceptionSupported`,
   `exceptionDurationsSeconds:[60,300,600,900,1800]`,
   `exceptionDefaultDurationSeconds:300`, `exceptionMaxDurationSeconds:1800`,
-  `exceptionLayers:["dns","pattern","https"]`,
-  `exceptionDeferredLayers:["pf"]`) and run responses expose `resultLinks`
+  `exceptionLayers:["dns","pattern","https","pf"]`,
+  `exceptionDeferredLayers:[]`) and run responses expose `resultLinks`
   for timeline/summary/comparison/events/markers/download/exceptions.
 * **Capture:** events flow through the existing P0.5 `DeviceEventRecorder`
   hooks for the run's device only; P0.5's `EXCEPTION` stage is now
@@ -910,10 +910,24 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   malware/BPJM filters, which are intentionally not overridden). It never
   edits lists, profiles, rules or whitelists and leaves no persistent
   change; only exception metadata lives in run metadata under the run TTL.
-  **PF packet-filter override is deferred** (`exceptionDeferredLayers:
-  ["pf"]`) because no runtime in-process decision hook exists without
-  reconfiguring firewall state; P4.2 TLS-forwarder/QUIC events are metadata
-  observations only and do not add a new override layer. The override expires lazily on the decision
+  **PF (Personal Firewall) is covered by the same hooks**
+  (`exceptionLayers:["dns","pattern","https","pf"]`,
+  `exceptionDeferredLayers:[]`): eBlocker's PF domain blocking/recording has
+  no kernel per-domain packet-filter rule; it is served by
+  `DomainBlockingService.isBlocked` (CoreDNS `domainfilter`, Squid external
+  ACL helper, access-denied handler) and `TemporaryExceptionProcessor`
+  (pattern, SSL-bumped HTTPS and QUIC-via-ICAP policy decisions), and PF
+  recording reflects the allowed decision during the exception. Scope remains
+  one exact normalized target on the run's device only (no subdomains,
+  CNAME-target expansion or IP allowlist); no firewall rules, ipsets, lists,
+  profiles or whitelists are changed. The Squid external ACL helper cache
+  (`ttl=10 negative_ttl=10`, `squid.static`) and blocked DNS TTL (10 s,
+  `domainfilter`) can add up to ~10 s activation/expiry latency. Malware
+  URL/pattern lists, BPJM, parental-control access restrictions, HTTPS Shield
+  content/download protection, provider QUIC block, Tor/private routing and
+  strict Tor outage rules (#92) are not overridden. P4.2 TLS-forwarder/QUIC
+  events are metadata observations only and do not add a new override layer.
+  The override expires lazily on the decision
   path, via the scheduler maintenance pass, and immediately on run
   end/cancel/expire/interrupt, icapserver restart (run `INTERRUPTED`,
   exception ended with `endReason:"restart"`), Developer Mode deactivation
@@ -965,7 +979,7 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   `preRollMaxEvents` comments describe the active preparing pre-roll buffer
   and marker window (no key count change).
 * **Deferred:** Vue Device Analysis UI (follow-up showing pre-roll metadata);
-  PF packet-filter exception override; export opt-in in diagnostics reports
+  export opt-in in diagnostics reports
   (explicitly excluded). `DNS_CNAME` remains honestly `not_instrumented` (no
   per-query CNAME/resolver source without packet capture). `TOR` events come
   from the merged P3 Tor-Doktor probe hook; general background Tor routing

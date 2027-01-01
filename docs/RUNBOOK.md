@@ -1150,9 +1150,22 @@ removed.
   persistent change and is cleared on expiry (lazy decision-path check +
   scheduler), run end/cancel/expire/interrupt (restart →
   `endReason:"restart"`), Developer Mode deactivation and factory reset.
-  **PF packet-filter override is deferred** (no runtime in-process hook
-  without firewall reconfiguration); P4.2 TLS-forwarder/QUIC metadata
-  events do not add an override layer (packet payloads remain outside the
+  **PF (Personal Firewall) is covered by the same hooks** (descriptor
+  `exceptionLayers:["dns","pattern","https","pf"]`,
+  `exceptionDeferredLayers:[]`): there is no kernel per-domain packet-filter
+  rule; PF domain blocking/recording is served by
+  `DomainBlockingService.isBlocked` (CoreDNS `domainfilter`, Squid external
+  ACL helper, access-denied handler) and `TemporaryExceptionProcessor`
+  (pattern, SSL-bumped HTTPS, QUIC-via-ICAP), with PF recording showing
+  allowed during the exception. Scope is the exact normalized target on the
+  run's device only (no subdomains/CNAME expansion/IP allowlist); no firewall
+  rules, ipsets, lists, profiles or whitelists change. The Squid external ACL
+  helper cache (`ttl=10 negative_ttl=10`) and blocked DNS TTL (10 s) can add
+  up to ~10 s activation/expiry latency. Malware URL/pattern, BPJM,
+  parental-control access restrictions, HTTPS Shield content/download
+  protection, provider QUIC block, Tor/private routing and strict Tor outage
+  rules (#92) are not overridden. P4.2 TLS-forwarder/QUIC metadata events do
+  not add an override layer (packet payloads remain outside the
   DNS/pattern/HTTPS decision layers). Creation/expiry/end are audited
   content-free (`EXCEPTION`, `EXCEPTION_END`, `EXCEPTION_EXPIRE`).
 * **Operations/troubleshooting:** `GET /api/adminconsole/diagnostic-tools/audit?limit=200`
