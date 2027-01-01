@@ -793,15 +793,83 @@ in responses/logs, no Tor control-protocol work and no DNS resolver changes.
   routed devices. List outputs are bounded (500 devices, 50 top domains, 100
   failures, 20 apps, 50 local zones, 4 resolvers/nameservers, 50 VPN
   profiles, 50 services, 20 events, 32 interfaces, 64 routes, 50 packages).
-* **Extensions:** P1.5 (#96) may extend the DNS schema with optional fields
-  (e.g. per-point latency distribution/timeout details, windowed comparison
-  series) and firewall/HTTPS windowed aggregates without renaming/removing
-  existing fields; P3 (#92) can replace the `missing` Tor telemetry entries
+* **Extensions:** P3 (#92) can replace the `missing` Tor telemetry entries
   with measured F4 status. Exact request/response schemas for the follow-up
   Vue hub shell (`DeveloperPage.vue` sixth tab `statistics`, subtabs
   Übersicht/Geräte/DNS-Resolver/Firewall/HTTPS/VPN-Tor/System-Updates,
   shared `AnalysisToolbar.vue`, URL state) are in the implementation
   evidence `api-contract.md`.
+
+### P1.5 statistics hub DNS/firewall/HTTPS aggregates (issue #96)
+
+Additive, backwards-compatible extension of the P1 hub endpoints (all
+existing fields, ids, statuses and semantics above stay unchanged; no new
+config or Redis keys; 449-key config reference unchanged; no Go/CoreDNS
+plugin changes):
+
+* **DNS timeout breakdown + aligned comparison series:** every resolver and
+  nameserver adds `timeouts {count, total, ratePercent, rateStatus,
+  rateReason, compareCount, compareTotal, compareRatePercent, comparison,
+  rateComparison}`. Counts come from existing `NameServerStats` timeout/
+  total counters; `ratePercent` is emitted only with a known denominator
+  (otherwise `rateStatus:"missing"`; `rateReason:"no_denominator"` only when
+  the source is available with total 0, otherwise the source reason
+  `no_data`/`source_unavailable` is used); `comparison` compares timeout counts and `rateComparison` compares rates
+  (delta = percentage points) using the same comparison markers as P1 and
+  mirroring resolver/nameserver compare failures or bucket-guard limits
+  (`unavailable/source_unavailable`, `unavailable/no_time_resolution`).
+  Each DNS series point also adds `total` and `timeoutRatePercent`. A new
+  top-level `compareSeries[]` provides aligned comparison series per
+  nameserver (`id:"dns.compare.<resolver>.<nameServer>"`, a separate
+  namespace so it can never collide with `dns.resolver.*` window series ids,
+  plus `windowSeriesId`, `resolver`, `nameServer`, `scope:"compare"`,
+  `from`/`to` = compare bounds, `status`/`reason`, `resolutionSeconds`,
+  `points` mirroring `series.comparePoints`, ≤240 points inside
+  `[compareFrom, compareTo]`); nameserver entries expose
+  `compareSeriesId`. `compare=none` keeps entries with
+  `unavailable`/`no_comparison` and empty points.
+* **DNS cache window vs since-boot split (honest deferral):** CoreDNS
+  `cachestats` writes one cumulative counter window into the
+  `dns_cache_stats` Redis hash (`hits`, `misses`, `window_start`,
+  `window_end`, `last_restart`, `restarts`, `last_flush`, `flushes`) without
+  time bins or history; there is no timestamped cache source to reconstruct
+  arbitrary analysis windows. The hub therefore keeps the legacy snapshot
+  fields unchanged (`partial`/`not_window_scoped`, hits/misses/hitRate
+  snapshot, `sinceBoot` restarts/flushes/lastFlush/lastRestart) and adds
+  `cache.windowScoped:false`, `windowScopedReason:"no_time_dimension"`,
+  `windowScopedNote` plus `cache.windowCounters {status:"missing",
+  reason:"no_time_dimension", from, to, captureStart, hitRateStatus:"missing",
+  hitRateReason, comparison}` so the UI model has explicit unavailable
+  window fields. No cache counters are fabricated; a timeline needs a future
+  CoreDNS cachestats history/extension.
+* **Firewall bin-windowed domain aggregate:** a new additive
+  `windowDomains` block is built from the recorder's timestamped bins
+  (`DomainRequestRecorder.getRecordedDomainBins`, persisted + current bins,
+  `domainRecorder.binLengthInSeconds` default 3600 s). It aggregates unique
+  domains across the selected devices for bins overlapping `[from,to]`,
+  with `status:"partial"`, `reason:"bin_resolution"`, `resolutionSeconds`
+  (bin length when uniform), `from`/`to`, `coveredFrom`/`coveredTo`,
+  `binsIncluded`, `boundaryBins`/`boundaryPartial` (bins crossing window
+  edges), `domains` summary, `topDomains` and `totalDomains`; empty bins →
+  `missing`/`no_data`, recorder failure → `missing`/`source_unavailable`
+  (or `partial` if other devices still contributed). Legacy `domains`/
+  `topDomains` stay the full-recording snapshot (`partial`/
+  `no_time_resolution`); per-request PF time resolution remains deferred to
+  #97. Source id `domain.recorder.window`.
+* **HTTPS windowed failure series:** the HTTPS response populates the
+  envelope `series` with `https.failures` (unit `count`, effective bucket
+  grid/`resolutionSeconds` ≤240 points clipped to the window and comparison
+  bounds). Points are `{from,to,count,certError,tlsReset,other}` aggregated
+  from stored `FailedConnection.occurrences` timestamps (categories from the
+  #101 mapping); `comparePoints`/`compareStatus`/`compareReason` mirror the
+  HTTPS comparison. Untimed connections stay out of buckets
+  (`untimedConnections`, `missing_timestamps`), truncated occurrence lists
+  keep `occurrences_truncated`, device filtering keeps
+  `device_filter_partial`; those source markers propagate to
+  `series.status`/`reason`. Unavailable source → `missing`/
+  `source_unavailable` with empty points; empty data still returns a zeroed
+  series with `insufficientData`/`no_data` comparison. Legacy `failures`,
+  `categories`, `apps`, `comparison`, markers stay unchanged.
 
 ### Access
 

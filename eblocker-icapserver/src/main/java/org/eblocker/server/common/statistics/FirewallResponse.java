@@ -10,6 +10,7 @@ public class FirewallResponse extends StatisticsEnvelope {
     public List<TopDomain> topDomains = new ArrayList<>();
     public long totalDomains;
     public boolean topDomainsTruncated;
+    public WindowDomainAggregate windowDomains = new WindowDomainAggregate();
     public RecordingBlock recording = new RecordingBlock();
     public StatisticsEnvelope.Comparison comparison;
 
@@ -47,6 +48,32 @@ public class FirewallResponse extends StatisticsEnvelope {
         public long patternBlocked;
         public long patternPassed;
         public List<String> deviceIds = new ArrayList<>();
+    }
+
+    /**
+     * Additive P1.5 (#96) window-scoped domain aggregate derived from the
+     * recorder's timestamped bins. Bin granularity (domainRecorder
+     * binLengthInSeconds, default 3600 s) remains coarser than the requested
+     * window, so this block is always marked partial/bin_resolution until #97
+     * provides per-domain request timestamps. Legacy domains/topDomains fields
+     * above keep their full-recording semantics.
+     */
+    public static class WindowDomainAggregate {
+        public DomainTotals domains = new DomainTotals();
+        public List<TopDomain> topDomains = new ArrayList<>();
+        public long totalDomains;
+        public boolean topDomainsTruncated;
+        public String status;
+        public String reason;
+        public Long resolutionSeconds;
+        public String from;
+        public String to;
+        public String coveredFrom;
+        public String coveredTo;
+        public int binsIncluded;
+        public int boundaryBins;
+        public boolean boundaryPartial;
+        public String captureStart;
     }
 
     public static class RecordingBlock {

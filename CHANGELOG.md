@@ -11,6 +11,34 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Developer statistics hub P1.5 review fixes (PR #159):** `DomainRequestRecorder.getRecordedDomainBins` now returns detached deep copies (current bin copied under the recorder monitor; persisted bins fetched outside the monitor so slow Redis reads cannot block `recordRequest`; bounded rotation race documented), eliminating concurrent-modification/500 risks while firewall reads recorder bins; adds snapshot/concurrency/slow-I/O tests and verifies the review race probe (0 CMEs). HTTPS `https.failures` bucketing is now one-pass O(occurrences + buckets) with a brute-force equivalence test. DNS timeout `rateReason` uses `no_data`/`source_unavailable` when the source is unavailable and only `no_denominator` when data is available with total 0; compare series ids use the collision-proof `dns.compare.<resolver>.<nameServer>` namespace; firewall `windowDomains` with a null recorder aligns with legacy `source_unavailable`; `api-contract.md`/docs updated.
+- **Developer statistics hub P1.5 / #96 DNS, cache, firewall and HTTPS
+  windowed aggregates backend:** additive, backwards-compatible extension
+  of the P1 hub responses (all existing fields/ids/statuses stay stable; no
+  new config/Redis keys; config reference remains 449 keys; no CoreDNS/Go
+  changes). DNS adds per-resolver and per-nameserver `timeouts` breakdown
+  (window count/total/rate with no-denominator marker, compare
+  count/total/rate and timeout/rate comparison markers mirroring compare
+  failures/bucket limits), per-point `total`/`timeoutRatePercent`, and
+  top-level aligned `compareSeries[]` per nameserver (`scope:"compare"`,
+  compare bounds, ≤240 points, `windowSeriesId`/`compareSeriesId`).
+  DNS cache window scoping is honestly marked unavailable
+  (`cache.windowScoped:false`, `windowScopedReason:"no_time_dimension"`,
+  `cache.windowCounters` with `missing`/`no_time_dimension` and comparison
+  markers) because CoreDNS cachestats stores one cumulative window in the
+  `dns_cache_stats` hash without time bins; legacy snapshot fields and
+  since-boot restarts/flushes remain unchanged. Firewall adds
+  `windowDomains` aggregated from recorder timestamped bins (unique-domain
+  summary/top domains, `partial`/`bin_resolution`, resolution/coverage/
+  boundary markers, source `domain.recorder.window`) while legacy
+  `domains`/`topDomains` stay `partial`/`no_time_resolution` until #97; new
+  `DomainRequestRecorder.getRecordedDomainBins`. HTTPS populates `series`
+  with `https.failures` buckets (count + certError/tlsReset/other,
+  window/compare clipped ≤240 points) from stored occurrence timestamps,
+  propagating untimed/truncated/device-filter markers and
+  source-unavailable/empty markers. Adds `StatisticsP15Test` (7 tests),
+  extends `DomainRequestRecorderTest` (bins test) and HTTP JSON assertions;
+  docs (`DEVELOPER_MODE`, `RUNBOOK`) and evidence `api-contract.md` updated.
 - **Developer statistics hub frontend P1 round 1 review fixes (PR #158):**
   uses the current hash query as the single source of truth for
   `?tab=statistics&…` hydration and tab switches so cleared device filters

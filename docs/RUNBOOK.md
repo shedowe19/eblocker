@@ -1007,6 +1007,50 @@ existing services and require admin-console JWT plus active Developer Mode.
   logs and no URL/header/content payloads; event details are omitted. No
   shell scripts changed; `bash -n` checks are not required for this change.
 
+### P1.5 statistics hub DNS/firewall/HTTPS aggregates (issue #96)
+
+Additive backend extension of the P1 statistics hub endpoints; no new
+config keys (reference stays 449), no Redis keys, no Go/CoreDNS changes.
+
+* **DNS:** `resolvers[]`/`nameservers[]` now expose `timeouts` (count, total,
+  rate/status/reason, compare counts/rate, timeout/rate comparison) and DNS
+  series points include `total`/`timeoutRatePercent`; top-level
+  `compareSeries[]` mirrors `comparePoints` as aligned comparison series per
+  nameserver (`id:"dns.compare.<resolver>.<nameServer>"`,
+  `scope:"compare"`, compare bounds, ≤240 points; separate namespace from
+  `dns.resolver.*`). Existing
+  fields and statuses are unchanged. Rates are omitted when the denominator
+  is zero (`no_denominator`) only when the source is available, otherwise the
+  source reason (`no_data`/`source_unavailable`) is used; compare
+  failures/bucket guard limits propagate
+  `unavailable/source_unavailable` or `unavailable/no_time_resolution`.
+* **DNS cache:** CoreDNS `cachestats` still stores one cumulative window in
+  the `dns_cache_stats` hash (no time bins/history), so window-filtered
+  cache counters cannot be derived honestly. `cache.hits/misses/hitRate`
+  remain the legacy snapshot (`partial`/`not_window_scoped`), restarts/
+  flushes stay in `sinceBoot`, and the response now marks
+  `cache.windowScoped:false`, `windowScopedReason:"no_time_dimension"` and
+  `cache.windowCounters.status:"missing"`/`reason:"no_time_dimension"` for
+  the UI. A real window split requires a future timestamped cachestats
+  source (not faked here).
+* **Firewall:** `windowDomains` is computed from recorder bins
+  (`domainRecorder.binLengthInSeconds`, default 3600 s; bins are detached
+  copies; persisted reads happen outside the recorder monitor so Redis I/O
+  cannot stall recordRequest): included bins
+  overlap the requested window, `boundaryBins`/`boundaryPartial` flag bins
+  crossing window edges, `coveredFrom`/`coveredTo` and `resolutionSeconds`
+  show actual coverage, and `status` is `partial`/`bin_resolution`
+  (`missing`/`no_data` or `source_unavailable` when no/failed bins). Legacy
+  `domains`/`topDomains` remain full-recording (`partial`/
+  `no_time_resolution`); exact per-domain request timestamps stay #97.
+* **HTTPS:** `series` gains `https.failures` bucketed from stored failure
+  occurrence timestamps (count + certError/tlsReset/other per bucket,
+  clipped to window/compare bounds, ≤240 points each) with compare
+  points/status. Untimed/truncated/device-filter markers propagate to the
+  series status/reason; untimed connections are not bucketed; unavailable
+  source yields `missing`/`source_unavailable` and no points. Legacy
+  failure/category/app fields are unchanged.
+
 ## 8. Troubleshooting
 
 ### Tor
