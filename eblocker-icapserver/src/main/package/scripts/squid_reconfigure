@@ -40,12 +40,78 @@ SSLDOMAINWHITELIST_SRC=$CONFDIR/ssldomainwhitelist
 SSLDOMAINWHITELIST_DST=/etc/$SQUID/ssldomainwhitelist
 IPWHITELIST_SRC=$CONFDIR/ipwhitelist
 IPWHITELIST_DST=/etc/$SQUID/ipwhitelist
+SSLEXACTEXCEPTIONS_SRC=$CONFDIR/sslexactexceptions
+SSLEXACTEXCEPTIONS_DST=/etc/$SQUID/sslexactexceptions
+SSLEXACTIPS_SRC=$CONFDIR/sslexactips
+SSLEXACTIPS_DST=/etc/$SQUID/sslexactips
+SSL_TEMP_EXCEPTIONS_SRC=$CONFDIR/ssl-temp-exceptions
+SSL_TEMP_EXCEPTIONS_DST=/etc/$SQUID
 PARENTALCONTROLFILTER_SRC=$CONFDIR/parentalcontrolfilter
 PARENTALCONTROLFILTER_DST=/etc/$SQUID/parentalcontrolfilter
 XFORWARDDOMAINS_SRC=$CONFDIR/xforward.domains
 XFORWARDDOMAINS_DST=/etc/$SQUID/xforward.domains
 XFORWARDIPS_SRC=$CONFDIR/xforward.ips
 XFORWARDIPS_DST=/etc/$SQUID/xforward.ips
+
+# Copy VPN Connect ACLs (vpn-<id>.acl) and WireGuard provider ACLs
+# (wireguard-provider-<id>.acl) into Squid's /etc/squid directory. The
+# generated squid.conf references them as /etc/squid/<name>.acl.
+copy_vpn_acls() {
+    if [ ! -d "$VPN_ACL_SRC" ] || [ ! -r "$VPN_ACL_SRC" ] || [ ! -x "$VPN_ACL_SRC" ]; then
+        echo "VPN ACL source directory '$VPN_ACL_SRC' is missing or unreadable; keeping installed ACLs." 1>&2
+        return 1
+    fi
+    local listing
+    if ! listing=$(find "$VPN_ACL_SRC" -maxdepth 1 \
+        \( -name 'vpn*.acl' -o -name 'wireguard-provider-*.acl' \) -print); then
+        echo "Could not list VPN ACL source directory '$VPN_ACL_SRC'; keeping installed ACLs." 1>&2
+        return 1
+    fi
+    local src dst name
+    while IFS= read -r src; do
+        [ -n "$src" ] || continue
+        if ! cp "$src" "$VPN_ACL_DST"; then
+            echo "Could not copy VPN ACL '$src' to '$VPN_ACL_DST'." 1>&2
+            return 1
+        fi
+    done <<< "$listing"
+    # Remove installed ACL copies whose source ACL was deleted (switched
+    # profile, disabled provider or orphan cleanup). These copies are created
+    # as root and cannot be unlinked by the icapd process itself.
+    for dst in "$VPN_ACL_DST"/vpn*.acl "$VPN_ACL_DST"/wireguard-provider-*.acl; do
+        [ -e "$dst" ] || continue
+        name=$(basename "$dst")
+        if [ ! -f "$VPN_ACL_SRC/$name" ]; then
+            rm -f "$dst"
+        fi
+    done
+}
+
+copy_ssl_exception_artifacts() {
+    local src dst name
+    if [ ! -f "$SSLEXACTEXCEPTIONS_SRC" ] || [ ! -f "$SSLEXACTIPS_SRC" ]; then
+        echo "Could not apply SSL exact exception ACLs: source files are missing." 1>&2
+        return 1
+    fi
+    if [ ! -f "$SSL_TEMP_EXCEPTIONS_SRC/ssl-temp-exceptions.conf" ]; then
+        echo "Could not apply SSL temp exception include: source file is missing." 1>&2
+        return 1
+    fi
+    cp "$SSLEXACTEXCEPTIONS_SRC" "$SSLEXACTEXCEPTIONS_DST" || return 1
+    cp "$SSLEXACTIPS_SRC" "$SSLEXACTIPS_DST" || return 1
+    cp "$SSL_TEMP_EXCEPTIONS_SRC/ssl-temp-exceptions.conf" "$SSL_TEMP_EXCEPTIONS_DST/ssl-temp-exceptions.conf" || return 1
+    for src in "$SSL_TEMP_EXCEPTIONS_SRC"/ssl-tmp-*; do
+        [ -f "$src" ] || continue
+        cp "$src" "$SSL_TEMP_EXCEPTIONS_DST" || return 1
+    done
+    for dst in "$SSL_TEMP_EXCEPTIONS_DST"/ssl-tmp-*; do
+        [ -e "$dst" ] || continue
+        name=$(basename "$dst")
+        if [ ! -f "$SSL_TEMP_EXCEPTIONS_SRC/$name" ]; then
+            rm -f "$dst"
+        fi
+    done
+}
 
 #make sure the config file is ready (exists)
 if test ! -f $CONF_SRC
@@ -134,9 +200,16 @@ cp $MOBILECLIENTS_SRC $MOBILECLIENTS_DST
 cp $MOBILECLIENTSPRIVATENETWORKACCESS_SRC $MOBILECLIENTSPRIVATENETWORKACCESS_DST
 cp $TORCLIENTS_SRC $TORCLIENTS_DST
 cp $SSLCLIENTS_SRC $SSLCLIENTS_DST
-find $VPN_ACL_SRC -maxdepth 1 -name vpn\*.acl -exec cp {} $VPN_ACL_DST \;
+if ! copy_vpn_acls; then
+    echo "Could not install VPN ACLs; aborting Squid configuration update." 1>&2
+    exit 1
+fi
 cp $SSLDOMAINWHITELIST_SRC $SSLDOMAINWHITELIST_DST
 cp $IPWHITELIST_SRC $IPWHITELIST_DST
+if ! copy_ssl_exception_artifacts; then
+    echo "Could not install SSL exception artifacts; aborting Squid configuration update." 1>&2
+    exit 1
+fi
 cp $PARENTALCONTROLFILTER_SRC $PARENTALCONTROLFILTER_DST
 cp $XFORWARDDOMAINS_SRC $XFORWARDDOMAINS_DST
 cp $XFORWARDIPS_SRC $XFORWARDIPS_DST

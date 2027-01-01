@@ -33,6 +33,8 @@ import {
 } from './services/registration';
 import { UpdateService } from './services/update';
 import { DeveloperService } from './services/developer';
+import { StatisticsService } from './services/statistics';
+import { DiagnosticToolsService } from './services/diagnosticTools';
 import {
     ConfigBackupService,
     DiagnosticsService,
@@ -62,6 +64,7 @@ import {
     TrustedAppsService,
     TrustedDomainsService
 } from './services/ssl';
+import { SslExceptionsService } from './services/sslExceptions';
 import { HttpsShieldService } from './services/httpsShield';
 import { DnsService, NetworkService } from './services/network';
 import { LocalDnsZonesService } from './services/localDnsZones';
@@ -77,8 +80,10 @@ import Toolbar from './components/Toolbar.vue';
 import MainView from './components/MainView.vue';
 import ViewChain from './components/ViewChain.vue';
 import DialogHost from './components/DialogHost.vue';
-import HelpCenter from './components/HelpCenter.vue';
+import HelpOverlay from './components/HelpOverlay.vue';
 import NotificationHost from './components/NotificationHost.vue';
+import { helpContextLabelKey, resolveHelpTopic } from './helpContext';
+import { getHelpTopic } from './helpTopics';
 import TabContainer from './components/TabContainer.vue';
 import AuthView from './components/pages/AuthView.vue';
 import LoginView from './components/pages/LoginView.vue';
@@ -124,6 +129,7 @@ import AnalysisDetailsPage from './components/pages/AnalysisDetailsPage.vue';
 import SslStatusPage from './components/pages/SslStatusPage.vue';
 import SslCertificatePage from './components/pages/SslCertificatePage.vue';
 import SslFailsPage from './components/pages/SslFailsPage.vue';
+import SslExceptionsPage from './components/pages/SslExceptionsPage.vue';
 import TrustedAppsPage from './components/pages/TrustedAppsPage.vue';
 import TrustedAppsDetailsPage from './components/pages/TrustedAppsDetailsPage.vue';
 import TrustedDomainsPage from './components/pages/TrustedDomainsPage.vue';
@@ -177,7 +183,7 @@ const upsell = new UpsellService(api);
 const update = new UpdateService(api, i18n);
 const events = new EventService(api, logger);
 const tasks = new TasksService(api, logger);
-const diagnostics = new DiagnosticsService(api, logger);
+const diagnostics = new DiagnosticsService(api, logger, fileDownload);
 const factoryReset = new FactoryResetService(api, notifications, logger);
 const configBackup = new ConfigBackupService(api, logger);
 const restoreFromBackup = new RestoreFromBackupService(api, logger);
@@ -204,6 +210,7 @@ const trustedApps = new TrustedAppsService(api, i18n, logger);
 const trustedDomains = new TrustedDomainsService(api);
 const httpsShield = new HttpsShieldService(api, logger);
 const sslSuggestions = new SslSuggestionsService(trustedApps, device, ssl);
+const sslExceptions = new SslExceptionsService(api);
 const dns = new DnsService(api, i18n, logger);
 const localDnsZones = new LocalDnsZonesService(api);
 const centralDomainRules = new CentralDomainRulesService(api);
@@ -214,6 +221,8 @@ const vpnHome = new VpnHomeService(api, notifications, logger, fileDownload);
 const upnp = new UpnpService(api, logger);
 const doctor = new DoctorService(api, logger);
 const developer = new DeveloperService(api, logger);
+const statistics = new StatisticsService(api, logger);
+const diagnosticTools = new DiagnosticToolsService(api, logger);
 
 watch(() => developer.state.active, (active) => {
     router.setDynamicFlags({ developerModeActive: active === true });
@@ -253,6 +262,7 @@ const pageComponents: Record<string, Component> = {
     sslStatus: SslStatusPage,
     sslCertificate: SslCertificatePage,
     sslFails: SslFailsPage,
+    sslExceptions: SslExceptionsPage,
     trustedApps: TrustedAppsPage,
     trustedAppsDetails: TrustedAppsDetailsPage,
     trustedDomains: TrustedDomainsPage,
@@ -304,6 +314,19 @@ const pageComponents: Record<string, Component> = {
 
 const navOpen = ref(false);
 const helpOpen = ref(false);
+const helpTopic = ref('overview');
+const helpOpenKey = ref(0);
+const helpContextState = ref<string | undefined>(undefined);
+const helpOpenedHash = ref('');
+const helpContextLabel = computed(() => {
+    const stateName = helpContextState.value;
+    const labelKey = helpContextLabelKey(stateName);
+    if (labelKey && i18n.has(labelKey)) {
+        return i18n.t(labelKey);
+    }
+    const topic = getHelpTopic(resolveHelpTopic(stateName) || 'overview');
+    return topic ? topic.title[i18n.locale.value] : '';
+});
 const idleDialogVisible = ref(false);
 const idleCountdown = ref(IDLE_TIMES.TIMEOUT);
 let idleCountdownTimer: ReturnType<typeof setInterval> | undefined;
@@ -399,8 +422,21 @@ function stopIdle(): void {
     hideIdleDialog();
 }
 
-function openHelp(): void {
+function openHelp(options?: { topic?: string }): void {
+    const activeState = router.current.value.name || router.activeStateName.value;
+    const routeTopic = resolveHelpTopic(activeState) || 'overview';
+    const requestedTopic = options && typeof options.topic === 'string' && getHelpTopic(options.topic)
+        ? options.topic
+        : undefined;
+    helpTopic.value = requestedTopic || routeTopic;
+    helpContextState.value = activeState;
+    helpOpenedHash.value = window.location.hash;
     helpOpen.value = true;
+    helpOpenKey.value += 1;
+}
+
+function closeHelp(): void {
+    helpOpen.value = false;
 }
 
 const ctx: SettingsContext = {
@@ -450,6 +486,7 @@ const ctx: SettingsContext = {
     dnsStatistics,
     ssl,
     sslSuggestions,
+    sslExceptions,
     trustedApps,
     trustedDomains,
     httpsShield,
@@ -463,6 +500,8 @@ const ctx: SettingsContext = {
     upnp,
     doctor,
     developer,
+    statistics,
+    diagnosticTools,
     pageComponents,
     navOpen,
     activeViewState: router.activeStateName,
@@ -625,6 +664,12 @@ watch(currentStateName, (name) => {
     }
 });
 
+watch(() => router.current.value, () => {
+    if (helpOpen.value && window.location.hash !== helpOpenedHash.value) {
+        helpOpen.value = false;
+    }
+});
+
 onMounted(async () => {
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('hashchange', onHashChange);
@@ -694,7 +739,14 @@ onBeforeUnmount(() => {
         </template>
 
         <DialogHost />
-        <HelpCenter v-if="helpOpen" :i18n="i18n" @close="helpOpen = false" />
+        <HelpOverlay
+            v-if="helpOpen"
+            :key="helpOpenKey"
+            :i18n="i18n"
+            :initial-topic="helpTopic"
+            :context-label="helpContextLabel"
+            @close="closeHelp"
+        />
 
         <div v-if="idleDialogVisible" class="settings-dialog-backdrop">
             <div class="settings-dialog settings-idle-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-idle-title">

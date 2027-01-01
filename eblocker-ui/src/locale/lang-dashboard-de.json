@@ -546,7 +546,7 @@
             "TOOLTIP": "Übersicht über die aktuelle Internetnutzung"
         }
     },
-    "PARENTAL_CONTROL_FRAG_FINN_PROFILE_NAME": "fragFINN-Schutzprofil",
+    "PARENTAL_CONTROL_FRAG_FINN_PROFILE_NAME": "fragFINN-Profil (nur Suchhilfen)",
     "PARENTAL_CONTROL_USER_NAME": "{{ name }}",
     "PARENTAL_CONTROL": {
         "CARD": {

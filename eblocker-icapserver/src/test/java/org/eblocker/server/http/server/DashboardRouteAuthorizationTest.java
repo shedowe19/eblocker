@@ -34,6 +34,7 @@ import org.mockito.Mockito;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -64,6 +65,40 @@ public class DashboardRouteAuthorizationTest {
             }
         }
         assertTrue(violations.isEmpty(), "Dashboard route authorization violations: " + violations);
+    }
+
+    @Test
+    public void diagnosticToolRoutesAreAdminConsoleScopedAndMethodBound() {
+        EblockerHttpsServer httpsServer = createServer();
+        List<Route> routes = allRoutes(httpsServer.getWebServer().buildRouteMapping());
+
+        assertDiagnosticRoute(routes, HttpMethod.GET, "adminconsole.diagnosticTools.tools.route",
+                "/api/adminconsole/diagnostic-tools/tools");
+        assertDiagnosticRoute(routes, HttpMethod.GET, "adminconsole.diagnosticTools.runs.get.route",
+                "/api/adminconsole/diagnostic-tools/runs");
+        assertDiagnosticRoute(routes, HttpMethod.POST, "adminconsole.diagnosticTools.runs.start.route",
+                "/api/adminconsole/diagnostic-tools/runs");
+        assertDiagnosticRoute(routes, HttpMethod.GET, "adminconsole.diagnosticTools.runs.one.route",
+                "/api/adminconsole/diagnostic-tools/runs/{id}");
+        assertDiagnosticRoute(routes, HttpMethod.POST, "adminconsole.diagnosticTools.runs.end.route",
+                "/api/adminconsole/diagnostic-tools/runs/{id}/end");
+        assertDiagnosticRoute(routes, HttpMethod.POST, "adminconsole.diagnosticTools.runs.cancel.route",
+                "/api/adminconsole/diagnostic-tools/runs/{id}/cancel");
+        assertDiagnosticRoute(routes, HttpMethod.GET, "adminconsole.diagnosticTools.runs.markers.get.route",
+                "/api/adminconsole/diagnostic-tools/runs/{id}/markers");
+        assertDiagnosticRoute(routes, HttpMethod.POST, "adminconsole.diagnosticTools.runs.markers.add.route",
+                "/api/adminconsole/diagnostic-tools/runs/{id}/markers");
+        assertDiagnosticRoute(routes, HttpMethod.GET, "adminconsole.diagnosticTools.runs.events.route",
+                "/api/adminconsole/diagnostic-tools/runs/{id}/events");
+        assertDiagnosticRoute(routes, HttpMethod.GET, "adminconsole.diagnosticTools.audit.route",
+                "/api/adminconsole/diagnostic-tools/audit");
+    }
+
+    private static void assertDiagnosticRoute(List<Route> routes, HttpMethod method, String name, String pattern) {
+        Route route = findRoute(routes, method, name);
+        assertNotNull(route, "missing diagnostic route " + name);
+        assertEquals(pattern, route.getPattern(), "unexpected pattern for " + name);
+        assertTrue(route.getName().startsWith("adminconsole."), "route must be adminconsole scoped: " + name);
     }
 
     @Test
@@ -252,7 +287,10 @@ public class DashboardRouteAuthorizationTest {
                 Mockito.mock(ConnectionCheckController.class),
                 Mockito.mock(BlockerController.class),
                 Mockito.mock(DomainRecorderController.class),
-                Mockito.mock(DoctorController.class)
+                Mockito.mock(DoctorController.class),
+                Mockito.mock(DiagnosticToolsController.class),
+                Mockito.mock(org.eblocker.server.http.controller.StatisticsController.class),
+                Mockito.mock(WireGuardServerController.class)
         );
     }
 }

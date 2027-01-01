@@ -3,13 +3,14 @@
 set -u
 export LC_ALL=C
 
-if [ "$#" -ne 2 ]; then
-    echo "usage: developer_diag <ping|traceroute> <host>" >&2
+if [ "$#" -ne 2 ] && [ "$#" -ne 3 ]; then
+    echo "usage: developer_diag <ping|traceroute> <host> [timeout-seconds]" >&2
     exit 2
 fi
 
 kind="$1"
 host="$2"
+timeout_seconds="${3:-10}"
 
 case "$kind" in
     ping|traceroute) ;;
@@ -30,11 +31,21 @@ case "$host" in
         ;;
 esac
 
+if ! [[ "$timeout_seconds" =~ ^[0-9]{1,3}$ ]]; then
+    echo "invalid timeout" >&2
+    exit 2
+fi
+timeout_seconds=$((10#$timeout_seconds))
+if [ "$timeout_seconds" -lt 1 ] || [ "$timeout_seconds" -gt 120 ]; then
+    echo "invalid timeout" >&2
+    exit 2
+fi
+
 if [ "$kind" = "ping" ]; then
-    timeout 10 ping -c 4 -W 2 "$host" 2>&1 | head -c 65536
+    timeout "$timeout_seconds" ping -c 4 -W 2 "$host" 2>&1 | head -c 65536
     rc=${PIPESTATUS[0]}
 else
-    timeout 10 traceroute -n -w 1 -m 16 "$host" 2>&1 | head -c 65536
+    timeout "$timeout_seconds" traceroute -n -w 1 -m 16 "$host" 2>&1 | head -c 65536
     rc=${PIPESTATUS[0]}
 fi
 exit "$rc"

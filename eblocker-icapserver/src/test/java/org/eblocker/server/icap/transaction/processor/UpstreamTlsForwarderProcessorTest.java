@@ -132,11 +132,13 @@ public class UpstreamTlsForwarderProcessorTest {
         AtomicReference<String> seenForwardUrl = new AtomicReference<>();
         AtomicReference<String> seenAcceptEncoding = new AtomicReference<>();
         AtomicReference<String> seenSessionHeader = new AtomicReference<>();
+        AtomicReference<String> seenDeviceHeader = new AtomicReference<>();
 
         server.createContext("/", exchange -> {
             seenForwardUrl.set(exchange.getRequestHeaders().getFirst(UpstreamTlsForwarderProcessor.FORWARD_URL_HEADER));
             seenAcceptEncoding.set(exchange.getRequestHeaders().getFirst("Accept-Encoding"));
             seenSessionHeader.set(exchange.getRequestHeaders().getFirst("X-eblocker-session-id"));
+            seenDeviceHeader.set(exchange.getRequestHeaders().getFirst(UpstreamTlsForwarderProcessor.DEVICE_ID_HEADER));
             byte[] respBytes = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, respBytes.length);
@@ -147,6 +149,7 @@ public class UpstreamTlsForwarderProcessorTest {
         IcapTransaction tx = newReqmodTransaction(HttpMethod.GET, "https://www.miruro-test.example/api/v1/schedule/newest", null, true);
         tx.getRequest().headers().set(HttpHeaders.Names.ACCEPT_ENCODING, "gzip, deflate, br, zstd");
         tx.getRequest().headers().set("X-eblocker-session-id", "abc123");
+        tx.getRequest().headers().set("X-eBlocker-Device-Id", "spoofed-device");
         tx.getRequest().headers().set("Via", "1.1 eblocker");
 
         boolean cont = processor.process(tx);
@@ -160,6 +163,8 @@ public class UpstreamTlsForwarderProcessorTest {
         Assertions.assertEquals("https://www.miruro-test.example/api/v1/schedule/newest", seenForwardUrl.get());
         Assertions.assertEquals("gzip, deflate, br", seenAcceptEncoding.get());
         Assertions.assertNull(seenSessionHeader.get());
+        Assertions.assertEquals("dev1", seenDeviceHeader.get(),
+                "local forwarder must receive the session device id, never a client-spoofed header");
         verify(patternBlockerUtils).countPassedDomain(session, tx);
     }
 

@@ -18,6 +18,7 @@ import { ApiError, type ApiResponse } from '../../shared/api/http';
 import type { NotificationStore } from '../../shared/notifications/NotificationStore';
 import type { AdminApiClient } from './AdminApi';
 import { extractFilename } from './FileDownloadService';
+import type { FileDownloadService } from './FileDownloadService';
 import type { Logger } from '../logger';
 
 const EVENTS_PATH = '/api/adminconsole/events';
@@ -25,7 +26,10 @@ const TASKS_LOG_PATH = '/api/adminconsole/tasks/log';
 const TASKS_CONFIG_PATH = '/api/adminconsole/tasks/viewConfig';
 const TASKS_STATS_PATH = '/api/adminconsole/tasks/stats';
 const REPORT_PATH = '/api/adminconsole/diagnostics/report';
+const REPORT_PREVIEW_PATH = '/api/adminconsole/diagnostics/preview';
 const REPORT_DOWNLOAD_PATH = '/api/adminconsole/diagnostics/download';
+const REPORT_DOWNLOAD_FILENAME = 'eblocker-diagnostics-report.zip';
+const REPORT_DOWNLOAD_TIMEOUT = 120000;
 const FACTORY_RESET_PATH = '/api/adminconsole/factoryreset';
 const FACTORY_RESET_VERIFY_PATH = FACTORY_RESET_PATH + '/verify';
 const BACKUP_PATH = '/api/configbackup/';
@@ -99,24 +103,193 @@ export class TasksService {
     }
 }
 
+export type DiagnosticsProfile = 'SHORT' | 'SUPPORT' | 'DETAIL';
+
+export type DiagnosticsReportState =
+    | 'NOT_STARTED'
+    | 'NOT_RUNNING'
+    | 'PENDING'
+    | 'RUNNING'
+    | 'FINISHED'
+    | 'FAILED'
+    | 'CANCELLED'
+    | 'EXPIRED'
+    | 'ERROR';
+
+export interface DiagnosticsReportStatus {
+    jobId?: string;
+    profile?: DiagnosticsProfile;
+    state: DiagnosticsReportState | string;
+    error?: string;
+}
+
+export interface DiagnosticsReportStart {
+    jobId?: string;
+    profile?: DiagnosticsProfile;
+    state?: DiagnosticsReportState | string;
+}
+
+export type DiagnosticsSectionState = 'INCLUDED' | 'REDACTED' | 'SUMMARY' | 'WITHHELD' | 'UNCLASSIFIED';
+
+export interface DiagnosticsSection {
+    id?: string;
+    title?: string;
+    entryPath?: string;
+    bytes?: number;
+    status?: DiagnosticsSectionState | string;
+    sha256?: string;
+    redactions?: Record<string, number>;
+    withheldCount?: number;
+    originalLines?: number;
+    includedLines?: number;
+    lineLimit?: number;
+    curation?: string;
+}
+
+export interface DiagnosticsWithheldEntry {
+    sectionId?: string;
+    entryPath?: string;
+    reason?: string;
+}
+
+export interface DiagnosticsManifest {
+    schemaVersion?: number;
+    // Schema version 2 adds net/fields_dropped counters, log curation fields on
+    // sections and the verification_failed withheld reason.
+    reportId?: string;
+    profile?: DiagnosticsProfile;
+    scope?: string;
+    anonymization?: string;
+    generatedAt?: string;
+    manifestSha256?: string;
+    sections?: DiagnosticsSection[];
+    redactionCounts?: Record<string, number>;
+    withheld?: DiagnosticsWithheldEntry[];
+}
+
+export interface DiagnosticsPreviewSnippet {
+    id?: string;
+    title?: string;
+    content?: string;
+    label?: string;
+    text?: string;
+    truncated?: boolean;
+}
+
+export interface DiagnosticsPreview {
+    jobId?: string;
+    profile?: DiagnosticsProfile;
+    state?: DiagnosticsReportState | string;
+    sizeBytes?: number;
+    fileCount?: number;
+    manifest?: DiagnosticsManifest;
+    snippets?: DiagnosticsPreviewSnippet[];
+    warnings?: string[];
+}
+
+export function normalizeReportStatus(data: unknown): DiagnosticsReportStatus {
+    if (typeof data === 'string') {
+        return { state: data };
+    }
+    if (data !== null && typeof data === 'object') {
+        const record = data as Record<string, unknown>;
+        const state = typeof record.state === 'string' ? record.state : 'UNKNOWN';
+        return {
+            ...(record as object),
+            state,
+            ...(typeof record.jobId === 'string' ? { jobId: record.jobId } : {}),
+            ...(typeof record.profile === 'string' ? { profile: record.profile as DiagnosticsProfile } : {}),
+            ...(typeof record.error === 'string' ? { error: record.error } : {})
+        } as DiagnosticsReportStatus;
+    }
+    return { state: 'UNKNOWN' };
+}
+
+export function diagnosticsErrorKey(
+    error: unknown,
+    fallback: string = 'ADMINCONSOLE.REPORT.ERROR.UNKNOWN'
+): string {
+    if (error instanceof ApiError) {
+        switch (error.status) {
+            case 0:
+                if (error.statusText === 'timeout') {
+                    return 'ADMINCONSOLE.REPORT.ERROR.TIMEOUT';
+                }
+                break;
+            case 400:
+                return 'ADMINCONSOLE.REPORT.ERROR.INVALID';
+            case 401:
+                return 'ADMINCONSOLE.REPORT.ERROR.UNAUTHORIZED';
+            case 404:
+                return 'ADMINCONSOLE.REPORT.ERROR.NOT_FOUND';
+            case 409:
+                return 'ADMINCONSOLE.REPORT.ERROR.CONFLICT';
+            case 503:
+                return 'ADMINCONSOLE.REPORT.ERROR.UNAVAILABLE';
+            default:
+                break;
+        }
+    }
+    return fallback;
+}
+
 export class DiagnosticsService {
     readonly downloadPath = REPORT_DOWNLOAD_PATH;
 
     constructor(
         private readonly api: AdminApiClient,
-        private readonly logger: Logger
+        private readonly logger: Logger,
+        private readonly fileDownload?: FileDownloadService
     ) {}
 
-    startReportGeneration(): Promise<ApiResponse<unknown>> {
-        return this.api.post(REPORT_PATH, {}).catch((error) => {
+    startReportGeneration(profile: DiagnosticsProfile = 'SHORT'): Promise<ApiResponse<DiagnosticsReportStart>> {
+        return this.api.post<DiagnosticsReportStart>(REPORT_PATH, { profile }).catch((error) => {
             this.logger.error('Error creating diagnostics report ', error);
             throw error;
         });
     }
 
-    getReportStatus(): Promise<ApiResponse<string>> {
-        return this.api.get<string>(REPORT_PATH).catch((error) => {
-            this.logger.error('Error getting report status', error);
+    getReportStatus(): Promise<ApiResponse<DiagnosticsReportStatus>> {
+        return this.api.get<DiagnosticsReportStatus | string>(REPORT_PATH)
+            .then((response) => ({
+                ...response,
+                data: normalizeReportStatus(response.data)
+            }))
+            .catch((error) => {
+                this.logger.error('Error getting report status', error);
+                throw error;
+            });
+    }
+
+    getPreview(): Promise<ApiResponse<DiagnosticsPreview>> {
+        return this.api.get<DiagnosticsPreview>(REPORT_PREVIEW_PATH).catch((error) => {
+            this.logger.error('Error getting report preview', error);
+            throw error;
+        });
+    }
+
+    downloadReportUrl(jobId: string): string {
+        return REPORT_DOWNLOAD_PATH + '?jobId=' + encodeURIComponent(jobId);
+    }
+
+    async downloadReport(jobId: string, filename: string = REPORT_DOWNLOAD_FILENAME): Promise<string> {
+        if (!this.fileDownload) {
+            this.logger.error('Error downloading diagnostics report: file download service is not configured');
+            throw new Error('file-download-unavailable');
+        }
+        try {
+            return await this.fileDownload.download(this.downloadReportUrl(jobId), filename, {
+                timeoutMs: REPORT_DOWNLOAD_TIMEOUT
+            });
+        } catch (error) {
+            this.logger.error('Error downloading diagnostics report ', error);
+            throw error;
+        }
+    }
+
+    cancelReport(): Promise<ApiResponse<unknown>> {
+        return this.api.delete(REPORT_PATH).catch((error) => {
+            this.logger.error('Error cancelling diagnostics report ', error);
             throw error;
         });
     }

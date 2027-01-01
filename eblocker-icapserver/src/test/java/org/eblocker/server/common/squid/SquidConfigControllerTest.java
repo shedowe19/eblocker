@@ -23,6 +23,7 @@ import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.Ip4Address;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
+import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.developer.DeveloperDebugSettings;
 import org.eblocker.server.common.network.Ip6PrefixMonitor;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
@@ -510,6 +511,95 @@ public class SquidConfigControllerTest {
         compareToReference(outputConfigFile, "squid-eblocker-ip6.conf");
     }
 
+    @Test
+    public void testWireGuardProviderAclAndTcpOutgoingMark() throws Exception {
+        WireGuardProviderRuntimeState state = new WireGuardProviderRuntimeState();
+        state.setState("CONNECTED");
+        state.setActiveProfileId(3);
+        state.setRoute(7);
+        state.setMarksActive(true);
+        when(dataSource.get(WireGuardProviderRuntimeState.class)).thenReturn(state);
+
+        Device device = new Device();
+        device.setId("dev1");
+        controller.updateWireGuardProviderDevicesAcl(3, Set.of(device));
+        ConfigurableDeviceFilterAcl acl = squidAclMocks.get(VPN_ACL_DIR_PATH + "/wireguard-provider-3.acl");
+        Assertions.assertNotNull(acl);
+        verify(acl).setDevices(Set.of(device));
+        Mockito.clearInvocations(reloadingService);
+        when(acl.update()).thenReturn(true);
+        controller.updateWireGuardProviderDevicesAcl(3, Set.of(device));
+        verify(reloadingService).tellSquidToReloadConfig();
+
+        controller.updateSquidConfig();
+        String config = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertTrue(config.contains(
+                "acl outbound_wgprovider_3 src \"/etc/squid/wireguard-provider-3.acl\""), config);
+        Assertions.assertTrue(config.contains(
+                "tcp_outgoing_mark 0x7 outbound_wgprovider_3 !disabledClients"), config);
+
+        controller.clearWireGuardProviderDevicesAcl(3);
+        state.setMarksActive(false);
+        state.setState("DISABLED");
+        controller.updateSquidConfig();
+        String cleared = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertFalse(cleared.contains("outbound_wgprovider_3"), cleared);
+    }
+
+    @Test
+    public void testWireGuardProviderInstalledAclCleanupAndOrphanRemoval() throws Exception {
+        java.nio.file.Path installed = Files.createTempDirectory("squid-installed-provider-acl");
+        try {
+            controller.setInstalledProviderAclDirectoryPath(installed.toString());
+            java.nio.file.Path acl3 = installed.resolve("wireguard-provider-3.acl");
+            Files.writeString(acl3, "10.0.0.1\n");
+            controller.clearWireGuardProviderDevicesAcl(3);
+            Assertions.assertFalse(Files.exists(acl3));
+
+            WireGuardProviderRuntimeState state = new WireGuardProviderRuntimeState();
+            state.setState("CONNECTED");
+            state.setActiveProfileId(3);
+            state.setRoute(7);
+            state.setMarksActive(true);
+            when(dataSource.get(WireGuardProviderRuntimeState.class)).thenReturn(state);
+            controller.updateSquidConfig();
+            String config = Files.readString(Paths.get(outputConfigFile));
+            Assertions.assertTrue(config.contains("src \"" + installed + "/wireguard-provider-3.acl\""), config);
+            when(dataSource.get(WireGuardProviderRuntimeState.class)).thenReturn(null);
+
+            java.nio.file.Path acl9 = installed.resolve("wireguard-provider-9.acl");
+            Files.writeString(acl9, "10.0.0.2\n");
+            java.nio.file.Path other = installed.resolve("vpn-9.acl");
+            Files.writeString(other, "10.0.0.3\n");
+            Assertions.assertTrue(controller.removeOrphanWireGuardProviderAcls(Set.of(3)));
+            Assertions.assertFalse(Files.exists(acl9));
+            Assertions.assertTrue(Files.exists(other));
+            Files.deleteIfExists(other);
+        } finally {
+            Files.deleteIfExists(installed.resolve("wireguard-provider-3.acl"));
+            Files.deleteIfExists(installed.resolve("wireguard-provider-9.acl"));
+            Files.deleteIfExists(installed);
+        }
+    }
+
+    @Test
+    public void testWireGuardProviderOptionsAbsentWhenInactive() throws Exception {
+        when(dataSource.get(WireGuardProviderRuntimeState.class)).thenReturn(null);
+        controller.updateSquidConfig();
+        String config = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertFalse(config.contains("outbound_wgprovider_"), config);
+
+        WireGuardProviderRuntimeState guardOnly = new WireGuardProviderRuntimeState();
+        guardOnly.setState("STARTING");
+        guardOnly.setActiveProfileId(4);
+        guardOnly.setRoute(8);
+        guardOnly.setMarksActive(false);
+        guardOnly.setGuardActive(true);
+        when(dataSource.get(WireGuardProviderRuntimeState.class)).thenReturn(guardOnly);
+        controller.updateSquidConfig();
+        Assertions.assertFalse(Files.readString(Paths.get(outputConfigFile)).contains("outbound_wgprovider_"));
+    }
+
     private void compareToReference(String file, String reference) {
         String expected = ResourceHandler.load(new SimpleResource(squidTestdata(reference)));
         String result = ResourceHandler.load(new SimpleResource(file));
@@ -518,6 +608,52 @@ public class SquidConfigControllerTest {
 
     private String squidTestdata(String name) {
         return "classpath:test-data/squid/" + name;
+    }
+
+    @Test
+    public void ensureTorClientAclUpToDateForcesReloadAfterUnknownOrFailedReload() {
+        Mockito.when(torClientsAcl.update()).thenReturn(false);
+        Mockito.when(reloadingService.hasPendingReload()).thenReturn(false);
+        Mockito.when(reloadingService.getLastReloadOutcome())
+                .thenReturn(SquidReloadingService.ReloadOutcome.UNKNOWN);
+        Mockito.when(reloadingService.reloadNow()).thenReturn(true);
+        Assertions.assertTrue(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService).reloadNow();
+
+        Mockito.clearInvocations(reloadingService);
+        Mockito.when(reloadingService.getLastReloadOutcome())
+                .thenReturn(SquidReloadingService.ReloadOutcome.FAILED);
+        Mockito.when(reloadingService.reloadNow()).thenReturn(false);
+        Assertions.assertFalse(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService).reloadNow();
+
+        Mockito.clearInvocations(reloadingService);
+        Mockito.when(reloadingService.reloadNow()).thenReturn(true);
+        Assertions.assertTrue(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService).reloadNow();
+
+        Mockito.clearInvocations(reloadingService);
+        Mockito.when(reloadingService.getLastReloadOutcome())
+                .thenReturn(SquidReloadingService.ReloadOutcome.SUCCESS);
+        Assertions.assertTrue(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService, Mockito.never()).reloadNow();
+    }
+
+    @Test
+    public void ensureTorClientAclUpToDateReloadsOnAclChangeOrPendingReload() {
+        Mockito.when(reloadingService.getLastReloadOutcome())
+                .thenReturn(SquidReloadingService.ReloadOutcome.SUCCESS);
+        Mockito.when(torClientsAcl.update()).thenReturn(true);
+        Mockito.when(reloadingService.reloadNow()).thenReturn(true);
+        Assertions.assertTrue(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService).reloadNow();
+
+        Mockito.clearInvocations(reloadingService);
+        Mockito.when(torClientsAcl.update()).thenReturn(false);
+        Mockito.when(reloadingService.hasPendingReload()).thenReturn(true);
+        Mockito.when(reloadingService.reloadNow()).thenReturn(false);
+        Assertions.assertFalse(controller.ensureTorClientAclUpToDate());
+        verify(reloadingService).reloadNow();
     }
 
     private void createController(boolean serverMode) {

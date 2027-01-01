@@ -5,6 +5,7 @@ Before=graphical.target
 After=network-online.target
 After=eblocker-reset.service
 After=redis-server.service
+After=eblocker-coredns.service
 After=arpread.service
 After=arpwrite.service
 Wants=network-online.target
@@ -12,6 +13,10 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=icapd
+# Private runtime directory for the local P4.2 device-analysis event sink
+# (Unix socket and active-run registration file, 0700 icapd:icapd).
+RuntimeDirectory=eblocker-icap
+RuntimeDirectoryMode=0700
 Restart=on-failure
 RestartSec=5s
 TimeoutStartSec=5min
@@ -43,13 +48,14 @@ AmbientCapabilities=
 # list/update state and eBlocker's own tree.
 # Developer Mode helpers additionally need narrow writable directories:
 # /etc/ssh (sshd drop-in, host keys, /etc/ssh/eblocker-developer/authorized_keys),
-# /etc/unbound (developer debug drop-in) and /etc/systemd/system (debug
-# drop-ins and systemctl enable/disable symlinks).
+# /etc/unbound (developer debug drop-in), /etc/systemd/system (debug
+# drop-ins and systemctl enable/disable symlinks) and /etc/wireguard
+# (developer WireGuard Lite server config/keys written by the root helper).
 # /etc itself and /etc/shadow stay read-only: chpasswd/passwd require write
 # access to /etc (/etc/.pwd.lock, temporary /etc/shadow+ rename, /etc/shadow-
 # backup), so developer_root_password and developer_root_lock run those tools
 # in transient systemd-run units outside this sandbox.
-ReadWritePaths=/etc/network /etc/resolv.conf /etc/dhcp /etc/squid /etc/openvpn /etc/sysctl.d /etc/iproute2 /etc/apt/preferences.d /etc/tor /etc/timezone /etc/rc0.d /etc/rc1.d /etc/rc2.d /etc/rc3.d /etc/rc4.d /etc/rc5.d /etc/rc6.d /etc/rcS.d /etc/ssh /etc/unbound /etc/systemd/system /opt/eblocker-icap /var/lib /var/log /var/cache/eblocker-icap /var/cache/certvalidator /var/cache/apt /run
+ReadWritePaths=/etc/network /etc/resolv.conf /etc/dhcp /etc/squid /etc/openvpn /etc/wireguard /etc/sysctl.d /etc/iproute2 /etc/apt/preferences.d /etc/tor /etc/timezone /etc/rc0.d /etc/rc1.d /etc/rc2.d /etc/rc3.d /etc/rc4.d /etc/rc5.d /etc/rc6.d /etc/rcS.d /etc/ssh /etc/unbound /etc/systemd/system /opt/eblocker-icap /var/lib /var/log /var/cache/eblocker-icap /var/cache/certvalidator /var/cache/apt /run
 
 [Install]
 WantedBy=multi-user.target

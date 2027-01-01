@@ -76,6 +76,7 @@ public class DeveloperModeService {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Object lock = new Object();
     private final List<Runnable> teardownListeners = new CopyOnWriteArrayList<>();
+    private final List<Runnable> activationListeners = new CopyOnWriteArrayList<>();
 
     private boolean active;
     private Long activatedAt;
@@ -141,6 +142,12 @@ public class DeveloperModeService {
         }
     }
 
+    public void addActivationListener(Runnable listener) {
+        if (listener != null) {
+            activationListeners.add(listener);
+        }
+    }
+
     public DeveloperModeStatus getStatus() {
         synchronized (lock) {
             return buildStatus();
@@ -164,7 +171,18 @@ public class DeveloperModeService {
             active = true;
         }
         applyPersistedDebug();
+        runActivationListeners();
         return getStatus();
+    }
+
+    private void runActivationListeners() {
+        for (Runnable listener : activationListeners) {
+            try {
+                listener.run();
+            } catch (RuntimeException e) {
+                log.warn("Developer Mode activation listener failed: {}", e.getClass().getSimpleName());
+            }
+        }
     }
 
     public DeveloperModeStatus deactivate() {

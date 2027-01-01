@@ -113,6 +113,7 @@ export interface DeviceData {
     messageShowAlert?: boolean;
     useAnonymizationService?: boolean;
     routeThroughTor?: boolean;
+    torStrictMode?: boolean;
     vpnPending?: boolean;
     vpnIsActuallyUp?: boolean;
     lastSeen?: number;

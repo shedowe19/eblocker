@@ -130,6 +130,21 @@ jobs:
           bash tests/ci/test-developer-scripts.sh
           bash tests/ci/test-apply-network-configuration.sh
 
+      - name: Test tor-probe helper watchdog ownership
+        shell: bash
+        run: sudo bash tests/ci/test-tor-probe-watchdog.sh
+
+      - name: Test tor-probe helper probe ingress firewall
+        shell: bash
+        run: sudo bash tests/ci/test-tor-probe-ingress.sh
+
+      - name: Test updater scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tests/updater/test-install-eblocker-updates.sh
+          bash tests/updater/test-quiet-network.sh
+
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the
       # local Maven repository. No GitHub Packages credentials are needed.
@@ -145,6 +160,36 @@ jobs:
           mvn -B -ntp verify 2>&1 | tee /tmp/ci-reports/mvn-verify.log || status=$?
           printf '%s\n' "$status" > /tmp/ci-reports/mvn-verify.exit
           exit "$status"
+
+      - name: Verify diagnostics anonymization fixtures with independent scanner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ci-reports
+          python3 -B -m unittest discover -s tools/diagnostics-anonymization-scan -p 'test_*.py'
+          status=0
+          mvn -B -ntp -pl eblocker-icapserver \
+            -Dtest=DiagnosticsAnonymizationProfileTest \
+            -Ddiagnostics.export.dir=target/diagnostics-anonymization \
+            test 2>&1 | tee /tmp/ci-reports/mvn-diagnostics-anonymization.log || status=$?
+          if [ "$status" -ne 0 ]; then
+            printf '%s\n' "$status" > /tmp/ci-reports/mvn-diagnostics-anonymization.exit
+            exit "$status"
+          fi
+          python3 -B tools/diagnostics-anonymization-scan/scan_archive.py \
+            --rules tools/diagnostics-anonymization-scan/rules.json \
+            --export-dir eblocker-icapserver/target/diagnostics-anonymization \
+            --report-dir eblocker-icapserver/target/diagnostics-anonymization/scan
+
+      - name: Upload diagnostics anonymization scan report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: diagnostics-anonymization-scan
+          path: |
+            eblocker-icapserver/target/diagnostics-anonymization/scan/scan-report.json
+            eblocker-icapserver/target/diagnostics-anonymization/scan/scan-report.md
+          if-no-files-found: warn
 
       - name: Verify eblocker-icapserver package contains TLS forwarder and QUIC proxy
         shell: bash
@@ -167,7 +212,9 @@ jobs:
             opt/eblocker-icap/scripts/developer_shadow_lock \
             opt/eblocker-icap/scripts/developer-signing-public.pem \
             lib/tmpfiles.d/eblocker-developer.conf \
-            opt/eblocker-icap/developer/; do
+            opt/eblocker-icap/developer/ \
+            etc/default/eblocker-updater \
+            opt/eblocker-icap/scripts/updates-start-automatic; do
             grep -qE " \\./${path}$" <<< "$contents" || { echo "::error::missing /${path} in ${deb}"; exit 1; }
           done
           grep -qE '^-rw-r--r-- root/root .* \./opt/eblocker-icap/scripts/developer-signing-public\.pem$' <<< "$contents" \
@@ -176,6 +223,13 @@ jobs:
             || { echo "::error::/opt/eblocker-icap/developer must be 0700 icapd:icapd in ${deb}"; exit 1; }
           grep -qE '^-rw-r--r-- root/root .* \./lib/tmpfiles\.d/eblocker-developer\.conf$' <<< "$contents" \
             || { echo "::error::/lib/tmpfiles.d/eblocker-developer.conf must be 0644 root:root in ${deb}"; exit 1; }
+          grep -qE '^-rw-r--r-- root/root .* \./etc/default/eblocker-updater$' <<< "$contents" \
+            || { echo "::error::/etc/default/eblocker-updater must be 0644 root:root in ${deb}"; exit 1; }
+          control_dir="$(mktemp -d)"
+          trap 'rm -rf "$control_dir"' EXIT
+          dpkg-deb -e "$deb" "$control_dir"
+          grep -Eq '^\.?/?etc/default/eblocker-updater$' "$control_dir/conffiles" \
+            || { echo "::error::/etc/default/eblocker-updater missing from conffiles in ${deb}"; cat "$control_dir/conffiles" || true; exit 1; }
 
       - name: Compile eblocker-lists against the current icapserver
         run: |

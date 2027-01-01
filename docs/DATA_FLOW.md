@@ -816,18 +816,41 @@ under `/opt/eblocker-icap/mnt` or downloaded by admin. See
 
 ### Diagnostics bundle
 
-See [RUNBOOK.md §7](RUNBOOK.md#7-diagnostics-bundle) for the full file list.
-It is generated locally on admin request and downloaded by the admin; there
-is no automatic upload in this repository. It includes device/network
-inventory, firewall rules, logs, event history, registration status, Tor/
-anonymization settings, and `/etc/eblocker-device.properties`.
+See [RUNBOOK.md §7](RUNBOOK.md#7-diagnostics-bundle) for the full file list
+and API. Reports are generated locally on admin request into a
+profile-selected archive (`SHORT` default, `SUPPORT`, `DETAIL`), previewed
+server-side before an explicit one-time download, and never uploaded from
+this repository. `SHORT` contains only safe aggregate summaries and the
+no-PII entries; `SUPPORT` contains redacted structured sections, consistent
+pseudonym tokens (IPv4/IPv6 subnet-grouped as `net-N-host-M`, roles
+`client-1`/`gw-1`/`dns-1`), curated redacted log excerpts (at most 500 lines
+per file) and withholds unclassified/sysstat/key-material entries; unknown or
+unverified sections fail closed (`unclassified`, `verification_failed`).
+`DETAIL` contains raw device/network inventory, firewall rules, logs, event
+history, registration status, Tor/anonymization settings and
+`/etc/eblocker-device.properties`. `SecretGuard` removes credentials,
+tokens, private keys and the system token from every profile including
+`DETAIL`, and key-material entries are withheld in all profiles. The
+in-memory token registry is dropped after the job and never written to the
+archive, manifest, README or logs. The #103 verification harness
+(`DiagnosticsAnonymizationProfileTest` + `tools/diagnostics-anonymization-scan/`)
+generates synthetic `EBMARK` fixtures, runs the real service per profile and
+scans extracted archives/preview dumps with an independent stdlib-only Python
+scanner and an in-JVM mirror sharing `rules.json`; CI runs it after Maven and
+uploads the JSON/Markdown scan report. `SHORT`/`SUPPORT` and previews must
+contain zero markers/secrets; `DETAIL` is raw by design but must contain zero
+secrets/key-material entries, and its generated metadata (`README.txt`,
+`manifest.json`, no-PII entries) and entry names are still marker-scanned
+(details in RUNBOOK §7).
 
 ## 11. Not present (verified absence in this repo)
 
 * No analytics, crash-reporting, or telemetry SDKs in `eblocker-icapserver`
   or `eblocker-ui` `package.json`.
 * No automatic upload of logs or diagnostics; `DiagnosticsReportService`
-  only writes the ZIP to `tmpDir` for authenticated download.
+  only writes the profile-selected ZIP to a short-lived job directory under
+  `tmpDir` for authenticated preview/download (deleted after download,
+  cancel, 15-minute expiry or next start).
 * No third-party ad/tracking scripts in the UI; external requests are
   limited to links clicked by the user and the connection tests/control
   bar assets described above.

@@ -151,6 +151,59 @@ function makeDeveloperStub(overrides: Record<string, any> = {}) {
             data: name + '. 60 IN ' + type + ' 192.0.2.1'
         })),
         getSystemInfo: vi.fn(async () => ({ data: SYSTEM_INFO })),
+        getWireGuardStatus: vi.fn(async () => ({
+            data: {
+                mode: 'AUS',
+                enabled: false,
+                runtime: { iface: 'wg0', service: 'inactive', wg: 'down', peers: 0, peerTelemetry: [] },
+                serverPublicKey: null,
+                peerCount: 0,
+                lastError: null,
+                ipv6: { featureEnabled: false, globalAddressPresent: false, forwardingEnabled: false, natAvailable: false, leakWarning: false },
+                capabilities: { routingApi: false, ipv6Tunnel: false, dnsPush: false, phase: 1 }
+            }
+        })),
+        setWireGuardMode: vi.fn(async (mode: string) => ({
+            data: {
+                mode,
+                enabled: mode === 'LITE',
+                runtime: { iface: 'wg0', service: mode === 'LITE' ? 'active' : 'inactive', wg: mode === 'LITE' ? 'up' : 'down', peers: 0, peerTelemetry: [] },
+                serverPublicKey: null,
+                peerCount: 0,
+                lastError: null,
+                ipv6: { featureEnabled: false, globalAddressPresent: false, forwardingEnabled: false, natAvailable: false, leakWarning: false },
+                capabilities: { routingApi: false, ipv6Tunnel: false, dnsPush: false, phase: 1 }
+            }
+        })),
+        getWireGuardPreflight: vi.fn(async (targetMode: string) => ({
+            data: { targetMode, currentMode: 'AUS', passed: true, blocked: false, requiresConfirmation: false, warnings: 0, checks: [] }
+        })),
+        getWireGuardEndpoint: vi.fn(async () => ({ data: { type: 'FIXED_IP', host: '' } })),
+        setWireGuardEndpoint: vi.fn(async (config: any) => ({ data: config })),
+        getWireGuardPeers: vi.fn(async () => ({ data: [] as any[] })),
+        createWireGuardPeer: vi.fn(async (name: string) => ({
+            data: { id: 1, name, publicKey: 'peer-public-key', allowedIp: '10.13.13.2/32', allowLanAccess: false }
+        })),
+        deleteWireGuardPeer: vi.fn(async () => ({ data: true })),
+        setWireGuardPeerLanAccess: vi.fn(async (id: number, allowLanAccess: boolean) => ({
+            data: { id, name: 'peer', publicKey: 'peer-public-key', allowedIp: '10.13.13.2/32', allowLanAccess }
+        })),
+        getWireGuardClientConfig: vi.fn(async (peerId: number) => ({
+            data: { peerId, configuration: '[Interface]\nPrivateKey = synthetic-test-key\n' }
+        })),
+        getWireGuardPeerQrCode: vi.fn(async () => new Blob(['png-bytes'], { type: 'image/png' })),
+        resetWireGuard: vi.fn(async () => ({
+            data: {
+                mode: 'AUS',
+                enabled: false,
+                runtime: { iface: 'wg0', service: 'inactive', wg: 'down', peers: 0, peerTelemetry: [] },
+                serverPublicKey: null,
+                peerCount: 0,
+                lastError: null,
+                ipv6: { featureEnabled: false, globalAddressPresent: false, forwardingEnabled: false, natAvailable: false, leakWarning: false },
+                capabilities: { routingApi: false, ipv6Tunnel: false, dnsPush: false, phase: 1 }
+            }
+        })),
         clearError: vi.fn(),
         isActive: () => state.active === true,
         ...overrides
@@ -465,7 +518,7 @@ describe('Developer validation and formatting helpers', () => {
 });
 
 describe('DeveloperPage tabs and Access tab', () => {
-    it('renders all five tabs and mounts the selected tab panel', async () => {
+    it('renders all seven tabs and mounts the selected tab panel', async () => {
         const developer = makeDeveloperStub();
         const { ctx } = makeSettingsContext(developer);
         wrapper = mountPage(ctx);
@@ -473,7 +526,7 @@ describe('DeveloperPage tabs and Access tab', () => {
 
         const tabs = wrapper.findAll('[role="tab"]');
         expect(tabs.map((tab) => tab.text().trim())).toEqual([
-            'Access', 'Logs & Debug', 'Services', 'Certificates', 'Tools'
+            'Access', 'Logs & Debug', 'Services', 'Certificates', 'Tools', 'WireGuard', 'Statistics'
         ]);
         expect(wrapper.find('.settings-developer-view').exists()).toBe(true);
         expect(wrapper.find('.settings-developer-access').exists()).toBe(true);
@@ -498,6 +551,12 @@ describe('DeveloperPage tabs and Access tab', () => {
         await clickTab(wrapper, 'Tools');
         expect(wrapper.find('.settings-developer-tools').exists()).toBe(true);
         expect(developer.getSystemInfo).toHaveBeenCalled();
+
+        await clickTab(wrapper, 'WireGuard');
+        expect(wrapper.find('.settings-developer-wireguard').exists()).toBe(true);
+        expect(wrapper.find('#developer-panel-wireguard').attributes('role')).toBe('tabpanel');
+        expect(developer.getWireGuardStatus).toHaveBeenCalled();
+        expect(developer.getWireGuardPreflight).toHaveBeenCalledWith('LITE');
 
         await clickTab(wrapper, 'Access');
         expect(wrapper.find('.settings-developer-access').exists()).toBe(true);
@@ -1302,7 +1361,7 @@ describe('DeveloperPage localization', () => {
         await settle();
 
         expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text().trim()))
-            .toEqual(['Zugriff', 'Protokolle & Debug', 'Dienste', 'Zertifikate', 'Werkzeuge']);
+            .toEqual(['Zugriff', 'Protokolle & Debug', 'Dienste', 'Zertifikate', 'Werkzeuge', 'WireGuard', 'Statistik']);
         expect(wrapper.get('.settings-developer-access').text()).toContain('Root-Passwort');
         expect(wrapper.get('.settings-developer-access').text()).toContain('SSH-Zugriff');
     });

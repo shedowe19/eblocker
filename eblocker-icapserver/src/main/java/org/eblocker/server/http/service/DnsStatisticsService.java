@@ -21,6 +21,7 @@ import com.google.common.collect.TreeMultiset;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
+import org.eblocker.server.common.data.dns.DnsCacheBins;
 import org.eblocker.server.common.data.dns.DnsDataSource;
 import org.eblocker.server.common.data.dns.DnsRating;
 import org.eblocker.server.common.data.dns.DnsReliabilityRating;
@@ -81,6 +82,16 @@ public class DnsStatisticsService {
     public Map<String, String> getCacheStats() {
         Map<String, String> stats = dnsDataSource.getCacheStats();
         return stats != null ? stats : java.util.Collections.emptyMap();
+    }
+
+    public DnsCacheBins getCacheBins() {
+        try {
+            DnsCacheBins bins = dnsDataSource.getCacheStatsBins();
+            return bins != null ? bins : DnsCacheBins.ok(java.util.Collections.emptyList());
+        } catch (RuntimeException e) {
+            log.warn("Could not read DNS cache time bins: {}", e.getClass().getSimpleName());
+            return DnsCacheBins.failed();
+        }
     }
 
     public ResolverStats getResolverStatistics(String resolver, Instant start) {

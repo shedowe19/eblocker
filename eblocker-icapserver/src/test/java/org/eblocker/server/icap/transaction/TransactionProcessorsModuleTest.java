@@ -16,6 +16,26 @@
  */
 package org.eblocker.server.icap.transaction;
 
+import org.eblocker.server.icap.transaction.processor.AdBlockerProcessor;
+import org.eblocker.server.icap.transaction.processor.BpjmFilterProcessor;
+import org.eblocker.server.icap.transaction.processor.CustomDomainFilterWhitelistProcessor;
+import org.eblocker.server.icap.transaction.processor.EBlockerFilterProcessor;
+import org.eblocker.server.icap.transaction.processor.FinalizeProcessor;
+import org.eblocker.server.icap.transaction.processor.ForwardDecisionProcessor;
+import org.eblocker.server.icap.transaction.processor.IgnoreEBlockerProcessor;
+import org.eblocker.server.icap.transaction.processor.MalwareFilterProcessor;
+import org.eblocker.server.icap.transaction.processor.MalwarePatternFilterProcessor;
+import org.eblocker.server.icap.transaction.processor.PatternFilterStatisticsProcessor;
+import org.eblocker.server.icap.transaction.processor.RedirectFromSetupPageProcessor;
+import org.eblocker.server.icap.transaction.processor.ReferrerRemoveProcessor;
+import org.eblocker.server.icap.transaction.processor.RemoveTrackingParametersProcessor;
+import org.eblocker.server.icap.transaction.processor.SessionProcessor;
+import org.eblocker.server.icap.transaction.processor.SetBaseUrlProcessor;
+import org.eblocker.server.icap.transaction.processor.SetDntHeaderProcessor;
+import org.eblocker.server.icap.transaction.processor.SuccessfulSSLDetector;
+import org.eblocker.server.icap.transaction.processor.TemporaryExceptionProcessor;
+import org.eblocker.server.icap.transaction.processor.TrackingBlockerProcessor;
+import org.eblocker.server.icap.transaction.processor.UserAgentSpoofProcessor;
 import org.eblocker.server.icap.transaction.processor.CaptivePortalCheckProcessor;
 import org.eblocker.server.icap.transaction.processor.CompressProcessor;
 import org.eblocker.server.icap.transaction.processor.DecompressProcessor;
@@ -103,12 +123,59 @@ class TransactionProcessorsModuleTest {
         List<TransactionProcessor> processors = module.getRequestProcessors(
                 null, null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, upstreamTlsForwarder, null, null, null,
-                httpsShieldRequest, mediaAdblockRequest);
+                httpsShieldRequest, mediaAdblockRequest, null);
 
         assertTrue(processors.indexOf(httpsShieldRequest) >= 0);
         assertTrue(processors.indexOf(httpsShieldRequest) < processors.indexOf(upstreamTlsForwarder));
         assertTrue(processors.indexOf(httpsShieldRequest) < processors.indexOf(mediaAdblockRequest));
         assertTrue(processors.indexOf(mediaAdblockRequest) < processors.indexOf(upstreamTlsForwarder));
+    }
+
+    @Test
+    void temporaryExceptionRunsAfterMalwareBpjmAndBeforePatternHttpsAndForwardLayers() {
+        AdBlockerProcessor adBlocker = Mockito.mock(AdBlockerProcessor.class);
+        BpjmFilterProcessor bpjm = Mockito.mock(BpjmFilterProcessor.class);
+        CustomDomainFilterWhitelistProcessor whitelist = Mockito.mock(CustomDomainFilterWhitelistProcessor.class);
+        EBlockerFilterProcessor eBlocker = Mockito.mock(EBlockerFilterProcessor.class);
+        FinalizeProcessor finalize = Mockito.mock(FinalizeProcessor.class);
+        ForwardDecisionProcessor forward = Mockito.mock(ForwardDecisionProcessor.class);
+        IgnoreEBlockerProcessor ignore = Mockito.mock(IgnoreEBlockerProcessor.class);
+        MalwareFilterProcessor malware = Mockito.mock(MalwareFilterProcessor.class);
+        MalwarePatternFilterProcessor malwarePattern = Mockito.mock(MalwarePatternFilterProcessor.class);
+        PageContextProcessor pageContext = Mockito.mock(PageContextProcessor.class);
+        PatternFilterStatisticsProcessor patternStats = Mockito.mock(PatternFilterStatisticsProcessor.class);
+        RedirectFromSetupPageProcessor redirectSetup = Mockito.mock(RedirectFromSetupPageProcessor.class);
+        ReferrerRemoveProcessor referrer = Mockito.mock(ReferrerRemoveProcessor.class);
+        RemoveTrackingParametersProcessor removeTracking = Mockito.mock(RemoveTrackingParametersProcessor.class);
+        SessionProcessor session = Mockito.mock(SessionProcessor.class);
+        SetBaseUrlProcessor setBaseUrl = Mockito.mock(SetBaseUrlProcessor.class);
+        SetDntHeaderProcessor setDnt = Mockito.mock(SetDntHeaderProcessor.class);
+        TrackingBlockerProcessor tracking = Mockito.mock(TrackingBlockerProcessor.class);
+        UpstreamTlsForwarderProcessor tlsForwarder = Mockito.mock(UpstreamTlsForwarderProcessor.class);
+        UserAgentSpoofProcessor userAgent = Mockito.mock(UserAgentSpoofProcessor.class);
+        SuccessfulSSLDetector sslDetector = Mockito.mock(SuccessfulSSLDetector.class);
+        CaptivePortalCheckProcessor captivePortal = Mockito.mock(CaptivePortalCheckProcessor.class);
+        HttpsShieldRequestProcessor httpsShield = Mockito.mock(HttpsShieldRequestProcessor.class);
+        HttpsShieldMediaAdblockRequestProcessor mediaAdblock = Mockito.mock(HttpsShieldMediaAdblockRequestProcessor.class);
+        TemporaryExceptionProcessor temporaryException = Mockito.mock(TemporaryExceptionProcessor.class);
+
+        List<TransactionProcessor> processors = module.getRequestProcessors(
+                adBlocker, bpjm, whitelist, eBlocker, finalize, forward, ignore, malware, malwarePattern,
+                pageContext, patternStats, redirectSetup, referrer, removeTracking, session, setBaseUrl,
+                setDnt, tracking, tlsForwarder, userAgent, sslDetector, captivePortal, httpsShield,
+                mediaAdblock, temporaryException);
+
+        int exceptionIndex = processors.indexOf(temporaryException);
+        assertTrue(exceptionIndex >= 0);
+        assertTrue(processors.indexOf(bpjm) < exceptionIndex);
+        assertTrue(processors.indexOf(malware) < exceptionIndex);
+        assertTrue(processors.indexOf(malwarePattern) < exceptionIndex);
+        assertTrue(exceptionIndex < processors.indexOf(forward));
+        assertTrue(exceptionIndex < processors.indexOf(eBlocker));
+        assertTrue(exceptionIndex < processors.indexOf(adBlocker));
+        assertTrue(exceptionIndex < processors.indexOf(tracking));
+        assertTrue(exceptionIndex < processors.indexOf(httpsShield));
+        assertTrue(exceptionIndex < processors.indexOf(tlsForwarder));
     }
 
     @Test

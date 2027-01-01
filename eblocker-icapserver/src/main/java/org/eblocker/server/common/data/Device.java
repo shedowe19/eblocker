@@ -39,6 +39,7 @@ public class Device extends ModelObject {
     private boolean paused = false;
     private boolean useAnonymizationService;
     private boolean routeThroughTor = false;
+    private boolean torStrictMode = false;
     private Integer useVPNProfileID;
     private FilterMode filterMode = FilterMode.AUTOMATIC;
     private boolean filterAdsEnabled = true;
@@ -86,6 +87,11 @@ public class Device extends ModelObject {
     private boolean controlBarAutoMode = true;
     private boolean mobileState = true;
     private boolean mobilePrivateNetworkAccess;
+    /**
+     * Independent WireGuard server peer authorization grant for this device.
+     * Defaults to false for old data; generic enabled/paused state is orthogonal.
+     */
+    private boolean wireGuardEnabled;
     private Instant lastSeen;
 
     public Device() {
@@ -255,6 +261,18 @@ public class Device extends ModelObject {
 
     public void setRouteThroughTor(boolean useTor) {
         this.routeThroughTor = useTor;
+    }
+
+    /**
+     * Per-device fail-closed strict Tor mode opt-in. Meaningful only while
+     * the device is enabled and routed through Tor.
+     */
+    public boolean isTorStrictMode() {
+        return torStrictMode;
+    }
+
+    public void setTorStrictMode(boolean torStrictMode) {
+        this.torStrictMode = torStrictMode;
     }
 
     public FilterMode getFilterMode() {
@@ -503,6 +521,14 @@ public class Device extends ModelObject {
 
     public void setMobilePrivateNetworkAccess(boolean mobilePrivateNetworkAccess) {
         this.mobilePrivateNetworkAccess = mobilePrivateNetworkAccess;
+    }
+
+    public boolean isWireGuardEnabled() {
+        return wireGuardEnabled;
+    }
+
+    public void setWireGuardEnabled(boolean wireGuardEnabled) {
+        this.wireGuardEnabled = wireGuardEnabled;
     }
 
     public boolean isDomainRecordingEnabled() {

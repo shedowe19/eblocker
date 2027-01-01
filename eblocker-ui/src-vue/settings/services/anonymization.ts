@@ -19,9 +19,20 @@ import type { NotificationStore } from '../../shared/notifications/NotificationS
 import type { AdminApiClient } from './AdminApi';
 import type { FileDownloadService } from './FileDownloadService';
 import type { Logger } from '../logger';
-import type { TorCountry, VpnHomeStatus, VpnProfile } from '../types';
+import type { DeviceData, TorCountry, VpnHomeStatus, VpnProfile } from '../types';
+import type { TorStatusStrictModeDto } from './torStatus';
 
 const TOR_PATH = '/api/adminconsole/tor';
+
+export interface TorStrictModeSetRequest {
+    enabled: boolean;
+    confirm?: boolean;
+}
+
+export interface TorStrictModeSetResponse {
+    device?: DeviceData;
+    strictMode?: TorStatusStrictModeDto;
+}
 
 export class TorService {
     constructor(
@@ -47,6 +58,16 @@ export class TorService {
 
     setDeviceConfig(config: Record<string, unknown>, deviceId: string | number | undefined): Promise<ApiResponse<unknown>> {
         return this.api.put(TOR_PATH + '/config/' + deviceId, config);
+    }
+
+    setStrictMode(deviceId: string | number | undefined, request: TorStrictModeSetRequest): Promise<ApiResponse<TorStrictModeSetResponse>> {
+        const body: TorStrictModeSetRequest = request.enabled
+            ? (request.confirm === true ? { enabled: true, confirm: true } : { enabled: true })
+            : { enabled: false };
+        return this.api.put<TorStrictModeSetResponse>(TOR_PATH + '/strict/' + deviceId, body).catch((error) => {
+            this.logger.warn('Unable to update strict Tor mode', error);
+            throw error;
+        });
     }
 
     getShowWarnings(): Promise<ApiResponse<boolean>> {

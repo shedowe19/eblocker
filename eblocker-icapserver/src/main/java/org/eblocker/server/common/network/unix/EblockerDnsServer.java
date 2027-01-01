@@ -37,6 +37,9 @@ import org.eblocker.server.common.data.dns.NameServer;
 import org.eblocker.server.common.data.dns.ResolverConfig;
 import org.eblocker.server.common.data.dns.SecureDnsConfig;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
+import org.eblocker.server.common.data.wireguard.Ipv6Cidr;
+import org.eblocker.server.common.data.wireguard.WireGuardIpv6Addressing;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.exceptions.EblockerException;
 import org.eblocker.server.common.network.DhcpBindListener;
 import org.eblocker.server.common.network.DhcpUtils;
@@ -49,6 +52,7 @@ import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.DeviceService.DeviceChangeListener;
+import org.eblocker.server.http.service.WireGuardAuthorizedRuntimePeerSelector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,6 +91,8 @@ public class EblockerDnsServer {
     static final String RESOLVER_DOH = "doh";
     static final String RESOLVER_TOR = "tor";
     private static final String RESOLVER_VPN_PREFIX = "vpn-";
+    static final String RESOLVER_WG_PROVIDER_PREFIX = "wgprovider-";
+    private static final String RESOLVER_WG_PROVIDER_V6_SUFFIX = "-v6";
 
     private static final String RESOLVER_MODE_DEFAULT = "default";
     private static final String RESOLVER_MODE_ROUND_ROBIN = "round_robin";
@@ -128,6 +134,9 @@ public class EblockerDnsServer {
     private List<String> dhcpLeaseNameServers = Collections.emptyList();
     private List<String> routerAdvertisedNameServers = Collections.emptyList();
     private EblockerDnsServerState state;
+    private Set<IpAddress> baseFilteredPeers;
+    private Set<IpAddress> baseFilteredDefaultAllow;
+    private WireGuardAuthorizedRuntimePeerSelector wireGuardPeerSelector;
 
     @Inject
     public EblockerDnsServer(@Named("dns.server.channel.command.flush") String flushCommand,
@@ -166,6 +175,11 @@ public class EblockerDnsServer {
         this.networkInterface = networkInterface;
         this.pubSubService = pubSubService;
         this.routerAdvertisementCache = routerAdvertisementCache;
+    }
+
+    @Inject(optional = true)
+    public void setWireGuardPeerSelector(WireGuardAuthorizedRuntimePeerSelector wireGuardPeerSelector) {
+        this.wireGuardPeerSelector = wireGuardPeerSelector;
     }
 
     @SubSystemInit
@@ -646,9 +660,32 @@ public class EblockerDnsServer {
         }
     }
 
-    public void setFilteredPeers(Set<IpAddress> peerIps, Set<IpAddress> peerDefaultAllowIps) {
-        Set<String> peers = mapIpAddressesToStrings(peerIps);
-        Set<String> peersDefaultAllow = mapIpAddressesToStrings(peerDefaultAllowIps);
+    public synchronized void setFilteredPeers(Set<IpAddress> peerIps, Set<IpAddress> peerDefaultAllowIps) {
+        Set<IpAddress> safePeerIps = peerIps == null ? Collections.emptySet() : new HashSet<>(peerIps);
+        Set<IpAddress> safeDefaultAllow = peerDefaultAllowIps == null
+                ? Collections.emptySet() : new HashSet<>(peerDefaultAllowIps);
+        baseFilteredPeers = safePeerIps;
+        baseFilteredDefaultAllow = safeDefaultAllow;
+        applyFilteredPeersWithWireGuard(safePeerIps, safeDefaultAllow);
+    }
+
+    /**
+     * Recomputes the WireGuard peer IP mapping for per-device resolvers and
+     * filtered peers. Called whenever persisted peers or the runtime mode
+     * change.
+     */
+    public synchronized void refreshWireGuardDnsState() {
+        updateResolverByIpMapping();
+        if (baseFilteredPeers != null && baseFilteredDefaultAllow != null) {
+            applyFilteredPeersWithWireGuard(baseFilteredPeers, baseFilteredDefaultAllow);
+        }
+    }
+
+    private void applyFilteredPeersWithWireGuard(Set<IpAddress> parentalDeviceIps,
+                                                 Set<IpAddress> defaultAllowDeviceIps) {
+        Set<String> peers = mapIpAddressesToStrings(parentalDeviceIps);
+        Set<String> peersDefaultAllow = mapIpAddressesToStrings(defaultAllowDeviceIps);
+        augmentFilteredPeersWithWireGuard(peers, peersDefaultAllow);
 
         DnsServerConfig config = getConfig();
         if (!peers.equals(config.getFilteredPeers()) || !(peersDefaultAllow.equals(config.getFilteredPeersDefaultAllow()))) {
@@ -656,6 +693,90 @@ public class EblockerDnsServer {
             config.setFilteredPeerDefaultAllow(peersDefaultAllow);
             saveConfig(config);
         }
+    }
+
+    private void augmentFilteredPeersWithWireGuard(Set<String> filteredPeers,
+                                                   Set<String> filteredPeersDefaultAllow) {
+        // Peer addresses are only mapped while the WireGuard server runtime is
+        // active. When AUS/stopped/teardown the persisted DNS config must not
+        // keep stale tunnel-IP mappings.
+        if (dataSource == null || !dataSource.getWireGuardServerState()) {
+            return;
+        }
+        for (WireGuardPeer peer : authorizedWireGuardPeers()) {
+            List<String> addresses = wireGuardPeerAddresses(peer);
+            if (addresses.isEmpty()) {
+                continue;
+            }
+            String deviceId = WireGuardAuthorizedRuntimePeerSelector.normalizeDeviceId(peer.getDeviceId());
+            if (deviceId == null) {
+                // Unbound legacy/admin peers use the default filtered peer set
+                // so tunnel DNS stays subject to default domain filtering.
+                filteredPeersDefaultAllow.addAll(addresses);
+                continue;
+            }
+            Device device = deviceService.getDeviceById(deviceId);
+            if (device == null) {
+                // Missing bound device fails closed: never fall back to the
+                // unbound default peer set for a dangling binding.
+                continue;
+            }
+            Set<String> deviceIps = device.getIpAddresses().stream()
+                    .map(IpAddress::toString)
+                    .collect(Collectors.toSet());
+            if (deviceIps.stream().anyMatch(filteredPeers::contains)) {
+                filteredPeers.addAll(addresses);
+            } else if (deviceIps.stream().anyMatch(filteredPeersDefaultAllow::contains)) {
+                filteredPeersDefaultAllow.addAll(addresses);
+            } else {
+                // Bound device with no explicit filter mapping yet: default
+                // fallback keeps tunnel DNS filtered rather than unmapped.
+                filteredPeersDefaultAllow.addAll(addresses);
+            }
+        }
+    }
+
+    private List<WireGuardPeer> authorizedWireGuardPeers() {
+        List<WireGuardPeer> peers = dataSource.getAll(WireGuardPeer.class);
+        if (peers == null || peers.isEmpty()) {
+            return Collections.emptyList();
+        }
+        if (wireGuardPeerSelector == null) {
+            return peers;
+        }
+        return wireGuardPeerSelector.select(peers);
+    }
+
+    private List<String> wireGuardPeerAddresses(WireGuardPeer peer) {
+        List<String> addresses = new ArrayList<>();
+        if (peer == null) {
+            return addresses;
+        }
+        String allowedIp = peer.getAllowedIp() == null ? null : peer.getAllowedIp().trim();
+        int host = WireGuardIpv6Addressing.ipv4PeerHost(allowedIp);
+        if (host < 0) {
+            return addresses;
+        }
+        addresses.add(allowedIp.substring(0, allowedIp.length() - "/32".length()));
+        String allowedIp6 = peer.getAllowedIp6() == null ? null : peer.getAllowedIp6().trim();
+        if (allowedIp6 != null && dataSource != null && dataSource.getWireGuardIpv6State()) {
+            try {
+                String serverUla = dataSource.getWireGuardIpv6Prefix();
+                if (serverUla == null || serverUla.trim().isEmpty()) {
+                    return addresses;
+                }
+                String ula = WireGuardIpv6Addressing.canonicalUlaPrefix(serverUla.trim());
+                if (WireGuardIpv6Addressing.isPeerIpv6ForIpv4(allowedIp6, ula, allowedIp)) {
+                    Ipv6Cidr cidr = Ipv6Cidr.parse(allowedIp6);
+                    if (cidr.getPrefixLength() == 128) {
+                        addresses.add(cidr.getNetworkAddress());
+                    }
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Invalid stored peer/ULA addresses are not registered for DNS mapping.
+            }
+        }
+        return addresses;
     }
 
     public void flushCache() {
@@ -684,6 +805,146 @@ public class EblockerDnsServer {
         setClientResolverConfig(device, RESOLVER_VPN_PREFIX + id);
     }
 
+    /**
+     * Registers the outgoing WireGuard provider resolvers
+     * {@code wgprovider-<id>} (IPv4 DNS servers, or IPv6 when only IPv6
+     * servers exist) and {@code wgprovider-<id>-v6} (IPv6 DNS servers when
+     * mixed dual-stack lists are configured). CoreDNS does not evaluate
+     * ResolverConfig bind_host, so provider tunnel routing is enforced by the
+     * destination policy rules installed via RoutingController/
+     * wireguard_provider_routes dns-set; the bind-host parameters are used
+     * only to require a matching tunnel address family when registering.
+     */
+    public synchronized boolean addWireGuardProviderResolver(int id, List<String> nameServers,
+                                                             String ipv4BindHost, String ipv6BindHost) {
+        if (nameServers == null) {
+            return false;
+        }
+        List<String> ipv4Servers = new ArrayList<>();
+        List<String> ipv6Servers = new ArrayList<>();
+        for (String server : nameServers) {
+            if (server == null || server.trim().isEmpty()) {
+                continue;
+            }
+            String trimmed = server.trim();
+            if (trimmed.indexOf(':') >= 0) {
+                ipv6Servers.add(trimmed);
+            } else {
+                ipv4Servers.add(trimmed);
+            }
+        }
+        String v4Host = ipv4BindHost == null || ipv4BindHost.trim().isEmpty() ? null : ipv4BindHost.trim();
+        String v6Host = ipv6BindHost == null || ipv6BindHost.trim().isEmpty() ? null : ipv6BindHost.trim();
+        String primaryKey = RESOLVER_WG_PROVIDER_PREFIX + id;
+        String v6Key = primaryKey + RESOLVER_WG_PROVIDER_V6_SUFFIX;
+        DnsServerConfig serverConfig = getConfig();
+        if (serverConfig.getResolverConfigs() == null) {
+            serverConfig.setResolverConfigs(new HashMap<>());
+        }
+        Map<String, ResolverConfig> configs = serverConfig.getResolverConfigs();
+        configs.remove(primaryKey);
+        configs.remove(v6Key);
+        boolean primaryRegistered = false;
+        // CoreDNS does not evaluate ResolverConfig bind_host/options for
+        // upstream source binding, so provider tunnel routing is enforced by
+        // destination policy rules (RoutingController ->
+        // wireguard_provider_routes dns-set) instead. The bind-host arguments
+        // are kept only for API compatibility and to require a matching tunnel
+        // address family at attachment time; no misleading bind_host option is
+        // stored for provider resolvers.
+        if (!ipv4Servers.isEmpty() && v4Host != null) {
+            ResolverConfig resolverConfig = createResolverConfig(ipv4Servers);
+            configs.put(primaryKey, resolverConfig);
+            primaryRegistered = true;
+            if (!ipv6Servers.isEmpty() && v6Host != null) {
+                ResolverConfig v6Config = createResolverConfig(ipv6Servers);
+                configs.put(v6Key, v6Config);
+            }
+        } else if (ipv4Servers.isEmpty() && !ipv6Servers.isEmpty() && v6Host != null) {
+            ResolverConfig resolverConfig = createResolverConfig(ipv6Servers);
+            configs.put(primaryKey, resolverConfig);
+            primaryRegistered = true;
+        }
+        saveConfig(serverConfig);
+        return primaryRegistered;
+    }
+
+    public synchronized void removeWireGuardProviderResolver(int id) {
+        removeWireGuardProviderResolverKeys(Set.of(RESOLVER_WG_PROVIDER_PREFIX + id,
+                RESOLVER_WG_PROVIDER_PREFIX + id + RESOLVER_WG_PROVIDER_V6_SUFFIX));
+    }
+
+    /**
+     * Removes provider resolver configs/mappings whose profile no longer
+     * exists (wipe/teardown/init cleanup). Returns true when anything changed.
+     */
+    public synchronized boolean removeOrphanWireGuardProviderResolvers(Set<Integer> validProfileIds) {
+        DnsServerConfig config = getConfig();
+        if (config.getResolverConfigs() == null) {
+            return false;
+        }
+        Set<String> orphanKeys = new HashSet<>();
+        for (String key : new ArrayList<>(config.getResolverConfigs().keySet())) {
+            if (key == null || !key.startsWith(RESOLVER_WG_PROVIDER_PREFIX)) {
+                continue;
+            }
+            String rest = key.substring(RESOLVER_WG_PROVIDER_PREFIX.length());
+            if (rest.endsWith(RESOLVER_WG_PROVIDER_V6_SUFFIX)) {
+                rest = rest.substring(0, rest.length() - RESOLVER_WG_PROVIDER_V6_SUFFIX.length());
+            }
+            Integer id = null;
+            try {
+                id = Integer.valueOf(rest);
+            } catch (NumberFormatException ignored) {
+                // Malformed provider resolver key is an orphan as well.
+            }
+            if (id == null || validProfileIds == null || !validProfileIds.contains(id)) {
+                orphanKeys.add(key);
+            }
+        }
+        if (orphanKeys.isEmpty()) {
+            return false;
+        }
+        return removeWireGuardProviderResolverKeys(orphanKeys);
+    }
+
+    private boolean removeWireGuardProviderResolverKeys(Set<String> keys) {
+        DnsServerConfig config = getConfig();
+        boolean changed = false;
+        if (config.getResolverConfigs() != null) {
+            for (String key : keys) {
+                if (config.getResolverConfigs().remove(key) != null) {
+                    changed = true;
+                }
+            }
+        }
+        if (config.getResolverConfigNameByIp() != null) {
+            Map<String, String> mapping = config.getResolverConfigNameByIp();
+            int before = mapping.size();
+            mapping.entrySet().removeIf(e -> keys.contains(e.getValue()));
+            if (mapping.size() != before) {
+                changed = true;
+            }
+        }
+        if (state != null && state.getResolverByDeviceId() != null) {
+            Map<String, String> resolverByDeviceId = state.getResolverByDeviceId();
+            int before = resolverByDeviceId.size();
+            resolverByDeviceId.entrySet().removeIf(e -> keys.contains(e.getValue()));
+            if (resolverByDeviceId.size() != before) {
+                dataSource.save(state);
+                changed = true;
+            }
+        }
+        if (changed) {
+            saveConfig(config);
+        }
+        return changed;
+    }
+
+    public synchronized void useWireGuardProviderResolver(Device device, int id) {
+        setClientResolverConfig(device, RESOLVER_WG_PROVIDER_PREFIX + id);
+    }
+
     public synchronized void useTorResolver(Device device) {
         setClientResolverConfig(device, RESOLVER_TOR);
     }
@@ -691,6 +952,57 @@ public class EblockerDnsServer {
     public synchronized void useDefaultResolver(Device device) {
         setClientResolverConfig(device, null);
     }
+
+    /**
+     * Client IPs for which CoreDNS must answer external names with REFUSED
+     * without forwarding (strict Tor mode fail-closed DNS). Local names and
+     * local zones still answer. Pass an empty collection to clear.
+     */
+    public synchronized void setStrictTorBlockedIps(Collection<String> ips) {
+        DnsServerConfig config = getConfig();
+        List<String> normalized = new ArrayList<>();
+        if (ips != null) {
+            for (String ip : ips) {
+                if (ip != null && !ip.trim().isEmpty() && !normalized.contains(ip.trim())) {
+                    normalized.add(ip.trim());
+                }
+            }
+        }
+        java.util.Collections.sort(normalized);
+        List<String> current = config.getStrictTorBlockedIps();
+        if (current == null) {
+            current = java.util.Collections.emptyList();
+        }
+        if (current.equals(normalized)) {
+            return;
+        }
+        config.setStrictTorBlockedIps(normalized);
+        saveConfig(config);
+    }
+
+    public synchronized List<String> getStrictTorBlockedIps() {
+        DnsServerConfig config = getConfig();
+        List<String> ips = config.getStrictTorBlockedIps();
+        return ips != null ? new ArrayList<>(ips) : java.util.Collections.emptyList();
+    }
+
+    /**
+     * Read-only view of the per-device resolver mapping for the Tor read model.
+     * Returns the explicit device override, or null when the default resolver
+     * applies.
+     */
+    public synchronized String getAssignedResolver(String deviceId) {
+        if (deviceId == null || state == null || state.getResolverByDeviceId() == null) {
+            return null;
+        }
+        return state.getResolverByDeviceId().get(deviceId);
+    }
+
+    public synchronized String getDefaultResolver() {
+        DnsServerConfig config = getConfig();
+        return config != null ? config.getDefaultResolver() : null;
+    }
+
 
     private synchronized void updateDhcpNameServers() {
         List<String> nameServers = new ArrayList<>(dhcpLeaseNameServers);
@@ -736,11 +1048,59 @@ public class EblockerDnsServer {
 
     private Map<String, String> createResolverConfigNameByIpMapping() {
         Map<String, String> nameByIp = new HashMap<>();
+        DnsServerConfig dnsConfig = getConfig();
+        Map<String, List<String>> peerAddressesByDeviceId = new HashMap<>();
+        if (dataSource != null && dataSource.getWireGuardServerState()) {
+            for (WireGuardPeer peer : authorizedWireGuardPeers()) {
+                String deviceId = WireGuardAuthorizedRuntimePeerSelector.normalizeDeviceId(peer.getDeviceId());
+                if (deviceId == null || deviceService.getDeviceById(deviceId) == null) {
+                    continue;
+                }
+                List<String> addresses = wireGuardPeerAddresses(peer);
+                if (!addresses.isEmpty()) {
+                    peerAddressesByDeviceId
+                            .computeIfAbsent(deviceId, key -> new ArrayList<>())
+                            .addAll(addresses);
+                }
+            }
+        }
         for (Map.Entry<String, String> e : state.getResolverByDeviceId().entrySet()) {
             Device device = deviceService.getDeviceById(e.getKey());
-            device.getIpAddresses().forEach(ip -> nameByIp.put(ip.toString(), e.getValue()));
+            if (device != null) {
+                device.getIpAddresses().forEach(ip -> {
+                    String address = ip.toString();
+                    nameByIp.put(address, providerResolverForIp(e.getValue(), address, dnsConfig));
+                });
+            }
+            List<String> peerAddresses = peerAddressesByDeviceId.get(e.getKey());
+            if (peerAddresses != null) {
+                peerAddresses.forEach(address -> nameByIp.put(address,
+                        providerResolverForIp(e.getValue(), address, dnsConfig)));
+            }
         }
         return nameByIp;
+    }
+
+    /**
+     * Selected devices mapped to a provider resolver with mixed dual-stack DNS
+     * servers use the IPv6 companion resolver ({@code wgprovider-<id>-v6}) for
+     * their IPv6 client addresses so CoreDNS renders a v6 client view that
+     * actually references the v6 resolver block.
+     */
+    private String providerResolverForIp(String resolverName, String address,
+                                         DnsServerConfig config) {
+        if (resolverName == null || address == null || address.indexOf(':') < 0) {
+            return resolverName;
+        }
+        if (!resolverName.startsWith(RESOLVER_WG_PROVIDER_PREFIX)
+                || resolverName.endsWith(RESOLVER_WG_PROVIDER_V6_SUFFIX)) {
+            return resolverName;
+        }
+        if (config == null || config.getResolverConfigs() == null) {
+            return resolverName;
+        }
+        String v6Resolver = resolverName + RESOLVER_WG_PROVIDER_V6_SUFFIX;
+        return config.getResolverConfigs().containsKey(v6Resolver) ? v6Resolver : resolverName;
     }
 
     private void loadState() {
@@ -803,6 +1163,7 @@ public class EblockerDnsServer {
         config.setLocalDnsRecords(getBuiltinLocalDnsRecords());
         config.setLocalDnsZones(new ArrayList<>());
         config.setFilteredPeers(Collections.emptySet());
+        config.setStrictTorBlockedIps(Collections.emptyList());
         config.setVpnSubnetIp(vpnSubnetIp);
         config.setVpnSubnetNetmask(vpnSubnetNetmask);
 

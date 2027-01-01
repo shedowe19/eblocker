@@ -157,16 +157,48 @@ async function loadData(forceReload?: boolean): Promise<{ data?: SslStatus } | u
     return update(forceReload);
 }
 
-function testSslCertificate(ssl: SslStatus): Promise<unknown> {
-    const isRenewal = ssl.renewalCertificateAvailable === true;
-    const certSerial = ssl.rootCertSerialNumber;
-    if (isRenewal) {
-        return Promise.all([
-            ctx.ssl.testSsl(deviceId.value as string | number, certSerial, 3001, true),
-            ctx.ssl.testSsl(deviceId.value as string | number, ssl.renewalCertSerialNumber, 3002, true)
-        ]);
+function normalizeSerialNumber(serial: unknown): string | undefined {
+    if (typeof serial !== 'string') {
+        return undefined;
     }
-    return ctx.ssl.testSsl(deviceId.value as string | number, certSerial, 3001, true);
+    const trimmed = serial.trim();
+    return /^[1-9]\d*$/.test(trimmed) ? trimmed : undefined;
+}
+
+function getSslTestTargets(ssl: SslStatus): Array<{ serial: string; port: number }> {
+    const targets: Array<{ serial: string; port: number }> = [];
+    const rootSerial = normalizeSerialNumber(ssl.rootCertSerialNumber);
+    if (ssl.currentCertificateAvailable === true && rootSerial !== undefined) {
+        targets.push({ serial: rootSerial, port: 3001 });
+    }
+    const renewalSerial = normalizeSerialNumber(ssl.renewalCertSerialNumber);
+    if (ssl.renewalCertificateAvailable === true && renewalSerial !== undefined) {
+        targets.push({ serial: renewalSerial, port: 3002 });
+    }
+    return targets;
+}
+
+function canRunBackgroundSslTest(ssl: SslStatus | undefined): ssl is SslStatus {
+    if (!ssl || ssl.executeSslBackgroundCheck !== true) {
+        return false;
+    }
+    const id = deviceId.value;
+    if (id === undefined || id === null || String(id).trim() === '') {
+        return false;
+    }
+    return getSslTestTargets(ssl).length > 0;
+}
+
+function testSslCertificate(ssl: SslStatus): Promise<unknown> {
+    const id = deviceId.value;
+    if (id === undefined || id === null || String(id).trim() === '') {
+        return Promise.resolve();
+    }
+    const targets = getSslTestTargets(ssl);
+    if (targets.length === 0) {
+        return Promise.resolve();
+    }
+    return Promise.all(targets.map((target) => ctx.ssl.testSsl(id, target.serial, target.port, true)));
 }
 
 function activateSsl(): void {
@@ -218,7 +250,7 @@ function renewalTooltip(cert: CertificateDisplay): string {
 onMounted(() => {
     void loadData(false).then(async (response) => {
         const ssl = response && response.data ? response.data : undefined;
-        if (ssl && ssl.executeSslBackgroundCheck) {
+        if (canRunBackgroundSslTest(ssl)) {
             try {
                 await testSslCertificate(ssl);
             } catch (e) {

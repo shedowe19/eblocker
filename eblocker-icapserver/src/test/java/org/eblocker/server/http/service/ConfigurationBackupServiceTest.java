@@ -44,6 +44,7 @@ import org.eblocker.server.http.backup.TorConfigBackupProvider;
 import org.eblocker.server.http.backup.UnsignedBackupRejectedException;
 import org.eblocker.server.http.backup.UnsupportedBackupVersionException;
 import org.eblocker.server.http.backup.UsersBackupProvider;
+import org.eblocker.server.http.backup.WireGuardBackupProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -84,6 +85,7 @@ public class ConfigurationBackupServiceTest {
     private BlockersBackupProvider blockersBP;
     private DnsBackupProvider dnsBP;
     private NetworkBackupProvider networkBP;
+    private WireGuardBackupProvider wireGuardBP;
 
     private final List<CryptoService> providerCryptoCalls = new ArrayList<>();
 
@@ -107,6 +109,7 @@ public class ConfigurationBackupServiceTest {
         blockersBP = Mockito.mock(BlockersBackupProvider.class);
         dnsBP = Mockito.mock(DnsBackupProvider.class);
         networkBP = Mockito.mock(NetworkBackupProvider.class);
+        wireGuardBP = Mockito.mock(WireGuardBackupProvider.class);
         providerCryptoCalls.clear();
 
         BackupProviderFactory providerFactory = new BackupProviderFactory() {
@@ -175,6 +178,12 @@ public class ConfigurationBackupServiceTest {
             public NetworkBackupProvider createNetworkBackupProvider() {
                 return networkBP;
             }
+
+            @Override
+            public WireGuardBackupProvider createWireGuardBackupProvider(CryptoService cryptoService) {
+                providerCryptoCalls.add(cryptoService);
+                return wireGuardBP;
+            }
         };
         service = new ConfigurationBackupService(dataSource, providerFactory);
         Mockito.when(dataSource.getVersion()).thenReturn("42");
@@ -183,6 +192,25 @@ public class ConfigurationBackupServiceTest {
     @Test
     public void testExportImport() throws IOException {
         exportImport(service);
+    }
+
+    @Test
+    public void testImportInvokesWireGuardRestoreTeardownHookButVerifyDoesNot() throws IOException {
+        WireGuardServerService wireGuardServerService = Mockito.mock(WireGuardServerService.class);
+        java.util.concurrent.atomic.AtomicInteger teardownCalls = new java.util.concurrent.atomic.AtomicInteger();
+        Mockito.doAnswer(invocation -> {
+            teardownCalls.incrementAndGet();
+            return null;
+        }).when(wireGuardServerService).wipeForRestore();
+        service.setWireGuardRestoreTeardown(wireGuardServerService);
+
+        byte[] backup = exportBackup(password);
+        service.verifyConfiguration(new ByteArrayInputStream(backup), password);
+        assertEquals(0, teardownCalls.get());
+
+        service.importConfiguration(new ByteArrayInputStream(backup), password);
+        assertEquals(1, teardownCalls.get());
+        Mockito.verify(wireGuardServerService).wipeForRestore();
     }
 
     @Test

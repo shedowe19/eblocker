@@ -25,10 +25,15 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -110,6 +115,65 @@ public class DomainRequestRecorder {
             }
         });
         return result;
+    }
+
+    /**
+     * Returns detached copies of the persisted and in-memory bins (deduplicated
+     * by begin, sorted by begin) for a device. The current in-memory bin is
+     * copied while holding the recorder monitor; persisted bins are fetched
+     * outside the monitor so Redis I/O cannot block {@link #recordRequest}.
+     * A concurrent bin rotation may become visible only on the next refresh
+     * (bounded race); returned bins/counters never share mutable state with
+     * the recorder and may be iterated safely by callers.
+     */
+    public List<RecordedDomainBin> getRecordedDomainBins(String deviceId) {
+        if (deviceId == null) {
+            return Collections.emptyList();
+        }
+        Map<Instant, RecordedDomainBin> byBegin = new LinkedHashMap<>();
+
+        // Snapshot the current bin under the recorder lock only (short copy).
+        RecordedDomainBin currentSnapshot = null;
+        synchronized (this) {
+            RecordedDomainBin current = currentBins.get(deviceId);
+            if (current != null && !isExpired(current) && current.getBegin() != null && current.getEnd() != null) {
+                currentSnapshot = copyBin(current);
+            }
+        }
+        if (currentSnapshot != null) {
+            byBegin.put(currentSnapshot.getBegin(), currentSnapshot);
+        }
+
+        // Persisted bins are fetched and copied outside the recorder lock.
+        Set<RecordedDomainBin> stored = dataSource.getBins(deviceId);
+        if (stored != null) {
+            for (RecordedDomainBin bin : stored) {
+                if (bin != null && bin.getBegin() != null && bin.getEnd() != null
+                        && !byBegin.containsKey(bin.getBegin())) {
+                    byBegin.put(bin.getBegin(), copyBin(bin));
+                }
+            }
+        }
+
+        List<RecordedDomainBin> bins = new ArrayList<>(byBegin.values());
+        bins.sort(Comparator.comparing(RecordedDomainBin::getBegin));
+        return bins;
+    }
+
+    private static RecordedDomainBin copyBin(RecordedDomainBin bin) {
+        RecordedDomainBin copy = new RecordedDomainBin(bin.getBegin(), bin.getEnd());
+        Map<String, RecordedDomainCounter> requests = bin.getRequests();
+        if (requests != null) {
+            for (Map.Entry<String, RecordedDomainCounter> entry : requests.entrySet()) {
+                if (entry.getKey() == null || entry.getValue() == null) {
+                    continue;
+                }
+                RecordedDomainCounter counter = new RecordedDomainCounter();
+                counter.update(entry.getValue());
+                copy.getRequests().put(entry.getKey(), counter);
+            }
+        }
+        return copy;
     }
 
     private boolean isExpired(RecordedDomainBin bin) {

@@ -100,6 +100,44 @@ class SquidReloadingServiceTest {
 
     }
 
+    @Test
+    void tracksAsyncReloadSuccessAndFailureOutcome() throws Exception {
+        MockFuture future = new MockFuture();
+        Mockito.when(executorService.schedule(Mockito.any(Runnable.class), Mockito.anyLong(), Mockito.any(TimeUnit.class)))
+                .thenReturn(future);
+        org.junit.jupiter.api.Assertions.assertEquals(SquidReloadingService.ReloadOutcome.UNKNOWN,
+                reloadingService.getLastReloadOutcome());
+        reloadingService.tellSquidToReloadConfig();
+        ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
+        Mockito.verify(executorService).schedule(captor.capture(), Mockito.anyLong(), Mockito.any(TimeUnit.class));
+        captor.getValue().run();
+        org.junit.jupiter.api.Assertions.assertEquals(SquidReloadingService.ReloadOutcome.SUCCESS,
+                reloadingService.getLastReloadOutcome());
+
+        future.setDone(true);
+        Mockito.doThrow(new RuntimeException("reconfigure failed"))
+                .when(scriptRunner).runScript(Mockito.eq(squidReconfigureScript));
+        reloadingService.tellSquidToReloadConfig();
+        ArgumentCaptor<Runnable> failedCaptor = ArgumentCaptor.forClass(Runnable.class);
+        Mockito.verify(executorService, Mockito.times(2)).schedule(failedCaptor.capture(),
+                Mockito.anyLong(), Mockito.any(TimeUnit.class));
+        failedCaptor.getAllValues().get(1).run();
+        org.junit.jupiter.api.Assertions.assertEquals(SquidReloadingService.ReloadOutcome.FAILED,
+                reloadingService.getLastReloadOutcome());
+    }
+
+    @Test
+    void reloadNowReturnsVerifiedResultAndUpdatesOutcome() throws Exception {
+        org.junit.jupiter.api.Assertions.assertTrue(reloadingService.reloadNow());
+        org.junit.jupiter.api.Assertions.assertEquals(SquidReloadingService.ReloadOutcome.SUCCESS,
+                reloadingService.getLastReloadOutcome());
+        Mockito.doThrow(new RuntimeException("reconfigure failed"))
+                .when(scriptRunner).runScript(Mockito.eq(squidReconfigureScript));
+        org.junit.jupiter.api.Assertions.assertFalse(reloadingService.reloadNow());
+        org.junit.jupiter.api.Assertions.assertEquals(SquidReloadingService.ReloadOutcome.FAILED,
+                reloadingService.getLastReloadOutcome());
+    }
+
     private static class MockFuture<V> implements ScheduledFuture<V> {
         private boolean done;
         private long delay;

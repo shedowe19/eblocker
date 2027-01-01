@@ -244,7 +244,12 @@ public class NetworkInterfaceWrapper {
         }
         return networkInterface.inetAddresses()
                 .filter(address -> address instanceof Inet6Address)
-                .anyMatch(address -> !address.isLinkLocalAddress() && !address.isSiteLocalAddress());
+                .anyMatch(address -> {
+                    byte[] bytes = address.getAddress();
+                    // Global unicast 2000::/3 only; excludes link-local, ULA fc00::/7,
+                    // multicast ff00::/8 and loopback.
+                    return bytes != null && bytes.length == 16 && (bytes[0] & 0xE0) == 0x20;
+                });
     }
 
     /**

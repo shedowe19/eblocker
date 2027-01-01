@@ -17,6 +17,7 @@
 package org.eblocker.server.http.controller;
 
 import org.eblocker.server.common.data.DoctorDiagnosisResult;
+import org.eblocker.server.common.tor.TorStatusResponse;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 
@@ -24,4 +25,6 @@ import java.util.List;
 
 public interface DoctorController {
     List<DoctorDiagnosisResult> runDiagnosis(Request request, Response response);
+
+    TorStatusResponse getTorStatus(Request request, Response response);
 }

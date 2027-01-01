@@ -454,6 +454,18 @@ public class ParentalControlServiceTest {
     }
 
     @Test
+    public void deleteProfileWithUserWithoutAssociatedProfile() {
+        when(dataSource.get(eq(UserProfileModule.class), eq(UNUSED_PROFILE_ID))).thenReturn(sampleProfiles.get("unused"));
+        sampleUsersById.put(99, new UserModule(99, null, "no-profile", null, null, null,
+                false, null, Collections.emptyMap(), null, null, null));
+        ParentalControlService parentalControlService = createParentalControlService();
+
+        parentalControlService.deleteProfile(UNUSED_PROFILE_ID);
+
+        verify(dataSource).delete(eq(UserProfileModule.class), eq(UNUSED_PROFILE_ID));
+    }
+
+    @Test
     public void deleteDefaultProfile() {
         // Device
         Device device = new Device();

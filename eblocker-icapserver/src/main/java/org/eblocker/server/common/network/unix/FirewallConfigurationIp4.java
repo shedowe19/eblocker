@@ -22,16 +22,24 @@ import org.eblocker.server.common.Environment;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.NetworkConfiguration;
+import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.network.NetworkServices;
 import org.eblocker.server.common.network.unix.firewall.IpAddressFilter;
 import org.eblocker.server.common.network.unix.firewall.TableGeneratorIp4;
 import org.eblocker.server.common.network.unix.firewall.TableGeneratorBase;
+import org.eblocker.server.common.network.unix.firewall.TorStrictFirewallSnapshot;
 import org.eblocker.server.http.service.ParentalControlAccessRestrictionsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.nio.file.Paths;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Writes configuration files for "iptables-restore".
@@ -43,6 +51,8 @@ public class FirewallConfigurationIp4 extends FirewallConfigurationBase {
     private final TableGeneratorIp4 tableGenerator;
     private final NetworkServices networkServices;
     private final ParentalControlAccessRestrictionsService restrictionsService;
+    private WireGuardProviderRuntimeState wireGuardProviderState;
+    private TorStrictFirewallSnapshot torStrictState = TorStrictFirewallSnapshot.empty();
 
 
     @Inject
@@ -56,6 +66,49 @@ public class FirewallConfigurationIp4 extends FirewallConfigurationBase {
         this.tableGenerator = tableGenerator;
         this.networkServices = networkServices;
         this.restrictionsService = restrictionsService;
+    }
+
+    public synchronized boolean enable(Set<Device> allDevices,
+                                       Collection<OpenVpnClientState> anonVpnClients,
+                                       boolean masquerade,
+                                       boolean enableSSL,
+                                       boolean enableEblockerDns,
+                                       boolean enableOpenVpnServer,
+                                       boolean enableMalwareSet,
+                                       Supplier<Boolean> applyFirewallRules) throws IOException {
+        return enable(allDevices, anonVpnClients, Collections.emptyList(), masquerade, enableSSL,
+                enableEblockerDns, enableOpenVpnServer, false, enableMalwareSet, applyFirewallRules);
+    }
+
+    public synchronized boolean enable(Set<Device> allDevices,
+                                       Collection<OpenVpnClientState> anonVpnClients,
+                                       Collection<WireGuardPeer> wireGuardPeers,
+                                       boolean masquerade,
+                                       boolean enableSSL,
+                                       boolean enableEblockerDns,
+                                       boolean enableOpenVpnServer,
+                                       boolean enableWireGuardServer,
+                                       boolean enableMalwareSet,
+                                       Supplier<Boolean> applyFirewallRules) throws IOException {
+        tableGenerator.setWireGuardServerEnabled(enableWireGuardServer);
+        tableGenerator.setWireGuardPeers(wireGuardPeers);
+        tableGenerator.setWireGuardProviderState(wireGuardProviderState);
+        tableGenerator.setTorStrictState(torStrictState);
+        return super.enable(allDevices, anonVpnClients, masquerade, enableSSL, enableEblockerDns,
+                enableOpenVpnServer, enableMalwareSet, applyFirewallRules);
+    }
+
+    /**
+     * Provider firewall state (marks, NAT/OUTPUT, guard) is derived from the
+     * persisted provider runtime snapshot read by NetworkServicesUnix before
+     * applying the firewall. Null/disabled state produces no provider rules.
+     */
+    public void setWireGuardProviderState(WireGuardProviderRuntimeState wireGuardProviderState) {
+        this.wireGuardProviderState = wireGuardProviderState;
+    }
+
+    public void setTorStrictState(TorStrictFirewallSnapshot torStrictState) {
+        this.torStrictState = torStrictState != null ? torStrictState : TorStrictFirewallSnapshot.empty();
     }
 
     @Override

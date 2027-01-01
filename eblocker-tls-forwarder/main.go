@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -30,6 +31,11 @@ type Config struct {
 	IdleTimeout        time.Duration
 	InsecureSkipVerify bool
 	RootCAs            *x509.CertPool
+	StrictStatePath    string
+
+	// DeviceEvents is an optional metadata-only local event sink for
+	// DEVICE_ANALYSIS capture (P4.2). Nil keeps the sink inert.
+	DeviceEvents *deviceEventSink
 }
 
 // Hop-by-hop and proxy-identifying headers stripped before forwarding upstream.
@@ -48,6 +54,7 @@ var scrubbedReqHeaders = map[string]bool{
 	"Forwarded":              true,
 	"X-Eblocker-Session-Id":  true,
 	"X-Eblocker-Forward-Url": true,
+	"X-Eblocker-Device-Id":   true,
 }
 
 var hopRespHeaders = map[string]bool{
@@ -74,6 +81,7 @@ type FingerprintTransport struct {
 	alpnHint  map[string]alpnEntry
 	dialMu    map[string]*sync.Mutex
 	pendingH1 map[string]net.Conn
+	events    *deviceEventSink
 }
 
 type alpnEntry struct {
@@ -120,6 +128,7 @@ func NewFingerprintTransport(cfg Config) (*FingerprintTransport, error) {
 		alpnHint:  make(map[string]alpnEntry),
 		dialMu:    make(map[string]*sync.Mutex),
 		pendingH1: make(map[string]net.Conn),
+		events:    cfg.DeviceEvents,
 	}
 
 	ft.h2Trans = &http2.Transport{
@@ -178,17 +187,66 @@ func (ft *FingerprintTransport) hostLock(addr string) *sync.Mutex {
 	return m
 }
 
-func (ft *FingerprintTransport) dialUTLS(ctx context.Context, network, addr string) (*utls.UConn, error) {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		host = addr
+type eventDeviceIDKey struct{}
+
+func withEventDeviceID(ctx context.Context, deviceID string) context.Context {
+	if deviceID == "" {
+		return ctx
 	}
+	return context.WithValue(ctx, eventDeviceIDKey{}, deviceID)
+}
+
+func eventDeviceIDFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	id, _ := ctx.Value(eventDeviceIDKey{}).(string)
+	return id
+}
+
+func isTLSHandshakeTimeout(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+func (ft *FingerprintTransport) recordTLSHandshake(ctx context.Context, host string, port int, started time.Time, handshakeErr error) {
+	if ft.events == nil {
+		return
+	}
+	deviceID := eventDeviceIDFromContext(ctx)
+	if deviceID == "" {
+		return
+	}
+	latency := time.Since(started).Milliseconds()
+	decision := "ok"
+	if handshakeErr != nil {
+		decision = "failed"
+		if isTLSHandshakeTimeout(handshakeErr) {
+			decision = "timeout"
+		}
+	}
+	ft.events.RecordTLSHandshake(deviceID, host, port, "tcp", &latency, decision)
+}
+
+func (ft *FingerprintTransport) dialUTLS(ctx context.Context, network, addr string) (*utls.UConn, error) {
+	host, port := addr, 443
+	if h, p, splitErr := net.SplitHostPort(addr); splitErr == nil {
+		host = h
+		if parsed, convErr := strconv.Atoi(p); convErr == nil {
+			port = parsed
+		}
+	}
+	started := time.Now()
 	dialer := &net.Dialer{
 		Timeout:   ft.cfg.DialTimeout,
 		KeepAlive: 30 * time.Second,
 	}
 	rawConn, err := dialer.DialContext(ctx, network, addr)
 	if err != nil {
+		ft.recordTLSHandshake(ctx, host, port, started, err)
 		return nil, err
 	}
 
@@ -200,8 +258,10 @@ func (ft *FingerprintTransport) dialUTLS(ctx context.Context, network, addr stri
 	uConn := utls.UClient(rawConn, uCfg, ft.helloID)
 	if err := uConn.HandshakeContext(ctx); err != nil {
 		_ = rawConn.Close()
+		ft.recordTLSHandshake(ctx, host, port, started, err)
 		return nil, err
 	}
+	ft.recordTLSHandshake(ctx, host, port, started, nil)
 	return uConn, nil
 }
 
@@ -347,13 +407,20 @@ type ForwarderHandler struct {
 	transport   *FingerprintTransport
 	dialTimeout time.Duration
 	verbose     bool
+	strictState *strictStateCache
 }
 
 func NewForwarderHandler(t *FingerprintTransport, dialTimeout time.Duration, verbose bool) *ForwarderHandler {
+	return NewForwarderHandlerWithStrict(t, dialTimeout, verbose, nil)
+}
+
+func NewForwarderHandlerWithStrict(t *FingerprintTransport, dialTimeout time.Duration, verbose bool,
+	strictState *strictStateCache) *ForwarderHandler {
 	return &ForwarderHandler{
 		transport:   t,
 		dialTimeout: dialTimeout,
 		verbose:     verbose,
+		strictState: strictState,
 	}
 }
 
@@ -367,6 +434,14 @@ func loggableURL(u *url.URL) string {
 }
 
 func (h *ForwarderHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.strictState != nil {
+		deviceID := strings.TrimSpace(r.Header.Get("X-eBlocker-Device-Id"))
+		if deviceID != "" && h.strictState.IsStrictDevice(deviceID) {
+			w.Header().Set("X-eBlocker-Proxy-Error", "1")
+			http.Error(w, "Forbidden: strict Tor mode", http.StatusForbidden)
+			return
+		}
+	}
 	if r.Method == http.MethodConnect {
 		h.handleConnect(w, r)
 		return
@@ -399,6 +474,10 @@ func (h *ForwarderHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	eventDeviceID := strings.TrimSpace(r.Header.Get("X-eBlocker-Device-Id"))
+	if eventDeviceID != "" {
+		outReq = outReq.WithContext(withEventDeviceID(outReq.Context(), eventDeviceID))
+	}
 	cleanHeaders(outReq.Header, scrubbedReqHeaders)
 	if connHdr := r.Header.Get("Connection"); connHdr != "" {
 		for _, field := range strings.Split(connHdr, ",") {
@@ -513,24 +592,39 @@ func main() {
 	dialTimeout := flag.Duration("dial-timeout", 10*time.Second, "upstream TCP+TLS handshake timeout")
 	headerTimeout := flag.Duration("header-timeout", 30*time.Second, "upstream response header timeout")
 	idleTimeout := flag.Duration("idle-timeout", 90*time.Second, "idle connection timeout")
+	deviceEventsSocket := flag.String("device-events-socket",
+		envDefault("EBLOCKER_DEVICE_EVENTS_SOCKET", defaultDeviceEventsSocket),
+		"local Unix socket for metadata-only DEVICE_ANALYSIS events (empty disables)")
+	deviceEventsState := flag.String("device-events-state",
+		envDefault("EBLOCKER_DEVICE_EVENTS_STATE", defaultDeviceEventsState),
+		"active-run registration file read before emitting device analysis events")
+	torStrictState := flag.String("tor-strict-state",
+		envDefault("EBLOCKER_TOR_STRICT_STATE", defaultStrictStatePath),
+		"strict Tor state file; listed devices are rejected (fail closed)")
 	verbose := registerVerboseFlag(flag.CommandLine)
 	flag.Parse()
 
+	events := newDeviceEventSink("tls-forwarder", *deviceEventsSocket, *deviceEventsState)
+	defer events.Close()
+
 	cfg := Config{
-		ListenAddr:    *listenAddr,
-		Fingerprint:   *fingerprint,
-		DialTimeout:   *dialTimeout,
-		HeaderTimeout: *headerTimeout,
-		IdleTimeout:   *idleTimeout,
+		ListenAddr:      *listenAddr,
+		Fingerprint:     *fingerprint,
+		DialTimeout:     *dialTimeout,
+		HeaderTimeout:   *headerTimeout,
+		IdleTimeout:     *idleTimeout,
+		StrictStatePath: *torStrictState,
+		DeviceEvents:    events,
 	}
 	transport, err := NewFingerprintTransport(cfg)
 	if err != nil {
 		log.Fatalf("init transport: %v", err)
 	}
 
+	strictState := newStrictStateCache(cfg.StrictStatePath)
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           NewForwarderHandler(transport, cfg.DialTimeout, *verbose),
+		Handler:           NewForwarderHandlerWithStrict(transport, cfg.DialTimeout, *verbose, strictState),
 		ReadHeaderTimeout: 30 * time.Second,
 		IdleTimeout:       cfg.IdleTimeout,
 	}

@@ -107,6 +107,7 @@ public class JedisDataSource implements DataSource {
     private static final int MAX_DATABASES = 16;
     private static final String KEY_USE_ANONYMIZATION_SERVICE = "useAnonymizationService";
     private static final String KEY_USE_TOR = "useTor";
+    private static final String KEY_TOR_STRICT_MODE = "torStrictMode";
     private static final String KEY_SHOW_WARNINGS = "showWarnings";
     private static final String KEY_TOR_CURRENT_EXIT_NODES = "torCurrentExitNodes";
     private static final String KEY_ICON_MODE = "display_icon_mode";
@@ -132,8 +133,12 @@ public class JedisDataSource implements DataSource {
     private static final String KEY_PARENTAL_CONTROL_OPERATING_USER_ID = "parentalControlOperatingUserId";
     private static final String KEY_DEFAULT_SYSTEM_USER_ID = "defaultSystemUserId";
 
+    private static final String KEY_WIREGUARD_ENABLED = "wireGuardEnabled";
     private static final String KEY_IS_OPENVPN_CLIENT = "IsOpenVpnClient";
     private static final String KEY_OPENVPN_SERVER_ENABLED = "OpenVpnServerEnabled";
+    private static final String KEY_WIREGUARD_SERVER_ENABLED = "WireGuardServerEnabled";
+    private static final String KEY_WIREGUARD_IPV6_ENABLED = "WireGuardIpv6Enabled";
+    private static final String KEY_WIREGUARD_IPV6_PREFIX = "WireGuardIpv6Prefix";
     private static final String KEY_OPENVPN_FIRST_RUN = "OpenVpnFirstRun";
     private static final String KEY_OPENVPN_SERVER_HOST = "OpenVpnHost";
     private static final String KEY_OPENVPN_MAPPED_PORT = "OpenVpnMappedPort";
@@ -311,6 +316,21 @@ public class JedisDataSource implements DataSource {
         }
     }
 
+    @Override
+    public int getIdSequence(Class<?> entityClass) {
+        try (Jedis jedis = pool.getResource()) {
+            String value = jedis.get(getIdSequenceKey(entityClass));
+            if (value == null) {
+                return 0;
+            }
+            try {
+                return Integer.parseInt(value.trim());
+            } catch (NumberFormatException e) {
+                return 0;
+            }
+        }
+    }
+
     /* specific database access methods */
 
     @Override
@@ -431,11 +451,13 @@ public class JedisDataSource implements DataSource {
         device.setMobileState(isMobileEnabled == null || isMobileEnabled.equals(VALUE_TRUE));
 
         device.setMobilePrivateNetworkAccess(Boolean.parseBoolean(map.get(KEY_MOBILE_PRIVATE_NETWORK_ACCESS)));
+        device.setWireGuardEnabled(Boolean.parseBoolean(map.get(KEY_WIREGUARD_ENABLED)));
 
         String pauseDialogDoNotShow = map.get(KEY_PAUSE_DIALOG_DO_NOT_SHOW_AGAIN);
         device.setShowPauseDialogDoNotShowAgain((pauseDialogDoNotShow == null || pauseDialogDoNotShow.equals(VALUE_TRUE)));
 
         device.setRouteThroughTor(VALUE_TRUE.equals(map.get(KEY_USE_TOR)));
+        device.setTorStrictMode(VALUE_TRUE.equals(map.get(KEY_TOR_STRICT_MODE)));
 
         String vpnProfileIDString = map.get(KEY_VPNPROFILE_ID);
         if (vpnProfileIDString != null) {
@@ -587,8 +609,10 @@ public class JedisDataSource implements DataSource {
             map.put(KEY_IS_CONTROLBAR_AUTO_MODE, device.isControlBarAutoMode() ? VALUE_TRUE : VALUE_FALSE);
             map.put(KEY_IS_MOBILE_ENABLED, device.isEblockerMobileEnabled() ? VALUE_TRUE : VALUE_FALSE);
             map.put(KEY_MOBILE_PRIVATE_NETWORK_ACCESS, Boolean.toString(device.isMobilePrivateNetworkAccess()));
+            map.put(KEY_WIREGUARD_ENABLED, Boolean.toString(device.isWireGuardEnabled()));
             map.put(KEY_USE_ANONYMIZATION_SERVICE, device.isUseAnonymizationService() ? VALUE_TRUE : VALUE_FALSE);
             map.put(KEY_USE_TOR, device.isRoutedThroughTor() ? VALUE_TRUE : VALUE_FALSE);
+            map.put(KEY_TOR_STRICT_MODE, device.isTorStrictMode() ? VALUE_TRUE : VALUE_FALSE);
             map.put(KEY_MALWARE_FILTER_ENABLED, Boolean.toString(device.isMalwareFilterEnabled()));
             map.put(KEY_SSL_ENABLED, Boolean.toString(device.isSslEnabled()));
             map.put(KEY_SSL_RECORD_ERRORS, Boolean.toString(device.isSslRecordErrorsEnabled()));
@@ -913,6 +937,53 @@ public class JedisDataSource implements DataSource {
     }
 
     @Override
+    public void setWireGuardServerState(boolean state) {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.set(KEY_WIREGUARD_SERVER_ENABLED, state ? VALUE_TRUE : VALUE_FALSE);
+        }
+    }
+
+    @Override
+    public void setWireGuardIpv6State(boolean state) {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.set(KEY_WIREGUARD_IPV6_ENABLED, state ? VALUE_TRUE : VALUE_FALSE);
+        }
+    }
+
+    @Override
+    public boolean getWireGuardIpv6State() {
+        try (Jedis jedis = pool.getResource()) {
+            String value = jedis.get(KEY_WIREGUARD_IPV6_ENABLED);
+            return VALUE_TRUE.equals(value);
+        }
+    }
+
+    @Override
+    public void setWireGuardIpv6Prefix(String prefix) {
+        try (Jedis jedis = pool.getResource()) {
+            if (prefix == null) {
+                jedis.del(KEY_WIREGUARD_IPV6_PREFIX);
+            } else {
+                jedis.set(KEY_WIREGUARD_IPV6_PREFIX, prefix);
+            }
+        }
+    }
+
+    @Override
+    public String getWireGuardIpv6Prefix() {
+        try (Jedis jedis = pool.getResource()) {
+            return jedis.get(KEY_WIREGUARD_IPV6_PREFIX);
+        }
+    }
+
+    @Override
+    public void deleteWireGuardIpv6Prefix() {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.del(KEY_WIREGUARD_IPV6_PREFIX);
+        }
+    }
+
+    @Override
     public void setOpenVpnServerHost(String host) {
         try (Jedis jedis = pool.getResource()) {
             jedis.set(KEY_OPENVPN_SERVER_HOST, host);
@@ -991,6 +1062,20 @@ public class JedisDataSource implements DataSource {
     public boolean getOpenVpnServerState() {
         try (Jedis jedis = pool.getResource()) {
             String value = jedis.get(KEY_OPENVPN_SERVER_ENABLED);
+
+            // default if not set is OFF:
+            if (value == null) {
+                return false;
+            }
+
+            return value.equals(VALUE_TRUE);
+        }
+    }
+
+    @Override
+    public boolean getWireGuardServerState() {
+        try (Jedis jedis = pool.getResource()) {
+            String value = jedis.get(KEY_WIREGUARD_SERVER_ENABLED);
 
             // default if not set is OFF:
             if (value == null) {

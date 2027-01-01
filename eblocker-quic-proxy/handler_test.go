@@ -7,6 +7,138 @@ import (
 	"time"
 )
 
+func TestClassifyPreparedResponseDecision(t *testing.T) {
+	svgBlock := []byte(`<svg id="x" xmlns="http://www.w3.org/2000/svg" width="1px" height="1px" onload="redirect();" visibility="hidden"><script>function redirect() { document.location = 'http://eblocker/redirect/prepare?url=https%3A%2F%2Fexample.test%2F'; }</script></svg>`)
+	cases := []struct {
+		name     string
+		prepared *preparedHTTPResponse
+		want     string
+	}{
+		{
+			name: "allowed origin 200 forwarded by tls-forwarder",
+			prepared: &preparedHTTPResponse{
+				status:      http.StatusOK,
+				headers:     http.Header{"Content-Type": {"text/plain"}, "Content-Length": {"9"}},
+				body:        []byte("ORIGIN OK"),
+				bodyAllowed: true,
+			},
+			want: "allowed",
+		},
+		{
+			name: "allowed origin 200 html",
+			prepared: &preparedHTTPResponse{
+				status:      http.StatusOK,
+				headers:     http.Header{"Content-Type": {"text/html; charset=utf-8"}},
+				body:        []byte("<html>ok</html>"),
+				bodyAllowed: true,
+			},
+			want: "allowed",
+		},
+		{
+			name: "allowed origin 303 redirect with content type",
+			prepared: &preparedHTTPResponse{
+				status:      http.StatusSeeOther,
+				headers:     http.Header{"Location": {"https://example.test/next"}, "Content-Type": {"text/html"}},
+				bodyAllowed: false,
+			},
+			want: "allowed",
+		},
+		{
+			name: "allowed origin 204 without eblocker header",
+			prepared: &preparedHTTPResponse{
+				status:      http.StatusNoContent,
+				headers:     http.Header{"Content-Length": {"0"}},
+				bodyAllowed: false,
+			},
+			want: "allowed",
+		},
+		{
+			name: "blocked subresource 307 about:blank",
+			prepared: &preparedHTTPResponse{
+				status:      http.StatusTemporaryRedirect,
+				headers:     http.Header{"Location": {"about:blank"}, "Cache-Control": {"no-store"}, "Content-Length": {"0"}},
+				bodyAllowed: false,
+			},
+			want: "blocked",
+		},
+		{
+			name: "blocked redirect 303 without content type",
+			prepared: &preparedHTTPResponse{
+				status:      http.StatusSeeOther,
+				headers:     http.Header{"Location": {"http://eblocker/dashboard/#!/redirect/x/example.test"}},
+				bodyAllowed: false,
+			},
+			want: "blocked",
+		},
+		{
+			name: "blocked no-content 204 with ACAO",
+			prepared: &preparedHTTPResponse{
+				status: http.StatusNoContent,
+				headers: http.Header{
+					"Content-Length":              {"0"},
+					"Access-Control-Allow-Origin": {"*"},
+				},
+				bodyAllowed: false,
+			},
+			want: "blocked",
+		},
+		{
+			name: "allowed origin 307 redirect",
+			prepared: &preparedHTTPResponse{
+				status:      http.StatusTemporaryRedirect,
+				headers:     http.Header{"Location": {"https://example.test/moved"}},
+				bodyAllowed: false,
+			},
+			want: "allowed",
+		},
+		{
+			name: "blocked iframe empty html",
+			prepared: &preparedHTTPResponse{
+				status:      http.StatusOK,
+				headers:     http.Header{"Content-Type": {"text/html; charset=utf-8"}, "Content-Length": {"0"}},
+				bodyAllowed: true,
+			},
+			want: "blocked",
+		},
+		{
+			name: "blocked stylesheet empty css",
+			prepared: &preparedHTTPResponse{
+				status:      http.StatusOK,
+				headers:     http.Header{"Content-Type": {"text/css"}, "Content-Length": {"0"}},
+				bodyAllowed: true,
+			},
+			want: "blocked",
+		},
+		{
+			name: "blocked one-pixel svg block content",
+			prepared: &preparedHTTPResponse{
+				status:      http.StatusOK,
+				headers:     http.Header{"Content-Type": {"image/svg+xml"}},
+				body:        svgBlock,
+				bodyAllowed: true,
+			},
+			want: "blocked",
+		},
+		{
+			name: "allowed origin svg without eblocker block markers",
+			prepared: &preparedHTTPResponse{
+				status:      http.StatusOK,
+				headers:     http.Header{"Content-Type": {"image/svg+xml"}},
+				body:        []byte(`<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>`),
+				bodyAllowed: true,
+			},
+			want: "allowed",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := classifyPreparedResponseDecision(tc.prepared); got != tc.want {
+				t.Fatalf("classifyPreparedResponseDecision() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestPrepareHTTPResponseMapsHeadersAndBody(t *testing.T) {
 	msg := &HTTPResponseMessage{
 		StatusCode: http.StatusOK,

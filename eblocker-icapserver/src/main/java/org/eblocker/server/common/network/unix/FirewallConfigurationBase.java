@@ -76,10 +76,10 @@ public abstract class FirewallConfigurationBase {
         return Comparator.comparing(OpenVpnClientState::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
     }
 
-    public synchronized void enable(Set<Device> allDevices, Collection<OpenVpnClientState> anonVpnClients,
-                                    boolean masquerade, boolean enableSSL, boolean enableEblockerDns,
-                                    boolean enableOpenVpnServer, boolean enableMalwareSet,
-                                    Supplier<Boolean> applyFirewallRules) throws IOException {
+    public synchronized boolean enable(Set<Device> allDevices, Collection<OpenVpnClientState> anonVpnClients,
+                                       boolean masquerade, boolean enableSSL, boolean enableEblockerDns,
+                                       boolean enableOpenVpnServer, boolean enableMalwareSet,
+                                       Supplier<Boolean> applyFirewallRules) throws IOException {
 
         // Get IP version specific generator
         TableGeneratorBase tableGenerator = getTableGenerator();
@@ -120,10 +120,12 @@ public abstract class FirewallConfigurationBase {
 
         if (applyFirewallRules.get()) {
             activeTables = newTables;
+            return true;
         } else {
             LOG.error("applying firewall rules failed");
             LOG.error("delta rules:\n{}", deltaConfig);
             LOG.error("full rules:\n{}", fullConfig);
+            return false;
         }
     }
     /**
@@ -154,11 +156,17 @@ public abstract class FirewallConfigurationBase {
         Sets.SetView<Chain> addedChains = Sets.difference(newChains, currentChains);
         addedChains.forEach(chain -> writer.format(":%s %s\n", chain.getName(), chain.getPolicy()));
 
-        Sets.SetView<Chain> removedChains = Sets.difference(currentChains, newChains);
-        removedChains.forEach(chain -> writer.format("-D %s\n", chain.getName()));
-
         Map<String, Chain> currentChainsByName = currentTable.getChains().stream().collect(Collectors.toMap(Chain::getName, Function.identity()));
         newChains.forEach(chain -> writeChainDiff(writer, currentChainsByName.get(chain.getName()), chain));
+
+        // Removed user chains must be flushed and deleted only after all jumps
+        // from surviving chains have been removed, otherwise iptables refuses
+        // to delete a still-referenced chain.
+        Sets.SetView<Chain> removedChains = Sets.difference(currentChains, newChains);
+        removedChains.forEach(chain -> {
+            writer.format("-F %s\n", chain.getName());
+            writer.format("-X %s\n", chain.getName());
+        });
     }
 
     private void writeChainDiff(PrintWriter writer, Chain currentChain, Chain newChain) {

@@ -44,6 +44,7 @@ import org.eblocker.server.http.controller.CustomerInfoController;
 import org.eblocker.server.http.controller.DashboardCardController;
 import org.eblocker.server.http.controller.DeveloperConsoleController;
 import org.eblocker.server.http.controller.DeveloperController;
+import org.eblocker.server.http.controller.DiagnosticToolsController;
 import org.eblocker.server.http.controller.DeviceController;
 import org.eblocker.server.http.controller.DeviceRegistrationController;
 import org.eblocker.server.http.controller.DnsController;
@@ -71,6 +72,7 @@ import org.eblocker.server.http.controller.RedirectController;
 import org.eblocker.server.http.controller.ReminderController;
 import org.eblocker.server.http.controller.RestoreFromBackupController;
 import org.eblocker.server.http.controller.SSLController;
+import org.eblocker.server.http.controller.StatisticsController;
 import org.eblocker.server.http.controller.SettingsController;
 import org.eblocker.server.http.controller.SetupWizardController;
 import org.eblocker.server.http.controller.SplashController;
@@ -81,6 +83,8 @@ import org.eblocker.server.http.controller.TosController;
 import org.eblocker.server.http.controller.TransactionRecorderController;
 import org.eblocker.server.http.controller.UpdateController;
 import org.eblocker.server.http.controller.UserAgentController;
+import org.eblocker.server.http.controller.WireGuardProviderController;
+import org.eblocker.server.http.controller.WireGuardServerController;
 import org.eblocker.server.http.controller.UserController;
 import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
 import org.eblocker.server.http.controller.boot.SystemStatusController;
@@ -129,6 +133,11 @@ public class EblockerHttpsServer implements Preprocessor {
     public static final String LOCAL_ZONES_TEST_ROUTE = "adminconsole.dns.config.localzones.test";
     public static final String LOCAL_ZONES_STATS_ROUTE = "adminconsole.dns.config.localzones.stats";
     public static final String LOCAL_ZONES_ROUTER_ROUTE = "adminconsole.dns.config.localzones.router";
+    public static final String DIAGNOSTICS_REPORT_CREATE_ROUTE = "adminconsole.diagnostics.report.create.route";
+    public static final String DIAGNOSTICS_REPORT_STATUS_ROUTE = "adminconsole.diagnostics.report.status.route";
+    public static final String DIAGNOSTICS_REPORT_CANCEL_ROUTE = "adminconsole.diagnostics.report.cancel.route";
+    public static final String DIAGNOSTICS_PREVIEW_ROUTE = "adminconsole.diagnostics.preview.route";
+    public static final String DIAGNOSTICS_REPORT_DOWNLOAD_ROUTE = "adminconsole.diagnostics.report.download.route";
 
     private WebServer server;
     private final int httpPort;
@@ -192,7 +201,46 @@ public class EblockerHttpsServer implements Preprocessor {
     private final BlockerController blockerController;
     private final DomainRecorderController domainRecorderController;
     private final DoctorController doctorController;
+    private final DiagnosticToolsController diagnosticToolsController;
+    private final StatisticsController statisticsController;
+    private final WireGuardServerController wireGuardServerController;
+    private WireGuardProviderController wireGuardProviderController;
     private final FatalErrorHandler fatalErrorHandler;
+
+    public static final String WIREGUARD_STATUS_ROUTE = "adminconsole.developer.wireguard.status";
+    public static final String WIREGUARD_MODE_ROUTE = "adminconsole.developer.wireguard.mode";
+    public static final String WIREGUARD_PREFLIGHT_ROUTE = "adminconsole.developer.wireguard.preflight";
+    public static final String WIREGUARD_ENDPOINT_GET_ROUTE = "adminconsole.developer.wireguard.endpoint.get";
+    public static final String WIREGUARD_ENDPOINT_PUT_ROUTE = "adminconsole.developer.wireguard.endpoint.put";
+    public static final String WIREGUARD_PEERS_GET_ROUTE = "adminconsole.developer.wireguard.peers.get";
+    public static final String WIREGUARD_PEERS_CREATE_ROUTE = "adminconsole.developer.wireguard.peers.create";
+    public static final String WIREGUARD_PEER_DELETE_ROUTE = "adminconsole.developer.wireguard.peer.delete";
+    public static final String WIREGUARD_PEER_LAN_ACCESS_ROUTE = "adminconsole.developer.wireguard.peer.lanAccess.put";
+    public static final String WIREGUARD_PEER_DEVICE_ROUTE = "adminconsole.developer.wireguard.peer.device.put";
+    public static final String WIREGUARD_PEER_ROUTING_ROUTE = "adminconsole.developer.wireguard.peer.routing.put";
+    public static final String WIREGUARD_AUTHORIZATION_DEVICES_GET_ROUTE = "adminconsole.developer.wireguard.authorization.devices.get";
+    public static final String WIREGUARD_AUTHORIZATION_DEVICE_GET_ROUTE = "adminconsole.developer.wireguard.authorization.device.get";
+    public static final String WIREGUARD_AUTHORIZATION_DEVICE_PUT_ROUTE = "adminconsole.developer.wireguard.authorization.device.put";
+    public static final String WIREGUARD_AUTHORIZATION_USER_PUT_ROUTE = "adminconsole.developer.wireguard.authorization.user.put";
+    public static final String WIREGUARD_PEER_CLIENT_CONFIG_ROUTE = "adminconsole.developer.wireguard.peer.clientConfig.get";
+    public static final String WIREGUARD_PEER_QRCODE_ROUTE = "adminconsole.developer.wireguard.peer.qrcode.get";
+    public static final String WIREGUARD_RESET_ROUTE = "adminconsole.developer.wireguard.reset";
+    public static final String WIREGUARD_PROVIDER_STATUS_ROUTE = "adminconsole.developer.wireguard.provider.status";
+    public static final String WIREGUARD_PROVIDER_PROFILES_GET_ROUTE = "adminconsole.developer.wireguard.provider.profiles.get";
+    public static final String WIREGUARD_PROVIDER_PROFILES_CREATE_ROUTE = "adminconsole.developer.wireguard.provider.profiles.create";
+    public static final String WIREGUARD_PROVIDER_PROFILES_IMPORT_ROUTE = "adminconsole.developer.wireguard.provider.profiles.import";
+    public static final String WIREGUARD_PROVIDER_PROFILE_GET_ROUTE = "adminconsole.developer.wireguard.provider.profile.get";
+    public static final String WIREGUARD_PROVIDER_PROFILE_UPDATE_ROUTE = "adminconsole.developer.wireguard.provider.profile.update";
+    public static final String WIREGUARD_PROVIDER_PROFILE_DELETE_ROUTE = "adminconsole.developer.wireguard.provider.profile.delete";
+    public static final String WIREGUARD_PROVIDER_PROFILE_KEYPAIR_ROUTE = "adminconsole.developer.wireguard.provider.profile.keypair";
+    public static final String WIREGUARD_PROVIDER_PROFILE_ROUTING_GET_ROUTE = "adminconsole.developer.wireguard.provider.profile.routing.get";
+    public static final String WIREGUARD_PROVIDER_PROFILE_ROUTING_PUT_ROUTE = "adminconsole.developer.wireguard.provider.profile.routing.put";
+    public static final String WIREGUARD_PROVIDER_PROFILE_DEVICES_PUT_ROUTE = "adminconsole.developer.wireguard.provider.profile.devices.put";
+    public static final String WIREGUARD_PROVIDER_PROFILE_ENABLED_PUT_ROUTE = "adminconsole.developer.wireguard.provider.profile.enabled.put";
+    public static final String WIREGUARD_PROVIDER_PROFILE_CLIENT_CONFIG_ROUTE = "adminconsole.developer.wireguard.provider.profile.clientConfig.get";
+    public static final String WIREGUARD_PROVIDER_PROFILE_QRCODE_ROUTE = "adminconsole.developer.wireguard.provider.profile.qrcode.get";
+    public static final String WIREGUARD_PROVIDER_PREFLIGHT_ROUTE = "adminconsole.developer.wireguard.provider.preflight";
+    public static final String WIREGUARD_PROVIDER_RESET_ROUTE = "adminconsole.developer.wireguard.provider.reset";
     private final Set<LifeCycle> watchedLifeCycles = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /*
@@ -281,7 +329,10 @@ public class EblockerHttpsServer implements Preprocessor {
                                ConnectionCheckController connectionCheckController,
                                BlockerController blockerController,
                                DomainRecorderController domainRecorderController,
-                               DoctorController doctorController
+                               DoctorController doctorController,
+                               DiagnosticToolsController diagnosticToolsController,
+                               StatisticsController statisticsController,
+                               WireGuardServerController wireGuardServerController
     ) {
         this(httpPort,
                 httpsPort,
@@ -347,7 +398,81 @@ public class EblockerHttpsServer implements Preprocessor {
                 blockerController,
                 domainRecorderController,
                 doctorController,
+                diagnosticToolsController,
+                statisticsController,
+                wireGuardServerController,
                 FatalErrorHandler.noOp());
+    }
+
+    private void registerWireGuardProviderRoutes(WireGuardProviderController providerController) {
+        if (providerController == null) {
+            return;
+        }
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/status", providerController)
+                .action("getStatus", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_STATUS_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles", providerController)
+                .action("getProfiles", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PROFILES_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles", providerController)
+                .action("createProfile", HttpMethod.POST)
+                .name(WIREGUARD_PROVIDER_PROFILES_CREATE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/import", providerController)
+                .action("importProfile", HttpMethod.POST)
+                .name(WIREGUARD_PROVIDER_PROFILES_IMPORT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}", providerController)
+                .action("getProfile", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PROFILE_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}", providerController)
+                .action("updateProfile", HttpMethod.PUT)
+                .name(WIREGUARD_PROVIDER_PROFILE_UPDATE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}", providerController)
+                .action("deleteProfile", HttpMethod.DELETE)
+                .name(WIREGUARD_PROVIDER_PROFILE_DELETE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/keypair", providerController)
+                .action("generateKeypair", HttpMethod.POST)
+                .name(WIREGUARD_PROVIDER_PROFILE_KEYPAIR_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/routing", providerController)
+                .action("getRouting", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PROFILE_ROUTING_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/routing", providerController)
+                .action("updateRouting", HttpMethod.PUT)
+                .name(WIREGUARD_PROVIDER_PROFILE_ROUTING_PUT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/devices", providerController)
+                .action("setDevices", HttpMethod.PUT)
+                .name(WIREGUARD_PROVIDER_PROFILE_DEVICES_PUT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/enabled", providerController)
+                .action("setEnabled", HttpMethod.PUT)
+                .name(WIREGUARD_PROVIDER_PROFILE_ENABLED_PUT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/client-config", providerController)
+                .action("getClientConfig", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PROFILE_CLIENT_CONFIG_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/qrcode", providerController)
+                .action("getQrCode", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PROFILE_QRCODE_ROUTE)
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/preflight", providerController)
+                .action("getPreflight", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PREFLIGHT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/reset", providerController)
+                .action("reset", HttpMethod.POST)
+                .name(WIREGUARD_PROVIDER_RESET_ROUTE);
     }
 
     @Inject
@@ -420,6 +545,10 @@ public class EblockerHttpsServer implements Preprocessor {
                                BlockerController blockerController,
                                DomainRecorderController domainRecorderController,
                                DoctorController doctorController,
+                               DiagnosticToolsController diagnosticToolsController,
+                               StatisticsController statisticsController,
+                               WireGuardServerController wireGuardServerController,
+                               WireGuardProviderController wireGuardProviderController,
                                FatalErrorHandler fatalErrorHandler
     ) {
         this.fatalErrorHandler = fatalErrorHandler != null ? fatalErrorHandler : FatalErrorHandler.noOp();
@@ -463,6 +592,8 @@ public class EblockerHttpsServer implements Preprocessor {
         this.deviceRegistrationController = deviceRegistrationController;
         this.developerController = developerController;
         this.developerConsoleController = developerConsoleController;
+        this.wireGuardServerController = wireGuardServerController;
+        this.wireGuardProviderController = wireGuardProviderController;
         this.factoryResetController = factoryResetController;
         this.updateController = updateController;
         this.sslController = sslController;
@@ -515,6 +646,8 @@ public class EblockerHttpsServer implements Preprocessor {
         this.connectionCheckController = connectionCheckController;
         this.blockerController = blockerController;
         this.doctorController = doctorController;
+        this.diagnosticToolsController = diagnosticToolsController;
+        this.statisticsController = statisticsController;
 
         this.domainRecorderController = domainRecorderController;
 
@@ -533,6 +666,100 @@ public class EblockerHttpsServer implements Preprocessor {
                 unbindHttpsChannel();
             }
         });
+    }
+
+    public EblockerHttpsServer(@Named("httpPort") int httpPort,
+                               @Named("httpsPort") int httpsPort,
+                               @Named("http.server.useSystemOut") boolean useSystemOut,
+                               @Named("http.server.maxContentSize") int maxContentSize,
+
+                               SecurityProcessor securityProcessor,
+                               DashboardAuthorizationProcessor dashboardAuthorizationProcessor,
+                               StartupStatusReporter startupStatusReporter,
+                               BaseURLs baseUrls,
+
+                               // Controllers that are available during boot phase
+                               StaticFileController staticFileController,
+                               DiagnosticsReportController diagnosticsReportController,
+                               SystemStatusController systemStatusController,
+                               SSLContextHandler sslContextHandler,
+
+                               // Controllers that are NOT available during boot phase
+                               AnonymousController anonymousController,
+                               AppWhitelistModuleController appModulesController,
+                               AuthenticationController authenticationController,
+                               ControlBarController controlBarController,
+                               SplashController splashController,
+                               DeviceController deviceController,
+                               DeviceRegistrationController deviceRegistrationController,
+                               DeveloperController developerController,
+                               DeveloperConsoleController developerConsoleController,
+                               DeveloperConsoleService developerConsoleService,
+                               DnsController dnsController,
+                               DomainWhiteListController domainWhiteListController,
+                               EventController eventController,
+                               FactoryResetController factoryResetController,
+                               FeatureToggleController featureToggleController,
+                               FilterController filterController,
+                               MessageCenterController messageCenterController,
+                               NetworkController networkController,
+                               OpenVpnController openVpnController,
+                               OpenVpnServerController openVpnServerController,
+                               PageContextController pageContextController,
+                               ParentalControlController parentalControlController,
+                               ParentalControlFilterListsController filterListsController,
+                               RecordingController recordingController,
+                               RedirectController redirectController,
+                               ReminderController reminderController,
+                               RestoreFromBackupController restoreFromBackupController,
+                               SSLController sslController,
+                               SettingsController settingsController,
+                               SetupWizardController setupWizardController,
+                               TimestampController timestampController,
+                               TimezoneController timezoneController,
+                               TransactionRecorderController transactionRecorderController,
+                               UpdateController updateController,
+                               UserAgentController userAgentController,
+                               UserController userController,
+                               ProductMigrationController productMigrationController,
+                               DashboardCardController dashboardCardController,
+                               CustomerInfoController customerInfoController,
+                               FeatureController featureController,
+                               MobileConnectionCheckController mobileConnectionCheckController,
+                               MobileDnsCheckController mobileDnsCheckController,
+                               TosController tosController,
+                               FilterStatisticsController filterStatisticsController,
+                               ConfigurationBackupController configBackupController,
+                               CustomDomainFilterConfigController customDomainFilterConfigController,
+                               CentralDomainRuleController centralDomainRuleController,
+                               TasksController tasksController,
+                               ConnectionCheckController connectionCheckController,
+                               BlockerController blockerController,
+                               DomainRecorderController domainRecorderController,
+                               DoctorController doctorController,
+                               DiagnosticToolsController diagnosticToolsController,
+                               StatisticsController statisticsController,
+                               WireGuardServerController wireGuardServerController,
+                               FatalErrorHandler fatalErrorHandler
+    ) {
+        this(httpPort, httpsPort, useSystemOut, maxContentSize, securityProcessor,
+                dashboardAuthorizationProcessor, startupStatusReporter, baseUrls,
+                staticFileController, diagnosticsReportController, systemStatusController,
+                sslContextHandler, anonymousController, appModulesController, authenticationController,
+                controlBarController, splashController, deviceController, deviceRegistrationController,
+                developerController, developerConsoleController, developerConsoleService, dnsController,
+                domainWhiteListController, eventController, factoryResetController, featureToggleController,
+                filterController, messageCenterController, networkController, openVpnController,
+                openVpnServerController, pageContextController, parentalControlController,
+                filterListsController, recordingController, redirectController, reminderController,
+                restoreFromBackupController, sslController, settingsController, setupWizardController,
+                timestampController, timezoneController, transactionRecorderController, updateController,
+                userAgentController, userController, productMigrationController, dashboardCardController,
+                customerInfoController, featureController, mobileConnectionCheckController,
+                mobileDnsCheckController, tosController, filterStatisticsController, configBackupController,
+                customDomainFilterConfigController, centralDomainRuleController, tasksController,
+                connectionCheckController, blockerController, domainRecorderController, doctorController,
+                diagnosticToolsController, statisticsController, wireGuardServerController, null, fatalErrorHandler);
     }
 
     WebServer getWebServer() {
@@ -601,11 +828,17 @@ public class EblockerHttpsServer implements Preprocessor {
             if (newSSLContext == null) {
                 return;
             }
-            log.info("Refreshing SSLContext of HTTPS server...and rebinding.");
+            log.info("Refreshing SSLContext of HTTPS server...");
             server.setSSLContext(newSSLContext);
-            boolean httpsUpdate = httpsChannel != null;
-            if (httpsUpdate) {
-                unbindHttpsChannel();
+            WebServer.BoundConnector existing = httpsChannel;
+            if (existing != null) {
+                try {
+                    existing.updateSslContext(newSSLContext);
+                    return;
+                } catch (Throwable t) {
+                    log.error("failed to update SSLContext on existing HTTPS connector", t);
+                    return;
+                }
             }
             if (stopping) {
                 return;
@@ -621,9 +854,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 }
                 return;
             }
-            if (!httpsUpdate) {
-                startupStatusReporter.portConnected("HTTPS", baseUrls.getHttpsURL());
-            }
+            startupStatusReporter.portConnected("HTTPS", baseUrls.getHttpsURL());
         }
     }
 
@@ -728,6 +959,8 @@ public class EblockerHttpsServer implements Preprocessor {
         addFeatureToggleRoutes();
         addConnectionCheckRoutes();
         addBlockerRoutes();
+        addDiagnosticToolsRoutes();
+        addStatisticsRoutes();
 
         // This must be the last route (catch all):
         server
@@ -735,6 +968,137 @@ public class EblockerHttpsServer implements Preprocessor {
                 .method(HttpMethod.GET)
                 .name("static.route")
                 .noSerialization();
+    }
+
+    private void addDiagnosticToolsRoutes() {
+        server
+                .uri("/api/adminconsole/diagnostic-tools/tools", diagnosticToolsController)
+                .action("getTools", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.tools.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs", diagnosticToolsController)
+                .action("getRuns", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.get.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs", diagnosticToolsController)
+                .action("startRun", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.start.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}", diagnosticToolsController)
+                .action("getRun", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.one.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/end", diagnosticToolsController)
+                .action("endRun", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.end.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/cancel", diagnosticToolsController)
+                .action("cancelRun", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.cancel.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/return", diagnosticToolsController)
+                .action("returnRun", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.return.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/markers", diagnosticToolsController)
+                .action("getMarkers", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.markers.get.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/markers", diagnosticToolsController)
+                .action("addMarker", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.markers.add.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/events", diagnosticToolsController)
+                .action("getEvents", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.events.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/audit", diagnosticToolsController)
+                .action("getAudit", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.audit.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/timeline", diagnosticToolsController)
+                .action("getTimeline", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.timeline.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/summary", diagnosticToolsController)
+                .action("getSummary", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.summary.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/comparison", diagnosticToolsController)
+                .action("getComparison", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.comparison.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/exceptions", diagnosticToolsController)
+                .action("getException", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.exceptions.get.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/exceptions", diagnosticToolsController)
+                .action("createException", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.exceptions.create.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/exceptions/{exceptionId}", diagnosticToolsController)
+                .action("deleteException", HttpMethod.DELETE)
+                .name("adminconsole.diagnosticTools.runs.exceptions.delete.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/exceptions/{exceptionId}", diagnosticToolsController)
+                .action("deleteExceptionByExceptionId", HttpMethod.DELETE)
+                .name("adminconsole.diagnosticTools.exceptions.delete.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/markers/{markerId}/rename", diagnosticToolsController)
+                .action("renameMarker", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.markers.rename.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/markers/{markerId}/reference", diagnosticToolsController)
+                .action("setReferenceMarker", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.markers.reference.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/markers/{markerId}", diagnosticToolsController)
+                .action("removeMarker", HttpMethod.DELETE)
+                .name("adminconsole.diagnosticTools.runs.markers.remove.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/download", diagnosticToolsController)
+                .action("downloadRun", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.download.route")
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}", diagnosticToolsController)
+                .action("deleteRun", HttpMethod.DELETE)
+                .name("adminconsole.diagnosticTools.runs.delete.route");
+        server
+                .uri("/api/adminconsole/doctor/tools/tor-probe", diagnosticToolsController)
+                .action("startTorProbeRun", HttpMethod.POST)
+                .name("adminconsole.doctor.tools.torProbe.route");
+    }
+
+    private void addStatisticsRoutes() {
+        server
+                .uri("/api/adminconsole/developer/statistics/overview", statisticsController)
+                .action("getOverview", HttpMethod.GET)
+                .name("adminconsole.statistics.overview.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/devices", statisticsController)
+                .action("getDevices", HttpMethod.GET)
+                .name("adminconsole.statistics.devices.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/dns", statisticsController)
+                .action("getDns", HttpMethod.GET)
+                .name("adminconsole.statistics.dns.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/firewall", statisticsController)
+                .action("getFirewall", HttpMethod.GET)
+                .name("adminconsole.statistics.firewall.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/https", statisticsController)
+                .action("getHttps", HttpMethod.GET)
+                .name("adminconsole.statistics.https.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/vpn-tor", statisticsController)
+                .action("getVpnTor", HttpMethod.GET)
+                .name("adminconsole.statistics.vpnTor.route");
+        server
+                .uri("/api/adminconsole/developer/statistics/system", statisticsController)
+                .action("getSystem", HttpMethod.GET)
+                .name("adminconsole.statistics.system.route");
     }
 
     private void addVpnRoutes() {
@@ -1209,6 +1573,83 @@ public class EblockerHttpsServer implements Preprocessor {
                 .action("issueTicket", HttpMethod.POST)
                 .name("adminconsole.developer.console.ticket.route");
 
+        // ** Developer Mode: WireGuard server experiment (Phase 2a: AUS/LITE/FULL)
+        server
+                .uri("/api/adminconsole/developer/wireguard/status", wireGuardServerController)
+                .action("getStatus", HttpMethod.GET)
+                .name(WIREGUARD_STATUS_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/mode", wireGuardServerController)
+                .action("setMode", HttpMethod.PUT)
+                .name(WIREGUARD_MODE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/preflight", wireGuardServerController)
+                .action("getPreflight", HttpMethod.GET)
+                .name(WIREGUARD_PREFLIGHT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/endpoint", wireGuardServerController)
+                .action("getEndpointConfig", HttpMethod.GET)
+                .name(WIREGUARD_ENDPOINT_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/endpoint", wireGuardServerController)
+                .action("setEndpointConfig", HttpMethod.PUT)
+                .name(WIREGUARD_ENDPOINT_PUT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers", wireGuardServerController)
+                .action("getPeers", HttpMethod.GET)
+                .name(WIREGUARD_PEERS_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers", wireGuardServerController)
+                .action("createPeer", HttpMethod.POST)
+                .name(WIREGUARD_PEERS_CREATE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}", wireGuardServerController)
+                .action("deletePeer", HttpMethod.DELETE)
+                .name(WIREGUARD_PEER_DELETE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}/lan-access", wireGuardServerController)
+                .action("setLanAccess", HttpMethod.PUT)
+                .name(WIREGUARD_PEER_LAN_ACCESS_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}/device", wireGuardServerController)
+                .action("setPeerDevice", HttpMethod.PUT)
+                .name(WIREGUARD_PEER_DEVICE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}/routing", wireGuardServerController)
+                .action("setRouting", HttpMethod.PUT)
+                .name(WIREGUARD_PEER_ROUTING_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/authorization/devices", wireGuardServerController)
+                .action("getDeviceAuthorizations", HttpMethod.GET)
+                .name(WIREGUARD_AUTHORIZATION_DEVICES_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/authorization/devices/{deviceId}", wireGuardServerController)
+                .action("getDeviceAuthorization", HttpMethod.GET)
+                .name(WIREGUARD_AUTHORIZATION_DEVICE_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/authorization/devices/{deviceId}", wireGuardServerController)
+                .action("setDeviceAuthorization", HttpMethod.PUT)
+                .name(WIREGUARD_AUTHORIZATION_DEVICE_PUT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/authorization/users/{userId}", wireGuardServerController)
+                .action("setUserAuthorization", HttpMethod.PUT)
+                .name(WIREGUARD_AUTHORIZATION_USER_PUT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}/client-config", wireGuardServerController)
+                .action("getClientConfig", HttpMethod.GET)
+                .name(WIREGUARD_PEER_CLIENT_CONFIG_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}/qrcode", wireGuardServerController)
+                .action("getPeerQrCode", HttpMethod.GET)
+                .name(WIREGUARD_PEER_QRCODE_ROUTE)
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/developer/wireguard/reset", wireGuardServerController)
+                .action("reset", HttpMethod.POST)
+                .name(WIREGUARD_RESET_ROUTE);
+
+        registerWireGuardProviderRoutes(wireGuardProviderController);
+
         // ** New Adminconsole: upsell info
         server
                 .uri("/api/adminconsole/upsellInfo/{feature}", productMigrationController)
@@ -1471,6 +1912,42 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/ssl/errors/recording", sslController)
                 .action("setErrorRecordingEnabled", HttpMethod.PUT)
                 .name("adminconsole.error.recording.enabled.set");
+        server
+                .uri("/api/adminconsole/ssl/exceptions", sslController)
+                .action("getSslExceptions", HttpMethod.GET)
+                .name("adminconsole.ssl.exceptions.get");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/temporary", sslController)
+                .action("createTemporarySslException", HttpMethod.POST)
+                .name("adminconsole.ssl.exceptions.temporary.create");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/temporary/{id}", sslController)
+                .action("revokeTemporarySslException", HttpMethod.DELETE)
+                .name("adminconsole.ssl.exceptions.temporary.delete");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/exact", sslController)
+                .action("createExactSslException", HttpMethod.POST)
+                .name("adminconsole.ssl.exceptions.exact.create");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/exact/{id}", sslController)
+                .action("deleteExactSslException", HttpMethod.DELETE)
+                .name("adminconsole.ssl.exceptions.exact.delete");
+        server
+                .uri("/api/adminconsole/ssl/suggestions/dismiss", sslController)
+                .action("dismissSslSuggestion", HttpMethod.POST)
+                .name("adminconsole.ssl.suggestions.dismiss");
+        server
+                .uri("/api/adminconsole/ssl/suggestions/dismiss", sslController)
+                .action("undismissSslSuggestion", HttpMethod.DELETE)
+                .name("adminconsole.ssl.suggestions.undismiss");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/undo/{auditId}", sslController)
+                .action("undoSslException", HttpMethod.POST)
+                .name("adminconsole.ssl.exceptions.undo");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/preview", sslController)
+                .action("previewSslException", HttpMethod.POST)
+                .name("adminconsole.ssl.exceptions.preview");
 
         // ** New Adminconsole: Trusted apps
         server
@@ -1690,17 +2167,27 @@ public class EblockerHttpsServer implements Preprocessor {
         server
                 .uri("/api/adminconsole/diagnostics/report", diagnosticsReportController)
                 .action("startReport", HttpMethod.POST)
-                .name("adminconsole.diagnostics.report.create.route");
+                .name(DIAGNOSTICS_REPORT_CREATE_ROUTE);
 
         server
                 .uri("/api/adminconsole/diagnostics/report", diagnosticsReportController)
                 .action("getReportStatus", HttpMethod.GET)
-                .name("adminconsole.diagnostics.report.status.route");
+                .name(DIAGNOSTICS_REPORT_STATUS_ROUTE);
+
+        server
+                .uri("/api/adminconsole/diagnostics/report", diagnosticsReportController)
+                .action("cancelReport", HttpMethod.DELETE)
+                .name(DIAGNOSTICS_REPORT_CANCEL_ROUTE);
+
+        server
+                .uri("/api/adminconsole/diagnostics/preview", diagnosticsReportController)
+                .action("getPreview", HttpMethod.GET)
+                .name(DIAGNOSTICS_PREVIEW_ROUTE);
 
         server
                 .uri("/api/adminconsole/diagnostics/download", diagnosticsReportController)
                 .action("getReport", HttpMethod.GET)
-                .name("adminconsole.diagnostics.report.download.route")
+                .name(DIAGNOSTICS_REPORT_DOWNLOAD_ROUTE)
                 .noSerialization();
 
         // ** New Adminconsole: System Factory reset
@@ -1868,6 +2355,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/tor/newidentity", anonymousController)
                 .action("getNewTorIdentity", HttpMethod.PUT)
                 .name("adminconsole.tor.getNewTorIdentity.route");
+        server
+                .uri("/api/adminconsole/tor/strict/{deviceId}", anonymousController)
+                .action("setTorStrictMode", HttpMethod.PUT)
+                .name("adminconsole.tor.strict.set");
 
         // ** New Adminconsole: SSL Manual Recording (old experts tools)
         server
@@ -2048,6 +2539,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/doctor/diagnosis", doctorController)
                 .action("runDiagnosis", HttpMethod.GET)
                 .name("adminconsole.doctor.diagnosis.get");
+        server
+                .uri("/api/adminconsole/doctor/tor/status", doctorController)
+                .action("getTorStatus", HttpMethod.GET)
+                .name("adminconsole.doctor.tor.status.get");
     }
 
     private void addControlBarRoutes() {

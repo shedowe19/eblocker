@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createI18n } from '../shared/i18n';
 import { settingsMessages } from '../shared/i18n/locales';
-import HelpCenter from '../settings/components/HelpCenter.vue';
+import HelpContent from '../settings/components/HelpContent.vue';
 import { helpTopics, helpTopicSearchText } from '../settings/helpTopics';
 import { quickAnswers } from '../settings/quickAnswers';
 
@@ -31,7 +31,7 @@ describe('Quick answers', () => {
     for (const lang of ['de', 'en'] as const) {
         it('reveals body matches and allows closing in ' + lang, async () => {
             const i18n = createI18n(settingsMessages, lang);
-            const wrapper = mount(HelpCenter, { props: { i18n }, attachTo: document.body });
+            const wrapper = mount(HelpContent, { props: { i18n }, attachTo: document.body });
             try {
                 const term = lang === 'de' ? 'Prozentangabe' : 'percentage';
                 await wrapper.get('.help-center-search-input').setValue(term);

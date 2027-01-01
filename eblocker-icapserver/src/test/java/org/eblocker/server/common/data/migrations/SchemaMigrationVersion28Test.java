@@ -49,6 +49,13 @@ public class SchemaMigrationVersion28Test {
     }
 
     @Test
+    public void idsRemainStableForExistingDevices() {
+        // Existing devices reference both IDs; relabelling must not renumber them.
+        Assertions.assertEquals(7, DefaultEntities.PARENTAL_CONTROL_FRAG_FINN_PROFILE_ID);
+        Assertions.assertEquals(10, DefaultEntities.PARENTAL_CONTROL_FILTER_LIST_FRAG_FINN);
+    }
+
+    @Test
     public void migrate() {
         migration.migrate();
 

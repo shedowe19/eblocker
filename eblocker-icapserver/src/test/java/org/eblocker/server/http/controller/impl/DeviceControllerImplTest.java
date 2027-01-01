@@ -185,6 +185,40 @@ public class DeviceControllerImplTest {
     }
 
     @Test
+    public void updateDevicePreservesWireGuardAuthorizationFromDedicatedApi() throws IOException {
+        Device current = deviceService.getDeviceById("device:0123456789ab");
+        current.setWireGuardEnabled(true);
+        Device payload = TestDeviceFactory.createDevice("0123456789ab", "10.2.3.4", true);
+        payload.setWireGuardEnabled(false);
+        Request request = ControllerTestUtils.createRequest(ControllerTestUtils.toJSON(payload),
+                HttpMethod.PUT, "/some/path");
+        request.addHeader("deviceId", "device:0123456789ab");
+
+        Object returnValue = controller.updateDevice(request, response);
+
+        Device updated = (Device) returnValue;
+        assertTrue(updated.isWireGuardEnabled());
+        verify(deviceService).updateDevice(updated);
+    }
+
+    @Test
+    public void updateDevicePreservesTorStrictModeFromDedicatedEndpoint() throws IOException {
+        Device current = deviceService.getDeviceById("device:0123456789ab");
+        current.setTorStrictMode(true);
+        Device payload = TestDeviceFactory.createDevice("0123456789ab", "10.2.3.4", true);
+        payload.setTorStrictMode(false);
+        Request request = ControllerTestUtils.createRequest(ControllerTestUtils.toJSON(payload),
+                HttpMethod.PUT, "/some/path");
+        request.addHeader("deviceId", "device:0123456789ab");
+
+        Object returnValue = controller.updateDevice(request, response);
+
+        Device updated = (Device) returnValue;
+        assertTrue(updated.isTorStrictMode());
+        verify(deviceService).updateDevice(updated);
+    }
+
+    @Test
     public void updateDeviceMarksChangedNameAsManual() throws IOException {
         Device current = deviceService.getDeviceById("device:0123456789ab");
         current.setName("Samsung Electronics Co.,Ltd (No. 2)");

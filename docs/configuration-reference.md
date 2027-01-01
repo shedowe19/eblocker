@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 426
+**Keys:** 457
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -95,6 +95,9 @@ generation time.
 | `squid.vpn.acl.directory.path` | `/opt/eblocker-icap/network/openvpn` |  |
 | `squid.ssl.domain.whitelist.acl.file.path` | `/opt/eblocker-icap/network/ssldomainwhitelist` |  |
 | `squid.ssl.ip.whitelist.acl.file.path` | `/opt/eblocker-icap/network/ipwhitelist` |  |
+| `squid.ssl.exceptions.exact.acl.file.path` | `/opt/eblocker-icap/network/sslexactexceptions` |  |
+| `squid.ssl.exceptions.ip.acl.file.path` | `/opt/eblocker-icap/network/sslexactips` |  |
+| `squid.ssl.exceptions.temp.directory.path` | `/opt/eblocker-icap/network/ssl-temp-exceptions` |  |
 | `squid.xForward.domains.acl.file.path` | `/opt/eblocker-icap/network/xforward.domains` |  |
 | `squid.xForward.ips.acl.file.path` | `/opt/eblocker-icap/network/xforward.ips` |  |
 | `squid.xForward.ips` | `10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16` |  |
@@ -121,6 +124,7 @@ generation time.
 | `kill.process.command` | `kill-process` |  |
 | `ping.process.command` | `ping` |  |
 | `updates.start.command` | `updates-start` |  |
+| `updates.start.automatic.command` | `updates-start-automatic` |  |
 | `updates.running.command` | `updates-running` |  |
 | `updates.downloadStart.command` | `updates-download-start` |  |
 | `updates.downloadRunning.command` | `updates-download-running` |  |
@@ -338,6 +342,12 @@ generation time.
 | `tor.config.template.file.path` | `/opt/eblocker-icap/conf/torrc.template` |  |
 | `tor.dns.port` | `9053` |  |
 | `tor.mark` | `256` |  |
+| `tor.status.cache.seconds` | `3` | Tor-Doktor read model: in-memory status cache TTL in seconds (clamped 1..60, default 3). |
+| `tor.geoip.v4.file` | `/usr/share/tor/geoip` | Local Tor GeoIP databases used for exit-country mapping (no external lookups). |
+| `tor.geoip.v6.file` | `/usr/share/tor/geoip6` |  |
+| `tor.probe.timeout.millis` | `2000` | Tor path probe per-operation timeout in milliseconds (clamped 250..10000, default 2000). |
+| `tor.strict.poll.seconds` | `2` | Strict Tor mode health poll interval in seconds (clamped 1..10, 0 uses default 2). |
+| `tor.strict.recovery.stable-polls` | `3` | Consecutive healthy poll results required before strict mode leaves OUTAGE (clamped 1..10, 0 uses default 3). |
 | `arp.spoof.healing.packets` | `5` |  |
 | `arp.spoof.online.threshold` | `60` |  |
 | `arp.spoof.suspend.period` | `30` |  |
@@ -380,6 +390,7 @@ generation time.
 | `vpn.iproute2.rttables.file.path` | `/etc/iproute2/rt_tables` |  |
 | `vpn.iproute2.rttables.temp.result.file.path` | `/opt/eblocker-icap/network/iproute2.rt_tables.result` |  |
 | `vpn.iproute2.rttables.name.prefix` | `openvpn` |  |
+| `vpn.iproute2.rttables.provider.prefix` | `wireguard` | Routing table name prefix for the outgoing WireGuard provider tables (wireguard<id>, sharing the fwmark/table id pool with VPN Connect). |
 | `vpn.iproute2.rttables.offset` | `100` |  |
 | `vpn.iproute2.rttables.route.min` | `1` |  |
 | `vpn.iproute2.rttables.route.max` | `254` |  |
@@ -394,6 +405,13 @@ generation time.
 | `openvpn.server.client.unix-template` | `/opt/eblocker-icap/conf/openvpn-server-client.unix-template.conf` |  |
 | `openvpn.server.client.windows-template` | `/opt/eblocker-icap/conf/openvpn-server-client.windows-template.conf` |  |
 | `openvpn.server.client.macos-template` | `/opt/eblocker-icap/conf/openvpn-server-client.macos-template.conf` |  |
+| `wireguard.command` | `/usr/bin/wg` |  |
+| `wireguard.server.command` | `wireguard-server-control` |  |
+| `wireguard.provider.command` | `wireguard-provider-control` | Root helper command for the developer outgoing WireGuard provider (wg1). |
+| `wireguard.provider.routes.command` | `wireguard_provider_routes` | Root helper command managing the wireguard<id> policy routing tables. |
+| `wireguard.provider.start.timeout.seconds` | `15` | Timeout waiting for the first provider handshake after helper up (seconds). |
+| `wireguard.provider.handshake.timeout.seconds` | `180` | Handshake age threshold marking a keepalive-enabled provider DEGRADED (seconds). |
+| `wireguard.provider.status.interval.seconds` | `5` | Provider health polling interval (seconds). |
 | `openvpn.server.port` | `1194` |  |
 | `openvpn.server.portforwarding.duration.connectiontest` | `60` |  |
 | `openvpn.server.portforwarding.duration.initial` | `60` |  |
@@ -443,6 +461,19 @@ generation time.
 | `tls.forwarder.max.body.bytes` | `16777216` |  |
 | `developer.license.server.url` | `https://apt-eblocker.clawsucht.eu/license` | Developer Mode: base URL of the license service activation API (no trailing slash). |
 | `developer.mode.state.dir` | `/opt/eblocker-icap/developer` | Developer Mode: directory for the activation token (activation.json) and debug state. |
+| `analysis.retention.seconds` | `604800` | Diagnostics/statistics analysis context and diagnostic run lifecycle (P0). Number of seconds of retained data available for analysis context clamping. |
+| `analysis.run.ttlSeconds` | `3600` | Lifetime in seconds of finished diagnostic runs (default 1 h, clamped to max 24 h). |
+| `analysis.run.maxConcurrent` | `2` | Maximum number of concurrent active diagnostic runs. |
+| `analysis.run.maintenanceIntervalSeconds` | `30` | Interval in seconds between scheduled diagnostic run expiry/cleanup passes. |
+| `analysis.run.maxMarkers` | `20` | Maximum number of playback markers kept per diagnostic run (bounded at 100). |
+| `analysis.run.preRollSeconds` | `120` | Pre-roll retention window in seconds for a preparing (PENDING) DEVICE_ANALYSIS run and retroactive marker window before startedAt; bounds events actually captured while PENDING and caps the preparing handoff (default 120; values <= 0 use default 120; hard cap 600). |
+| `analysis.run.maxEvents` | `5000` | Maximum number of retained events per diagnostic run (device event recorder; 5000 default, hard cap 20000). |
+| `analysis.run.maxEventBytes` | `2097152` | Maximum serialized event bytes retained per diagnostic run (device event recorder; 2 MiB default, hard cap 64 MiB). |
+| `analysis.run.preRollMaxEvents` | `500` | Maximum candidate events kept in the bounded in-memory per-device pre-roll ring while a DEVICE_ANALYSIS run is preparing (PENDING); oldest are evicted and counted as pre-roll drops (default 500). |
+| `analysis.audit.maxEntries` | `200` | Maximum audit entries retained in Redis under analysis:audit (1..1000). |
+| `analysis.eventSink.socketPath` | `/run/eblocker-icap/device-events.sock` | Local Unix domain socket (0600, icapd only) where eblocker-tls-forwarder and eblocker-quic-proxy push metadata-only TLS_HANDSHAKE/QUIC events for active DEVICE_ANALYSIS runs. |
+| `analysis.eventSink.statePath` | `/run/eblocker-icap/device-analysis-active.json` | Active-run registration file (0600, device ids only, refreshed while a DEVICE_ANALYSIS run is active) read by the local Go services so they stay inert without capture. |
+| `analysis.audit.ttlSeconds` | `86400` | Lifetime in seconds of the bounded Redis diagnostic audit list (max 7 days). |
 
 ---
 

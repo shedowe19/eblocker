@@ -24,6 +24,8 @@ import org.eblocker.server.common.data.Ip6Address;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.data.NetworkStateId;
+import org.eblocker.server.common.data.UserModule;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.DnsServerConfig;
 import org.eblocker.server.common.data.dns.EblockerDnsServerState;
@@ -40,6 +42,8 @@ import org.eblocker.server.common.network.icmpv6.RouterAdvertisement;
 import org.eblocker.server.common.pubsub.Channels;
 import org.eblocker.server.common.pubsub.PubSubService;
 import org.eblocker.server.http.service.DeviceService;
+import org.eblocker.server.http.service.UserService;
+import org.eblocker.server.http.service.WireGuardAuthorizedRuntimePeerSelector;
 import org.eblocker.server.common.TestClock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -1275,6 +1279,66 @@ public class EblockerDnsServerTest {
                 config.getResolverConfigs().get("dhcp").getNameServers());
     }
 
+
+    @Test
+    public void testWireGuardPeersRegisterIpv4Ipv6ResolverAndFilteredSetMapping() {
+        WireGuardPeer bound = new WireGuardPeer();
+        bound.setId(1);
+        bound.setDeviceId("id");
+        bound.setAllowedIp("10.13.13.2/32");
+        bound.setAllowedIp6("fd12:3456:789a:1::2/128");
+        WireGuardPeer unbound = new WireGuardPeer();
+        unbound.setId(2);
+        unbound.setAllowedIp("10.13.13.3/32");
+        unbound.setAllowedIp6("fd12:3456:789a:1::3/128");
+        WireGuardPeer invalid = new WireGuardPeer();
+        invalid.setId(3);
+        invalid.setAllowedIp("not-an-address");
+        invalid.setAllowedIp6("garbage");
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(bound, unbound, invalid));
+        Mockito.when(dataSource.getWireGuardServerState()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6State()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn("fd12:3456:789a:1::/64");
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setFilteredPeers(Collections.emptySet());
+        storedConfig.setFilteredPeerDefaultAllow(Collections.emptySet());
+        storedConfig.setResolverConfigs(new HashMap<>());
+        storedConfig.setResolverConfigNameByIp(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+
+        eblockerDnsServer.addVpnResolver(9, List.of("10.0.0.53"), "10.13.13.1");
+        eblockerDnsServer.useVpnResolver(device, 9);
+        eblockerDnsServer.setFilteredPeers(Set.of(IpAddress.parse("192.168.3.3")), Collections.emptySet());
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(dataSource, Mockito.atLeastOnce()).save(captor.capture());
+        DnsServerConfig config = filterLast(captor, DnsServerConfig.class);
+        Assertions.assertEquals("vpn-9", config.getResolverConfigNameByIp().get("192.168.3.3"));
+        Assertions.assertEquals("vpn-9", config.getResolverConfigNameByIp().get("10.13.13.2"));
+        Assertions.assertEquals("vpn-9", config.getResolverConfigNameByIp().get("fd12:3456:789a:1::2"));
+        Assertions.assertNull(config.getResolverConfigNameByIp().get("10.13.13.3"));
+        Assertions.assertNull(config.getResolverConfigNameByIp().get("fd12:3456:789a:1::3"));
+        Assertions.assertTrue(config.getFilteredPeers().contains("10.13.13.2"));
+        Assertions.assertTrue(config.getFilteredPeers().contains("fd12:3456:789a:1::2"));
+        Assertions.assertTrue(config.getFilteredPeersDefaultAllow().contains("10.13.13.3"));
+        Assertions.assertTrue(config.getFilteredPeersDefaultAllow().contains("fd12:3456:789a:1::3"));
+        Assertions.assertFalse(config.getFilteredPeers().contains("not-an-address"));
+        Assertions.assertFalse(config.getFilteredPeersDefaultAllow().contains("garbage"));
+
+        WireGuardPeer unboundNew = new WireGuardPeer();
+        unboundNew.setId(4);
+        unboundNew.setAllowedIp("10.13.13.4/32");
+        unboundNew.setAllowedIp6("fd12:3456:789a:1::4/128");
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(bound, unboundNew));
+        eblockerDnsServer.refreshWireGuardDnsState();
+        DnsServerConfig refreshed = filterLast(captor, DnsServerConfig.class);
+        Assertions.assertTrue(refreshed.getFilteredPeersDefaultAllow().contains("10.13.13.4"));
+        Assertions.assertTrue(refreshed.getFilteredPeersDefaultAllow().contains("fd12:3456:789a:1::4"));
+        Assertions.assertFalse(refreshed.getFilteredPeersDefaultAllow().contains("10.13.13.3"));
+    }
+
     @Test
     public void testSetFilteredPeers() {
         setupDnsServer();
@@ -1401,6 +1465,32 @@ public class EblockerDnsServerTest {
         Mockito.verify(dataSource).save(config);
         Assertions.assertEquals("tor", config.getResolverConfigNameByIp().get("192.168.3.3"));
         Mockito.verify(pubSubService).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+    }
+
+    @Test
+    public void testStrictTorBlockedIpsUpdatePublishAndClear() {
+        setupDnsServer();
+        DnsServerConfig config = new DnsServerConfig();
+        config.setResolverConfigNameByIp(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(config);
+
+        eblockerDnsServer.setStrictTorBlockedIps(List.of("2001:db8::1", "192.168.3.3", " "));
+        Mockito.verify(dataSource).save(config);
+        Mockito.verify(pubSubService).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+        Assertions.assertEquals(List.of("192.168.3.3", "2001:db8::1"), config.getStrictTorBlockedIps());
+        Assertions.assertEquals(List.of("192.168.3.3", "2001:db8::1"), eblockerDnsServer.getStrictTorBlockedIps());
+
+        // Re-applying the same blocked IPs does not publish again.
+        Mockito.clearInvocations(dataSource, pubSubService);
+        eblockerDnsServer.setStrictTorBlockedIps(List.of("192.168.3.3", "2001:db8::1"));
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(DnsServerConfig.class));
+        Mockito.verify(pubSubService, Mockito.never()).publish(Mockito.anyString(), Mockito.anyString());
+
+        // Clearing the list publishes an empty list for ACTIVE state.
+        eblockerDnsServer.setStrictTorBlockedIps(Collections.emptyList());
+        Mockito.verify(dataSource).save(config);
+        Mockito.verify(pubSubService).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+        Assertions.assertTrue(config.getStrictTorBlockedIps().isEmpty());
     }
 
     @Test
@@ -1626,6 +1716,132 @@ public class EblockerDnsServerTest {
         }
     }
 
+    @Test
+    public void testAddWireGuardProviderResolverSplitsFamilyResolvers() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setResolverConfigs(new HashMap<>());
+        storedConfig.setResolverConfigNameByIp(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+
+        boolean registered = eblockerDnsServer.addWireGuardProviderResolver(5,
+                List.of("10.0.0.53", "2001:db8::53"), "10.99.0.2", "fd00::2");
+        Assertions.assertTrue(registered);
+        DnsServerConfig mixed = eblockerDnsServer.getConfig();
+        Assertions.assertTrue(mixed.getResolverConfigs().containsKey("wgprovider-5"));
+        Assertions.assertEquals(List.of("10.0.0.53"),
+                mixed.getResolverConfigs().get("wgprovider-5").getNameServers().stream()
+                        .map(n -> n.getAddress().toString()).collect(Collectors.toList()));
+        Assertions.assertFalse(mixed.getResolverConfigs().get("wgprovider-5")
+                .getOptions().containsKey(ResolverConfig.OPTION_KEY_BIND_HOST),
+                "provider resolvers must not rely on CoreDNS-ignored bind_host options");
+        Assertions.assertTrue(mixed.getResolverConfigs().containsKey("wgprovider-5-v6"));
+        Assertions.assertEquals(List.of("2001:db8::53"),
+                mixed.getResolverConfigs().get("wgprovider-5-v6").getNameServers().stream()
+                        .map(n -> n.getAddress().toString()).collect(Collectors.toList()));
+
+        // IPv6-only DNS list uses the IPv6 tunnel address as primary bind host.
+        Assertions.assertTrue(eblockerDnsServer.addWireGuardProviderResolver(6,
+                List.of("2001:db8::53"), null, "fd00::6"));
+        DnsServerConfig v6Only = eblockerDnsServer.getConfig();
+        Assertions.assertTrue(v6Only.getResolverConfigs().containsKey("wgprovider-6"));
+        Assertions.assertFalse(v6Only.getResolverConfigs().containsKey("wgprovider-6-v6"));
+        Assertions.assertEquals(List.of("2001:db8::53"),
+                v6Only.getResolverConfigs().get("wgprovider-6").getNameServers().stream()
+                        .map(n -> n.getAddress().toString()).collect(Collectors.toList()));
+
+        // Mixed servers without an IPv6 tunnel bind host only register IPv4 safely.
+        Assertions.assertTrue(eblockerDnsServer.addWireGuardProviderResolver(7,
+                List.of("10.0.0.53", "2001:db8::53"), "10.99.0.7", null));
+        DnsServerConfig v4OnlyBind = eblockerDnsServer.getConfig();
+        Assertions.assertTrue(v4OnlyBind.getResolverConfigs().containsKey("wgprovider-7"));
+        Assertions.assertFalse(v4OnlyBind.getResolverConfigs().containsKey("wgprovider-7-v6"));
+        Assertions.assertEquals(1, v4OnlyBind.getResolverConfigs().get("wgprovider-7")
+                .getNameServers().size());
+        Mockito.verify(pubSubService, Mockito.atLeastOnce()).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+    }
+
+    @Test
+    public void testUseWireGuardProviderResolverAndRemoveRestoresMapping() {
+        EblockerDnsServerState state = new EblockerDnsServerState();
+        state.setResolverByDeviceId(new HashMap<>());
+        DnsServerConfig config = new DnsServerConfig();
+        config.setResolverConfigs(new HashMap<>());
+        config.setResolverConfigNameByIp(new HashMap<>());
+        config.getResolverConfigs().put("wgprovider-7", new ResolverConfig());
+        config.getResolverConfigs().put("wgprovider-7-v6", new ResolverConfig());
+        config.getResolverConfigs().put("tor", new ResolverConfig());
+        config.getResolverConfigNameByIp().put("192.168.3.3", "wgprovider-7");
+        Mockito.when(dataSource.get(EblockerDnsServerState.class)).thenReturn(state);
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(config);
+        Mockito.when(dataSource.getCurrentNetworkState()).thenReturn(NetworkStateId.PLUG_AND_PLAY);
+        setupDnsServer();
+
+        eblockerDnsServer.useWireGuardProviderResolver(device, 7);
+        Assertions.assertEquals("wgprovider-7", config.getResolverConfigNameByIp().get("192.168.3.3"));
+        Assertions.assertEquals("wgprovider-7", state.getResolverByDeviceId().get("id"));
+
+        eblockerDnsServer.removeWireGuardProviderResolver(7);
+        Assertions.assertFalse(config.getResolverConfigs().containsKey("wgprovider-7"));
+        Assertions.assertFalse(config.getResolverConfigs().containsKey("wgprovider-7-v6"));
+        Assertions.assertTrue(config.getResolverConfigs().containsKey("tor"));
+        Assertions.assertFalse(config.getResolverConfigNameByIp().containsValue("wgprovider-7"));
+        Assertions.assertFalse(state.getResolverByDeviceId().containsKey("id"));
+    }
+
+    @Test
+    public void testWireGuardProviderResolverMapsDeviceIpv6ToV6CompanionResolver() {
+        EblockerDnsServerState state = new EblockerDnsServerState();
+        state.setResolverByDeviceId(new HashMap<>());
+        DnsServerConfig config = new DnsServerConfig();
+        config.setResolverConfigs(new HashMap<>());
+        config.setResolverConfigNameByIp(new HashMap<>());
+        config.getResolverConfigs().put("wgprovider-5", new ResolverConfig());
+        config.getResolverConfigs().put("wgprovider-5-v6", new ResolverConfig());
+        Mockito.when(dataSource.get(EblockerDnsServerState.class)).thenReturn(state);
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(config);
+        Mockito.when(dataSource.getCurrentNetworkState()).thenReturn(NetworkStateId.PLUG_AND_PLAY);
+        Device dualStack = createDevice("dual", null);
+        dualStack.setIpAddresses(List.of(IpAddress.parse("192.168.3.50"), IpAddress.parse("2001:db8:1::50")));
+        Mockito.when(deviceService.getDeviceById("dual")).thenReturn(dualStack);
+        setupDnsServer();
+
+        eblockerDnsServer.useWireGuardProviderResolver(dualStack, 5);
+        Assertions.assertEquals("wgprovider-5", config.getResolverConfigNameByIp().get("192.168.3.50"));
+        Assertions.assertEquals("wgprovider-5-v6", config.getResolverConfigNameByIp().get("2001:db8:1::50"));
+        // Without a v6 companion resolver IPv6 clients stay on the primary resolver.
+        config.getResolverConfigs().remove("wgprovider-5-v6");
+        eblockerDnsServer.refreshWireGuardDnsState();
+        Assertions.assertEquals("wgprovider-5", config.getResolverConfigNameByIp().get("2001:db8:1::50"));
+    }
+
+    @Test
+    public void testRemoveOrphanWireGuardProviderResolversKeepsValidProfiles() {
+        EblockerDnsServerState state = new EblockerDnsServerState();
+        state.setResolverByDeviceId(new HashMap<>());
+        DnsServerConfig config = new DnsServerConfig();
+        config.setResolverConfigs(new HashMap<>());
+        config.setResolverConfigNameByIp(new HashMap<>());
+        config.getResolverConfigs().put("wgprovider-8", new ResolverConfig());
+        config.getResolverConfigs().put("wgprovider-8-v6", new ResolverConfig());
+        config.getResolverConfigs().put("wgprovider-9", new ResolverConfig());
+        config.getResolverConfigs().put("tor", new ResolverConfig());
+        config.getResolverConfigNameByIp().put("192.168.3.3", "wgprovider-9");
+        Mockito.when(dataSource.get(EblockerDnsServerState.class)).thenReturn(state);
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(config);
+        Mockito.when(dataSource.getCurrentNetworkState()).thenReturn(NetworkStateId.PLUG_AND_PLAY);
+        setupDnsServer();
+
+        Assertions.assertTrue(eblockerDnsServer.removeOrphanWireGuardProviderResolvers(Set.of(8)));
+        Assertions.assertTrue(config.getResolverConfigs().containsKey("wgprovider-8"));
+        Assertions.assertTrue(config.getResolverConfigs().containsKey("wgprovider-8-v6"));
+        Assertions.assertFalse(config.getResolverConfigs().containsKey("wgprovider-9"));
+        Assertions.assertTrue(config.getResolverConfigs().containsKey("tor"));
+        Assertions.assertNull(config.getResolverConfigNameByIp().get("192.168.3.3"));
+        Assertions.assertFalse(eblockerDnsServer.removeOrphanWireGuardProviderResolvers(Set.of(8)));
+    }
+
     private DnsServerConfig createDnsServerConfig(String resolverName, List<String> nameServers) {
         ResolverConfig resolverConfig = new ResolverConfig();
         resolverConfig.setNameServers(nameServers.stream()
@@ -1634,6 +1850,176 @@ public class EblockerDnsServerTest {
         DnsServerConfig dnsServerConfig = new DnsServerConfig();
         dnsServerConfig.setResolverConfigs(Collections.singletonMap(resolverName, resolverConfig));
         return dnsServerConfig;
+    }
+
+    @Test
+    public void testWireGuardDnsMappingFiltersByAuthorizationServerUlaAndMixedFamily() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        String ula = "fd12:3456:789a:1::/64";
+        Mockito.when(dataSource.getWireGuardServerState()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6State()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn(ula);
+
+        Device allowedDevice = createDevice("allowed", "192.168.3.20");
+        allowedDevice.setDefaultSystemUser(10);
+        allowedDevice.setAssignedUser(10);
+        allowedDevice.setWireGuardEnabled(true);
+        Device deniedDevice = createDevice("denied", "192.168.3.21");
+        deniedDevice.setDefaultSystemUser(20);
+        deniedDevice.setAssignedUser(20);
+        deniedDevice.setWireGuardEnabled(false);
+        Mockito.when(deviceService.getDeviceById("allowed")).thenReturn(allowedDevice);
+        Mockito.when(deviceService.getDeviceById("denied")).thenReturn(deniedDevice);
+
+        UserService userService = Mockito.mock(UserService.class);
+        Mockito.when(userService.getUserById(10)).thenReturn(systemUser(10));
+        Mockito.when(userService.getUserById(20)).thenReturn(systemUser(20));
+        WireGuardAuthorizedRuntimePeerSelector selector =
+                new WireGuardAuthorizedRuntimePeerSelector(deviceService,
+                        new org.eblocker.server.http.service.WireGuardAuthorizationService(dataSource, userService));
+        eblockerDnsServer.setWireGuardPeerSelector(selector);
+
+        WireGuardPeer allowed = peer(1, "10.13.13.2/32", ula, "allowed");
+        WireGuardPeer denied = peer(2, "10.13.13.3/32", ula, "denied");
+        WireGuardPeer missing = peer(3, "10.13.13.4/32", ula, "missing");
+        WireGuardPeer unbound = peer(4, "10.13.13.5/32", ula, null);
+        WireGuardPeer mismatched = peer(5, "10.13.13.6/32", "fd99:1234:5678:1::/64", null);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class))
+                .thenReturn(List.of(allowed, denied, missing, unbound, mismatched));
+
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setFilteredPeers(Collections.emptySet());
+        storedConfig.setFilteredPeerDefaultAllow(Collections.emptySet());
+        storedConfig.setResolverConfigs(new HashMap<>());
+        storedConfig.setResolverConfigNameByIp(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+
+        eblockerDnsServer.addVpnResolver(9, List.of("10.0.0.53"), "10.13.13.1");
+        eblockerDnsServer.useVpnResolver(allowedDevice, 9);
+        eblockerDnsServer.setFilteredPeers(Set.of(IpAddress.parse("192.168.3.20")),
+                Set.of(IpAddress.parse("192.168.3.21")));
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(dataSource, Mockito.atLeastOnce()).save(captor.capture());
+        DnsServerConfig config = filterLast(captor, DnsServerConfig.class);
+        Assertions.assertEquals("vpn-9", config.getResolverConfigNameByIp().get("10.13.13.2"));
+        Assertions.assertEquals("vpn-9", config.getResolverConfigNameByIp().get("fd12:3456:789a:1::2"));
+        Assertions.assertNull(config.getResolverConfigNameByIp().get("10.13.13.3"));
+        Assertions.assertNull(config.getResolverConfigNameByIp().get("fd12:3456:789a:1::3"));
+        Assertions.assertNull(config.getResolverConfigNameByIp().get("10.13.13.4"));
+        Assertions.assertNull(config.getResolverConfigNameByIp().get("fd12:3456:789a:1::4"));
+        Assertions.assertTrue(config.getFilteredPeers().contains("10.13.13.2"));
+        Assertions.assertTrue(config.getFilteredPeers().contains("fd12:3456:789a:1::2"));
+        Assertions.assertFalse(config.getFilteredPeers().contains("10.13.13.3"));
+        Assertions.assertFalse(config.getFilteredPeers().contains("fd12:3456:789a:1::3"));
+        Assertions.assertFalse(config.getFilteredPeers().contains("10.13.13.4"));
+        Assertions.assertTrue(config.getFilteredPeersDefaultAllow().contains("10.13.13.5"));
+        Assertions.assertTrue(config.getFilteredPeersDefaultAllow().contains("fd12:3456:789a:1::5"));
+        Assertions.assertTrue(config.getFilteredPeersDefaultAllow().contains("10.13.13.6"));
+        Assertions.assertFalse(config.getFilteredPeersDefaultAllow().contains("fd99:1234:5678:1::6"));
+        Assertions.assertFalse(config.getFilteredPeersDefaultAllow().contains("10.13.13.3"));
+        Assertions.assertFalse(config.getFilteredPeersDefaultAllow().contains("10.13.13.4"));
+    }
+
+    @Test
+    public void testWireGuardIpv6MappingDropsOnLiteDisableTeardownAndAuthorizationRevoke() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        String ula = "fd12:3456:789a:1::/64";
+        Mockito.when(dataSource.getWireGuardServerState()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6State()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn(ula);
+        WireGuardPeer peer = peer(1, "10.13.13.2/32", ula, null);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(peer));
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setFilteredPeers(Collections.emptySet());
+        storedConfig.setFilteredPeerDefaultAllow(Collections.emptySet());
+        storedConfig.setResolverConfigs(new HashMap<>());
+        storedConfig.setResolverConfigNameByIp(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+        eblockerDnsServer.setFilteredPeers(Collections.emptySet(), Collections.emptySet());
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(dataSource, Mockito.atLeastOnce()).save(captor.capture());
+        DnsServerConfig dual = filterLast(captor, DnsServerConfig.class);
+        Assertions.assertTrue(dual.getFilteredPeersDefaultAllow().contains("10.13.13.2"));
+        Assertions.assertTrue(dual.getFilteredPeersDefaultAllow().contains("fd12:3456:789a:1::2"));
+
+        // FULL -> LITE: IPv6 peer address mapping must disappear, IPv4 stays.
+        Mockito.when(dataSource.getWireGuardIpv6State()).thenReturn(false);
+        eblockerDnsServer.refreshWireGuardDnsState();
+        DnsServerConfig lite = filterLast(captor, DnsServerConfig.class);
+        Assertions.assertTrue(lite.getFilteredPeersDefaultAllow().contains("10.13.13.2"));
+        Assertions.assertFalse(lite.getFilteredPeersDefaultAllow().contains("fd12:3456:789a:1::2"));
+
+        // Server AUS/disabled: no peer tunnel addresses remain mapped.
+        Mockito.when(dataSource.getWireGuardServerState()).thenReturn(false);
+        eblockerDnsServer.refreshWireGuardDnsState();
+        DnsServerConfig aus = filterLast(captor, DnsServerConfig.class);
+        Assertions.assertFalse(aus.getFilteredPeersDefaultAllow().contains("10.13.13.2"));
+        Assertions.assertFalse(aus.getFilteredPeersDefaultAllow().contains("fd12:3456:789a:1::2"));
+        Assertions.assertTrue(aus.getFilteredPeers().isEmpty());
+    }
+
+    @Test
+    public void testWireGuardAuthorizationRevokeRemovesResolverAndFilterMapping() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        String ula = "fd12:3456:789a:1::/64";
+        Mockito.when(dataSource.getWireGuardServerState()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6State()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn(ula);
+        Device allowedDevice = createDevice("allowed", "192.168.3.20");
+        allowedDevice.setDefaultSystemUser(10);
+        allowedDevice.setAssignedUser(10);
+        allowedDevice.setWireGuardEnabled(true);
+        Mockito.when(deviceService.getDeviceById("allowed")).thenReturn(allowedDevice);
+        UserService userService = Mockito.mock(UserService.class);
+        Mockito.when(userService.getUserById(10)).thenReturn(systemUser(10));
+        eblockerDnsServer.setWireGuardPeerSelector(
+                new WireGuardAuthorizedRuntimePeerSelector(deviceService,
+                        new org.eblocker.server.http.service.WireGuardAuthorizationService(dataSource, userService)));
+        WireGuardPeer peer = peer(1, "10.13.13.2/32", ula, "allowed");
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(peer));
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setFilteredPeers(Collections.emptySet());
+        storedConfig.setFilteredPeerDefaultAllow(Collections.emptySet());
+        storedConfig.setResolverConfigs(new HashMap<>());
+        storedConfig.setResolverConfigNameByIp(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+        eblockerDnsServer.addVpnResolver(9, List.of("10.0.0.53"), "10.13.13.1");
+        eblockerDnsServer.useVpnResolver(allowedDevice, 9);
+        eblockerDnsServer.setFilteredPeers(Set.of(IpAddress.parse("192.168.3.20")), Collections.emptySet());
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(dataSource, Mockito.atLeastOnce()).save(captor.capture());
+        DnsServerConfig before = filterLast(captor, DnsServerConfig.class);
+        Assertions.assertEquals("vpn-9", before.getResolverConfigNameByIp().get("10.13.13.2"));
+        Assertions.assertTrue(before.getFilteredPeers().contains("10.13.13.2"));
+
+        allowedDevice.setWireGuardEnabled(false);
+        eblockerDnsServer.refreshWireGuardDnsState();
+        DnsServerConfig after = filterLast(captor, DnsServerConfig.class);
+        Assertions.assertNull(after.getResolverConfigNameByIp().get("10.13.13.2"));
+        Assertions.assertNull(after.getResolverConfigNameByIp().get("fd12:3456:789a:1::2"));
+        Assertions.assertFalse(after.getFilteredPeers().contains("10.13.13.2"));
+        Assertions.assertFalse(after.getFilteredPeers().contains("fd12:3456:789a:1::2"));
+        Assertions.assertEquals("vpn-9", after.getResolverConfigNameByIp().get("192.168.3.20"));
+    }
+
+    private UserModule systemUser(int id) {
+        return new UserModule(id, 1, "system-" + id, "SYSTEM", null, null,
+                true, null, null, null, null, null);
+    }
+
+    private WireGuardPeer peer(int id, String allowedIp, String ula, String deviceId) {
+        WireGuardPeer peer = new WireGuardPeer();
+        peer.setId(id);
+        peer.setDeviceId(deviceId);
+        peer.setAllowedIp(allowedIp);
+        int host = Integer.parseInt(allowedIp.substring("10.13.13.".length(), allowedIp.indexOf('/')));
+        peer.setAllowedIp6(ula.replace("::/64", "") + "::" + Integer.toHexString(host) + "/128");
+        return peer;
     }
 
     private void setupDnsServer() {

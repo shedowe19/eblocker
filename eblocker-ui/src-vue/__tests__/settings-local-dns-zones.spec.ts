@@ -108,6 +108,9 @@ describe('Local DNS zones service and validation helpers', () => {
 
         expect(codesFor({ targetAddress: '127.0.0.1', port: '53' })).toContain('LOCAL_ZONE_TARGET_LOOPBACK_SERVICE');
         expect(codesFor({ targetAddress: '::1', port: '53' })).toContain('LOCAL_ZONE_TARGET_LOOPBACK_SERVICE');
+        for (const port of ['9053', '12346', '12347']) {
+            expect(codesFor({ targetAddress: '127.0.0.1', port })).toContain('LOCAL_ZONE_TARGET_LOOPBACK_SERVICE');
+        }
         expect(codesFor({ targetAddress: '127.0.0.1', port: '5301' })).toEqual([]);
 
         expect(codesFor({ targetAddress: 'fe80::1', interfaceName: '' })).toContain('LOCAL_ZONE_INTERFACE_REQUIRED');

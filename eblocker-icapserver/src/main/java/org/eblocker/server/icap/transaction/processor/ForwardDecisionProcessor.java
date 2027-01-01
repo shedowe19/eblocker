@@ -44,6 +44,7 @@ public class ForwardDecisionProcessor implements TransactionProcessor {
         switch (decision) {
 
             case BLOCK:
+                transaction.setDecision(Decision.BLOCK);
                 transaction.block();
                 return false;
 

@@ -63,6 +63,12 @@ public interface DataSource {
     void setIdSequence(Class<?> entityClass, int value);
 
     /**
+     * Returns the current id sequence value (the last assigned id, or 0 when unset)
+     * without mutating it. Used by configuration backups to preserve id allocation.
+     */
+    int getIdSequence(Class<?> entityClass);
+
+    /**
      * Returns the router's IP address
      */
     String getGateway();
@@ -478,6 +484,20 @@ public interface DataSource {
     void setOpenVpnServerState(boolean state);
 
     boolean getOpenVpnServerState();
+
+    void setWireGuardServerState(boolean state);
+
+    boolean getWireGuardServerState();
+
+    void setWireGuardIpv6State(boolean state);
+
+    boolean getWireGuardIpv6State();
+
+    void setWireGuardIpv6Prefix(String prefix);
+
+    String getWireGuardIpv6Prefix();
+
+    void deleteWireGuardIpv6Prefix();
 
     void setOpenVpnServerFirstRun(boolean state);
 

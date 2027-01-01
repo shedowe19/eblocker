@@ -338,7 +338,7 @@ onMounted(() => {
                 {{ i18n.t(editMode ? 'ADMINCONSOLE.TABLE.ACTION.CANCEL' : 'ADMINCONSOLE.TABLE.ACTION.EDIT') }}
             </button>
         </div>
-        <div class="settings-table-scroll">
+        <div class="settings-table-scroll settings-dns-server-table">
             <table class="settings-table">
                 <thead>
                     <tr>
@@ -346,8 +346,8 @@ onMounted(() => {
                         <th aria-hidden="true"><img src="/img/icons/ic_dns_black.svg" alt="" class="settings-table-header-icon"></th>
                         <th>{{ i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.COLUMN.ORDER') }}</th>
                         <th>{{ i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.COLUMN.SERVER') }}</th>
-                        <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.COLUMN.RESPONSE_TIME') }}</th>
-                        <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.COLUMN.RELIABILITY') }}</th>
+                        <th>{{ i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.COLUMN.RESPONSE_TIME') }}</th>
+                        <th>{{ i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.COLUMN.RELIABILITY') }}</th>
                         <th>{{ i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.COLUMN.RATING') }}</th>
                     </tr>
                 </thead>
@@ -370,12 +370,43 @@ onMounted(() => {
                                 <img src="/img/icons/ic_edit_black.svg" alt="" aria-hidden="true" class="settings-table-icon settings-icon-orange">
                             </button>
                         </td>
-                        <td class="hide-sm">{{ entry.showStats ? ratingLabel(entry.responseTimeRating, 'RESPONSE_TIME') : i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.KEYS.EMPTY') }}</td>
-                        <td class="hide-sm">{{ entry.showStats ? ratingLabel(entry.reliabilityRating, 'RELIABILITY') : i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.KEYS.EMPTY') }}</td>
+                        <td class="settings-dns-server-response-time">{{ entry.showStats ? ratingLabel(entry.responseTimeRating, 'RESPONSE_TIME') : i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.KEYS.EMPTY') }}</td>
+                        <td class="settings-dns-server-reliability">{{ entry.showStats ? ratingLabel(entry.reliabilityRating, 'RELIABILITY') : i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.KEYS.EMPTY') }}</td>
                         <td :title="ratingOverall(entry)">{{ entry.showStats ? ratingOverall(entry) : i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.KEYS.EMPTY') }}</td>
                     </tr>
                 </tbody>
             </table>
+        </div>
+        <div class="settings-dns-server-mobile">
+            <div v-if="filteredData.length === 0 && !loading" class="settings-empty">{{ i18n.t('ADMINCONSOLE.TABLE.EMPTY') }}</div>
+            <div v-for="entry in filteredData" :key="'mobile-' + String(entry.id)" class="settings-dns-server-mobile-card">
+                <div class="settings-dns-server-mobile-header">
+                    <label v-if="editMode" class="settings-dns-server-mobile-check">
+                        <input v-model="entry._checked" type="checkbox" :disabled="!isSelectable(entry)" :aria-label="entry.server">
+                    </label>
+                    <img src="/img/icons/ic_dns_black.svg" alt="" aria-hidden="true" class="settings-table-icon"
+                         :class="{ 'settings-icon-orange': entry.showStats }">
+                    <span class="settings-dns-server-mobile-order">{{ entry.orderNumber + 1 }}.</span>
+                    <span class="settings-dns-server-mobile-server">{{ entry.server }}</span>
+                    <button v-if="isCustomMode && !editMode" type="button" class="settings-icon-button" :aria-label="i18n.t('ADMINCONSOLE.DNS_SERVER.TOOLTIP.EDIT')" @click="editEntry(entry)">
+                        <img src="/img/icons/ic_edit_black.svg" alt="" aria-hidden="true" class="settings-table-icon settings-icon-orange">
+                    </button>
+                </div>
+                <dl class="settings-dns-server-mobile-metrics">
+                    <div class="settings-dns-server-mobile-metric">
+                        <dt>{{ i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.COLUMN.RESPONSE_TIME') }}</dt>
+                        <dd class="settings-dns-server-mobile-response-time">{{ entry.showStats ? ratingLabel(entry.responseTimeRating, 'RESPONSE_TIME') : i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.KEYS.EMPTY') }}</dd>
+                    </div>
+                    <div class="settings-dns-server-mobile-metric">
+                        <dt>{{ i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.COLUMN.RELIABILITY') }}</dt>
+                        <dd class="settings-dns-server-mobile-reliability">{{ entry.showStats ? ratingLabel(entry.reliabilityRating, 'RELIABILITY') : i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.KEYS.EMPTY') }}</dd>
+                    </div>
+                    <div class="settings-dns-server-mobile-metric">
+                        <dt>{{ i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.COLUMN.RATING') }}</dt>
+                        <dd class="settings-dns-server-mobile-rating">{{ entry.showStats ? ratingOverall(entry) : i18n.t('ADMINCONSOLE.DNS_SERVER.TABLE.KEYS.EMPTY') }}</dd>
+                    </div>
+                </dl>
+            </div>
         </div>
     </div>
 </template>

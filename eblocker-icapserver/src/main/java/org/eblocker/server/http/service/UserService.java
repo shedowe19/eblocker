@@ -166,12 +166,52 @@ public class UserService {
             updatedUser = updateRegularUser(id, associatedProfileId, name, nameKey, birthday, userRole, newPin, null, existingUser);
         }
 
+        // WireGuard authorization is independent from generic profile/name
+        // updates and is changed only through the dedicated authorization API.
+        updatedUser.setWireGuardEnabled(existingUser.isWireGuardEnabled());
+
         // ** First update the user, then get the dashboard:
         // We need the dashboard based on the new associatedProfileId
         DashboardColumnsView dashboardColumnsView = getDashboardForUser(updatedUser, userRole);
         updatedUser.setDashboardColumnsView(dashboardColumnsView);
 
         UserModule savedUser = dataSource.save(updatedUser, updatedUser.getId());
+        cacheUser(savedUser);
+        notifyListeners(savedUser);
+        return savedUser;
+    }
+
+    /**
+     * Persists the independent WireGuard authorization grant of a real
+     * (non-system) user. Built-in system users are authorized only through
+     * the device-specific grant of their device.
+     */
+    public UserModule setWireGuardEnabled(Integer userId, boolean wireGuardEnabled) {
+        if (userId == null) {
+            throw new BadRequestException("Cannot update WireGuard authorization without user id.");
+        }
+        UserModule user = getUserById(userId);
+        if (user == null) {
+            throw new BadRequestException("Cannot update WireGuard authorization for unknown user " + userId + ".");
+        }
+        if (user.isSystem()) {
+            throw new BadRequestException("WireGuard user authorization does not apply to built-in system users.");
+        }
+        if (user.isWireGuardEnabled() == wireGuardEnabled) {
+            return user;
+        }
+        boolean previousValue = user.isWireGuardEnabled();
+        user.setWireGuardEnabled(wireGuardEnabled);
+        UserModule savedUser;
+        try {
+            savedUser = dataSource.save(user, user.getId());
+            if (savedUser == null) {
+                throw new IllegalStateException("Could not persist WireGuard user authorization.");
+            }
+        } catch (RuntimeException persistenceException) {
+            user.setWireGuardEnabled(previousValue);
+            throw persistenceException;
+        }
         cacheUser(savedUser);
         notifyListeners(savedUser);
         return savedUser;
@@ -217,6 +257,7 @@ public class UserService {
                 dashboardColumnsView,
                 oldUser.getCustomBlacklistId(),
                 oldUser.getCustomWhitelistId());
+        user.setWireGuardEnabled(oldUser.isWireGuardEnabled());
         return user;
     }
 
@@ -261,6 +302,7 @@ public class UserService {
         if (newPin != null) {
             user.changePin(newPin);
         }
+        user.setWireGuardEnabled(oldUser.isWireGuardEnabled());
         return user;
     }
 
@@ -567,10 +609,153 @@ public class UserService {
                     defaultSystemUser.getCustomBlacklistId(),
                     defaultSystemUser.getCustomWhitelistId()
             );
+            restoredDefaultSystemUser.setWireGuardEnabled(defaultSystemUser.isWireGuardEnabled());
         }
         defaultSystemUser = saveAndCacheUser(restoredDefaultSystemUser);
         notifyListeners(defaultSystemUser);
         return defaultSystemUser;
+    }
+
+    /**
+     * Changes the associated profile of a system user. System users normally cannot change
+     * their profile through the API; configuration restore uses this to detach them from
+     * profiles that are about to be deleted and to restore their backed-up assignment.
+     */
+    public UserModule updateSystemUserProfile(Integer userId, Integer associatedProfileId) {
+        UserModule user = findUpdatableUser(userId);
+        if (!user.isSystem()) {
+            throw new BadRequestException("Cannot change profile of user " + userId + ", because it is not a built-in user.");
+        }
+        if (associatedProfileId == null || dataSource.get(UserProfileModule.class, associatedProfileId) == null) {
+            throw new BadRequestException("User " + userId + " references non-existing profile " + associatedProfileId);
+        }
+        UserModule updatedUser = new UserModule(
+                user.getId(),
+                associatedProfileId,
+                user.getName(),
+                user.getNameKey(),
+                user.getBirthday(),
+                user.getUserRole(),
+                true,
+                user.getPin(),
+                user.getWhiteListConfigByDomains(),
+                null,
+                user.getCustomBlacklistId(),
+                user.getCustomWhitelistId());
+        updatedUser.setWireGuardEnabled(user.isWireGuardEnabled());
+        updatedUser.setDashboardColumnsView(getDashboardForUser(updatedUser, updatedUser.getUserRole()));
+        UserModule savedUser = saveAndCacheUser(updatedUser);
+        notifyListeners(savedUser);
+        return savedUser;
+    }
+
+    /**
+     * Restores a system user from a configuration backup. The restored user keeps the backed-up
+     * name, name key, profile assignment and roles, but gets a new user ID. The virtual logged-out
+     * user and the standard user are matched to existing entries instead of being duplicated.
+     */
+    public UserModule restoreSystemUser(UserModule template) {
+        Integer profileId = resolveRestoredSystemUserProfileId(template.getAssociatedProfileId());
+        String nameKey = template.getNameKey() != null
+                ? template.getNameKey()
+                : DefaultEntities.USER_SYSTEM_DEFAULT_NAME_KEY;
+
+        if (DefaultEntities.PARENTAL_CONTROL_LIMBO_USER_NAME_KEY.equals(nameKey)
+                || (template.getId() != null && template.getId() == DefaultEntities.PARENTAL_CONTROL_LIMBO_USER_ID)) {
+            UserModule limboUser = getUserById(DefaultEntities.PARENTAL_CONTROL_LIMBO_USER_ID);
+            if (limboUser != null && limboUser.isSystem()) {
+                return limboUser;
+            }
+        }
+
+        if (standardUserTranslation.equals(nameKey)) {
+            UserModule standardUser = getUsers(true).stream()
+                    .filter(user -> user.isSystem() && standardUserTranslation.equals(user.getNameKey()))
+                    .findFirst()
+                    .orElse(null);
+            if (standardUser != null) {
+                return restoreSystemUserFields(standardUser, template, profileId, nameKey);
+            }
+        }
+
+        int userId = getNextUserId();
+        UserModule restoredUser = new UserModule(
+                userId,
+                profileId,
+                template.getName(),
+                nameKey,
+                template.getBirthday(),
+                template.getUserRole(),
+                true,
+                template.getPin(),
+                template.getWhiteListConfigByDomains(),
+                null,
+                template.getCustomBlacklistId(),
+                template.getCustomWhitelistId());
+        restoredUser.setWireGuardEnabled(template.isWireGuardEnabled());
+        restoredUser.setDashboardColumnsView(getDashboardForUser(restoredUser, restoredUser.getUserRole()));
+        UserModule savedUser = saveAndCacheUser(restoredUser);
+        notifyListeners(savedUser);
+        return savedUser;
+    }
+
+    private UserModule restoreSystemUserFields(UserModule existingUser, UserModule template,
+                                               Integer profileId, String nameKey) {
+        UserModule restoredUser = new UserModule(
+                existingUser.getId(),
+                profileId,
+                template.getName(),
+                nameKey,
+                template.getBirthday(),
+                template.getUserRole(),
+                true,
+                template.getPin(),
+                template.getWhiteListConfigByDomains(),
+                null,
+                template.getCustomBlacklistId(),
+                template.getCustomWhitelistId());
+        restoredUser.setWireGuardEnabled(template.isWireGuardEnabled());
+        restoredUser.setDashboardColumnsView(getDashboardForUser(restoredUser, restoredUser.getUserRole()));
+        UserModule savedUser = saveAndCacheUser(restoredUser);
+        notifyListeners(savedUser);
+        return savedUser;
+    }
+
+    private Integer resolveRestoredSystemUserProfileId(Integer profileId) {
+        if (profileId != null && dataSource.get(UserProfileModule.class, profileId) != null) {
+            return profileId;
+        }
+        return DefaultEntities.PARENTAL_CONTROL_DEFAULT_PROFILE_ID;
+    }
+
+    /**
+     * Removes system users that are not the default system user of any device anymore.
+     * The virtual logged-out user and the standard user are kept. Backup restore uses this
+     * to remove the previous system users once devices reference the restored users.
+     */
+    public int removeObsoleteSystemUsers() {
+        Set<Integer> referencedUserIds = new HashSet<>();
+        for (Device device : deviceService.getDevices(true)) {
+            referencedUserIds.add(device.getDefaultSystemUser());
+            referencedUserIds.add(device.getAssignedUser());
+            referencedUserIds.add(device.getOperatingUser());
+        }
+        List<Integer> obsoleteSystemUsers = new ArrayList<>();
+        for (UserModule user : new ArrayList<>(getUsers(true))) {
+            if (user.isSystem()
+                    && user.getId() != null
+                    && user.getId() != DefaultEntities.PARENTAL_CONTROL_LIMBO_USER_ID
+                    && !referencedUserIds.contains(user.getId())
+                    && (user.getNameKey() == null || !user.getNameKey().equals(standardUserTranslation))) {
+                obsoleteSystemUsers.add(user.getId());
+            }
+        }
+        for (Integer userId : obsoleteSystemUsers) {
+            LOG.info("Removing obsolete system user {}", userId);
+            dataSource.delete(UserModule.class, userId);
+            cache.remove(userId);
+        }
+        return obsoleteSystemUsers.size();
     }
 
     public boolean isUniqueCustomerCreatedName(Integer id, String name) {

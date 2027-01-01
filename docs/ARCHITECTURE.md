@@ -30,7 +30,7 @@ flowchart LR
     ICAP -->|HTTP 3000 / HTTPS 3443| UI[SPAs: Vue 3 (setup/advice/controlbar/dashboard/settings)]
     ICAP -->|cloud opt-in only| EblockerCloud[my/api.eblocker.org<br/>apt.eblocker.org]
     HostScripts --> Updater[eblocker-updater.service<br/>apt-get dist-upgrade]
-    HostScripts --> Tor[Tor instance<br/>9051/9053/12346]
+    HostScripts --> Tor[Tor instance<br/>9051/9053/12346/12347]
     HostScripts --> OpenVPN[OpenVPN<br/>1194/udp]
     HostScripts --> Squid
     HostScripts --> CoreDNS
@@ -93,6 +93,7 @@ certificate validator properties unless noted.
 | 9051 | TCP | Tor control port | `tor.telnet.control.port=9051`; cookie authentication (`CookieAuthentication 1`, cookie `/run/tor-instances/eblocker/control.authcookie`, group `_tor-eblocker`; `icapd` added to that group). **[verified config; Tor process from baseconfig `tor@eblocker`]** |
 | 9053 | UDP | Tor DNSPort | `tor.dns.port=9053`; default Tor resolver target `udp:127.0.0.1:9053`. **[verified]** |
 | 12346 | TCP | Tor TransPort | `tor.port=12346`; Squid marks Tor clients with `tcp_outgoing_mark 0x100` and firewall redirects to Tor. **[verified config]** |
+| 12347 | TCP (loopback only) | Tor HTTPTunnelPort | `HTTPTunnelPort 127.0.0.1:12347` in `torrc.template`; Tor's documented HTTP CONNECT listener used by `TOR_PROBE` `method:"tor_transport"` (TransPort 12346 resets direct HTTP CONNECT). **[verified with local Tor 0.4.9.15]** |
 | 1194 | UDP | OpenVPN server (eBlocker Mobile) | `openvpn.server.port=1194`; `openvpn-server.conf` `port 1194`, `proto udp`, `dev tun33`. **[verified]** |
 | 9000 | TCP | LED service (`eblocker-led` package) | `led.service.host=localhost`, `led.service.port=9000`. **[verified config; external service implementation to verify]** |
 
@@ -406,7 +407,13 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   filter/pagination, embedded IPv6 section, 25 quick-help answers,
   `settings/utils/tableSort.ts` numeric IPv6 sorting/full-cell headers, sticky
   sidebar at >=1280 px, action-specific errors and accessibility labels.
-* **CoreDNS package `0.9-13`:** `eblocker-coredns` is bumped from `0.9-12` to
+* **CoreDNS package `0.9-14`:** `eblocker-coredns` is bumped to `0.9-14`
+  (Debian changelog, CI version fixtures, RPi expected version) to ship the
+  `strictrefuse` view (strict Tor outage REFUSED without forward, local
+  names/zones intact) and windowed `dns_cache_bins` (1-minute bins, 5 s
+  flush) used by 4.6.14 strict Tor and cache statistics; `eblocker-coredns`
+  0.9-13 does not contain these binaries. Historical 0.9-13 release note:
+  `eblocker-coredns` was bumped from `0.9-12` to
   `0.9-13` (Debian changelog, CI version fixtures, RPi expected version; PR
   #76 `ad4d12b4`/merge `1b4644b5`) and rebuilt with the `cachestats` plugin
   (`Redis dns_cache_stats`, Corefile always emits `cachestats` before `cache`),
@@ -852,7 +859,7 @@ flowchart LR
   `[A-Za-z0-9_.-]{1,15}`) and loopback (`127/8`, `::1`) excluding reserved
   eBlocker service ports (53, 80, 443, 1194, 1344, 3000–3004, 3128, 3130,
   3132, 3140, 3443, 5300, 5354, 5355, 5360–5415, 6379, 7443, 7777, 9000,
-  9051, 9053, 12346). Public, documentation/CGNAT/multicast/broadcast/
+  9051, 9053, 12346, 12347). Public, documentation/CGNAT/multicast/broadcast/
   unspecified, own eBlocker addresses, invalid ports/interfaces and control
   characters are rejected with `LOCAL_ZONE_*` error codes. Descriptions
   never enter the Corefile; the plugin validates tokens again.

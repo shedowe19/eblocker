@@ -100,6 +100,7 @@ public class DevicesLegacyBackupProviderTest extends BackupProviderTestBase {
         computerBefore.setOperatingUser(12345);
         computerBefore.setPaused(true);
         computerBefore.setRouteThroughTor(true);
+        computerBefore.setTorStrictMode(true);
         computerBefore.setShowBookmarkDialog(true);
         computerBefore.setShowDnsFilterInfoDialog(true);
         computerBefore.setShowPauseDialog(true);
@@ -233,6 +234,7 @@ public class DevicesLegacyBackupProviderTest extends BackupProviderTestBase {
         // The pause does not survive the backup
         assertFalse(restoredDevice.isPaused());
         assertEquals(computerBefore.isRoutedThroughTor(), restoredDevice.isRoutedThroughTor());
+        assertTrue(restoredDevice.isTorStrictMode());
         assertEquals(computerBefore.isShowBookmarkDialog(), restoredDevice.isShowBookmarkDialog());
         assertEquals(computerBefore.isShowDnsFilterInfoDialog(), restoredDevice.isShowDnsFilterInfoDialog());
         assertEquals(computerBefore.isShowPauseDialog(), restoredDevice.isShowPauseDialog());

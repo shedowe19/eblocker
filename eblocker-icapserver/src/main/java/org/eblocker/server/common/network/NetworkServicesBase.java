@@ -25,14 +25,18 @@ import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.data.NetworkIp6Configuration;
 import org.eblocker.server.common.data.NetworkStateId;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
 import org.eblocker.server.common.util.Ip6Utils;
 import org.eblocker.server.http.service.DeviceService;
+import org.eblocker.server.http.service.WireGuardAuthorizedRuntimePeerSelector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -59,6 +63,7 @@ public abstract class NetworkServicesBase implements NetworkServices {
     private ScheduledFuture<?> arpSpooferFuture;
     private final EblockerDnsServer eblockerDnsServer;
     private final DeviceService deviceService;
+    private WireGuardAuthorizedRuntimePeerSelector wireGuardPeerSelector;
 
     private List<NetworkChangeListener> listeners = new ArrayList<>();
     private Ip6RouterAdvertiser ip6RouterAdvertiser;
@@ -86,8 +91,30 @@ public abstract class NetworkServicesBase implements NetworkServices {
         this.ip6RouterAdvertiser = ip6RouterAdvertiser;
     }
 
+    /**
+     * Optional method injection keeps direct test construction unchanged.
+     * In production the shared authorization selector filters denied bound
+     * peers before IPv4 and IPv6 firewall generation.
+     */
+    @com.google.inject.Inject(optional = true)
+    public void setWireGuardPeerSelector(WireGuardAuthorizedRuntimePeerSelector wireGuardPeerSelector) {
+        this.wireGuardPeerSelector = wireGuardPeerSelector;
+    }
+
     protected Set<Device> getDevices() {
         return new HashSet<>(deviceService.getDevices(true));
+    }
+
+    protected DataSource getDataSource() {
+        return dataSource;
+    }
+
+    protected NetworkInterfaceWrapper getNetworkInterface() {
+        return networkInterface;
+    }
+
+    protected WireGuardProviderRuntimeState getWireGuardProviderRuntimeState() {
+        return dataSource != null ? dataSource.get(WireGuardProviderRuntimeState.class) : null;
     }
 
     @Override
@@ -221,13 +248,44 @@ public abstract class NetworkServicesBase implements NetworkServices {
         arpSpooferFuture = null;
     }
 
-    protected abstract void enableFirewall(Set<Device> allDevices, Collection<OpenVpnClientState> vpnClients, boolean masquerade, boolean enableSSL, boolean enableEblockerDns, boolean enableEblockerMobile, boolean enableMalwareSet);
+    protected abstract boolean enableFirewall(Set<Device> allDevices,
+                                              Collection<OpenVpnClientState> vpnClients,
+                                              Collection<WireGuardPeer> wireGuardPeers,
+                                              boolean masquerade,
+                                              boolean enableSSL,
+                                              boolean enableEblockerDns,
+                                              boolean enableEblockerMobile,
+                                              boolean enableWireGuardServer,
+                                              boolean enableWireGuardIpv6,
+                                              String wireGuardIpv6Prefix,
+                                              boolean enableMalwareSet);
+
+    protected boolean enableFirewall(Set<Device> allDevices, Collection<OpenVpnClientState> vpnClients,
+                                     boolean masquerade, boolean enableSSL, boolean enableEblockerDns,
+                                     boolean enableEblockerMobile, boolean enableMalwareSet) {
+        return enableFirewall(allDevices, vpnClients, Collections.emptyList(), masquerade, enableSSL,
+                enableEblockerDns, enableEblockerMobile, false, false, null, enableMalwareSet);
+    }
 
     @Override
-    public void enableFirewall(boolean masquerade, boolean enableSSL, boolean enableEblockerMobile, boolean enableMalwareSet) {
+    public boolean enableFirewall(boolean masquerade, boolean enableSSL, boolean enableEblockerMobile, boolean enableMalwareSet) {
+        return enableFirewall(masquerade, enableSSL, enableEblockerMobile, false, enableMalwareSet);
+    }
+
+    @Override
+    public boolean enableFirewall(boolean masquerade, boolean enableSSL, boolean enableEblockerMobile,
+                                  boolean enableWireGuardServer, boolean enableMalwareSet) {
         Set<Device> allDevices = getDevices();
         Collection<OpenVpnClientState> vpnClients = dataSource.getAll(OpenVpnClientState.class);
-        enableFirewall(allDevices, vpnClients, masquerade, enableSSL, eblockerDnsServer.isEnabled(), enableEblockerMobile, enableMalwareSet);
+        Collection<WireGuardPeer> wireGuardPeers = dataSource.getAll(WireGuardPeer.class);
+        if (wireGuardPeerSelector != null) {
+            wireGuardPeers = wireGuardPeerSelector.select(wireGuardPeers);
+        }
+        boolean wireGuardIpv6 = enableWireGuardServer && dataSource.getWireGuardIpv6State();
+        String wireGuardIpv6Prefix = dataSource.getWireGuardIpv6Prefix();
+        return enableFirewall(allDevices, vpnClients, wireGuardPeers, masquerade, enableSSL,
+                eblockerDnsServer.isEnabled(), enableEblockerMobile, enableWireGuardServer,
+                wireGuardIpv6, wireGuardIpv6Prefix, enableMalwareSet);
     }
 
     public boolean healDevice(Device device) {

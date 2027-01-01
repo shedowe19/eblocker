@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 public class DomainRequestRecorderTest extends EmbeddedRedisTestBase {
@@ -129,6 +130,38 @@ public class DomainRequestRecorderTest extends EmbeddedRedisTestBase {
         Assertions.assertEquals(start, recorder.getRecordingStart(deviceId1));
         Assertions.assertEquals(clock.instant().plusSeconds(binLength), recorder.getRecordingEnd(deviceId1));
         Assertions.assertNull(recorder.getRecordingStart(deviceId2));
+    }
+
+    @Test
+    public void recordedDomainBinsExposeTimestampedBinsWithoutDuplicates() {
+        recorder.recordRequest(deviceId1, "tracker.com", true, false);
+        java.time.Instant firstBegin = clock.instant();
+        List<RecordedDomainBin> first = recorder.getRecordedDomainBins(deviceId1);
+        Assertions.assertEquals(1, first.size());
+        Assertions.assertEquals(firstBegin, first.get(0).getBegin());
+        Assertions.assertEquals(firstBegin.plusSeconds(binLength), first.get(0).getEnd());
+        Assertions.assertEquals(1, first.get(0).getRequests().get("tracker.com").getCount());
+
+        clock.setInstant(clock.instant().plusSeconds(binLength + 1));
+        recorder.recordRequest(deviceId1, "tracker.com", false, false);
+        recorder.recordRequest(deviceId1, "other.example", false, false);
+        List<RecordedDomainBin> bins = recorder.getRecordedDomainBins(deviceId1);
+        Assertions.assertEquals(2, bins.size());
+        Assertions.assertTrue(bins.get(0).getBegin().isBefore(bins.get(1).getBegin()));
+        Assertions.assertEquals(1, bins.get(0).getRequests().get("tracker.com").getCount());
+        Assertions.assertEquals(1, bins.get(1).getRequests().get("tracker.com").getCount());
+        Assertions.assertTrue(bins.get(1).getRequests().containsKey("other.example"));
+
+        // Saved current bin must not be returned twice.
+        recorder.saveCurrent();
+        List<RecordedDomainBin> afterSave = recorder.getRecordedDomainBins(deviceId1);
+        Assertions.assertEquals(2, afterSave.size());
+        Assertions.assertEquals(firstBegin, afterSave.get(0).getBegin());
+
+        Assertions.assertTrue(recorder.getRecordedDomainBins(deviceId2).isEmpty());
+        Assertions.assertTrue(recorder.getRecordedDomainBins(null).isEmpty());
+        recorder.resetRecording(deviceId1);
+        Assertions.assertTrue(recorder.getRecordedDomainBins(deviceId1).isEmpty());
     }
 
     @Test

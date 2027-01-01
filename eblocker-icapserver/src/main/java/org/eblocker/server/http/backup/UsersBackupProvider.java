@@ -46,6 +46,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.jar.JarInputStream;
@@ -182,16 +183,82 @@ public class UsersBackupProvider extends BackupProvider {
         }
 
         checkConsistency(backup);
+        validateForRestore(backup);
 
         if (!dryRun) {
             restoreBackup(backup);
         }
     }
 
+    private void validateForRestore(UsersBackup backup) throws IOException {
+        List<Device> devices = backup.getDevices();
+        List<UserModule> users = backup.getUsers();
+        List<UserProfileModule> profiles = backup.getProfiles();
+        if (devices == null || users == null || profiles == null) {
+            throw new CorruptedBackupException("Backup is missing devices, users or profiles");
+        }
+
+        Set<Integer> profileIds = new HashSet<>();
+        for (UserProfileModule profile : profiles) {
+            if (profile == null || profile.getId() == null) {
+                throw new CorruptedBackupException("Backup contains a user profile without ID");
+            }
+            if (!profileIds.add(profile.getId())) {
+                throw new CorruptedBackupException("Backup contains duplicate user profile ID " + profile.getId());
+            }
+        }
+
+        Set<Integer> userIds = new HashSet<>();
+        Set<String> customerCreatedNames = new HashSet<>();
+        for (UserModule user : users) {
+            if (user == null || user.getId() == null) {
+                throw new CorruptedBackupException("Backup contains a user without ID");
+            }
+            if (!userIds.add(user.getId())) {
+                throw new CorruptedBackupException("Backup contains duplicate user ID " + user.getId());
+            }
+            if (user.getAssociatedProfileId() == null || !profileIds.contains(user.getAssociatedProfileId())) {
+                throw new CorruptedBackupException("User " + user.getId() + " references missing user profile "
+                        + user.getAssociatedProfileId());
+            }
+            if (!user.isSystem() && user.getName() != null && !customerCreatedNames.add(user.getName())) {
+                throw new CorruptedBackupException("Backup contains duplicate user name: " + user.getName());
+            }
+        }
+
+        Set<String> deviceIds = new HashSet<>();
+        for (Device device : devices) {
+            if (device == null || device.getId() == null) {
+                throw new CorruptedBackupException("Backup contains a device without ID");
+            }
+            if (!deviceIds.add(device.getId())) {
+                throw new CorruptedBackupException("Backup contains duplicate device ID " + device.getId());
+            }
+            validateDeviceUser(device.getDefaultSystemUser(), userIds, "default system user", device.getId());
+            validateDeviceUser(device.getAssignedUser(), userIds, "assigned user", device.getId());
+            validateDeviceUser(device.getOperatingUser(), userIds, "operating user", device.getId());
+        }
+
+        if (findFallbackBuiltinProfileId(profiles) == null) {
+            throw new IllegalStateException("Cannot restore backup: no built-in user profile available");
+        }
+    }
+
+    private void validateDeviceUser(Integer userId, Set<Integer> userIds, String role, String deviceId)
+            throws CorruptedBackupException {
+        if (userId == null || !userIds.contains(userId)) {
+            throw new CorruptedBackupException("Device " + deviceId + " references missing " + role + " " + userId);
+        }
+    }
+
     private void restoreBackup(UsersBackup backup) throws IOException {
-        Collection<Device> currentDevices = deviceService.getDevices(true);
-        deleteOrResetDevices(new ArrayList<>(currentDevices));
+        Collection<Device> currentDevices = new ArrayList<>(deviceService.getDevices(true));
+        // Devices are only updated or deleted after profiles and users have been restored, so a
+        // failed restore does not leave the device inventory partially deleted.
+        detachNonSystemUsersFromDevices();
         deleteNonSystemUsers();
+        detachSystemUsersFromCustomProfiles();
+        deleteCustomProfiles();
         deleteCustomParentalControlBlockers();
         Map<Integer, Integer> listIdMapping = new HashMap<>(); // map old (from backup) to new custom parental control lists
         importCustomParentalControlBlockers(backup.getParentalControlBlockers(), listIdMapping);
@@ -205,6 +272,8 @@ public class UsersBackupProvider extends BackupProvider {
         Map<Integer, Integer> cardIdMapping = getCardIdMapping(backup.getUiCards(), userIdMapping);
         updateDashboardColumnsViews(backup.getUsers(), userIdMapping, cardIdMapping);
         importDevices(backup.getDevices());
+        deleteObsoleteDevices(currentDevices, backup.getDevices());
+        userService.removeObsoleteSystemUsers();
         importCustomDomainFilters(backup.getCustomDomainFilters(), userIdMapping);
     }
 
@@ -222,6 +291,9 @@ public class UsersBackupProvider extends BackupProvider {
     }
 
     private void importCustomParentalControlBlockers(Map<Integer, Blocker> parentalControlBlockers, Map<Integer, Integer> listIdMapping) {
+        if (parentalControlBlockers == null) {
+            return;
+        }
         for (Integer listId: parentalControlBlockers.keySet()) {
             Blocker blocker = parentalControlBlockers.get(listId);
             Blocker newBlocker = blockerService.createBlockerSynchronously(blocker);
@@ -243,6 +315,9 @@ public class UsersBackupProvider extends BackupProvider {
     }
 
     private void importCustomDomainFilters(Map<Integer, CustomDomainFilterConfig> customDomainFilters, Map<Integer, Integer> userIdMapping) {
+        if (customDomainFilters == null) {
+            return;
+        }
         for (Integer oldUserId: customDomainFilters.keySet()) {
             Integer newUserId = userIdMapping.get(oldUserId);
             if (newUserId != null) {
@@ -300,22 +375,105 @@ public class UsersBackupProvider extends BackupProvider {
         return cardIdMapping;
     }
 
-    private void deleteOrResetDevices(List<Device> devices) {
-        LOG.debug("Delete or reset: {}", devices);
-        for (Device device : devices) {
-            deviceService.delete(device);
+    private void detachNonSystemUsersFromDevices() {
+        Collection<UserModule> users = userService.getUsers(true);
+        Map<Integer, UserModule> usersById = new HashMap<>();
+        for (UserModule user : users) {
+            if (user.getId() != null) {
+                usersById.put(user.getId(), user);
+            }
+        }
+        for (Device device : deviceService.getDevices(true)) {
+            boolean assignedIsNonSystem = isNonSystemUser(usersById, device.getAssignedUser());
+            boolean operatingIsNonSystem = isNonSystemUser(usersById, device.getOperatingUser());
+            boolean defaultSystemUserValid = isSystemUser(usersById, device.getDefaultSystemUser());
+            if (!assignedIsNonSystem && !operatingIsNonSystem && defaultSystemUserValid) {
+                continue;
+            }
+            Integer systemUserId = device.getDefaultSystemUser();
+            if (!isSystemUser(usersById, systemUserId)) {
+                systemUserId = usersById.values().stream()
+                        .filter(UserModule::isSystem)
+                        .map(UserModule::getId)
+                        .filter(Objects::nonNull)
+                        .filter(id -> id != DefaultEntities.PARENTAL_CONTROL_LIMBO_USER_ID)
+                        .findFirst()
+                        .orElse(null);
+            }
+            if (systemUserId == null) {
+                throw new IllegalStateException("Cannot detach users from device " + device.getId()
+                        + ": no system user available");
+            }
+            device.setDefaultSystemUser(systemUserId);
+            device.setAssignedUser(systemUserId);
+            device.setOperatingUser(systemUserId);
+            deviceService.updateDevice(device);
         }
     }
 
+    private boolean isNonSystemUser(Map<Integer, UserModule> usersById, Integer userId) {
+        UserModule user = userId != null ? usersById.get(userId) : null;
+        return user != null && !user.isSystem();
+    }
+
+    private boolean isSystemUser(Map<Integer, UserModule> usersById, Integer userId) {
+        UserModule user = userId != null ? usersById.get(userId) : null;
+        return user != null && user.isSystem();
+    }
+
     private void deleteNonSystemUsers() {
-        Collection<UserModule> users = userService.getUsers(true);
+        Collection<UserModule> users = new ArrayList<>(userService.getUsers(true));
         for (UserModule user : users) {
             if (!user.isSystem()) {
-                userService.deleteUser(user.getId());
+                if (!userService.deleteUser(user.getId())) {
+                    throw new IllegalStateException("Could not delete user " + user.getId() + " ("
+                            + user.getName() + ") during backup restore");
+                }
             }
         }
+    }
+
+    private void detachSystemUsersFromCustomProfiles() {
         List<UserProfileModule> profiles = parentalControlService.getProfiles();
+        Map<Integer, UserProfileModule> profilesById = new HashMap<>();
         for (UserProfileModule profile : profiles) {
+            if (profile.getId() != null) {
+                profilesById.put(profile.getId(), profile);
+            }
+        }
+        Integer fallbackProfileId = findFallbackBuiltinProfileId(profiles);
+        if (fallbackProfileId == null) {
+            throw new IllegalStateException("Cannot restore backup: no built-in user profile available");
+        }
+        for (UserModule user : new ArrayList<>(userService.getUsers(true))) {
+            if (!user.isSystem()) {
+                continue;
+            }
+            Integer profileId = user.getAssociatedProfileId();
+            UserProfileModule profile = profileId != null ? profilesById.get(profileId) : null;
+            if (profile == null || !profile.isBuiltin()) {
+                userService.updateSystemUserProfile(user.getId(), fallbackProfileId);
+            }
+        }
+    }
+
+    private Integer findFallbackBuiltinProfileId(Collection<UserProfileModule> profiles) {
+        return profiles.stream()
+                .filter(Objects::nonNull)
+                .filter(profile -> profile.getId() != null && profile.isBuiltin())
+                .filter(profile -> profile.getId() == DefaultEntities.PARENTAL_CONTROL_DEFAULT_PROFILE_ID)
+                .map(UserProfileModule::getId)
+                .findFirst()
+                .orElseGet(() -> profiles.stream()
+                        .filter(Objects::nonNull)
+                        .filter(profile -> profile.getId() != null && profile.isBuiltin())
+                        .map(UserProfileModule::getId)
+                        .findFirst()
+                        .orElse(null));
+    }
+
+    private void deleteCustomProfiles() {
+        for (UserProfileModule profile : parentalControlService.getProfiles()) {
             if (!profile.isBuiltin()) {
                 parentalControlService.deleteProfile(profile.getId());
             }
@@ -331,6 +489,9 @@ public class UsersBackupProvider extends BackupProvider {
                 UserProfileModule newProfile = parentalControlService.storeNewProfile(profile);
                 profileIdMapping.put(oldId, newProfile.getId());
             } else if (profile.getId() == DefaultEntities.PARENTAL_CONTROL_DEFAULT_PROFILE_ID) {
+                if (parentalControlService.getProfile(DefaultEntities.PARENTAL_CONTROL_DEFAULT_PROFILE_ID) == null) {
+                    parentalControlService.createDefaultProfile();
+                }
                 parentalControlService.updateProfile(profile);
             }
         }
@@ -347,17 +508,30 @@ public class UsersBackupProvider extends BackupProvider {
     private void importUsers(List<UserModule> users, Map<Integer, Integer> userIdMapping) {
         for (UserModule user : users) {
             Integer oldId = user.getId();
+            UserModule newUser;
             if (user.isSystem()) {
-                UserModule newUser = userService.restoreDefaultSystemUser(user.getName());
+                newUser = userService.restoreSystemUser(user);
                 userIdMapping.put(oldId, newUser.getId());
             } else {
-                UserModule newUser = userService.createUser(user.getAssociatedProfileId(), user.getName(), user.getNameKey(), user.getBirthday(), user.getUserRole(), null);
+                newUser = userService.createUser(user.getAssociatedProfileId(), user.getName(), user.getNameKey(), user.getBirthday(), user.getUserRole(), null);
                 userIdMapping.put(oldId, newUser.getId());
+                boolean needsSave = false;
                 // to avoid hashing the already hashed PIN again, re-save the new user:
                 if (user.getPin() != null) {
                     newUser.setPin(user.getPin());
+                    needsSave = true;
+                }
+                if (newUser.isWireGuardEnabled() != user.isWireGuardEnabled()) {
+                    newUser.setWireGuardEnabled(user.isWireGuardEnabled());
+                    needsSave = true;
+                }
+                if (needsSave) {
                     dataSource.save(newUser, newUser.getId());
                 }
+            }
+            if (newUser.isWireGuardEnabled() != user.isWireGuardEnabled()) {
+                newUser.setWireGuardEnabled(user.isWireGuardEnabled());
+                dataSource.save(newUser, newUser.getId());
             }
         }
     }
@@ -389,6 +563,19 @@ public class UsersBackupProvider extends BackupProvider {
                 }
             }
             deviceService.updateDevice(device);
+        }
+    }
+
+    private void deleteObsoleteDevices(Collection<Device> currentDevices, List<Device> backupDevices) {
+        Set<String> backupDeviceIds = backupDevices.stream()
+                .map(Device::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        for (Device device : currentDevices) {
+            if (!backupDeviceIds.contains(device.getId())) {
+                LOG.debug("Delete obsolete device: {}", device);
+                deviceService.delete(device);
+            }
         }
     }
 }

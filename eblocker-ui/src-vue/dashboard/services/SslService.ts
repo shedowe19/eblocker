@@ -22,6 +22,14 @@ import { DataCache } from './DataCaching';
 const PATH = '/api/ssl/status';
 const PATH_SSL = '/api/dashboard/ssl/whitelist';
 
+function normalizeCertificateSerial(certSerial: unknown): string | undefined {
+    if (typeof certSerial !== 'string') {
+        return undefined;
+    }
+    const trimmed = certSerial.trim();
+    return /^[1-9]\d*$/.test(trimmed) ? trimmed : undefined;
+}
+
 export class SslService {
     private readonly cache = new DataCache();
     private syncTimer: ReturnType<typeof setInterval> | undefined;
@@ -69,6 +77,17 @@ export class SslService {
                 reject(new Error('XMLHttpRequest unavailable'));
                 return;
             }
+            if (deviceId === undefined || deviceId === null || String(deviceId).trim() === '') {
+                this.logger.warning('Cannot test SSL certificate without device id');
+                reject(new Error('device id missing'));
+                return;
+            }
+            const serial = normalizeCertificateSerial(certSerial);
+            if (serial === undefined) {
+                this.logger.warning('Cannot test SSL certificate without valid certificate serial number');
+                reject(new Error('invalid certificate serial number'));
+                return;
+            }
             const xhr = new XMLHttpRequest();
             xhr.onreadystatechange = () => {
                 if (xhr.readyState !== 4) {
@@ -77,7 +96,7 @@ export class SslService {
                 if (xhr.status === 200) {
                     resolve(xhr);
                 } else if (setFailState) {
-                    void this.setSSLFailState(certSerial).then(() => reject(xhr), () => reject(xhr));
+                    void this.setSSLFailState(serial).then(() => reject(xhr), () => reject(xhr));
                 } else {
                     reject(xhr);
                 }
@@ -90,13 +109,18 @@ export class SslService {
     }
 
     private async setSSLFailState(certSerial: string | undefined): Promise<unknown> {
-        const errorUrl = '/ssl/test/' + certSerial;
+        const serial = normalizeCertificateSerial(certSerial);
+        if (serial === undefined) {
+            this.logger.warning('Not marking certificate as uninstalled: invalid certificate serial number');
+            return undefined;
+        }
+        const errorUrl = '/ssl/test/' + encodeURIComponent(serial);
         try {
             const response = await this.api.post<unknown>(errorUrl);
-            this.logger.info('Set certificate (serial: ' + certSerial + ') to state: not installed.');
+            this.logger.info('Set certificate (serial: ' + serial + ') to state: not installed.');
             return response;
         } catch (response) {
-            this.logger.warning('Unable to set certificate (serial: ' + certSerial + ') to uninstalled: ', response);
+            this.logger.warning('Unable to set certificate (serial: ' + serial + ') to uninstalled: ', response);
             return response;
         }
     }

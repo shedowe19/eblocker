@@ -201,6 +201,9 @@ export function resolveHash(hash: string): RouteMatch & { unknown?: boolean; emp
             if (typeof normalized.query.origin === 'string') {
                 params.origin = normalized.query.origin;
             }
+            if (Object.keys(normalized.query).length > 0) {
+                params.query = { ...normalized.query };
+            }
             return { name: candidate.state.name, params, query: normalized.query };
         }
     }
@@ -261,6 +264,18 @@ export function buildHashForState(name: string, params: RouteParams = {}): strin
             queryParts.push(encodeURIComponent(key) + '=' + encodeSegment(value));
         }
     });
+    const extraQuery = (params as Record<string, unknown>).query as Record<string, unknown> | undefined;
+    if (extraQuery && typeof extraQuery === 'object') {
+        Object.keys(extraQuery).forEach((key) => {
+            if (queryKeys.indexOf(key) !== -1) {
+                return;
+            }
+            const value = extraQuery[key];
+            if (value !== undefined && value !== null && String(value).length > 0) {
+                queryParts.push(encodeURIComponent(key) + '=' + encodeSegment(value));
+            }
+        });
+    }
     if (queryParts.length > 0) {
         result += '?' + queryParts.join('&');
     }
@@ -603,6 +618,18 @@ export class NavigationController {
             if (typeof raw.origin === 'string') {
                 wrappedParams.origin = raw.origin;
             }
+            if (raw.query && typeof raw.query === 'object' && !Array.isArray(raw.query)) {
+                const query: Record<string, string> = {};
+                Object.keys(raw.query as Record<string, unknown>).forEach((key) => {
+                    const value = (raw.query as Record<string, unknown>)[key];
+                    if (value !== undefined && value !== null) {
+                        query[key] = String(value);
+                    }
+                });
+                if (Object.keys(query).length > 0) {
+                    wrappedParams.query = query;
+                }
+            }
         }
         return this.transition(name, wrappedParams, options);
     }
@@ -653,6 +680,14 @@ export class NavigationController {
         options: { updateHash?: boolean; replace?: boolean }
     ): TransitionResult {
         const query: Record<string, string> = {};
+        if (params.query && typeof params.query === 'object' && !Array.isArray(params.query)) {
+            Object.keys(params.query as Record<string, unknown>).forEach((key) => {
+                const value = (params.query as Record<string, unknown>)[key];
+                if (value !== undefined && value !== null) {
+                    query[key] = String(value);
+                }
+            });
+        }
         if (typeof params.origin === 'string') {
             query.origin = params.origin;
         }
