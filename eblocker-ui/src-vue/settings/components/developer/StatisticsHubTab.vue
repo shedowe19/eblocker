@@ -609,6 +609,8 @@ onBeforeUnmount(() => {
                     :requested-context="requestedContext"
                     :loading="panels['vpn-tor'].loading"
                     :error="panels['vpn-tor'].error"
+                    :live-tor-status="!inactive"
+                    :developer-active="!inactive"
                     @retry="retryPanel('vpn-tor')"
                 />
             </div>

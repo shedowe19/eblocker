@@ -414,7 +414,7 @@ export interface DiagnosticRunOriginRequest {
 export interface StartDiagnosticRunRequest {
     tool: string;
     deviceId?: string;
-    params?: Record<string, string | number>;
+    params?: Record<string, string | number | boolean>;
     origin?: DiagnosticRunOriginRequest;
 }
 
@@ -434,7 +434,7 @@ export function isPlaceholderDescriptor(descriptor: DiagnosticToolDescriptor | n
     return !!descriptor && descriptor.availability === 'placeholder';
 }
 
-function camelToScreamingSnake(value: string): string {
+export function camelToScreamingSnake(value: string): string {
     return value
         .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
         .replace(/[^A-Za-z0-9]+/g, '_')
@@ -658,9 +658,9 @@ export function isValidDiagnosticDnsName(name: unknown): boolean {
 export function buildDiagnosticStartParams(
     tool: string,
     context: AnalysisContext,
-    toolParams: Record<string, string | number> = {}
-): Record<string, string | number> {
-    const params: Record<string, string | number> = {};
+    toolParams: Record<string, string | number | boolean> = {}
+): Record<string, string | number | boolean> {
+    const params: Record<string, string | number | boolean> = {};
     const range = context.range || {};
     if (range.from && range.to) {
         params.from = range.from;
@@ -843,6 +843,8 @@ export function diagnosticConflict(error: unknown): DiagnosticRunConflict | unde
         reason = 'manualRecording';
     } else if (lowered.endsWith('conflictactivediagnosticsreport')) {
         reason = 'diagnosticsReport';
+    } else if (lowered.endsWith('conflictactivetorprobe')) {
+        reason = 'torProbe';
     } else if (lowered.endsWith('conflictmaxconcurrent')) {
         reason = 'maxConcurrent';
     }
@@ -875,6 +877,9 @@ export function diagnosticConflictReasonKey(reason: string | null | undefined): 
     }
     if (normalized === 'maxConcurrent') {
         return 'ADMINCONSOLE.DIAGNOSTICS.ERRORS.CONFLICT_REASON_MAX_CONCURRENT';
+    }
+    if (normalized === 'torProbe') {
+        return 'ADMINCONSOLE.DIAGNOSTICS.ERRORS.CONFLICT_REASON_TOR_PROBE';
     }
     return 'ADMINCONSOLE.DIAGNOSTICS.ERRORS.UNKNOWN';
 }

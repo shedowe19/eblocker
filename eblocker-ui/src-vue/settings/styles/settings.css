@@ -5790,3 +5790,439 @@ pre.settings-eula-text {
         flex: 1 1 100%;
     }
 }
+
+/* Tor Doctor (#92) */
+.doctor-tor-view {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+
+.tor-device-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: flex-end;
+    min-width: 0;
+}
+
+.tor-device-context-label {
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.tor-select-device {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.tor-select-device h4 {
+    margin: 0;
+}
+
+.tor-select-device p {
+    margin: 0;
+}
+
+.tor-status-details {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.tor-status-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.tor-status-summary-main {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.tor-status-badge-ok,
+.tor-outcome-ok {
+    background: #e6f4ea;
+    color: #14532d;
+    border-color: #a7d7b4;
+}
+
+.tor-status-badge-info {
+    background: #dbeafe;
+    color: #1e3a8a;
+    border-color: #93c5fd;
+}
+
+.tor-status-badge-warn,
+.tor-outcome-warn {
+    background: #ffedd5;
+    color: #7c2d12;
+    border-color: #f0b27a;
+}
+
+.tor-status-badge-error,
+.tor-outcome-error {
+    background: #fde8e8;
+    color: #7f1d1d;
+    border-color: #f0a5a5;
+}
+
+.tor-status-badge-neutral,
+.tor-outcome-neutral {
+    background: #eef2f7;
+    color: #1f2328;
+    border-color: var(--settings-border);
+}
+
+.tor-warning-banner h5,
+.tor-status-section h5,
+.tor-status-section h6 {
+    margin: 0;
+}
+
+.tor-token-list {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-wrap: anywhere;
+}
+
+.tor-status-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.tor-progress {
+    display: inline-block;
+    width: 160px;
+    max-width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--eb-bg-subtle, #eef2f7);
+    border: 1px solid var(--settings-border);
+    overflow: hidden;
+    vertical-align: middle;
+    margin-right: 8px;
+}
+
+.tor-progress-bar {
+    display: block;
+    height: 100%;
+    background: var(--settings-accent, #f97316);
+    transition: width 0.2s ease;
+}
+
+.tor-progress-value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.tor-circuit-line {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: baseline;
+}
+
+.tor-control-note {
+    padding: 8px 10px;
+    border-left: 4px solid #b45309;
+    border-radius: 3px;
+    background: #fff7ed;
+    color: #7c2d12;
+    font-size: 0.88rem;
+}
+
+.tor-control-note p {
+    margin: 0 0 4px;
+}
+
+.tor-inline-warning {
+    margin: 0;
+    padding: 8px 10px;
+    border-left: 4px solid #b45309;
+    border-radius: 3px;
+    background: #fff7ed;
+    color: #7c2d12;
+    font-size: 0.88rem;
+    overflow-wrap: anywhere;
+}
+
+.tor-inline-ok {
+    border-left-color: #15803d;
+    background: #f0fdf4;
+    color: #14532d;
+}
+
+.tor-dns-chain {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tor-dns-step {
+    overflow-wrap: anywhere;
+}
+
+.tor-dns-step-label {
+    font-weight: 600;
+}
+
+.tor-block-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: baseline;
+}
+
+.tor-disturbance-event {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border: 1px solid var(--settings-border);
+    border-radius: 4px;
+    background: var(--eb-bg-subtle, #f6f8fa);
+    overflow-wrap: anywhere;
+}
+
+.tor-disturbance-event p {
+    margin: 0;
+}
+
+.doctor-tor-probe-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.doctor-tor-probe-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.tor-probe-latest {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.tor-probe-latest h5 {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.tor-probe-result {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.tor-probe-result h6 {
+    margin: 0;
+    font-size: 0.88rem;
+}
+
+.tor-probe-strict {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--settings-border);
+    border-radius: 4px;
+    background: var(--eb-bg-subtle, #f6f8fa);
+    min-width: 0;
+}
+
+.tor-probe-strict-banner,
+.tor-probe-restore {
+    padding: 8px 10px;
+    border-left: 4px solid var(--settings-border);
+    border-radius: 3px;
+    background: var(--eb-bg-subtle, #f6f8fa);
+    font-size: 0.88rem;
+}
+
+.tor-probe-strict-banner p,
+.tor-probe-restore p {
+    margin: 0;
+}
+
+.tor-probe-tone-ok {
+    border-left-color: #15803d;
+    background: #f0fdf4;
+    color: #14532d;
+}
+
+.tor-probe-tone-warn {
+    border-left-color: #b45309;
+    background: #fff7ed;
+    color: #7c2d12;
+}
+
+.tor-probe-tone-error {
+    border-left-color: #b91c1c;
+    background: #fef2f2;
+    color: #7f1d1d;
+}
+
+.tor-probe-tone-neutral {
+    border-left-color: var(--settings-border);
+}
+
+.tor-probe-rows-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.tor-probe-table td,
+.tor-probe-table th {
+    vertical-align: top;
+}
+
+.tor-outcome-badge {
+    white-space: normal;
+}
+
+.tor-probe-tls-note {
+    margin: 0;
+}
+
+.tor-probe-latency {
+    font-size: 0.88rem;
+}
+
+.doctor-tor-strict-warning {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+}
+
+.doctor-tor-strict-warning p {
+    margin: 0;
+}
+
+.doctor-tor-strict-warning ul {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.doctor-dialog-risk {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid #f0a5a5;
+    border-left: 4px solid #b91c1c;
+    border-radius: 4px;
+    background: #fef2f2;
+    color: #7f1d1d;
+    font-size: 0.88rem;
+}
+
+.doctor-dialog-risk p {
+    margin: 0;
+}
+
+.doctor-dialog-risk ul {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.doctor-dialog-risk-confirm {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    margin-top: 4px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.doctor-dialog-risk-confirm input {
+    margin-top: 3px;
+}
+
+.tor-status-error p {
+    margin: 0 0 6px;
+}
+
+.statistics-tor-status-card {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.statistics-tor-status-card .settings-statistics-card-header {
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+@media (max-width: 599px) {
+    .tor-device-bar {
+        align-items: stretch;
+    }
+
+    .tor-device-bar .doctor-context-field,
+    .tor-device-bar .eb-button {
+        flex: 1 1 100%;
+        min-height: 44px;
+        justify-content: center;
+    }
+
+    .doctor-tor-probe-actions .eb-button {
+        flex: 1 1 auto;
+        min-height: 44px;
+        justify-content: center;
+    }
+
+    .tor-progress {
+        width: 120px;
+    }
+
+    .tor-status-section,
+    .tor-probe-strict {
+        padding: 10px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .doctor-tor-view,
+    .doctor-tor-view *,
+    .statistics-tor-status-card,
+    .statistics-tor-status-card * {
+        transition: none !important;
+        animation: none !important;
+        scroll-behavior: auto !important;
+    }
+}

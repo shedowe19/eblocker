@@ -404,7 +404,7 @@ describe('StatisticsVpnTorPanel', () => {
         expect(text).toContain('snapshot only');
         expect(text).toContain('Device filter is only partially applied');
         expect(text).toContain('Display truncated.');
-        expect(text).toContain('Tor Doctor follows with #92');
+        expect(text).toContain('The Tor Doctor shows live per-device Tor status');
         const links = mounted.wrapper.findAll('.settings-statistics-link-button');
         expect(links.map((l) => l.text())).toEqual(['Open Tor', 'Open VPN profiles']);
         await links[0].trigger('click');

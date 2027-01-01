@@ -84,6 +84,17 @@ const reportTool = computed(() => toolId.value === 'DIAGNOSTICS_REPORT');
 const manualTool = computed(() => toolId.value === 'MANUAL_RECORDING');
 const pfTool = computed(() => toolId.value === 'PF_DOMAIN_RECORDING');
 const deviceAnalysisTool = computed(() => toolId.value === 'DEVICE_ANALYSIS');
+const torTool = computed(() => toolId.value === 'TOR_PROBE');
+const torMode = ref<'path' | 'strict-abort'>('path');
+const torHasMode = computed(() => torTool.value && hasParam('mode'));
+const torStrictAllowed = computed(() => torTool.value && hasParam('mode') && hasParam('confirm'));
+const torStrictAbortSelected = computed(() => torTool.value && torStrictAllowed.value && torMode.value === 'strict-abort');
+const torStrictRiskItems = computed<string[]>(() => [
+    i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_GLOBAL'),
+    i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_TIMEOUT'),
+    i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_RESTORE'),
+    i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_SETTINGS')
+]);
 
 const maxDuration = computed(() => props.descriptor.maxDurationSeconds || 0);
 const defaultDuration = computed(() => props.descriptor.defaultDurationSeconds || props.descriptor.maxDurationSeconds || 0);
@@ -281,8 +292,8 @@ function validate(): boolean {
     return true;
 }
 
-function toolParams(): Record<string, string | number> {
-    const params: Record<string, string | number> = {};
+function toolParams(): Record<string, string | number | boolean> {
+    const params: Record<string, string | number | boolean> = {};
     if (hostTool.value) {
         params.host = host.value.trim();
     }
@@ -301,6 +312,14 @@ function toolParams(): Record<string, string | number> {
     }
     if (deviceAnalysisTool.value) {
         params.durationSeconds = deviceAnalysisDuration.value;
+    }
+    if (torTool.value) {
+        if (torHasMode.value) {
+            params.mode = torStrictAbortSelected.value ? 'strict-abort' : 'path';
+        }
+        if (torStrictAbortSelected.value) {
+            params.confirm = true;
+        }
     }
     return params;
 }
@@ -330,6 +349,16 @@ function paramsSummary(): string {
         if (key === 'type') {
             return i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.FORM_DNS_TYPE_LABEL') + ': ' + params[key];
         }
+        if (key === 'mode') {
+            const modeKey = params[key] === 'strict-abort'
+                ? 'ADMINCONSOLE.DIAGNOSTICS.TOR.FORM.MODE_STRICT_ABORT'
+                : 'ADMINCONSOLE.DIAGNOSTICS.TOR.FORM.MODE_PATH';
+            return i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.FORM.MODE_LABEL') + ': ' + i18n.t(modeKey);
+        }
+        if (key === 'confirm') {
+            return i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.FORM.CONFIRM_LABEL') + ': '
+                + i18n.t('ADMINCONSOLE.DOCTOR.TOR.COMMON.YES');
+        }
         return key + ': ' + params[key];
     }).join(' · ');
 }
@@ -342,6 +371,9 @@ function openDialog(): void {
     successNotice.value = '';
     if (!validate()) {
         return;
+    }
+    if (torTool.value && torMode.value === 'strict-abort' && !torStrictAllowed.value) {
+        torMode.value = 'path';
     }
     dialogOpen.value = true;
 }
@@ -359,6 +391,9 @@ function originUrl(): string | undefined {
 
 async function confirmStart(): Promise<void> {
     if (isPlaceholder.value || starting.value) {
+        return;
+    }
+    if (!torStrictAbortSelected.value && torTool.value && torMode.value === 'strict-abort') {
         return;
     }
     if (!validate()) {
@@ -709,6 +744,35 @@ function onDeviceSelect(event: Event): void {
                     <p v-if="manualError" class="settings-field-error" role="alert" data-tool-field-error>{{ i18n.t(manualError) }}</p>
                 </template>
 
+                <template v-if="torTool">
+                    <label v-if="torHasMode" class="settings-field" :for="'doctor-tool-tor-mode-' + toolId">
+                        <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.FORM.MODE_LABEL') }}</span>
+                        <select
+                            :id="'doctor-tool-tor-mode-' + toolId"
+                            v-model="torMode"
+                            name="mode"
+                            class="settings-select"
+                            :data-tor-mode-select="toolId"
+                        >
+                            <option value="path">{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.FORM.MODE_PATH') }}</option>
+                            <option value="strict-abort" :disabled="!torStrictAllowed">
+                                {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.FORM.MODE_STRICT_ABORT') }}
+                            </option>
+                        </select>
+                    </label>
+                    <template v-if="torHasMode || torStrictAllowed">
+                        <p class="settings-info-text" data-tor-probe-hint>
+                            {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.FORM.PATH_HINT') }}
+                        </p>
+                        <div v-if="torStrictAbortSelected" class="settings-warning-banner doctor-tor-strict-warning" role="alert" data-tor-strict-warning>
+                        <p><strong>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_TITLE') }}</strong></p>
+                        <p>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_TEXT') }}</p>
+                            <ul>
+                                <li v-for="(item, index) in torStrictRiskItems" :key="index">{{ item }}</li>
+                            </ul>
+                        </div>
+                    </template>
+                </template>
                 <p v-if="formError" class="settings-field-error" role="alert" data-tool-field-error>{{ i18n.t(formError) }}</p>
 
                 <div class="settings-inline-actions doctor-tool-actions">
@@ -756,6 +820,11 @@ function onDeviceSelect(event: Event): void {
             :privacy-note="deviceAnalysisDialogPrivacy"
             :retention-note="deviceAnalysisDialogRetention"
             :starting="starting"
+            :risk-title="torStrictAbortSelected ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_TITLE') : undefined"
+            :risk-text="torStrictAbortSelected ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_TEXT') : undefined"
+            :risk-items="torStrictAbortSelected ? torStrictRiskItems : undefined"
+            :require-risk-confirm="torStrictAbortSelected"
+            :risk-confirm-label="torStrictAbortSelected ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_CONFIRM_LABEL') : undefined"
             @confirm="confirmStart"
             @cancel="dialogOpen = false"
         />

@@ -31,6 +31,7 @@ import DoctorRunCard from '../doctor/DoctorRunCard.vue';
 import DoctorSslCard from '../doctor/DoctorSslCard.vue';
 import DoctorToolCard from '../doctor/DoctorToolCard.vue';
 import DeviceAnalysisWorkspace from '../doctor/device-analysis/DeviceAnalysisWorkspace.vue';
+import DoctorTorView from '../doctor/DoctorTorView.vue';
 import { useDiagnosticRunsPoller } from '../doctor/useDiagnosticRunsPoller';
 import {
     doctorCompareLabel,
@@ -124,6 +125,9 @@ const runsError = poller.error;
 
 const stoppableActive = computed(() => activeRuns.value.filter((run) => run.endSupported !== false));
 
+const torProbeDescriptor = computed<DiagnosticToolDescriptor | null>(() =>
+    tools.value.find((descriptor) => descriptor.id === 'TOR_PROBE') || null);
+
 const selectedToolDescriptor = computed<DiagnosticToolDescriptor | null>(() => {
     if (!selectedTool.value) {
         return null;
@@ -197,7 +201,8 @@ function currentRouteQuery(): Record<string, string> {
 }
 
 function applyRouteQuery(query: Record<string, string>, initial: boolean): void {
-    const view = parseDoctorView(query.view);
+    const viewValue = query.view !== undefined ? query.view : query.tab;
+    const view = parseDoctorView(viewValue);
     const rawTool = typeof query.tool === 'string' ? query.tool.trim() : '';
     const tool = rawTool ? (canonicalToolId(rawTool) || rawTool.toUpperCase()) : '';
     if (initial) {
@@ -215,8 +220,8 @@ function applyRouteQuery(query: Record<string, string>, initial: boolean): void 
         }
         return;
     }
-    if (query.view !== undefined) {
-        const parsed = parseDoctorView(query.view);
+    if (query.view !== undefined || query.tab !== undefined) {
+        const parsed = parseDoctorView(viewValue);
         if (parsed) {
             activeView.value = parsed;
         }
@@ -1211,17 +1216,22 @@ onBeforeUnmount(() => {
             tabindex="0"
             class="doctor-panel doctor-panel-tor"
         >
-            <div class="config-frame doctor-tor-placeholder" data-doctor-tor-placeholder>
-                <h3>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.TITLE') }}</h3>
-                <h4>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.PLACEHOLDER_TITLE') }}</h4>
-                <p>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.TEXT') }}</p>
-                <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.PLACEHOLDER_TEXT') }}</p>
-                <p class="settings-info-text" data-doctor-tor-device>
-                    {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DEVICE_NOTE', {
-                        device: doctorDeviceLabel(deviceOptions, requestedContext.deviceId, i18n)
-                    }) }}
-                </p>
-            </div>
+            <DoctorTorView
+                :context="requestedContext"
+                :devices="deviceOptions"
+                :developer-active="developerActive"
+                :descriptor="torProbeDescriptor"
+                :active-runs="activeRuns"
+                :recent-runs="recentRuns"
+                :now-ms="nowMs"
+                :return-to="returnTo"
+                @update:device-id="onDeviceSelectFromCard"
+                @started="onToolStarted"
+                @ended="onToolEnded"
+                @inactive="handleInactive"
+                @conflict="onToolConflict"
+                @show-run="showRun"
+            />
         </div>
     </div>
 </template>

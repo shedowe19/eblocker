@@ -20,6 +20,7 @@ import {
 import { formatDeveloperBytes, formatDeveloperUptime } from '../../services/developer';
 import { isSafeReturnTo } from '../../services/analysisContext';
 import { originLabelForReturnTo, doctorDeviceLabel, type DoctorDevice } from './doctorContext';
+import TorProbeResult from './TorProbeResult.vue';
 
 const props = defineProps<{
     run: DiagnosticRun;
@@ -55,6 +56,7 @@ const result = computed<Record<string, unknown>>(() => (props.run.result && type
     ? props.run.result
     : {}));
 const hasResult = computed(() => props.run.resultAvailable === true || (props.run.result !== null && props.run.result !== undefined));
+const isTorProbe = computed(() => props.run.tool === 'TOR_PROBE' || result.value.kind === 'tor-probe');
 
 const toolName = computed(() => {
     const key = diagnosticToolLocaleKey(props.run.toolNameKey, props.run.tool)
@@ -482,7 +484,7 @@ const deviceAnalysisSummaryFields = computed<Array<{ key: string; value: string 
 
 const genericResult = computed<Record<string, unknown> | null>(() => {
     if (outputKind.value || diagnoses.value.length > 0 || systemInfo.value || isReport.value || isRecording.value
-        || isDeviceAnalysis.value) {
+        || isDeviceAnalysis.value || isTorProbe.value) {
         return null;
     }
     if (!hasResult.value || Object.keys(result.value).length === 0) {
@@ -926,6 +928,14 @@ const resultVisible = computed(() => {
                 <p v-else-if="!hasResult" class="settings-info-text" data-run-device-analysis-pending>
                     {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.TIMELINE_PENDING') }}
                 </p>
+            </template>
+
+            <template v-else-if="isTorProbe">
+                <TorProbeResult
+                    :result="result"
+                    :run-state="props.run.state"
+                    :result-links="props.run.resultLinks"
+                />
             </template>
 
             <template v-else-if="genericJson">

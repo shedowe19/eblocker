@@ -1,5 +1,5 @@
 import type { AnalysisContext } from '../../services/analysisContext';
-import { isSafeReturnTo, openInDoctor, relativeCurrentRoute, returnToHashTarget } from '../../services/analysisContext';
+import { isSafeReturnTo, openInDoctor, relativeCurrentRoute, returnToHashTarget, serializeAnalysisContextQuery } from '../../services/analysisContext';
 import { isStatisticsView } from '../../services/statistics';
 import { createDefaultAnalysisContext } from '../../services/analysisContext';
 import type { I18n } from '../../../shared/i18n';
@@ -200,6 +200,18 @@ export function doctorHrefForStatistics(tool: string, context: AnalysisContext):
     return openInDoctor(tool, context, {
         returnTo: isSafeReturnTo(returnTo) ? returnTo : undefined
     });
+}
+
+export function doctorTorHrefForStatistics(context: AnalysisContext): string {
+    const params = new URLSearchParams();
+    params.set('view', 'tor');
+    const contextQuery = serializeAnalysisContextQuery(context);
+    Object.keys(contextQuery).forEach((key) => params.set(key, contextQuery[key]));
+    const returnTo = relativeCurrentRoute();
+    if (isSafeReturnTo(returnTo)) {
+        params.set('returnTo', returnTo);
+    }
+    return '/settings/#!/doctor?' + params.toString();
 }
 
 export function openInDoctorLabel(i18n: I18n): string {
