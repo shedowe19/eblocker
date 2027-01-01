@@ -46,6 +46,41 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   set; Redis `tor:strict:state` is informational only. New config keys
   `tor.strict.poll.seconds=2` and `tor.strict.recovery.stable-polls=3`
   (reference now 457 keys). No UI changes in this slice.
+- **Windowed DNS cache hits/misses and hit rate (#96):** CoreDNS
+  `cachestats` now accumulates unpublished hit/miss deltas per UTC minute
+  bin in memory and flushes them every 5 s to the additive Redis hash
+  `dns_cache_bins` (`<binStartEpochMillis>:hits`/`:misses`; bins retained for
+  at least 24 h + one bin, once-per-minute trim, 26 h TTL refreshed on
+  writes; bounded pending map; legacy `dns_cache_stats` flush/reset/restart
+  semantics unchanged, and confirmed cache flushes keep already published
+  history bins while discarding only unpublished deltas — ≤5 s loss on
+  crash/restart/Redis error is exposed via `flushIntervalSeconds:5` and a
+  `coverageNote`). The statistics hub reads `dns_cache_bins` in
+  `JedisDnsDataSource` with bounded HSCAN/defensive parsing and fail-open
+  error handling, and fills the additive `cache.windowCounters` contract
+  when bins exist: `windowScoped:true`, window + comparison `hits`/`misses`/
+  `totalLookups`/`hitRate` clipped to `[from,to]`/compare bounds (1-minute
+  bin overlap, edge-crossing bins flagged `boundaryBins`/`boundaryPartial`),
+  hit rate only with denominator > 0 (`missing`/`no_denominator` otherwise),
+  comparison objects for totals/hits/misses/hit rate following existing
+  delta/deltaPercent rules, and explicit markers for coverage
+  (`firstBin`/`lastBin`/`coveredFrom`/`coveredTo`/`coveragePartial`),
+  retention (`retentionSeconds:86400`/`retentionTruncated`), empty windows
+  (`missing/no_data`, `insufficientData/no_data`), Redis read failure
+  (`missing/source_unavailable`, `windowScoped:false`) and legacy/old
+  CoreDNS fallback (`windowScoped:false`, `no_time_dimension` plus
+  `binsStatus:"missing"`/`binsReason:"no_time_bins"`, comparison
+  `insufficientData/not_window_scoped`). Legacy cache snapshot fields and
+  `sinceBoot` restarts/flushes/lastRestart/lastFlush stay byte-compatible;
+  no new config keys (reference stays 455), no UI changes. Tests: Go
+  cachestats bin accumulation/flush/reset/restart/retention/bounds/clock/
+  Redis-error/concurrency tests + `go vet`/`go test`; Java
+  `JedisDnsDataSource`/`DnsStatisticsService`/hub window clipping/comparison/
+  hit-rate/legacy/error tests and HTTP JSON contract test; docs
+  (`DEVELOPER_MODE`, `RUNBOOK`, CoreDNS plugin README) updated; ten
+  pre-existing diagnostics run tests move their fixed 2027-01-01 fixture
+  clock to 2030-01-01 (test-only) so their 1 h Redis TTL no longer expires
+  against wall-clock time in CI.
 - **QUIC event decision accuracy fix (#99, F-Q1, VM106 live QA):**
   `eblocker-quic-proxy` no longer labels every ICAP REQMOD prepared/modified
   response as `blocked`. A normal allowed HTTP/3 GET fulfilled by

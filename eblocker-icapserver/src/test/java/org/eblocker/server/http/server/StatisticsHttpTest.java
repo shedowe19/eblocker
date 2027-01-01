@@ -9,6 +9,8 @@ import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.FilterStats;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.UpdatingStatus;
+import org.eblocker.server.common.data.dns.DnsCacheBin;
+import org.eblocker.server.common.data.dns.DnsCacheBins;
 import org.eblocker.server.common.data.dns.DnsCacheInfo;
 import org.eblocker.server.common.data.dns.DnsRating;
 import org.eblocker.server.common.data.dns.DnsReliabilityRating;
@@ -476,6 +478,65 @@ class StatisticsHttpTest {
                 default -> throw new IllegalStateException(endpoint);
             }
         }
+    }
+
+    @Test
+    void dnsCacheWindowedCountersJsonContract() throws Exception {
+        when(dnsService.getCacheInfo()).thenReturn(new DnsCacheInfo(true, 70, 30, 70.0,
+                1767000000000L, NOW.toEpochMilli(), 1767001000000L, 1766990000000L, 2, 1, List.of(), null));
+        when(dnsStatisticsService.getCacheBins()).thenReturn(DnsCacheBins.ok(List.of(
+                new DnsCacheBin(Instant.parse("2027-01-01T08:30:00Z").toEpochMilli(), 1, 1),
+                new DnsCacheBin(Instant.parse("2027-01-01T09:00:00Z").toEpochMilli(), 3, 1))));
+        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        HttpResult result = send("GET", BASE + "/dns?preset=1h&compare=previous", null, TOKEN);
+        assertEquals(200, result.status, result.body());
+        assertNoRawJackson(result.body());
+        JsonNode cache = mapper.readTree(result.body()).get("cache");
+
+        // Legacy snapshot fields stay unchanged.
+        assertEquals(70L, cache.get("hits").asLong());
+        assertEquals(30L, cache.get("misses").asLong());
+        assertEquals("partial", cache.get("status").asText());
+        assertEquals("not_window_scoped", cache.get("reason").asText());
+        assertTrue(cache.get("windowScoped").asBoolean());
+        assertFalse(cache.has("windowScopedReason"));
+
+        JsonNode window = cache.get("windowCounters");
+        assertEquals("measured", window.get("status").asText());
+        assertEquals("measured", window.get("binsStatus").asText());
+        assertEquals(60L, window.get("resolutionSeconds").asLong());
+        assertEquals(86400L, window.get("retentionSeconds").asLong());
+        assertEquals("2027-01-01T08:30:00Z", window.get("firstBin").asText());
+        assertEquals("2027-01-01T09:01:00Z", window.get("lastBin").asText());
+        assertEquals("2027-01-01T09:00:00Z", window.get("coveredFrom").asText());
+        assertEquals("2027-01-01T09:01:00Z", window.get("coveredTo").asText());
+        assertEquals(1, window.get("binsIncluded").asInt());
+        assertEquals(0, window.get("boundaryBins").asInt());
+        assertFalse(window.get("boundaryPartial").asBoolean());
+        assertFalse(window.get("coveragePartial").asBoolean());
+        assertFalse(window.get("retentionTruncated").asBoolean());
+        assertEquals(3L, window.get("hits").asLong());
+        assertEquals(1L, window.get("misses").asLong());
+        assertEquals(4L, window.get("totalLookups").asLong());
+        assertEquals(75.0, window.get("hitRate").asDouble());
+        assertEquals("measured", window.get("hitRateStatus").asText());
+        assertFalse(window.has("hitRateReason"));
+        assertEquals(1L, window.get("compareHits").asLong());
+        assertEquals(1L, window.get("compareMisses").asLong());
+        assertEquals(2L, window.get("compareTotalLookups").asLong());
+        assertEquals(50.0, window.get("compareHitRate").asDouble());
+        assertEquals("ok", window.get("comparison").get("status").asText());
+        assertEquals(2L, window.get("comparison").get("delta").asLong());
+        assertEquals(100.0, window.get("comparison").get("deltaPercent").asDouble());
+        assertEquals("ok", window.get("hitsComparison").get("status").asText());
+        assertEquals(2L, window.get("hitsComparison").get("delta").asLong());
+        assertEquals(200.0, window.get("hitsComparison").get("deltaPercent").asDouble());
+        assertEquals("ok", window.get("missesComparison").get("status").asText());
+        assertEquals(0L, window.get("missesComparison").get("delta").asLong());
+        assertEquals(0.0, window.get("missesComparison").get("deltaPercent").asDouble());
+        assertEquals("ok", window.get("hitRateComparison").get("status").asText());
+        assertEquals(25.0, window.get("hitRateComparison").get("delta").asDouble());
+        assertEquals(50.0, window.get("hitRateComparison").get("deltaPercent").asDouble());
     }
 
     @Test

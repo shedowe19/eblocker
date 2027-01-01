@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.Pipeline;
@@ -90,6 +91,57 @@ public class JedisDnsDataSourceTest {
         }
         Assertions.assertEquals("42", jedisDnsDataSource.getCacheStats().get("hits"));
         Assertions.assertEquals("8", jedisDnsDataSource.getCacheStats().get("misses"));
+    }
+
+    @Test
+    public void getCacheStatsBinsParsesValidFieldsAndSkipsMalformed() {
+        long first = 1767000000000L;
+        long second = first + 60000L;
+        try (Jedis jedis = JEDIS_POOL.getResource()) {
+            jedis.hset("dns_cache_bins", first + ":hits", "10");
+            jedis.hset("dns_cache_bins", first + ":misses", "5");
+            jedis.hset("dns_cache_bins", second + ":hits", "3");
+            jedis.hset("dns_cache_bins", "bad:hits", "7");
+            jedis.hset("dns_cache_bins", (first + 1) + ":hits", "7");
+            jedis.hset("dns_cache_bins", second + ":other", "7");
+            jedis.hset("dns_cache_bins", (second + 60000L) + ":hits", "not-a-number");
+            jedis.hset("dns_cache_bins", (second + 120000L) + ":misses", "-4");
+            jedis.hset("dns_cache_bins", (second + 180000L) + ":hits", "0");
+            jedis.hset("dns_cache_bins", "nocolon", "1");
+        }
+        DnsCacheBins bins = jedisDnsDataSource.getCacheStatsBins();
+        Assertions.assertTrue(bins.isReadOk());
+        List<DnsCacheBin> list = bins.getBins();
+        Assertions.assertEquals(2, list.size());
+        Assertions.assertEquals(first, list.get(0).getStartEpochMillis());
+        Assertions.assertEquals(first + 60000L, list.get(0).getEndEpochMillis());
+        Assertions.assertEquals(10L, list.get(0).getHits());
+        Assertions.assertEquals(5L, list.get(0).getMisses());
+        Assertions.assertEquals(second, list.get(1).getStartEpochMillis());
+        Assertions.assertEquals(3L, list.get(1).getHits());
+        Assertions.assertEquals(0L, list.get(1).getMisses());
+    }
+
+    @Test
+    public void getCacheStatsBinsMissingKeyReturnsEmptyOkAndLegacyHashIsUnaffected() {
+        try (Jedis jedis = JEDIS_POOL.getResource()) {
+            jedis.hset("dns_cache_stats", "hits", "42");
+            jedis.hset("dns_cache_stats", "misses", "8");
+        }
+        DnsCacheBins bins = jedisDnsDataSource.getCacheStatsBins();
+        Assertions.assertTrue(bins.isReadOk());
+        Assertions.assertTrue(bins.getBins().isEmpty());
+        Assertions.assertEquals("42", jedisDnsDataSource.getCacheStats().get("hits"));
+        Assertions.assertEquals("8", jedisDnsDataSource.getCacheStats().get("misses"));
+    }
+
+    @Test
+    public void getCacheStatsBinsRedisFailureFailsOpen() {
+        JedisPool failingPool = Mockito.mock(JedisPool.class);
+        Mockito.when(failingPool.getResource()).thenThrow(new RuntimeException("redis down"));
+        DnsCacheBins bins = new JedisDnsDataSource(failingPool).getCacheStatsBins();
+        Assertions.assertFalse(bins.isReadOk());
+        Assertions.assertTrue(bins.getBins().isEmpty());
     }
 
     @Test

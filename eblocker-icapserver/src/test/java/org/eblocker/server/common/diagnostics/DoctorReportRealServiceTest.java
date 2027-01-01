@@ -90,7 +90,7 @@ class DoctorReportRealServiceTest {
         try (Jedis jedis = pool.getResource()) {
             jedis.flushAll();
         }
-        clock = new MutableClock(Instant.parse("2037-01-01T10:00:00Z"));
+        clock = new MutableClock(Instant.parse("2030-01-01T10:00:00Z"));
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
         DiagnosticRunStore store = new DiagnosticRunStore(pool, mapper);
         DiagnosticAuditStore auditStore = new DiagnosticAuditStore(pool, mapper, clock, 200, 86400L);
@@ -111,7 +111,7 @@ class DoctorReportRealServiceTest {
 
         Path tmpDir = Files.createDirectories(tempDir.resolve("tmp"));
         Path systemLog = tempDir.resolve("system.log");
-        Files.writeString(systemLog, "2037-01-01 INFO test\n", StandardCharsets.UTF_8);
+        Files.writeString(systemLog, "2030-01-01 INFO test\n", StandardCharsets.UTF_8);
         argLog = tempDir.resolve("args.log");
         wrapper = tempDir.resolve("fake-wrapper");
         String wrapperContent = "#!/bin/bash\n"

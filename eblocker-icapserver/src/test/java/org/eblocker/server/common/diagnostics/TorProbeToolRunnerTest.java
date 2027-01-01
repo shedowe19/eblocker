@@ -96,7 +96,7 @@ class TorProbeToolRunnerTest {
         try (Jedis jedis = pool.getResource()) {
             jedis.flushAll();
         }
-        clock = new MutableClock(Instant.parse("2037-01-01T10:00:00Z"));
+        clock = new MutableClock(Instant.parse("2030-01-01T10:00:00Z"));
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
         store = new DiagnosticRunStore(pool, mapper);
         auditStore = new DiagnosticAuditStore(pool, mapper, clock, 200, 86400L);
@@ -168,7 +168,7 @@ class TorProbeToolRunnerTest {
     }
 
     private void registerService(TorPathProbeService pathProbe, TorStrictAbortVerifier verifier) {
-        probeService = new TorProbeService(statusService, pathProbe, verifier, history, deviceService, clock);
+        probeService = new TorProbeService(statusService, pathProbe, verifier, history, deviceService, clock, true);
         runner = new TorProbeToolRunner(runService, probeService, eventRecorder, clock, executor);
         runService.registerRunner(DiagnosticToolRegistry.TOR_PROBE, runner);
     }

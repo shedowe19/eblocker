@@ -11,6 +11,8 @@ import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.FilterStats;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.UpdatingStatus;
+import org.eblocker.server.common.data.dns.DnsCacheBin;
+import org.eblocker.server.common.data.dns.DnsCacheBins;
 import org.eblocker.server.common.data.dns.DnsCacheInfo;
 import org.eblocker.server.common.data.dns.DnsRating;
 import org.eblocker.server.common.data.dns.DnsReliabilityRating;
@@ -64,6 +66,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 
@@ -97,6 +100,15 @@ public class StatisticsHubService {
     public static final String REASON_PARTIAL_SOURCES = "partial_sources";
     public static final String REASON_BIN_RESOLUTION = "bin_resolution";
     public static final String REASON_NO_TIME_DIMENSION = "no_time_dimension";
+    public static final String REASON_NO_TIME_BINS = "no_time_bins";
+    public static final String REASON_BOUNDARY_PARTIAL = "boundary_partial";
+    public static final String REASON_COVERAGE_PARTIAL = "coverage_partial";
+    public static final String REASON_RETENTION_TRUNCATED = "retention_truncated";
+
+    static final long CACHE_BIN_RETENTION_SECONDS = 24L * 3600L;
+    static final long CACHE_BIN_FLUSH_INTERVAL_SECONDS = 5L;
+    static final long CACHE_BIN_FLUSH_TOLERANCE_SECONDS = 10L;
+    static final int MAX_CACHE_BINS_ACCEPTED = 3000;
 
     static final long CACHE_TTL_SECONDS = 10L;
     static final int MAX_CACHE_ENTRIES = 64;
@@ -746,10 +758,21 @@ public class StatisticsHubService {
         } catch (RuntimeException e) {
             cacheFailed = true;
         }
-        response.cache = buildCacheBlock(context, cacheInfo, cacheFailed, now);
+        DnsCacheBins cacheBins = null;
+        boolean cacheBinsFailed = false;
+        try {
+            cacheBins = dnsStatisticsService != null ? dnsStatisticsService.getCacheBins() : null;
+        } catch (RuntimeException e) {
+            cacheBinsFailed = true;
+        }
+        response.cache = buildCacheBlock(context, cacheInfo, cacheFailed, now, cacheBins, cacheBinsFailed);
         String cacheStatus = response.cache.status;
         String cacheReason = response.cache.reason;
         sources.add(new AnalysisSource("dns.cache", cacheStatus, cacheReason, captureStart));
+        Instant cacheWindowCaptureStart = response.cache.windowCounters.firstBin != null
+                ? Instant.parse(response.cache.windowCounters.firstBin) : captureStart;
+        sources.add(new AnalysisSource("dns.cache.window", response.cache.windowCounters.status,
+                response.cache.windowCounters.reason, cacheWindowCaptureStart));
 
         // Local zones snapshot (bounded)
         try {
@@ -795,7 +818,8 @@ public class StatisticsHubService {
     }
 
     private DnsResponse.CacheBlock buildCacheBlock(AnalysisContext context, DnsCacheInfo info,
-                                                   boolean failed, Instant now) {
+                                                   boolean failed, Instant now, DnsCacheBins bins,
+                                                   boolean binsFailed) {
         DnsResponse.CacheBlock block = new DnsResponse.CacheBlock();
         block.captureStart = iso(context.getCaptureStart());
         block.note = "Cache counters are a snapshot of the DNS cache statistics window and are not filtered by the requested analysis window.";
@@ -812,7 +836,7 @@ public class StatisticsHubService {
             block.sinceBoot.reason = block.reason;
             block.sinceBoot.reference = iso(context.getBootTime());
             block.sinceBoot.referenceKind = "boot";
-            fillCacheWindowCounters(block, context, block.reason);
+            fillCacheWindowCounters(block, context, info, bins, binsFailed, now, block.reason);
             return block;
         }
         block.available = info.isAvailable();
@@ -863,12 +887,179 @@ public class StatisticsHubService {
         block.sinceBoot.referenceKind = block.sinceBoot.lastRestart != null ? "lastRestart" : "boot";
         block.sinceBoot.status = info.isAvailable() ? SOURCE_MEASURED : SOURCE_MISSING;
         block.sinceBoot.reason = info.isAvailable() ? null : REASON_NO_DATA;
-        fillCacheWindowCounters(block, context, info.isAvailable() ? null : block.reason);
+        fillCacheWindowCounters(block, context, info, bins, binsFailed, now,
+                info.isAvailable() ? null : block.reason);
         return block;
     }
 
-    private static void fillCacheWindowCounters(DnsResponse.CacheBlock block, AnalysisContext context,
-                                                 String missingReason) {
+    private void fillCacheWindowCounters(DnsResponse.CacheBlock block, AnalysisContext context, DnsCacheInfo info,
+                                         DnsCacheBins bins, boolean binsFailed, Instant now,
+                                         String missingReason) {
+        DnsResponse.WindowCacheCounters window = block.windowCounters;
+        window.captureStart = iso(context.getCaptureStart());
+        window.from = iso(context.getFrom());
+        window.to = iso(context.getTo());
+        window.retentionSeconds = CACHE_BIN_RETENTION_SECONDS;
+        window.flushIntervalSeconds = CACHE_BIN_FLUSH_INTERVAL_SECONDS;
+
+        boolean binsReadFailed = binsFailed || (bins != null && !bins.isReadOk());
+        if (binsReadFailed) {
+            block.windowScoped = false;
+            block.windowScopedReason = REASON_SOURCE_UNAVAILABLE;
+            block.windowScopedNote = "CoreDNS cache time bins could not be read from Redis; "
+                    + "analysis-window cache counters are unavailable.";
+            window.binsStatus = SOURCE_MISSING;
+            window.binsReason = REASON_SOURCE_UNAVAILABLE;
+            window.resolutionSeconds = DnsCacheBin.BIN_MILLIS / 1000L;
+            window.status = SOURCE_MISSING;
+            window.reason = REASON_SOURCE_UNAVAILABLE;
+            window.hitRateStatus = SOURCE_MISSING;
+            window.hitRateReason = REASON_SOURCE_UNAVAILABLE;
+            boolean hasCompare = context.getCompareFrom() != null && context.getCompareTo() != null;
+            String comparisonReason = hasCompare ? REASON_SOURCE_UNAVAILABLE : REASON_NO_COMPARISON;
+            window.comparison = baseComparison(context, "unavailable", comparisonReason);
+            window.hitsComparison = baseComparison(context, "unavailable", comparisonReason);
+            window.missesComparison = baseComparison(context, "unavailable", comparisonReason);
+            window.hitRateComparison = baseComparison(context, "unavailable", comparisonReason);
+            return;
+        }
+
+        List<DnsCacheBin> normalized = normalizeCacheBins(bins != null ? bins.getBins() : null);
+        if (normalized.isEmpty()) {
+            fillLegacyCacheWindowCounters(block, context, missingReason);
+            return;
+        }
+
+        long firstStartMillis = normalized.get(0).getStartEpochMillis();
+        long lastStartMillis = normalized.get(normalized.size() - 1).getStartEpochMillis();
+        Instant firstBin = Instant.ofEpochMilli(firstStartMillis);
+        Instant lastBin = Instant.ofEpochMilli(lastStartMillis + DnsCacheBin.BIN_MILLIS);
+        Instant collectionEnd = lastBin;
+        if (info != null && info.getWindowEnd() != null && info.getWindowEnd() > 0) {
+            Instant legacyEnd = Instant.ofEpochMilli(info.getWindowEnd());
+            if (legacyEnd.isAfter(collectionEnd)) {
+                collectionEnd = legacyEnd;
+            }
+        }
+        Instant retentionCutoff = now != null ? now.minusSeconds(CACHE_BIN_RETENTION_SECONDS) : null;
+
+        block.windowScoped = true;
+        block.windowScopedReason = null;
+        block.windowScopedNote = "Cache counters are computed from 1-minute CoreDNS cachestats time bins "
+                + "(dns_cache_bins) clipped to the requested analysis window.";
+        window.binsStatus = SOURCE_MEASURED;
+        window.binsReason = null;
+        window.resolutionSeconds = DnsCacheBin.BIN_MILLIS / 1000L;
+        window.coverageNote = "Counters come from 1-minute CoreDNS cachestats bins clipped to the requested "
+                + "window; up to 5 s of unpublished deltas can be lost on a CoreDNS crash, restart or "
+                + "Redis write failure.";
+        window.firstBin = iso(firstBin);
+        window.lastBin = iso(lastBin);
+
+        CacheBinWindow current = aggregateCacheBins(normalized, context.getFrom(), context.getTo());
+        window.binsIncluded = current.binsIncluded;
+        window.boundaryBins = current.boundaryBins;
+        window.boundaryPartial = current.boundaryPartial;
+        window.coveredFrom = iso(current.coveredFrom);
+        window.coveredTo = iso(current.coveredTo);
+        window.retentionTruncated = retentionCutoff != null && context.getFrom() != null
+                && context.getFrom().isBefore(retentionCutoff);
+        window.coveragePartial = isCacheCoveragePartial(context.getFrom(), context.getTo(),
+                firstBin, collectionEnd);
+
+        if (!current.hasData) {
+            window.status = SOURCE_MISSING;
+            window.reason = REASON_NO_DATA;
+            window.hitRateStatus = SOURCE_MISSING;
+            window.hitRateReason = REASON_NO_DATA;
+        } else {
+            window.hits = current.hits;
+            window.misses = current.misses;
+            window.totalLookups = current.totalLookups;
+            if (current.totalLookups > 0) {
+                window.hitRate = round2(current.hits * 100.0 / current.totalLookups);
+                window.hitRateStatus = SOURCE_MEASURED;
+                window.hitRateReason = null;
+            } else {
+                window.hitRateStatus = SOURCE_MISSING;
+                window.hitRateReason = REASON_NO_DENOMINATOR;
+            }
+            if (window.retentionTruncated) {
+                window.status = SOURCE_PARTIAL;
+                window.reason = REASON_RETENTION_TRUNCATED;
+            } else if (window.coveragePartial) {
+                window.status = SOURCE_PARTIAL;
+                window.reason = REASON_COVERAGE_PARTIAL;
+            } else if (window.boundaryPartial) {
+                window.status = SOURCE_PARTIAL;
+                window.reason = REASON_BOUNDARY_PARTIAL;
+            } else {
+                window.status = SOURCE_MEASURED;
+                window.reason = null;
+            }
+        }
+
+        boolean hasCompare = context.getCompareFrom() != null && context.getCompareTo() != null;
+        CacheBinWindow compareWindow = null;
+        if (hasCompare) {
+            compareWindow = aggregateCacheBins(normalized, context.getCompareFrom(), context.getCompareTo());
+            window.compareBinsIncluded = compareWindow.binsIncluded;
+            window.compareBoundaryBins = compareWindow.boundaryBins;
+            window.compareBoundaryPartial = compareWindow.boundaryPartial;
+            window.compareCoveredFrom = iso(compareWindow.coveredFrom);
+            window.compareCoveredTo = iso(compareWindow.coveredTo);
+            window.compareRetentionTruncated = retentionCutoff != null
+                    && context.getCompareFrom().isBefore(retentionCutoff);
+            window.compareCoveragePartial = isCacheCoveragePartial(context.getCompareFrom(),
+                    context.getCompareTo(), firstBin, collectionEnd);
+            if (compareWindow.hasData) {
+                window.compareHits = compareWindow.hits;
+                window.compareMisses = compareWindow.misses;
+                window.compareTotalLookups = compareWindow.totalLookups;
+                if (compareWindow.totalLookups > 0) {
+                    window.compareHitRate = round2(compareWindow.hits * 100.0 / compareWindow.totalLookups);
+                    window.compareHitRateStatus = SOURCE_MEASURED;
+                    window.compareHitRateReason = null;
+                } else {
+                    window.compareHitRateStatus = SOURCE_MISSING;
+                    window.compareHitRateReason = REASON_NO_DENOMINATOR;
+                }
+            } else {
+                window.compareHitRateStatus = SOURCE_MISSING;
+                window.compareHitRateReason = REASON_NO_DATA;
+            }
+        }
+
+        if (!hasCompare) {
+            window.comparison = baseComparison(context, "unavailable", REASON_NO_COMPARISON);
+            window.hitsComparison = baseComparison(context, "unavailable", REASON_NO_COMPARISON);
+            window.missesComparison = baseComparison(context, "unavailable", REASON_NO_COMPARISON);
+            window.hitRateComparison = baseComparison(context, "unavailable", REASON_NO_COMPARISON);
+        } else if (current.hasData && compareWindow != null && compareWindow.hasData) {
+            window.comparison = compare(context, current.totalLookups, compareWindow.totalLookups, true, true);
+            window.hitsComparison = compare(context, current.hits, compareWindow.hits, true, true);
+            window.missesComparison = compare(context, current.misses, compareWindow.misses, true, true);
+            if (window.hitRate != null && window.compareHitRate != null) {
+                window.hitRateComparison = compare(context, window.hitRate, window.compareHitRate, true, true);
+            } else {
+                window.hitRateComparison = baseComparison(context, "insufficientData", REASON_NO_DATA);
+                window.hitRateComparison.compareValue = window.compareHitRate;
+            }
+        } else {
+            boolean compareHasData = compareWindow != null && compareWindow.hasData;
+            window.comparison = baseComparison(context, "insufficientData", REASON_NO_DATA);
+            window.comparison.compareValue = compareHasData ? Long.valueOf(compareWindow.totalLookups) : null;
+            window.hitsComparison = baseComparison(context, "insufficientData", REASON_NO_DATA);
+            window.hitsComparison.compareValue = compareHasData ? Long.valueOf(compareWindow.hits) : null;
+            window.missesComparison = baseComparison(context, "insufficientData", REASON_NO_DATA);
+            window.missesComparison.compareValue = compareHasData ? Long.valueOf(compareWindow.misses) : null;
+            window.hitRateComparison = baseComparison(context, "insufficientData", REASON_NO_DATA);
+            window.hitRateComparison.compareValue = compareHasData ? window.compareHitRate : null;
+        }
+    }
+
+    private static void fillLegacyCacheWindowCounters(DnsResponse.CacheBlock block, AnalysisContext context,
+                                                       String missingReason) {
         block.windowScoped = false;
         block.windowScopedReason = REASON_NO_TIME_DIMENSION;
         block.windowScopedNote = "CoreDNS cachestats stores one cumulative hits/misses counter window in the "
@@ -879,20 +1070,127 @@ public class StatisticsHubService {
         window.captureStart = iso(context.getCaptureStart());
         window.from = iso(context.getFrom());
         window.to = iso(context.getTo());
+        window.binsStatus = SOURCE_MISSING;
+        window.binsReason = REASON_NO_TIME_BINS;
+        window.retentionSeconds = CACHE_BIN_RETENTION_SECONDS;
         window.status = SOURCE_MISSING;
         window.reason = missingReason != null ? missingReason : REASON_NO_TIME_DIMENSION;
         window.hitRateStatus = SOURCE_MISSING;
         window.hitRateReason = window.reason;
-        window.comparison = new StatisticsEnvelope.Comparison();
-        window.comparison.compareFrom = iso(context.getCompareFrom());
-        window.comparison.compareTo = iso(context.getCompareTo());
-        if (context.getCompareFrom() != null && context.getCompareTo() != null) {
-            window.comparison.status = "insufficientData";
-            window.comparison.reason = REASON_NOT_WINDOW_SCOPED;
-        } else {
-            window.comparison.status = "unavailable";
-            window.comparison.reason = REASON_NO_COMPARISON;
+        window.comparison = baseComparison(context,
+                context.getCompareFrom() != null && context.getCompareTo() != null ? "insufficientData" : "unavailable",
+                context.getCompareFrom() != null && context.getCompareTo() != null
+                        ? REASON_NOT_WINDOW_SCOPED : REASON_NO_COMPARISON);
+        window.hitsComparison = baseComparison(context,
+                context.getCompareFrom() != null && context.getCompareTo() != null ? "insufficientData" : "unavailable",
+                context.getCompareFrom() != null && context.getCompareTo() != null
+                        ? REASON_NOT_WINDOW_SCOPED : REASON_NO_COMPARISON);
+        window.missesComparison = baseComparison(context,
+                context.getCompareFrom() != null && context.getCompareTo() != null ? "insufficientData" : "unavailable",
+                context.getCompareFrom() != null && context.getCompareTo() != null
+                        ? REASON_NOT_WINDOW_SCOPED : REASON_NO_COMPARISON);
+        window.hitRateComparison = baseComparison(context,
+                context.getCompareFrom() != null && context.getCompareTo() != null ? "insufficientData" : "unavailable",
+                context.getCompareFrom() != null && context.getCompareTo() != null
+                        ? REASON_NOT_WINDOW_SCOPED : REASON_NO_COMPARISON);
+    }
+
+    private static List<DnsCacheBin> normalizeCacheBins(List<DnsCacheBin> bins) {
+        TreeMap<Long, long[]> merged = new TreeMap<>();
+        if (bins != null) {
+            for (DnsCacheBin bin : bins) {
+                if (bin == null) {
+                    continue;
+                }
+                long start = bin.getStartEpochMillis();
+                long hits = bin.getHits();
+                long misses = bin.getMisses();
+                if (start < 0 || start % DnsCacheBin.BIN_MILLIS != 0 || hits < 0 || misses < 0
+                        || start > Long.MAX_VALUE - DnsCacheBin.BIN_MILLIS) {
+                    continue;
+                }
+                long[] counts = merged.get(start);
+                if (counts == null) {
+                    if (merged.size() >= MAX_CACHE_BINS_ACCEPTED) {
+                        continue;
+                    }
+                    counts = new long[2];
+                    merged.put(start, counts);
+                }
+                counts[0] = saturatedAdd(counts[0], hits);
+                counts[1] = saturatedAdd(counts[1], misses);
+            }
         }
+        List<DnsCacheBin> result = new ArrayList<>(merged.size());
+        for (Map.Entry<Long, long[]> entry : merged.entrySet()) {
+            result.add(new DnsCacheBin(entry.getKey(), entry.getValue()[0], entry.getValue()[1]));
+        }
+        return result;
+    }
+
+    private static CacheBinWindow aggregateCacheBins(List<DnsCacheBin> sortedBins, Instant from, Instant to) {
+        CacheBinWindow result = new CacheBinWindow();
+        if (sortedBins == null || from == null || to == null || !from.isBefore(to)) {
+            return result;
+        }
+        long fromMillis = from.toEpochMilli();
+        long toMillis = to.toEpochMilli();
+        for (DnsCacheBin bin : sortedBins) {
+            if (bin == null) {
+                continue;
+            }
+            long start = bin.getStartEpochMillis();
+            long end = start + DnsCacheBin.BIN_MILLIS;
+            if (end <= fromMillis || start >= toMillis) {
+                continue;
+            }
+            result.hasData = true;
+            result.hits = saturatedAdd(result.hits, bin.getHits());
+            result.misses = saturatedAdd(result.misses, bin.getMisses());
+            result.binsIncluded++;
+            if (start < fromMillis || end > toMillis) {
+                result.boundaryBins++;
+                result.boundaryPartial = true;
+            }
+            Instant binStart = Instant.ofEpochMilli(start);
+            Instant binEnd = Instant.ofEpochMilli(end);
+            if (result.coveredFrom == null || binStart.isBefore(result.coveredFrom)) {
+                result.coveredFrom = binStart;
+            }
+            if (result.coveredTo == null || binEnd.isAfter(result.coveredTo)) {
+                result.coveredTo = binEnd;
+            }
+        }
+        result.totalLookups = saturatedAdd(result.hits, result.misses);
+        return result;
+    }
+
+    private static boolean isCacheCoveragePartial(Instant from, Instant to, Instant firstBin,
+                                                  Instant collectionEnd) {
+        if (from == null || to == null || firstBin == null || collectionEnd == null) {
+            return false;
+        }
+        if (from.isBefore(firstBin)) {
+            return true;
+        }
+        return to.isAfter(collectionEnd.plusSeconds(CACHE_BIN_FLUSH_TOLERANCE_SECONDS));
+    }
+
+    private static long saturatedAdd(long left, long right) {
+        long sum = left + right;
+        return sum < left ? Long.MAX_VALUE : sum;
+    }
+
+    private static final class CacheBinWindow {
+        boolean hasData;
+        long hits;
+        long misses;
+        long totalLookups;
+        int binsIncluded;
+        int boundaryBins;
+        boolean boundaryPartial;
+        Instant coveredFrom;
+        Instant coveredTo;
     }
 
     private static final class DnsSourceStatus {
