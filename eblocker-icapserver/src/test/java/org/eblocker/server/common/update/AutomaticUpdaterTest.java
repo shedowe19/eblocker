@@ -44,6 +44,7 @@ public class AutomaticUpdaterTest {
     private Random random;
     private RegistrationService registrationService;
     private ProductInfoService productInfoService;
+    private QuietUpdateSettingsStore quietUpdateSettingsStore;
     private DataSource dataSource;
     private SystemUpdater systemUpdater;
     private ScheduledExecutorService executorService;
@@ -67,11 +68,12 @@ public class AutomaticUpdaterTest {
         executorService = Mockito.mock(ScheduledExecutorService.class);
 
         productInfoService = Mockito.mock(ProductInfoService.class);
+        quietUpdateSettingsStore = Mockito.mock(QuietUpdateSettingsStore.class);
     }
 
     private AutomaticUpdater createUpdater(int startTimeHour, int startTimeMin, int endTimeHour, int endTimeMin) {
         String config = createConfiguration(startTimeHour, startTimeMin, endTimeHour, endTimeMin).toJSONString();
-        AutomaticUpdater updater = new AutomaticUpdater(executorService, systemUpdater, dataSource, new ObjectMapper(), config, localClock, random, registrationService, productInfoService);
+        AutomaticUpdater updater = new AutomaticUpdater(executorService, systemUpdater, dataSource, new ObjectMapper(), config, localClock, random, registrationService, productInfoService, quietUpdateSettingsStore);
         updater.init();
         return updater;
     }
@@ -184,6 +186,68 @@ public class AutomaticUpdaterTest {
 
         Mockito.verify(registrationService, Mockito.never()).checkAndExecuteUpgrade();
         Mockito.verify(systemUpdater).startAutomaticUpdate();
+    }
+
+    @Test
+    public void testInitSyncsManagedQuietSettings() {
+        AutomaticUpdaterConfiguration configDb = createConfiguration(6, 0, 7, 0);
+        configDb.setQuietUpdateEnabled(false);
+        configDb.setQuietUpdateMaxWait(600);
+        Mockito.when(dataSource.getAutomaticUpdateConfig()).thenReturn(configDb);
+
+        AutomaticUpdater updater = createUpdater(3, 0, 4, 0);
+
+        Mockito.verify(quietUpdateSettingsStore).sync(updater.getConfiguration());
+    }
+
+    @Test
+    public void testSetNewConfigurationPersistsExplicitQuietSettings() {
+        AutomaticUpdater updater = createUpdater(3, 0, 4, 0);
+        AutomaticUpdaterConfiguration newConfiguration = createConfiguration(6, 0, 7, 0);
+        newConfiguration.setQuietUpdateEnabled(false);
+        newConfiguration.setQuietUpdateMaxWait(1200);
+        newConfiguration.setQuietUpdateWindow(40);
+        newConfiguration.setQuietUpdateInterval(7);
+        newConfiguration.setQuietUpdateThresholdKib(9);
+
+        Instant now = LocalDateTime.of(2018, 12, 27, 17, 59, 0).toInstant(zoneOffsetCET);
+        Mockito.when(localClock.instant()).thenReturn(now);
+        updater.setNewConfiguration(newConfiguration);
+
+        ArgumentCaptor<AutomaticUpdaterConfiguration> saved = ArgumentCaptor.forClass(AutomaticUpdaterConfiguration.class);
+        Mockito.verify(dataSource).save(saved.capture());
+        assertEquals(false, saved.getValue().isQuietUpdateEnabled());
+        assertEquals(1200, saved.getValue().getQuietUpdateMaxWait());
+        assertEquals(40, saved.getValue().getQuietUpdateWindow());
+        assertEquals(7, saved.getValue().getQuietUpdateInterval());
+        assertEquals(9, saved.getValue().getQuietUpdateThresholdKib());
+        Mockito.verify(quietUpdateSettingsStore).sync(saved.getValue());
+    }
+
+    @Test
+    public void testSetNewConfigurationPreservesQuietSettingsWhenOmitted() {
+        AutomaticUpdaterConfiguration configDb = createConfiguration(6, 0, 7, 0);
+        configDb.setQuietUpdateEnabled(false);
+        configDb.setQuietUpdateMaxWait(600);
+        configDb.setQuietUpdateWindow(20);
+        configDb.setQuietUpdateInterval(3);
+        configDb.setQuietUpdateThresholdKib(4);
+        Mockito.when(dataSource.getAutomaticUpdateConfig()).thenReturn(configDb);
+        AutomaticUpdater updater = createUpdater(3, 0, 4, 0);
+        AutomaticUpdaterConfiguration timeOnly = createConfiguration(8, 0, 9, 0);
+
+        Instant now = LocalDateTime.of(2018, 12, 27, 17, 59, 0).toInstant(zoneOffsetCET);
+        Mockito.when(localClock.instant()).thenReturn(now);
+        updater.setNewConfiguration(timeOnly);
+
+        ArgumentCaptor<AutomaticUpdaterConfiguration> saved = ArgumentCaptor.forClass(AutomaticUpdaterConfiguration.class);
+        Mockito.verify(dataSource).save(saved.capture());
+        assertEquals(false, saved.getValue().isQuietUpdateEnabled());
+        assertEquals(600, saved.getValue().getQuietUpdateMaxWait());
+        assertEquals(20, saved.getValue().getQuietUpdateWindow());
+        assertEquals(3, saved.getValue().getQuietUpdateInterval());
+        assertEquals(4, saved.getValue().getQuietUpdateThresholdKib());
+        assertEquals(LocalTime.of(8, 0), saved.getValue().getNotBefore());
     }
 
     @Test

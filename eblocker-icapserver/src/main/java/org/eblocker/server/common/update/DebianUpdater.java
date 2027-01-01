@@ -122,6 +122,16 @@ public class DebianUpdater implements SystemUpdater {
         startUpdate(updatesStartAutomaticCommand);
     }
 
+    @Override
+    public synchronized void requestImmediateUpdate() throws IOException, InterruptedException {
+        if (getUpdateStatus() == State.UPDATING) {
+            log.info("Requesting immediate installation of the running update");
+            scriptRunner.runScript(updatesStartCommand);
+        } else {
+            log.info("No running update to accelerate");
+        }
+    }
+
     private void startUpdate(String startCommand) throws IOException, InterruptedException, EblockerException {
         if (deviceReady()) {
             log.info("Running update scripts");

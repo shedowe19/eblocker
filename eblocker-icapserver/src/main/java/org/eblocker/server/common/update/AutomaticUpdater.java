@@ -72,6 +72,7 @@ public class AutomaticUpdater {
 
     private final RegistrationService registrationService;
     private final ProductInfoService productInfoService;
+    private final QuietUpdateSettingsStore quietUpdateSettingsStore;
 
     @Inject
     public AutomaticUpdater(
@@ -83,7 +84,8 @@ public class AutomaticUpdater {
             @Named("localClock") Clock clock,
             Random random,
             RegistrationService registrationService,
-            ProductInfoService productInfoService
+            ProductInfoService productInfoService,
+            QuietUpdateSettingsStore quietUpdateSettingsStore
     ) {
         this.executorService = executorService;
         this.updater = updater;
@@ -95,6 +97,7 @@ public class AutomaticUpdater {
         this.random = random;
         this.registrationService = registrationService;
         this.productInfoService = productInfoService;
+        this.quietUpdateSettingsStore = quietUpdateSettingsStore;
     }
 
     @SubSystemInit
@@ -111,6 +114,9 @@ public class AutomaticUpdater {
             }
         } else {
             log.info("AutoUpdate config was loaded from Redis.");
+        }
+        if (this.configuration != null) {
+            quietUpdateSettingsStore.sync(this.configuration);
         }
     }
 
@@ -155,6 +161,10 @@ public class AutomaticUpdater {
      */
     public void setNewConfiguration(AutomaticUpdaterConfiguration config) {
         log.info("user entered new autoupdate config: {} -> {}", config.getNotBefore(), config.getNotAfter());
+
+        // Preserve persisted quiet-update settings when a client omits them.
+        config.copyMissingQuietSettingsFrom(configuration);
+        quietUpdateSettingsStore.sync(config);
 
         //update and save the users configuration
         configuration = config;

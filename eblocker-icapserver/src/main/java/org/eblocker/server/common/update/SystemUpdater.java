@@ -45,6 +45,13 @@ public interface SystemUpdater {
     void startUpdate() throws IOException, InterruptedException, EblockerException;
 
     /**
+     * Requests that an already running automatic update skips a quiet-network
+     * wait and installs immediately (explicit user request). Has no effect if
+     * no update is running.
+     */
+    void requestImmediateUpdate() throws IOException, InterruptedException;
+
+    /**
      * Starts an automatic (timer-triggered) update. Unlike manual updates via
      * {@link #startUpdate()}, automatic updates may be deferred briefly while
      * sustained network traffic is detected.
