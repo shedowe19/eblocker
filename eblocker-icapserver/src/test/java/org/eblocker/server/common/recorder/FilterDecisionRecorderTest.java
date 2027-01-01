@@ -2,11 +2,18 @@ package org.eblocker.server.common.recorder;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import io.netty.channel.embedded.EmbeddedChannel;
 import org.eblocker.server.common.TestRedisServer;
+import org.eblocker.server.common.blacklist.BlockedDomainLog;
+import org.eblocker.server.common.blacklist.DomainBlockingService;
+import org.eblocker.server.common.blacklist.RequestHandler;
 import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.DomainRecordingDataSource;
 import org.eblocker.server.common.data.JedisDomainRecordingDataSource;
 import org.eblocker.server.common.diagnostics.DiagnosticRunStore;
+import org.eblocker.server.common.service.DomainRecordingService;
+import org.eblocker.server.common.service.FilterStatisticsService;
 import org.eblocker.server.http.service.DeviceService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -41,9 +48,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class FilterDecisionRecorderTest {
 
@@ -159,6 +168,68 @@ class FilterDecisionRecorderTest {
             assertTrue(jedis.pttl(FilterDecisionStore.metaKey(DEVICE_A)) > 0);
             assertTrue(jedis.sismember(FilterDecisionStore.INDEX_KEY, DEVICE_A));
         }
+    }
+
+    @Test
+    void leadingDotListTargetIsStoredNormalizedAndLegacyDottedRowsReadNormalized() throws Exception {
+        record(recorder, DEVICE_A, ".list-alpha.example", "blocked");
+        assertTrue(recorder.flush());
+        FilterDecisionRecorder.DeviceReadResult result =
+                recorder.readDeviceEvents(DEVICE_A, T0.minusSeconds(60), T0.plusSeconds(600), 100);
+        assertEquals(1, result.events.size());
+        assertEquals("list-alpha.example", result.events.get(0).getTarget());
+        try (Jedis jedis = pool.getResource()) {
+            String raw = jedis.lindex(FilterDecisionStore.listKey(DEVICE_A), 0);
+            assertTrue(raw.contains("\"target\":\"list-alpha.example\""), raw);
+            assertFalse(raw.contains("\".list-alpha.example\""), raw);
+        }
+
+        String legacy = "{\"v\":1,\"seq\":2,\"ts\":\"2030-01-01T09:00:01Z\","
+                + "\"deviceId\":\"" + DEVICE_B + "\",\"target\":\".legacy.example\","
+                + "\"layer\":\"DNS\",\"source\":\"request-handler\",\"decision\":\"blocked\","
+                + "\"rule\":{\"type\":\"list\",\"ruleId\":null,\"listId\":7,"
+                + "\"listName\":\"Test list\",\"profileId\":3},\"ruleScope\":null}";
+        try (Jedis jedis = pool.getResource()) {
+            jedis.rpush(FilterDecisionStore.listKey(DEVICE_B), legacy);
+        }
+        FilterDecisionRecorder.DeviceReadResult legacyResult =
+                recorder.readDeviceEvents(DEVICE_B, T0.minusSeconds(60), T0.plusSeconds(600), 100);
+        assertEquals(1, legacyResult.events.size());
+        assertEquals("legacy.example", legacyResult.events.get(0).getTarget());
+    }
+
+    @Test
+    void requestHandlerHookStoresLeadingDotHostnameFilterMatchNormalized() {
+        Device device = new Device();
+        device.setId(DEVICE_A);
+        device.setOperatingUser(1);
+        device.setDomainRecordingEnabled(true);
+        device.setIpAddresses(Collections.singletonList(IpAddress.parse("10.10.10.99")));
+        DeviceService deviceService = mock(DeviceService.class);
+        when(deviceService.getDeviceByIp(IpAddress.parse("10.10.10.99"))).thenReturn(device);
+        DomainBlockingService blockingService = mock(DomainBlockingService.class);
+        when(blockingService.isBlocked(any(Device.class), anyString()))
+                .thenReturn(new DomainBlockingService.Decision(true, ".list-alpha.example", 1, 100, 1,
+                        "target", "list", null, null));
+        RequestHandler handler = new RequestHandler(mock(BlockedDomainLog.class), blockingService,
+                deviceService, mock(FilterStatisticsService.class), mock(DomainRecordingService.class),
+                null, recorder);
+        EmbeddedChannel channel = new EmbeddedChannel(handler);
+        channel.writeInbound("10.10.10.99 dns list-alpha.example -");
+        String response = (String) channel.readOutbound();
+        assertNotNull(response);
+        assertEquals("OK message=1,100,.list-alpha.example,1,target", response.trim());
+        channel.finish();
+
+        assertTrue(recorder.flush());
+        FilterDecisionRecorder.DeviceReadResult result =
+                recorder.readDeviceEvents(DEVICE_A, T0.minusSeconds(60), T0.plusSeconds(600), 100);
+        assertEquals(1, result.events.size());
+        FilterDecisionEvent event = result.events.get(0);
+        assertEquals("list-alpha.example", event.getTarget());
+        assertEquals("DNS", event.getLayer());
+        assertEquals("list", event.getRule().getType());
+        assertEquals(100, event.getRule().getListId());
     }
 
     @Test

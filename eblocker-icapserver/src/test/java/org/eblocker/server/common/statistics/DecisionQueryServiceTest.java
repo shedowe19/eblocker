@@ -4,6 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.eblocker.server.common.TestRedisServer;
 import org.eblocker.server.common.analysis.AnalysisWindow;
+import org.eblocker.server.common.blocker.BlockerIdTypeIdCache;
+import org.eblocker.server.common.blocker.BlockerService;
+import org.eblocker.server.common.blocker.Type;
+import org.eblocker.server.common.blocker.TypeId;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.diagnostics.RuleReferenceResolver;
 import org.eblocker.server.common.recorder.DeviceEventRule;
@@ -29,10 +33,14 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
@@ -67,6 +75,10 @@ class DecisionQueryServiceTest {
     private ExecutorService executor;
     private FilterDecisionRecorder recorder;
     private RuleReferenceResolver resolver;
+    private BlockerService blockerService;
+    private BlockerIdTypeIdCache blockerIdCache;
+    private Set<TypeId> builtInBlockerLists;
+    private Map<TypeId, Integer> definitionBackedBlockerIds;
     private DecisionQueryService service;
 
     @BeforeAll
@@ -128,8 +140,26 @@ class DecisionQueryServiceTest {
                     rule.getProfileId(), rule.getListName(), "filterManager", true, true, true, true,
                     "verified_present", false, null);
         });
+        blockerIdCache = new BlockerIdTypeIdCache();
+        builtInBlockerLists = new HashSet<>();
+        builtInBlockerLists.add(new TypeId(Type.DOMAIN, 7));
+        builtInBlockerLists.add(new TypeId(Type.PATTERN, 9));
+        definitionBackedBlockerIds = new HashMap<>();
+        definitionBackedBlockerIds.put(new TypeId(Type.DOMAIN, 1149), 3);
+        definitionBackedBlockerIds.put(new TypeId(Type.PATTERN, 200), 1002);
+        blockerService = mock(BlockerService.class);
+        when(blockerService.blockerIdLookup()).thenAnswer(inv -> {
+            Function<TypeId, Integer> lookup = typeId -> {
+                Integer definitionId = definitionBackedBlockerIds.get(typeId);
+                if (definitionId != null) {
+                    return definitionId;
+                }
+                return builtInBlockerLists.contains(typeId) ? blockerIdCache.getId(typeId) : null;
+            };
+            return lookup;
+        });
         service = new DecisionQueryService(clock, analysisWindow, deviceService, recorder, resolver,
-                RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
+                blockerService, RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
     }
 
     @AfterEach
@@ -364,7 +394,7 @@ class DecisionQueryServiceTest {
         }
         assertTrue(recorder.flush());
         DecisionQueryService bounded = new DecisionQueryService(clock, analysisWindow, deviceService,
-                recorder, resolver, RETENTION, 3);
+                recorder, resolver, blockerService, RETENTION, 3);
         FirewallDecisionsResponse truncated = bounded.query(Map.of("preset", "1h", "deviceId", DEVICE_A));
         assertEquals(3, truncated.summary.attempts);
         assertTrue(truncated.summary.scanTruncated);
@@ -388,7 +418,7 @@ class DecisionQueryServiceTest {
             assertTrue(small.flush());
             clock.setInstant(NOW);
             DecisionQueryService droppedService = new DecisionQueryService(clock, analysisWindow, deviceService,
-                    small, resolver, RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
+                    small, resolver, blockerService, RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
             FirewallDecisionsResponse response = droppedService.query(Map.of("preset", "1h", "deviceId", DEVICE_B));
             assertEquals(2, response.summary.attempts);
             assertEquals(3, response.coverage.dropped);
@@ -444,7 +474,7 @@ class DecisionQueryServiceTest {
                 5000, 2097152L, 256, 200, RETENTION);
         try {
             DecisionQueryService freshService = new DecisionQueryService(clock, analysisWindow, deviceService,
-                    fresh, resolver, RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
+                    fresh, resolver, blockerService, RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
             FirewallDecisionsResponse response = freshService.queryForDevice(DEVICE_A, Map.of(
                     "from", NOW.minus(Duration.ofMinutes(30)).toString(),
                     "to", NOW.minus(Duration.ofMinutes(10)).toString()));
@@ -522,16 +552,19 @@ class DecisionQueryServiceTest {
         FirewallDecisionsResponse.Item list = byTarget.get("list.example");
         assertEquals("Resolved list", list.rule.listName);
         assertEquals("active", list.ruleState);
+        assertEquals(7, list.rule.listId);
         assertEquals("filterList", list.jump.kind);
-        assertEquals(7, list.jump.listId);
+        assertEquals(blockerIdCache.getId(new TypeId(Type.DOMAIN, 7)), list.jump.listId);
         assertEquals("list.example", list.jump.highlight);
 
         FirewallDecisionsResponse.Item indexed = byTarget.get("indexed.example");
         assertEquals("not_verifiable_indexed", indexed.ruleState);
         assertEquals("||indexed.example^", indexed.rule.ruleDefinition);
+        assertEquals(9, indexed.rule.listId);
         assertEquals("filterList", indexed.jump.kind);
-        assertEquals(9, indexed.jump.listId);
+        assertEquals(blockerIdCache.getId(new TypeId(Type.PATTERN, 9)), indexed.jump.listId);
         assertEquals("||indexed.example^", indexed.jump.highlight);
+        assertFalse(indexed.jump.listId.equals(indexed.rule.listId));
 
         FirewallDecisionsResponse.Item removed = byTarget.get("removed.example");
         assertEquals("list_removed", removed.ruleState);
@@ -564,6 +597,78 @@ class DecisionQueryServiceTest {
         assertEquals("none", none.jump.kind);
         assertNull(none.rule.listName);
         assertNull(none.rule.ruleDefinition);
+    }
+
+    @Test
+    void jumpResolvesBlockerApiIdsForBuiltinAndDefinitionBackedListsAndHidesUnknown() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(15));
+        recordAt(t0.plusSeconds(1), DEVICE_A, "builtin-pattern.example", "PATTERN", "blocked",
+                new DeviceEventRule("pattern", "||builtin-pattern.example^", 9, "Ad Blocker", 3), null);
+        recordAt(t0.plusSeconds(2), DEVICE_A, "builtin-domain.example", "DNS", "blocked",
+                new DeviceEventRule("list", null, 7, "Ads", 2), null);
+        recordAt(t0.plusSeconds(3), DEVICE_A, "custom-domain.example", "DNS", "blocked",
+                new DeviceEventRule("list", null, 1149, "Custom domain list", 2), null);
+        recordAt(t0.plusSeconds(4), DEVICE_A, "custom-pattern.example", "PATTERN", "blocked",
+                new DeviceEventRule("pattern", "||custom-pattern.example^", 200, "Custom pattern list", 3), null);
+        recordAt(t0.plusSeconds(5), DEVICE_A, "unknown-blocker.example", "DNS", "blocked",
+                new DeviceEventRule("list", null, 88, "Hidden internal list", 2), null);
+        assertTrue(recorder.flush());
+
+        FirewallDecisionsResponse response = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A));
+        Map<String, FirewallDecisionsResponse.Item> byTarget = response.items.stream()
+                .collect(Collectors.toMap(i -> i.target, i -> i));
+
+        FirewallDecisionsResponse.Item builtinPattern = byTarget.get("builtin-pattern.example");
+        assertEquals(9, builtinPattern.rule.listId);
+        assertEquals("filterList", builtinPattern.jump.kind);
+        assertEquals(blockerIdCache.getId(new TypeId(Type.PATTERN, 9)), builtinPattern.jump.listId);
+        assertEquals("||builtin-pattern.example^", builtinPattern.jump.ruleId);
+
+        FirewallDecisionsResponse.Item builtinDomain = byTarget.get("builtin-domain.example");
+        assertEquals(7, builtinDomain.rule.listId);
+        assertEquals("filterList", builtinDomain.jump.kind);
+        assertEquals(blockerIdCache.getId(new TypeId(Type.DOMAIN, 7)), builtinDomain.jump.listId);
+        assertFalse(builtinDomain.jump.listId.equals(builtinDomain.rule.listId));
+
+        FirewallDecisionsResponse.Item customDomain = byTarget.get("custom-domain.example");
+        assertEquals(1149, customDomain.rule.listId);
+        assertEquals("filterList", customDomain.jump.kind);
+        assertEquals(3, customDomain.jump.listId);
+
+        FirewallDecisionsResponse.Item customPattern = byTarget.get("custom-pattern.example");
+        assertEquals(200, customPattern.rule.listId);
+        assertEquals("filterList", customPattern.jump.kind);
+        assertEquals(1002, customPattern.jump.listId);
+
+        FirewallDecisionsResponse.Item unknown = byTarget.get("unknown-blocker.example");
+        assertEquals("active", unknown.ruleState);
+        assertEquals(88, unknown.rule.listId);
+        assertEquals("none", unknown.jump.kind);
+        assertNull(unknown.jump.listId);
+
+        // Process-local pseudo ids stay stable across repeated reads.
+        assertEquals(builtinPattern.jump.listId,
+                service.query(Map.of("preset", "1h", "deviceId", DEVICE_A)).items.stream()
+                        .filter(i -> "builtin-pattern.example".equals(i.target))
+                        .findFirst().orElseThrow().jump.listId);
+    }
+
+    @Test
+    void exactTargetFilterMatchesNormalizedLeadingDotListTarget() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(5));
+        recordAt(t0, DEVICE_A, ".list-alpha.example", "DNS", "blocked", listRule(7), null);
+        assertTrue(recorder.flush());
+
+        FirewallDecisionsResponse normalized = service.query(Map.of(
+                "preset", "1h", "deviceId", DEVICE_A, "target", "list-alpha.example"));
+        assertEquals(1, normalized.items.size());
+        assertEquals("list-alpha.example", normalized.items.get(0).target);
+        assertEquals("filterList", normalized.items.get(0).jump.kind);
+
+        FirewallDecisionsResponse dottedQuery = service.query(Map.of(
+                "preset", "1h", "deviceId", DEVICE_A, "target", ".List-Alpha.Example."));
+        assertEquals(1, dottedQuery.items.size());
+        assertEquals("list-alpha.example", dottedQuery.items.get(0).target);
     }
 
     @Test
@@ -606,7 +711,7 @@ class DecisionQueryServiceTest {
                 .thenReturn(new FilterDecisionRecorder.DeviceReadResult(Collections.emptyList(),
                         new FilterDecisionRecorder.DeviceCoverage(true, 0, false, null, 0), true, false, 0));
         DecisionQueryService failingService = new DecisionQueryService(clock, analysisWindow, deviceService,
-                failing, resolver, RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
+                failing, resolver, blockerService, RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
         FirewallDecisionsResponse response = failingService.queryForDevice(DEVICE_A, Map.of("preset", "1h"));
         assertTrue(response.items.isEmpty());
         assertEquals("missing", response.coverage.sources.get(0).getStatus());

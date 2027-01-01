@@ -65,6 +65,9 @@ public final class DeviceEventSanitizer {
             }
         }
         candidate = candidate.trim().toLowerCase(Locale.ROOT);
+        while (candidate.startsWith(".")) {
+            candidate = candidate.substring(1);
+        }
         while (candidate.endsWith(".")) {
             candidate = candidate.substring(0, candidate.length() - 1);
         }

@@ -723,8 +723,9 @@ full-recording `partiallyBlocked` counter are untouched.
   and diagnostic runs; keys use their own `pf:decisions:*` prefix and are
   never under `analysis:*`.
 * **Event schema/allowlist:** `{v,seq,ts,deviceId,target,layer,source,
-  decision,rule,ruleScope}` only: normalized hostname target (≤253 chars,
-  no URL path/query), per-device monotonic `seq`, ms UTC timestamp,
+  decision,rule,ruleScope}` only: normalized hostname target (lowercase,
+  leading/trailing dots stripped, ≤253 chars, no URL path/query), per-device
+  monotonic `seq`, ms UTC timestamp,
   `layer` ∈ `DNS|ACL|PATTERN|TLS|QUIC`, `decision` ∈ `allowed|blocked`,
   `rule` = #99 `DeviceEventRule` `{type,ruleId,listId,listName,profileId}`
   (types `list|pattern|central|exception|whitelist|https_exception|none`),
@@ -739,7 +740,10 @@ full-recording `partiallyBlocked` counter are untouched.
   `dns`) and `ACL` (http/HTTPS/SNI helper), list id and `ruleId=null`
   (the redirect/access-denied IP is no longer used as a rule id);
   `PatternBlockerUtils` records blocked pattern rule/list/name and passed
-  `type="none"`, isolating #99/#97 emission failures; `DomainBlockingService.Decision`
+  `type="none"`, isolating #99/#97 emission failures; `HostnameFilter` matched
+  `.domain` values are normalized (leading/trailing dots stripped) at the
+  event/recorder boundary (`DeviceEventSanitizer.normalizeDomain`), so stored
+  targets never keep the leading dot; `DomainBlockingService.Decision`
   carries typed provenance for temporary exceptions (`type="exception"`,
   exception id) and central rule override/ALLOW (`type="central"`, exact
   central rule id as `ruleId`, matched rule domain as captured `listName`,
@@ -792,7 +796,14 @@ full-recording `partiallyBlocked` counter are untouched.
   `jump` is a descriptor only (`filterList|centralRule|httpsException|
   deviceAnalysis|none`), never a URL; central jumps carry exact rule id in
   `ruleId` and matched domain in `highlight`; there is no write endpoint and
-  no direct central-list bypass.
+  no direct central-list bypass. For `filterList` jumps, `jump.listId` is the
+  Blocker API id exposed by `/api/blockers/`, resolved at read time from the
+  current list state (ExternalDefinition-backed lists use the definition id;
+  built-in domain/pattern/malware/content lists use the process-local
+  `BlockerIdTypeIdCache` pseudo id consistent with `BlockerService.getBlockers()`;
+  unknown or unexposed lists omit the jump). The stored `event.rule.listId` and
+  API `rule.listId` keep the underlying filter-list reference (`Type.DOMAIN`
+  metadata id or `Type.PATTERN` `FilterStoreConfiguration` id).
 * **Endpoints (read-only, `Cache-Control: no-store`):**
   * `GET /api/adminconsole/developer/statistics/firewall/decisions`
     (admin-console JWT + active Developer Mode via `requireActive()` → 403

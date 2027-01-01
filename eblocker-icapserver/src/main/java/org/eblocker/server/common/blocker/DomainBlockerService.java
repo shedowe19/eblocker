@@ -95,6 +95,15 @@ public class DomainBlockerService {
                 .collect(Collectors.toList());
     }
 
+    boolean hasDomainFilter(int id) {
+        return filterListsService.getParentalControlFilterMetaData(id) != null;
+    }
+
+    boolean isBlockerMappable(int id) {
+        ParentalControlFilterMetaData metadata = filterListsService.getParentalControlFilterMetaData(id);
+        return metadata != null && BlockerUtils.mapDomainFilterCategory(metadata.getCategory()) != null;
+    }
+
     int newDomainBlocker(Category category, String name, String description, Format format, String filterType, Path path) {
         ZonedDateTime now = ZonedDateTime.now(clock);
         ParentalControlFilterSummaryData data = new ParentalControlFilterSummaryData(

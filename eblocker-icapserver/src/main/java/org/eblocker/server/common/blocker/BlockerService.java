@@ -35,6 +35,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -169,6 +170,83 @@ public class BlockerService {
         blockers.add(patternBlockerService.getMalwareUrlFilter());
         blockers.add(patternBlockerService.getContentFilter());
         return blockers;
+    }
+
+    /**
+     * Resolves the Blocker API id exposed by {@link #getBlockers()} for an
+     * underlying filter-list reference: {@code Type.DOMAIN} + domain filter
+     * metadata id, {@code Type.PATTERN} + {@code FilterStoreConfiguration} id,
+     * or the built-in malware/content filter references.
+     *
+     * <p>ExternalDefinition-backed lists resolve to the definition id; built-in
+     * lists resolve to the process-local {@link BlockerIdTypeIdCache} pseudo id
+     * exactly as {@link #getBlockers()} assigns it. Unknown or unexposed lists
+     * return {@code null}.</p>
+     */
+    public Integer resolveBlockerId(TypeId typeId) {
+        return resolveBlockerId(typeId, getDefinitionsByTypeId());
+    }
+
+    /**
+     * Returns a lookup function backed by a single ExternalDefinition snapshot,
+     * so callers resolving many list references avoid rescanning definitions per
+     * item. The id cache mapping stays stable within the process.
+     */
+    public Function<TypeId, Integer> blockerIdLookup() {
+        Map<TypeId, ExternalDefinition> definitionsByTypeId = getDefinitionsByTypeId();
+        return typeId -> resolveBlockerId(typeId, definitionsByTypeId);
+    }
+
+    private Map<TypeId, ExternalDefinition> getDefinitionsByTypeId() {
+        Map<TypeId, ExternalDefinition> definitionsByTypeId = new HashMap<>();
+        List<ExternalDefinition> definitions = dataSource.getAll(ExternalDefinition.class);
+        if (definitions != null) {
+            for (ExternalDefinition definition : definitions) {
+                if (definition == null || definition.getType() == null || definition.getReferenceId() == null) {
+                    continue;
+                }
+                definitionsByTypeId.putIfAbsent(
+                        new TypeId(definition.getType(), definition.getReferenceId()), definition);
+            }
+        }
+        return definitionsByTypeId;
+    }
+
+    private Integer resolveBlockerId(TypeId typeId, Map<TypeId, ExternalDefinition> definitionsByTypeId) {
+        if (typeId == null || typeId.getType() == null) {
+            return null;
+        }
+        Type type = typeId.getType();
+        int referenceId = typeId.getId();
+        switch (type) {
+            case DOMAIN:
+                if (!domainBlockerService.hasDomainFilter(referenceId)) {
+                    return null;
+                }
+                ExternalDefinition domainDefinition = definitionsByTypeId.get(typeId);
+                if (domainDefinition != null) {
+                    return domainDefinition.getId();
+                }
+                return domainBlockerService.isBlockerMappable(referenceId) ? idCache.getId(typeId) : null;
+            case PATTERN:
+                if (!patternBlockerService.hasPatternFilter(referenceId)) {
+                    return null;
+                }
+                ExternalDefinition patternDefinition = definitionsByTypeId.get(typeId);
+                if (patternDefinition != null) {
+                    return patternDefinition.getId();
+                }
+                return patternBlockerService.isBlockerMappable(referenceId) ? idCache.getId(typeId) : null;
+            case MALWARE_URL:
+            case CONTENT:
+                ExternalDefinition definition = definitionsByTypeId.get(typeId);
+                if (definition != null) {
+                    return definition.getId();
+                }
+                return referenceId == 0 ? idCache.getId(typeId) : null;
+            default:
+                return null;
+        }
     }
 
     /**

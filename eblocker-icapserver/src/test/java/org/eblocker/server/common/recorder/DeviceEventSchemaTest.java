@@ -97,6 +97,18 @@ class DeviceEventSchemaTest {
                 DeviceEventSanitizer.normalizeDomain("tracker.example/secret/path?token=SECRET_QUERY"));
         assertEquals("tracker.example",
                 DeviceEventSanitizer.normalizeDomain("  TRACKER.Example.  "));
+        assertEquals("list-alpha.example",
+                DeviceEventSanitizer.normalizeDomain(".list-alpha.example"));
+        assertEquals("list-alpha.example",
+                DeviceEventSanitizer.normalizeDomain("..LIST-ALPHA.Example.."));
+        assertEquals("list-alpha.example",
+                DeviceEventSanitizer.normalizeDomain(".list-alpha.example/path?token=SECRET_QUERY"));
+        assertEquals("list-alpha.example",
+                DeviceEventSanitizer.normalizeDomain("https://LIST-ALPHA.Example.:8443/secret"));
+        assertEquals("::1", DeviceEventSanitizer.normalizeDomain("[::1]"));
+        assertEquals("2001:db8::1", DeviceEventSanitizer.normalizeDomain("2001:db8::1."));
+        assertNull(DeviceEventSanitizer.normalizeDomain("."));
+        assertNull(DeviceEventSanitizer.normalizeDomain(".."));
         assertNull(DeviceEventSanitizer.normalizeDomain("bad domain/secret"));
         assertEquals("tracker.example",
                 DeviceEventSanitizer.normalizeDomain("https://tracker.example/SECRET"));
@@ -117,6 +129,15 @@ class DeviceEventSchemaTest {
         assertEquals("tracker.example", event.getDomain());
         assertEquals("cname.example", event.getCname());
         assertNull(DeviceEventSanitizer.normalizeDomain("bad domain/SECRET_CNAME"));
+
+        DeviceEvent dotted = new DeviceEvent(1, 2L, Instant.parse("2026-12-31T09:00:00Z"), "run-1",
+                "device-1", DeviceEventStage.FILTER_DECISION, ".list-alpha.example",
+                "A", ".cname.example", new DeviceEventResolver("unbound", "dns"), 4,
+                null, null, null, null, "blocked",
+                new DeviceEventRule("list", null, 7, "list", 3), "request-handler",
+                DeviceEventAvailability.MEASURED);
+        assertEquals("list-alpha.example", dotted.getDomain());
+        assertEquals("cname.example", dotted.getCname());
     }
 
     @Test
