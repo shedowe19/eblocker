@@ -176,8 +176,24 @@ public class DiagnosticToolRegistry {
                 "EVENT_TIMELINE",
                 true);
         deviceAnalysis.setDefaultDurationSeconds(600L);
-        deviceAnalysis.setAvailability(AVAILABILITY_PLACEHOLDER);
-        deviceAnalysis.setAvailabilityReason(REASON_DEVICE_ANALYSIS_PENDING);
+        deviceAnalysis.setAvailability(AVAILABILITY_AVAILABLE);
+        deviceAnalysis.setAvailabilityReason(null);
+        deviceAnalysis.setAllowedDurationsSeconds(List.of(300L, 600L, 900L, 1800L));
+        deviceAnalysis.setParamFields(List.of("durationSeconds"));
+        deviceAnalysis.setPreRollSeconds(120L);
+        deviceAnalysis.setPreRollMaxEvents(500);
+        deviceAnalysis.setPreRollSupported(false);
+        deviceAnalysis.setPreRollReason("sync_start_no_preparing_phase");
+        deviceAnalysis.setPrivacyNoteKey(KEY_PREFIX + "deviceAnalysis.privacyNote");
+        deviceAnalysis.setNotRecordedNoteKey(KEY_PREFIX + "deviceAnalysis.notRecordedNote");
+        deviceAnalysis.setVisibilityNoteKey(KEY_PREFIX + "deviceAnalysis.visibilityNote");
+        deviceAnalysis.setRetentionNoteKey(KEY_PREFIX + "deviceAnalysis.retentionNote");
+        deviceAnalysis.setExceptionSupported(true);
+        deviceAnalysis.setExceptionDefaultDurationSeconds(300L);
+        deviceAnalysis.setExceptionMaxDurationSeconds(1800L);
+        deviceAnalysis.setExceptionDurationsSeconds(List.of(60L, 300L, 600L, 900L, 1800L));
+        deviceAnalysis.setExceptionLayers(List.of("dns", "pattern", "https"));
+        deviceAnalysis.setExceptionDeferredLayers(List.of("pf"));
         register(deviceAnalysis);
     }
 

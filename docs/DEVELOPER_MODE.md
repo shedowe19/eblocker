@@ -728,9 +728,157 @@ keys are added (`docs/configuration-reference.md` stays at 449 keys).
   validation; origin survives reload/restart persistence.
 * **Deferred items:** Tor status/Tor probe (#92: `TorControlClient`, Tor
   view/probes/leak probes/strict mode) and the device-analysis timeline,
-  exceptions, comparison and bounded-exception UI/API (#99) remain deferred
-  to P3/P4; no Tor status/probe execution or device-analysis result is
-  fabricated in P2.
+  exceptions, comparison and bounded-exception UI/API (#99) remained
+  deferred at P2; the P4 device-analysis backend is delivered in the P4
+  section below (the Vue Device Analysis UI follows separately). No Tor
+  status/probe execution or device-analysis result is fabricated in P2.
+
+### P4 temporary device analysis backend (issue #99)
+
+The `DEVICE_ANALYSIS` tool is now a real F3 run on the existing lifecycle
+(descriptor `availability:"available"`, Developer Mode gating,
+`deviceRequired:true`, result type `EVENT_TIMELINE`). Read endpoints are
+additive on `/api/adminconsole/diagnostic-tools/runs/{id}`; all new routes
+are admin-console JWT protected, registered before the static catch-all,
+re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
+
+* **Start/params:** durations are restricted to `300|600|900|1800` seconds
+  (5/10/15/30 min, default 600, hard maximum 1800 — never more than 30 min);
+  invalid values return 400 `invalidParams`. One `DEVICE_ANALYSIS` run per
+  device and `analysis.run.maxConcurrent` (default 2) keep returning 409 with
+  active run id; other tools stay event-free. Descriptor carries start
+  confirmation metadata (`privacyNoteKey`, `notRecordedNoteKey`,
+  `visibilityNoteKey`, `retentionNoteKey`, `allowedDurationsSeconds`,
+  `preRollSeconds:120`, `preRollMaxEvents:500`, `preRollSupported:false`,
+  `preRollReason:"sync_start_no_preparing_phase"`, `exceptionSupported`,
+  `exceptionDurationsSeconds:[60,300,600,900,1800]`,
+  `exceptionDefaultDurationSeconds:300`, `exceptionMaxDurationSeconds:1800`,
+  `exceptionLayers:["dns","pattern","https"]`,
+  `exceptionDeferredLayers:["pf"]`) and run responses expose `resultLinks`
+  for timeline/summary/comparison/events/markers/download/exceptions.
+* **Capture:** events flow through the existing P0.5 `DeviceEventRecorder`
+  hooks for the run's device only; P0.5's `EXCEPTION` stage is now
+  instrumented by the run API (exception created/expired/ended events, still
+  metadata-only). `DNS_CNAME`, `TLS_HANDSHAKE` and `QUIC` stay honestly
+  `not_instrumented` (Q7, P4.2 sinks follow); `TOR` stays missing with
+  reason `device_not_routed` when the device is not Tor-routed (per
+  `isEnabled() && isUseAnonymizationService() && isRoutedThroughTor()`) and
+  `not_instrumented` when routed (P3/Doctor Tor hook follows); `DNS_ANSWER`
+  has no hook and reports `no_data`. No content fields, URL paths/queries,
+  headers, cookies, bodies, TLS payloads or client IP are recorded; the
+  event schema allowlist is unchanged.
+* **Pre-roll honest limitation:** the design's 2 min / 500 event pre-roll
+  buffer while "preparing" is **not implemented** in P4.1 because F3 starts
+  runs synchronously (`PENDING → RUNNING → onRunStarted`) with no observable
+  preparing phase; no dead/unreachable buffer code is kept. Retroactive
+  markers still accept `analysis.run.preRollSeconds` (120 s) before
+  `startedAt`; the limitation is returned in the descriptor and in
+  `summary.preRoll*`/`run.result.preRoll*`. A real preparing phase/pre-roll
+  buffer remains a documented follow-up.
+* **Markers:** existing `POST /runs/{id}/markers` adds `PLAYBACK_MARKER`
+  events (no label in event/audit). New endpoints rename or remove markers
+  retroactively while the run is retained
+  (`POST …/runs/{id}/markers/{markerId}/rename {label}`,
+  `DELETE …/runs/{id}/markers/{markerId}`) and select the reference split
+  (`POST …/runs/{id}/markers/{markerId}/reference`); the first marker by
+  time is the reference unless changed, and removing the selected reference
+  falls back to the first remaining marker. Marker responses now include
+  computed `reference` booleans; labels remain only in marker metadata and
+  never appear in events or audit. Audit actions `MARKER_RENAME`,
+  `MARKER_REMOVE`, `MARKER_REFERENCE` are content-free.
+* **Timeline (`GET /runs/{id}/timeline?proximityMs=2000`):** groups events
+  into "Vorgänge" by device + domain + time proximity (default 2000 ms,
+  allowed 1..10000; strict query validation/duplicates → 400), ordered by
+  seq/ts; each group carries `events`, `stageCounts`, `cnameChain` (CNAME
+  nests under the queried name), `answers` and `connections` attached by
+  domain/time, and standalone non-domain events (markers, system) stay
+  timeline entries. Facts only — no cause verdict. List/rule names are
+  resolved at read time from `FilterManager` (pattern lists/rules) and
+  `DomainBlacklistService` (domain lists); events keep only ids, and a
+  removed list/rule yields `ruleResolution {listExists:false, removed:true,
+  removedLabelKey:"adminconsole.diagnostics.deviceAnalysis.listRemoved"}`
+  with ids instead of a name. No list content is duplicated into events.
+* **Summary (`GET /runs/{id}/summary`):** per-stage counts, `sources[]`
+  (`stage`, `status:"measured|missing"`, `reason:"not_instrumented|
+  device_not_routed|no_data|dropped"`, `count`), existing `availability[]`,
+  `dropped`, reference marker, `firstErrorAfterMarker` /
+  `firstBlockAfterMarker` / `firstIssueAfterMarker` (earliest ABORT/error
+  and blocked FILTER_DECISION at/after the reference marker), exception
+  banner data, and `noMeasurement:true` /
+  `noMeasurementKey:"adminconsole.diagnostics.deviceAnalysis.noMeasurement"`
+  when there were no events and none were dropped (distinct from a missing
+  stage).
+* **Bounded exception:** `POST /runs/{id}/exceptions`
+  `{target, eventSeq, durationSeconds?}` creates the single exception for a
+  run from a concrete blocked event (same device/target, FILTER_DECISION
+  `blocked` or ABORT) with strict JSON/64 KiB 413/400 `invalidException`;
+  durations `60|300|600|900|1800` seconds (default 300, hard cap 1800) and
+  the end time is clamped to the run's `endsAt` (never beyond). A second
+  exception (active → 409 `conflictActiveException`; after expiry/end → 409
+  `exceptionLimit`) is rejected; `DELETE
+  …/runs/{id}/exceptions/{exceptionId}` ends it (`GET
+  …/runs/{id}/exceptions` returns state). Run and exception state include
+  banner data `target`, `deviceId`, `endsAt`, `status`, `endReason` and
+  resolved `deviceName`.
+  The override is evaluated before the normal decision **only** for that
+  device and exact normalized target: `DomainBlockingService.isBlocked`
+  returns allowed for the DNS/domain-list layer (Squid ACL helper and
+  access-denied path) and `TemporaryExceptionProcessor` sets the in-memory
+  transaction decision to PASS for the pattern/HTTPS ICAP pipeline (after
+  malware/BPJM filters, which are intentionally not overridden). It never
+  edits lists, profiles, rules or whitelists and leaves no persistent
+  change; only exception metadata lives in run metadata under the run TTL.
+  **PF packet-filter override is deferred** (`exceptionDeferredLayers:
+  ["pf"]`) because no runtime in-process decision hook exists without
+  reconfiguring firewall state; TLS-forwarder/QUIC paths stay not
+  instrumented until P4.2. The override expires lazily on the decision
+  path, via the scheduler maintenance pass, and immediately on run
+  end/cancel/expire/interrupt, icapserver restart (run `INTERRUPTED`,
+  exception ended with `endReason:"restart"`), Developer Mode deactivation
+  and factory reset/clear (`endReason` `run_end|run_cancel|run_expire|
+  restart|manual|expired`; expiry status `EXPIRED`, others `ENDED`).
+  Creation/expiry/end emit `EXCEPTION` events and content-free audit actions
+  `EXCEPTION`, `EXCEPTION_END`, `EXCEPTION_EXPIRE` (no target/domain in
+  audit).
+* **Before/after comparison (`GET /runs/{id}/comparison?split=auto|
+  exception|marker&beforeSeconds=60`):** strict query validation
+  (`beforeSeconds` 1..300); splits at exception activation (preferred) or
+  the reference marker; compares before window (default 60 s before, clamped
+  to run start) with the during window (exception lifetime clamped to run
+  end/now, or 60 s after a marker). Metric groups: decisions
+  (total/blocked/allowed + deltas), DNS answers, IPv4 and IPv6, TCP
+  connections, TLS/QUIC outcomes (missing/not_instrumented), aborts (total +
+  byReason), latency (samples/min/max/avg); each measured metric reports
+  `status:"measured|insufficient_data"` with `insufficientData` when either
+  side has fewer than 3 samples, missing sources stay `status:"missing"` with
+  reason and text key; `descriptiveOnly:true` + caveat key make clear this
+  is not causal proof. Without exception/marker the response is 200 with
+  `available:false, reason:"no_reference"`, `insufficientData:true`.
+* **JSON download (`GET /runs/{id}/download`):** authenticated,
+  `Content-Type: application/json; charset=utf-8`,
+  `Content-Disposition: attachment`, `Cache-Control: no-store`,
+  `X-Content-Type-Options: nosniff`, `X-Export-Truncated`; contains
+  format/version, run metadata, summary, markers, exception, sources and
+  metadata-only events (no timeline duplication), bounded to the smaller of
+  4 MiB and the event byte cap with binary-search truncation and explicit
+  `truncated`/`includedEventCount`/`totalEventCount`. No upload exists and
+  device-analysis data is never included in diagnostics report ZIPs.
+* **Retention/cleanup/privacy:** active runs remain capped by the existing
+  30-min tool maximum, 5,000 events / 2 MiB ring and 1 h default / 24 h max
+  finished retention; `DELETE /runs/{id}` (204) manually deletes run
+  metadata, events, markers, exception override and audits a content-free
+  `DELETE`. Startup recovery marks active runs `INTERRUPTED` and ends
+  exceptions (`restart`); Developer Mode deactivation cancels runs and
+  clears in-memory exceptions before deleting only `analysis:*` keys;
+  factory reset wipes Redis and clears in-memory state on restart. Admin
+  sessions only; no external lookups, telemetry or client IP in audit.
+  **No new configuration keys** (reference stays **449 keys**) and no new
+  Redis keys; `analysis.run.preRollSeconds`/`preRollMaxEvents` comments were
+  updated to reflect the honest pre-roll limitation.
+* **Deferred:** Vue Device Analysis UI; P4.1 preparing-phase/pre-roll buffer;
+  P3 `TOR` event instrumentation; P4.2 TLS-forwarder/QUIC-proxy event sinks
+  (detailed TLS, QUIC, CNAME); PF packet-filter exception override; export
+  opt-in in diagnostics reports (explicitly excluded).
 
 ### P1 statistics hub backend (issue #95)
 

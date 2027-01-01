@@ -5,7 +5,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.http.HttpResponseStatus;
+import org.eblocker.server.common.diagnostics.DeviceAnalysisComparisonResponse;
+import org.eblocker.server.common.diagnostics.DeviceAnalysisExceptionRequest;
+import org.eblocker.server.common.diagnostics.DeviceAnalysisExceptionResponse;
+import org.eblocker.server.common.diagnostics.DeviceAnalysisService;
+import org.eblocker.server.common.diagnostics.DeviceAnalysisSummary;
+import org.eblocker.server.common.diagnostics.DeviceAnalysisTimelineResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticActor;
 import org.eblocker.server.common.diagnostics.DiagnosticAuditResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticEventQuery;
@@ -59,17 +66,31 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
     private static final String DURATION_PARAM = "durationSeconds";
     private static final String SIZE_LIMIT_PARAM = "sizeLimit";
 
+    private static final String ERROR_INVALID_EXCEPTION = "adminconsole.diagnostics.error.invalidException";
+    private static final Set<String> TIMELINE_QUERY_KEYS = Set.of("proximityMs");
+    private static final Set<String> COMPARISON_QUERY_KEYS = Set.of("split", "beforeSeconds");
+    private static final Set<String> EXCEPTION_BODY_KEYS = Set.of("target", "eventSeq", "durationSeconds");
+
     private final DeveloperModeService modeService;
     private final DiagnosticToolRegistry registry;
     private final DiagnosticRunService runService;
+    private final DeviceAnalysisService deviceAnalysisService;
+
+    public DiagnosticToolsControllerImpl(DeveloperModeService modeService,
+                                         DiagnosticToolRegistry registry,
+                                         DiagnosticRunService runService) {
+        this(modeService, registry, runService, null);
+    }
 
     @Inject
     public DiagnosticToolsControllerImpl(DeveloperModeService modeService,
                                          DiagnosticToolRegistry registry,
-                                         DiagnosticRunService runService) {
+                                         DiagnosticRunService runService,
+                                         DeviceAnalysisService deviceAnalysisService) {
         this.modeService = modeService;
         this.registry = registry;
         this.runService = runService;
+        this.deviceAnalysisService = deviceAnalysisService;
     }
 
     @Override
@@ -463,5 +484,194 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
         // The admin-console JWT carries no user or session claim, and device sessions
         // are not admin identities: record the app-context actor only.
         return DiagnosticActor.adminconsole();
+    }
+
+    @Override
+    public DeviceAnalysisTimelineResponse getTimeline(Request request, Response response) {
+        rejectDuplicateQueryKeys(request);
+        rejectUnknownQueryKeys(request, TIMELINE_QUERY_KEYS);
+        long proximityMs = DeviceAnalysisService.DEFAULT_PROXIMITY_MS;
+        Map<String, String> query = request != null ? request.getQueryStringMap() : null;
+        if (query != null && query.containsKey("proximityMs")) {
+            proximityMs = parseDigitsLong(query.get("proximityMs"), DeviceAnalysisService.MIN_PROXIMITY_MS,
+                    DeviceAnalysisService.MAX_PROXIMITY_MS);
+        }
+        return requireDeviceAnalysisService().getTimeline(request != null ? request.getHeader("id") : null,
+                proximityMs);
+    }
+
+    @Override
+    public DeviceAnalysisSummary getSummary(Request request, Response response) {
+        rejectDuplicateQueryKeys(request);
+        rejectUnknownQueryKeys(request, Set.of());
+        return requireDeviceAnalysisService().getSummary(request != null ? request.getHeader("id") : null);
+    }
+
+    @Override
+    public DeviceAnalysisComparisonResponse getComparison(Request request, Response response) {
+        rejectDuplicateQueryKeys(request);
+        rejectUnknownQueryKeys(request, COMPARISON_QUERY_KEYS);
+        String split = "auto";
+        int beforeSeconds = DeviceAnalysisService.DEFAULT_BEFORE_SECONDS;
+        Map<String, String> query = request != null ? request.getQueryStringMap() : null;
+        if (query != null && query.containsKey("split")) {
+            String raw = query.get("split");
+            if (raw == null || !(raw.equals("auto") || raw.equals("exception") || raw.equals("marker"))) {
+                throw new BadRequestException(ERROR_INVALID_REQUEST);
+            }
+            split = raw;
+        }
+        if (query != null && query.containsKey("beforeSeconds")) {
+            long parsed = parseDigitsLong(query.get("beforeSeconds"),
+                    DeviceAnalysisService.MIN_BEFORE_SECONDS, DeviceAnalysisService.MAX_BEFORE_SECONDS);
+            beforeSeconds = (int) parsed;
+        }
+        return requireDeviceAnalysisService().getComparison(
+                request != null ? request.getHeader("id") : null, split, beforeSeconds);
+    }
+
+    @Override
+    public DeviceAnalysisExceptionResponse getException(Request request, Response response) {
+        rejectDuplicateQueryKeys(request);
+        rejectUnknownQueryKeys(request, Set.of());
+        return requireDeviceAnalysisService().getException(request != null ? request.getHeader("id") : null);
+    }
+
+    @Override
+    public DeviceAnalysisExceptionResponse createException(Request request, Response response) {
+        JsonNode body = readJsonObjectBody(request);
+        rejectUnknownFields(body, EXCEPTION_BODY_KEYS, ERROR_INVALID_REQUEST);
+        String target = requireText(body, "target", ERROR_INVALID_EXCEPTION);
+        long eventSeq = requireIntegralLong(body, "eventSeq", ERROR_INVALID_EXCEPTION);
+        long durationSeconds = DeviceAnalysisService.DEFAULT_EXCEPTION_DURATION_SECONDS;
+        if (body.has("durationSeconds")) {
+            JsonNode node = body.get("durationSeconds");
+            if (node == null || node.isNull()) {
+                throw new BadRequestException(ERROR_INVALID_EXCEPTION);
+            }
+            durationSeconds = parseIntegralLongNode(node, ERROR_INVALID_EXCEPTION);
+            if (durationSeconds <= 0) {
+                throw new BadRequestException(ERROR_INVALID_EXCEPTION);
+            }
+        }
+        return requireDeviceAnalysisService().createException(
+                request != null ? request.getHeader("id") : null,
+                new DeviceAnalysisExceptionRequest(target, eventSeq, durationSeconds),
+                resolveActor(request));
+    }
+
+    @Override
+    public DeviceAnalysisExceptionResponse deleteException(Request request, Response response) {
+        rejectOversizedBody(request);
+        String id = request != null ? request.getHeader("id") : null;
+        String exceptionId = request != null ? request.getHeader("exceptionId") : null;
+        return requireDeviceAnalysisService().endException(id, exceptionId, resolveActor(request));
+    }
+
+    @Override
+    public DeviceAnalysisExceptionResponse deleteExceptionByExceptionId(Request request, Response response) {
+        rejectOversizedBody(request);
+        String exceptionId = request != null ? request.getHeader("exceptionId") : null;
+        return requireDeviceAnalysisService().endExceptionByExceptionId(exceptionId, resolveActor(request));
+    }
+
+    @Override
+    public DiagnosticMarkersResponse renameMarker(Request request, Response response) {
+        JsonNode body = readJsonObjectBody(request);
+        rejectUnknownFields(body, Set.of("label"), ERROR_INVALID_REQUEST);
+        String label = optionalText(body, "label", DiagnosticRunService.ERROR_INVALID_MARKER);
+        return runService.renameMarker(request != null ? request.getHeader("id") : null,
+                request != null ? request.getHeader("markerId") : null, label, resolveActor(request));
+    }
+
+    @Override
+    public DiagnosticMarkersResponse removeMarker(Request request, Response response) {
+        rejectOversizedBody(request);
+        return runService.removeMarker(request != null ? request.getHeader("id") : null,
+                request != null ? request.getHeader("markerId") : null, resolveActor(request));
+    }
+
+    @Override
+    public DiagnosticMarkersResponse setReferenceMarker(Request request, Response response) {
+        rejectOversizedBody(request);
+        return runService.setReferenceMarker(request != null ? request.getHeader("id") : null,
+                request != null ? request.getHeader("markerId") : null, resolveActor(request));
+    }
+
+    @Override
+    public ByteBuf downloadRun(Request request, Response response) {
+        rejectDuplicateQueryKeys(request);
+        rejectUnknownQueryKeys(request, Set.of());
+        DeviceAnalysisService.ExportPayload payload = requireDeviceAnalysisService()
+                .export(request != null ? request.getHeader("id") : null);
+        response.addHeader("Content-Type", "application/json; charset=utf-8");
+        response.addHeader("Content-Disposition", "attachment; filename=\"" + payload.getFilename() + "\"");
+        response.addHeader("Cache-Control", "no-store");
+        response.addHeader("X-Content-Type-Options", "nosniff");
+        response.addHeader("X-Export-Truncated", Boolean.toString(payload.isTruncated()));
+        return Unpooled.wrappedBuffer(payload.getBody());
+    }
+
+    @Override
+    public void deleteRun(Request request, Response response) {
+        rejectOversizedBody(request);
+        runService.deleteRun(request != null ? request.getHeader("id") : null, resolveActor(request));
+        response.setResponseNoContent();
+    }
+
+    private DeviceAnalysisService requireDeviceAnalysisService() {
+        if (deviceAnalysisService == null) {
+            throw new ServiceException(HttpResponseStatus.NOT_FOUND, DiagnosticRunService.ERROR_NOT_FOUND);
+        }
+        return deviceAnalysisService;
+    }
+
+    private void rejectUnknownQueryKeys(Request request, Set<String> allowed) {
+        if (request == null) {
+            return;
+        }
+        Map<String, String> query = request.getQueryStringMap();
+        if (query == null) {
+            return;
+        }
+        for (String key : query.keySet()) {
+            if (!allowed.contains(key)) {
+                throw new BadRequestException(ERROR_INVALID_REQUEST);
+            }
+        }
+    }
+
+    private long parseDigitsLong(String raw, long min, long max) {
+        if (raw == null || raw.trim().isEmpty() || !raw.trim().matches("[0-9]{1,9}")) {
+            throw new BadRequestException(ERROR_INVALID_REQUEST);
+        }
+        long value;
+        try {
+            value = Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            throw new BadRequestException(ERROR_INVALID_REQUEST, e);
+        }
+        if (value < min || value > max) {
+            throw new BadRequestException(ERROR_INVALID_REQUEST);
+        }
+        return value;
+    }
+
+    private long requireIntegralLong(JsonNode body, String field, String errorKey) {
+        if (!body.has(field)) {
+            throw new BadRequestException(errorKey);
+        }
+        JsonNode node = body.get(field);
+        if (node == null || node.isNull()) {
+            throw new BadRequestException(errorKey);
+        }
+        return parseIntegralLongNode(node, errorKey);
+    }
+
+    private long parseIntegralLongNode(JsonNode node, String errorKey) {
+        if (node.isIntegralNumber()) {
+            return node.longValue();
+        }
+        throw new BadRequestException(errorKey);
     }
 }

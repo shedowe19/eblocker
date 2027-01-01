@@ -11,6 +11,23 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Temporary device analysis backend (#99, P4):** `DEVICE_ANALYSIS` is now
+  a real run on the F3 lifecycle (descriptor available, Developer Mode,
+  device required, durations 5/10/15/30 min default 10 max 30, one per
+  device/max concurrency 409, start-confirmation metadata); capture flows
+  through existing P0.5 recorder hooks for that device only with `EXCEPTION`
+  now instrumented by the run API and `TOR`/`DNS_CNAME`/`TLS_HANDSHAKE`/
+  `QUIC` honestly missing (`device_not_routed`/`not_instrumented`), pre-roll
+  buffer documented as not implementable with synchronous start
+  (`preRollSupported:false`); grouped "Vorgänge" timeline/summary with
+  read-time list/rule resolution and removed markers, marker
+  rename/remove/reference (content-free), bounded single-target temporary
+  exception (1/5/10/15/30 min, default 5, clamped to run end, lazy +
+  scheduler + lifecycle expiry, DNS/pattern/HTTPS override before normal
+  decision with PF deferred, no persistence), before/after comparison with
+  insufficient-data/missing markers, bounded authenticated JSON download,
+  manual `DELETE /runs/{id}`, no-content/allowlist tests, docs/contract
+  updates; no new config/Redis keys (reference stays 449).
 - **Doctor active tools UI review fixes (#98, PR #162):** fixed "To manual
   recording" navigating to the real `manualrecording` state; result links
   (`status`/`preview`/recording `status`/`result`) and report download now use

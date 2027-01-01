@@ -134,8 +134,8 @@ class DoctorToolContractTest {
         assertEquals("placeholder", tor.getAvailability());
         assertEquals(DiagnosticToolRegistry.REASON_TOR_DOKTOR_PENDING, tor.getAvailabilityReason());
         DiagnosticToolDescriptor analysis = registry.find("DEVICE_ANALYSIS").orElseThrow();
-        assertEquals("placeholder", analysis.getAvailability());
-        assertEquals(DiagnosticToolRegistry.REASON_DEVICE_ANALYSIS_PENDING, analysis.getAvailabilityReason());
+        assertEquals("available", analysis.getAvailability());
+        assertNull(analysis.getAvailabilityReason());
     }
 
     @Test
@@ -156,8 +156,8 @@ class DoctorToolContractTest {
 
         DiagnosticRun analysis = runService.startRun(new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1",
                 null, null), DiagnosticActor.adminconsole());
-        assertEquals("placeholder", analysis.getAvailability());
-        assertEquals(DiagnosticToolRegistry.REASON_DEVICE_ANALYSIS_PENDING, analysis.getAvailabilityReason());
+        assertEquals("available", analysis.getAvailability());
+        assertNull(analysis.getAvailabilityReason());
         assertNull(analysis.getResult());
         assertEquals(Boolean.FALSE, analysis.getResultAvailable());
         // No P2 runner is registered for DEVICE_ANALYSIS/TOR_PROBE: no fabricated result.

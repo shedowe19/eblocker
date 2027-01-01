@@ -316,8 +316,8 @@ class DoctorToolsP2HttpTest {
         assertEquals("placeholder", tor.get("availability").asText());
         assertEquals("issue_92_tor_doktor_pending", tor.get("availabilityReason").asText());
         JsonNode analysis = findTool(array, "DEVICE_ANALYSIS");
-        assertEquals("placeholder", analysis.get("availability").asText());
-        assertEquals("issue_99_device_analysis_pending", analysis.get("availabilityReason").asText());
+        assertEquals("available", analysis.get("availability").asText());
+        assertTrue(analysis.get("availabilityReason") == null || analysis.get("availabilityReason").isNull());
     }
 
     @Test
@@ -514,7 +514,7 @@ class DoctorToolsP2HttpTest {
         assertTrue(placeholder.get("result") == null || placeholder.get("result").isNull());
         JsonNode analysis = startRun("{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-2\"}");
         String analysisId = analysis.get("id").asText();
-        assertEquals("placeholder", analysis.get("availability").asText());
+        assertEquals("available", analysis.get("availability").asText());
         Thread.sleep(100);
         JsonNode torLater = JSON.readTree(send("GET", BASE + "/runs/" + torId, null, TOKEN).body());
         assertEquals("RUNNING", torLater.get("state").asText());

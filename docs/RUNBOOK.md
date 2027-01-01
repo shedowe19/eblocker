@@ -1016,6 +1016,88 @@ cleanup.
   runs (invoking runner cleanup, e.g. stopping manual/PF recording and
   cancelling report jobs) and deletes only `analysis:*` keys.
 
+### Temporary device analysis backend (P4, issue #99)
+
+Temporary device analysis runs on the existing F3 run lifecycle under
+`/api/adminconsole/diagnostic-tools` (admin-console JWT, Developer Mode
+required). It captures metadata-only events for one device into the bounded
+`analysis:run:{id}:events` ring (5,000 events / 2 MiB) and keeps finished
+runs for the configured TTL (1 h default, max 24 h).
+
+* **Start/stop:** `POST /api/adminconsole/diagnostic-tools/runs`
+  `{"tool":"DEVICE_ANALYSIS","deviceId":"<id>","params":{"durationSeconds":600}}`
+  with durations `300|600|900|1800` seconds (default 600, never >30 min);
+  `POST …/runs/{id}/end`, `POST …/runs/{id}/cancel` and
+  `DELETE …/runs/{id}` (204, manual "Analyse löschen": removes run metadata,
+  events, markers and the in-memory exception; audited as `DELETE`). One
+  analysis per device and `analysis.run.maxConcurrent` (default 2) return
+  409 with the active run id. Other diagnostic tools never capture events.
+* **Events/capture honesty:** hooks in the Squid ACL helper
+  (`RequestHandler`), pattern blocker and ICAP transaction handler feed
+  `DNS_QUERY`, `FILTER_DECISION`, `ABORT`, `CONNECT_TCP` and run-API
+  `PLAYBACK_MARKER`/`EXCEPTION` events. `DNS_CNAME`, `TLS_HANDSHAKE` and
+  `QUIC` are not instrumented in P4.1 (`status:"missing",
+  reason:"not_instrumented"`; TLS-forwarder/QUIC-proxy sinks follow in
+  P4.2). `TOR` is reported missing as `device_not_routed` when the device is
+  not Tor-routed or `not_instrumented` when it is (Tor-Doktor hook follows);
+  `DNS_ANSWER` has no hook (`no_data`). Empty runs report
+  `noMeasurement:true` ("keine Messung im Zeitraum"), not an error.
+* **Pre-roll limitation:** starts are synchronous with no preparing phase,
+  so the 2 min / 500 event pre-roll buffer is **not implemented**. Markers
+  can still be placed up to `analysis.run.preRollSeconds` (120 s) before
+  `startedAt`; descriptor/summary expose `preRollSupported:false`,
+  `preRollReason:"sync_start_no_preparing_phase"`, `preRollSeconds:120`,
+  `preRollMaxEvents:500`.
+* **Read APIs:** `GET …/runs/{id}/events` (existing), `GET …/runs/{id}/timeline`
+  (grouped "Vorgänge" by device+domain+2 s proximity, facts only, read-time
+  list/rule resolution with explicit `removed` marker), `GET
+  …/runs/{id}/summary` (counts, `sources[]`, `dropped`, first
+  error/abort/block after reference marker, no-measurement flag), `GET
+  …/runs/{id}/comparison` (before/after split at exception or marker,
+  descriptive only, `insufficientData` below 3 samples, missing sources
+  labelled) and `GET …/runs/{id}/download` (bounded JSON attachment,
+  `Cache-Control: no-store`, never part of diagnostics report ZIPs).
+  `proximityMs` (1..10000) and `beforeSeconds` (1..300) are strictly
+  validated (400 on unknown/duplicate/invalid query keys).
+* **Markers:** `POST …/runs/{id}/markers` adds `PLAYBACK_MARKER` at current
+  time (or retroactive within 120 s); `POST …/runs/{id}/markers/{markerId}/
+  rename {label}`, `DELETE …/runs/{id}/markers/{markerId}` and `POST
+  …/runs/{id}/markers/{markerId}/reference` manage retained markers; the
+  first marker is the reference split unless changed. Labels never appear
+  in events/audit.
+* **Bounded exception:** `POST …/runs/{id}/exceptions`
+  `{"target":"music.amazon.de","eventSeq":2,"durationSeconds":300}` (target
+  must match a concrete blocked event of the run; durations
+  `60|300|600|900|1800`, default 300, clamped to run `endsAt`, never beyond
+  30 min) and `DELETE …/runs/{id}/exceptions/{exceptionId}` (or `GET
+  …/runs/{id}/exceptions`). One exception per run; a second returns 409
+  `conflictActiveException`/`exceptionLimit`. The temporary override applies
+  only to that device and exact normalized target before the normal
+  decision in `DomainBlockingService.isBlocked` (DNS/domain-list layer) and
+  `TemporaryExceptionProcessor` (pattern/HTTPS ICAP pipeline, after
+  malware/BPJM); it never edits lists/profiles/rules/whitelists, leaves no
+  persistent change and is cleared on expiry (lazy decision-path check +
+  scheduler), run end/cancel/expire/interrupt (restart →
+  `endReason:"restart"`), Developer Mode deactivation and factory reset.
+  **PF packet-filter override is deferred** (no runtime in-process hook
+  without firewall reconfiguration); TLS-forwarder/QUIC paths remain
+  uninstrumented until P4.2. Creation/expiry/end are audited content-free
+  (`EXCEPTION`, `EXCEPTION_END`, `EXCEPTION_EXPIRE`).
+* **Operations/troubleshooting:** `GET /api/adminconsole/diagnostic-tools/audit?limit=200`
+  shows content-free actions (`START, END, CANCEL, MARKER, MARKER_RENAME,
+  MARKER_REMOVE, MARKER_REFERENCE, EXCEPTION, EXCEPTION_END, EXCEPTION_EXPIRE,
+  FAILED, EXPIRE, INTERRUPT, RETURN, DELETE`). No new config keys (reference
+  remains 449 keys) or Redis keys; only `analysis:*` keys are touched and are
+  removed by Developer Mode deactivation / manual delete / TTL cleanup.
+  After an icapserver restart active runs become `INTERRUPTED`, persisted
+  exception metadata is marked `ENDED` with `endReason:"restart"` and the
+  in-memory override is gone (verify with `GET …/runs/{id}/exceptions`).
+  Because the override is in-memory, restarting icapserver always ends
+  active exceptions by design. For "no events captured", confirm Developer
+  Mode is active, the device id matches the run, and the run is `RUNNING`
+  (`GET …/runs/{id}` shows `progress.events`); unmeasured stages are listed
+  honestly in `sources[]` rather than hidden.
+
 ### Developer statistics hub backend (P1, issue #95)
 
 The read-only statistics hub endpoints

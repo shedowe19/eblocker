@@ -73,6 +73,9 @@ public class DiagnosticRunService {
             "adminconsole.diagnostics.error.conflictActiveDiagnosticsReport";
     public static final String ERROR_INVALID_MARKER = "adminconsole.diagnostics.error.invalidMarker";
     public static final String ERROR_MARKER_LIMIT = "adminconsole.diagnostics.error.markerLimit";
+    public static final String ERROR_INVALID_EXCEPTION = "adminconsole.diagnostics.error.invalidException";
+    public static final String ERROR_CONFLICT_EXCEPTION = "adminconsole.diagnostics.error.conflictActiveException";
+    public static final String ERROR_EXCEPTION_LIMIT = "adminconsole.diagnostics.error.exceptionLimit";
     public static final String ERROR_TIMEOUT = "adminconsole.diagnostics.error.timeout";
     public static final String ERROR_FAILED = "adminconsole.diagnostics.error.runFailed";
     public static final String ERROR_INTERRUPTED = "adminconsole.diagnostics.error.interrupted";
@@ -100,6 +103,8 @@ public class DiagnosticRunService {
     private static final int MAX_RECENT_LIMIT = 100;
     private static final int MAX_MARKER_LABEL_LENGTH = 200;
     private static final Pattern RUN_ID_PATTERN = Pattern.compile("^run-[0-9a-f]{24}$");
+    private static final Set<Long> DEVICE_ANALYSIS_DURATIONS = Set.of(300L, 600L, 900L, 1800L);
+    private static final String API_BASE = "/api/adminconsole/diagnostic-tools";
 
     private final DiagnosticToolRegistry registry;
     private final DiagnosticRunStore store;
@@ -119,8 +124,37 @@ public class DiagnosticRunService {
     private final SecureRandom secureRandom = new SecureRandom();
     private final Object lock = new Object();
     private final Map<String, DiagnosticToolRunner> runners = new ConcurrentHashMap<>();
+    private volatile DeviceAnalysisHook deviceAnalysisHook;
     private boolean initialized;
     private boolean scheduled;
+
+    /**
+     * Lifecycle hook implemented by the P4 device-analysis service. All
+     * callbacks run while the run service lock is held.
+     */
+    public interface DeviceAnalysisHook {
+        default void onRunAccess(DiagnosticRun run, Instant now) {
+        }
+
+        default void onRunFinishing(DiagnosticRun run, DiagnosticRunState state, Instant now) {
+        }
+
+        default void onRunRemoved(String runId) {
+        }
+
+        default void onMaintenance(Instant now) {
+        }
+
+        default void onAllCleared() {
+        }
+    }
+
+    /**
+     * Action executed under the run service lock for P4 exception mutations.
+     */
+    public interface LockedRunAction<T> {
+        T apply(DiagnosticRun run, Instant now, Runnable save);
+    }
 
     @Inject
     public DiagnosticRunService(DiagnosticToolRegistry registry,
@@ -238,6 +272,30 @@ public class DiagnosticRunService {
         return preRollSeconds;
     }
 
+    public void setDeviceAnalysisHook(DeviceAnalysisHook hook) {
+        this.deviceAnalysisHook = hook;
+    }
+
+    public <T> T withRunLocked(String id, LockedRunAction<T> action) {
+        if (action == null) {
+            throw new IllegalArgumentException("Run action must not be null");
+        }
+        synchronized (lock) {
+            Instant now = clock.instant();
+            DiagnosticRun run = loadForAccessLocked(id, now);
+            syncRunnerLocked(run, now);
+            syncProgressLocked(run);
+            Runnable save = () -> {
+                enrichRunLocked(run);
+                store.save(run);
+            };
+            T result = action.apply(run, now, save);
+            enrichRunLocked(run);
+            store.save(run);
+            return result;
+        }
+    }
+
     public void registerRunner(String toolId, DiagnosticToolRunner runner) {
         if (toolId == null || toolId.trim().isEmpty()) {
             throw new IllegalArgumentException("Tool id must not be empty");
@@ -312,6 +370,13 @@ public class DiagnosticRunService {
         long effectiveDuration = descriptor.getDefaultDurationSeconds();
         if (validatedParams.containsKey(DURATION_PARAM)) {
             effectiveDuration = parseDuration(validatedParams.get(DURATION_PARAM), descriptor.getMaxDurationSeconds());
+            if (DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(toolId)
+                    && !DEVICE_ANALYSIS_DURATIONS.contains(effectiveDuration)) {
+                throw new BadRequestException(ERROR_INVALID_PARAMS);
+            }
+        }
+        if (DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(toolId) && effectiveDuration > 30L * 60L) {
+            throw new BadRequestException(ERROR_INVALID_PARAMS);
         }
 
         DiagnosticRunOrigin origin = validateOrigin(request.getOrigin());
@@ -418,6 +483,7 @@ public class DiagnosticRunService {
         run.setFinishedAt(now);
         run.setExpiresAt(now.plusSeconds(runTtlSeconds));
         run.setError(ERROR_FAILED);
+        notifyRunFinishing(run, DiagnosticRunState.FAILED, now);
         if (eventRecorder != null) {
             eventRecorder.onRunFinished(run);
         }
@@ -457,6 +523,7 @@ public class DiagnosticRunService {
                 }
                 syncRunnerLocked(run, now);
                 syncProgressLocked(run);
+                notifyRunAccess(run, now);
                 enrichRunLocked(run);
                 if (run.getState().isActive()) {
                     active.add(run);
@@ -493,6 +560,7 @@ public class DiagnosticRunService {
             transition(run, DiagnosticRunState.COMPLETED);
             run.setFinishedAt(now);
             run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+            notifyRunFinishing(run, DiagnosticRunState.COMPLETED, now);
             if (eventRecorder != null) {
                 eventRecorder.onRunFinished(run);
             }
@@ -529,6 +597,7 @@ public class DiagnosticRunService {
             transition(run, DiagnosticRunState.CANCELLED);
             run.setFinishedAt(now);
             run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+            notifyRunFinishing(run, DiagnosticRunState.CANCELLED, now);
             if (eventRecorder != null) {
                 eventRecorder.onRunFinished(run);
             }
@@ -582,6 +651,7 @@ public class DiagnosticRunService {
                 run.setFinishedAt(now);
                 run.setExpiresAt(now.plusSeconds(runTtlSeconds));
                 applyResultLocked(run, result, links);
+                notifyRunFinishing(run, DiagnosticRunState.COMPLETED, now);
                 if (eventRecorder != null) {
                     eventRecorder.onRunFinished(run);
                 }
@@ -618,6 +688,7 @@ public class DiagnosticRunService {
                 run.setExpiresAt(now.plusSeconds(runTtlSeconds));
                 run.setError(errorKey != null ? errorKey : ERROR_FAILED);
                 applyResultLocked(run, result, links);
+                notifyRunFinishing(run, DiagnosticRunState.FAILED, now);
                 if (eventRecorder != null) {
                     eventRecorder.onRunFinished(run);
                 }
@@ -729,6 +800,17 @@ public class DiagnosticRunService {
             run.setAbortSupported(descriptor.isAbortSupported());
             run.setRunsUntilDisabled(descriptor.isRunsUntilDisabled());
         });
+        if (DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool()) && run.getId() != null) {
+            Map<String, String> links = new LinkedHashMap<>();
+            links.put("timeline", API_BASE + "/runs/" + run.getId() + "/timeline");
+            links.put("summary", API_BASE + "/runs/" + run.getId() + "/summary");
+            links.put("comparison", API_BASE + "/runs/" + run.getId() + "/comparison");
+            links.put("events", API_BASE + "/runs/" + run.getId() + "/events");
+            links.put("markers", API_BASE + "/runs/" + run.getId() + "/markers");
+            links.put("download", API_BASE + "/runs/" + run.getId() + "/download");
+            links.put("exceptions", API_BASE + "/runs/" + run.getId() + "/exceptions");
+            run.setResultLinks(links);
+        }
         run.setResultAvailable(run.getResult() != null);
     }
 
@@ -814,6 +896,7 @@ public class DiagnosticRunService {
         }
 
         private void finishTransition() {
+            notifyRunFinishing(run, run.getState(), now);
             if (eventRecorder != null) {
                 eventRecorder.onRunFinished(run);
             }
@@ -871,7 +954,7 @@ public class DiagnosticRunService {
             }
             auditLog.marker(run, auditActor);
             recordAudit("MARKER", run, auditActor);
-            markers = store.listMarkers(run.getId());
+            markers = markersWithReference(run);
         }
         if (!activeMarkerRecorded && eventRecorder != null
                 && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
@@ -888,8 +971,117 @@ public class DiagnosticRunService {
         synchronized (lock) {
             DiagnosticRun run = loadForAccessLocked(id, clock.instant());
             syncProgressLocked(run);
-            return new DiagnosticMarkersResponse(run, store.listMarkers(run.getId()));
+            return new DiagnosticMarkersResponse(run, markersWithReference(run));
         }
+    }
+
+    /**
+     * Manually deletes a retained run and all its analysis sub-keys (events,
+     * markers), deactivates any in-memory device-analysis exception and
+     * records a content-free DELETE audit.
+     */
+    public void deleteRun(String id, DiagnosticActor actor) {
+        DiagnosticActor auditActor = actor != null ? actor : DiagnosticActor.adminconsole();
+        synchronized (lock) {
+            Instant now = clock.instant();
+            DiagnosticRun run = loadForAccessLocked(id, now);
+            auditLog.deleted(run, auditActor);
+            recordAudit("DELETE", run, auditActor);
+            notifyRunRemoved(run.getId());
+            store.remove(run.getId());
+        }
+    }
+
+    public DiagnosticMarkersResponse renameMarker(String id, String markerId, String label, DiagnosticActor actor) {
+        DiagnosticActor auditActor = actor != null ? actor : DiagnosticActor.adminconsole();
+        synchronized (lock) {
+            Instant now = clock.instant();
+            DiagnosticRun run = loadForAccessLocked(id, now);
+            String normalizedMarkerId = normalizeMarkerId(markerId);
+            String validatedLabel = validateMarkerLabel(label);
+            if (!store.updateMarkerLabel(run.getId(), normalizedMarkerId, validatedLabel, run.getExpiresAt())) {
+                throw new NotFoundException(ERROR_NOT_FOUND);
+            }
+            syncProgressLocked(run);
+            auditLog.markerRenamed(run, auditActor);
+            recordAudit("MARKER_RENAME", run, auditActor);
+            return new DiagnosticMarkersResponse(run, markersWithReference(run));
+        }
+    }
+
+    public DiagnosticMarkersResponse removeMarker(String id, String markerId, DiagnosticActor actor) {
+        DiagnosticActor auditActor = actor != null ? actor : DiagnosticActor.adminconsole();
+        synchronized (lock) {
+            Instant now = clock.instant();
+            DiagnosticRun run = loadForAccessLocked(id, now);
+            String normalizedMarkerId = normalizeMarkerId(markerId);
+            if (!store.removeMarker(run.getId(), normalizedMarkerId, run.getExpiresAt())) {
+                throw new NotFoundException(ERROR_NOT_FOUND);
+            }
+            if (normalizedMarkerId.equals(run.getReferenceMarkerId())) {
+                run.setReferenceMarkerId(null);
+                store.save(run);
+            }
+            syncProgressLocked(run);
+            auditLog.markerRemoved(run, auditActor);
+            recordAudit("MARKER_REMOVE", run, auditActor);
+            return new DiagnosticMarkersResponse(run, markersWithReference(run));
+        }
+    }
+
+    public DiagnosticMarkersResponse setReferenceMarker(String id, String markerId, DiagnosticActor actor) {
+        DiagnosticActor auditActor = actor != null ? actor : DiagnosticActor.adminconsole();
+        synchronized (lock) {
+            Instant now = clock.instant();
+            DiagnosticRun run = loadForAccessLocked(id, now);
+            String normalizedMarkerId = normalizeMarkerId(markerId);
+            boolean exists = store.listMarkers(run.getId()).stream()
+                    .anyMatch(marker -> normalizedMarkerId.equals(marker.getId()));
+            if (!exists) {
+                throw new NotFoundException(ERROR_NOT_FOUND);
+            }
+            run.setReferenceMarkerId(normalizedMarkerId);
+            store.save(run);
+            syncProgressLocked(run);
+            auditLog.markerReference(run, auditActor);
+            recordAudit("MARKER_REFERENCE", run, auditActor);
+            return new DiagnosticMarkersResponse(run, markersWithReference(run));
+        }
+    }
+
+    public List<DiagnosticRunMarker> markersWithReference(DiagnosticRun run) {
+        List<DiagnosticRunMarker> markers = store.listMarkers(run.getId());
+        DiagnosticRunMarker reference = resolveReferenceMarker(run, markers);
+        String referenceId = reference != null ? reference.getId() : null;
+        for (DiagnosticRunMarker marker : markers) {
+            marker.setReference(referenceId != null && referenceId.equals(marker.getId()));
+        }
+        return markers;
+    }
+
+    public DiagnosticRunMarker resolveReferenceMarker(DiagnosticRun run, List<DiagnosticRunMarker> markers) {
+        if (markers == null || markers.isEmpty()) {
+            return null;
+        }
+        if (run != null && run.getReferenceMarkerId() != null) {
+            for (DiagnosticRunMarker marker : markers) {
+                if (run.getReferenceMarkerId().equals(marker.getId())) {
+                    return marker;
+                }
+            }
+        }
+        return markers.get(0);
+    }
+
+    private static String normalizeMarkerId(String markerId) {
+        if (markerId == null) {
+            throw new NotFoundException(ERROR_NOT_FOUND);
+        }
+        String trimmed = markerId.trim();
+        if (!trimmed.matches("marker-[0-9a-f]{16}")) {
+            throw new NotFoundException(ERROR_NOT_FOUND);
+        }
+        return trimmed;
     }
 
     public DiagnosticEventsResponse listEvents(String id, DiagnosticEventQuery query) {
@@ -967,6 +1159,9 @@ public class DiagnosticRunService {
         synchronized (lock) {
             Instant now = clock.instant();
             expireDueLocked(now);
+            if (deviceAnalysisHook != null) {
+                deviceAnalysisHook.onMaintenance(now);
+            }
             syncActiveRunsLocked(now);
             cleanupExpiredLocked(now);
         }
@@ -978,6 +1173,7 @@ public class DiagnosticRunService {
             if (eventRecorder != null) {
                 eventRecorder.clearAll();
             }
+            notifyAllCleared();
             List<DiagnosticRun> all = store.findAll();
             for (DiagnosticRun run : all) {
                 if (run.getState() == null) {
@@ -991,6 +1187,7 @@ public class DiagnosticRunService {
                     run.setFinishedAt(now);
                     run.setExpiresAt(now.plusSeconds(runTtlSeconds));
                     run.setError(ERROR_INTERRUPTED);
+                    notifyRunFinishing(run, DiagnosticRunState.INTERRUPTED, now);
                     if (eventRecorder != null) {
                         eventRecorder.onRunFinished(run);
                     }
@@ -1016,6 +1213,7 @@ public class DiagnosticRunService {
                     transition(run, DiagnosticRunState.CANCELLED);
                     run.setFinishedAt(now);
                     run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+                    notifyRunFinishing(run, DiagnosticRunState.CANCELLED, now);
                     store.save(run);
                     invokeRunner("cancel", run, runner -> runner.onCancel(run));
                     auditLog.cancelled(run, DiagnosticActor.system());
@@ -1025,6 +1223,7 @@ public class DiagnosticRunService {
             if (eventRecorder != null) {
                 eventRecorder.clearAll();
             }
+            notifyAllCleared();
             store.deleteAll();
             if (auditStore != null) {
                 auditStore.clear();
@@ -1037,6 +1236,7 @@ public class DiagnosticRunService {
             if (eventRecorder != null) {
                 eventRecorder.clearAll();
             }
+            notifyAllCleared();
             store.deleteAll();
             if (auditStore != null) {
                 auditStore.clear();
@@ -1284,8 +1484,30 @@ public class DiagnosticRunService {
             expireRunLocked(run, now);
         }
         assertToolAllowed(run);
+        notifyRunAccess(run, now);
         enrichRunLocked(run);
         return run;
+    }
+
+    private void notifyRunAccess(DiagnosticRun run, Instant now) {
+        DeviceAnalysisHook hook = deviceAnalysisHook;
+        if (hook != null && run != null && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+            hook.onRunAccess(run, now);
+        }
+    }
+
+    private void notifyRunFinishing(DiagnosticRun run, DiagnosticRunState state, Instant now) {
+        DeviceAnalysisHook hook = deviceAnalysisHook;
+        if (hook != null && run != null && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+            hook.onRunFinishing(run, state, now);
+        }
+    }
+
+    private void notifyAllCleared() {
+        DeviceAnalysisHook hook = deviceAnalysisHook;
+        if (hook != null) {
+            hook.onAllCleared();
+        }
     }
 
     private void invokeRunner(String action, DiagnosticRun run, Consumer<DiagnosticToolRunner> callback) {
@@ -1326,6 +1548,7 @@ public class DiagnosticRunService {
         transition(run, DiagnosticRunState.EXPIRED);
         run.setFinishedAt(endsAt);
         run.setExpiresAt(endsAt.plusSeconds(runTtlSeconds));
+        notifyRunFinishing(run, DiagnosticRunState.EXPIRED, now);
         if (eventRecorder != null) {
             eventRecorder.onRunFinished(run);
         }
@@ -1391,6 +1614,10 @@ public class DiagnosticRunService {
     private void notifyRunRemoved(String runId) {
         if (eventRecorder != null && runId != null) {
             eventRecorder.onRunRemoved(runId);
+        }
+        DeviceAnalysisHook hook = deviceAnalysisHook;
+        if (hook != null && runId != null) {
+            hook.onRunRemoved(runId);
         }
     }
 
@@ -1486,7 +1713,11 @@ public class DiagnosticRunService {
         }
     }
 
-    private void recordAudit(String action, DiagnosticRun run, DiagnosticActor actor) {
+    public void recordAudit(String action, DiagnosticRun run, DiagnosticActor actor) {
+        recordAuditEntry(action, run, actor);
+    }
+
+    private void recordAuditEntry(String action, DiagnosticRun run, DiagnosticActor actor) {
         if (auditStore == null || run == null) {
             return;
         }

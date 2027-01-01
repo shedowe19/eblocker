@@ -1015,6 +1015,55 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/diagnostic-tools/audit", diagnosticToolsController)
                 .action("getAudit", HttpMethod.GET)
                 .name("adminconsole.diagnosticTools.audit.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/timeline", diagnosticToolsController)
+                .action("getTimeline", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.timeline.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/summary", diagnosticToolsController)
+                .action("getSummary", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.summary.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/comparison", diagnosticToolsController)
+                .action("getComparison", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.comparison.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/exceptions", diagnosticToolsController)
+                .action("getException", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.exceptions.get.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/exceptions", diagnosticToolsController)
+                .action("createException", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.exceptions.create.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/exceptions/{exceptionId}", diagnosticToolsController)
+                .action("deleteException", HttpMethod.DELETE)
+                .name("adminconsole.diagnosticTools.runs.exceptions.delete.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/exceptions/{exceptionId}", diagnosticToolsController)
+                .action("deleteExceptionByExceptionId", HttpMethod.DELETE)
+                .name("adminconsole.diagnosticTools.exceptions.delete.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/markers/{markerId}/rename", diagnosticToolsController)
+                .action("renameMarker", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.markers.rename.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/markers/{markerId}/reference", diagnosticToolsController)
+                .action("setReferenceMarker", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.markers.reference.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/markers/{markerId}", diagnosticToolsController)
+                .action("removeMarker", HttpMethod.DELETE)
+                .name("adminconsole.diagnosticTools.runs.markers.remove.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/download", diagnosticToolsController)
+                .action("downloadRun", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.download.route")
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}", diagnosticToolsController)
+                .action("deleteRun", HttpMethod.DELETE)
+                .name("adminconsole.diagnosticTools.runs.delete.route");
     }
 
     private void addStatisticsRoutes() {

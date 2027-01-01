@@ -196,6 +196,74 @@ public class DiagnosticRunStore {
         return markers;
     }
 
+    /**
+     * Replaces the persisted marker list in one pipelined round trip (used
+     * for read-time marker rename/remove/reference changes).
+     */
+    public void replaceMarkers(String runId, List<DiagnosticRunMarker> markers, Instant expiresAt) {
+        if (runId == null || runId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Marker replace requires run id");
+        }
+        String key = markersKey(runId);
+        List<String> serialized = new ArrayList<>();
+        if (markers != null) {
+            for (DiagnosticRunMarker marker : markers) {
+                if (marker == null) {
+                    continue;
+                }
+                try {
+                    serialized.add(objectMapper.writeValueAsString(marker));
+                } catch (JsonProcessingException e) {
+                    throw new IllegalStateException("Could not serialize diagnostic markers for " + runId, e);
+                }
+            }
+        }
+        try (Jedis jedis = jedisPool.getResource()) {
+            Pipeline pipeline = jedis.pipelined();
+            pipeline.del(key);
+            if (!serialized.isEmpty()) {
+                pipeline.rpush(key, serialized.toArray(new String[0]));
+                if (expiresAt != null) {
+                    pipeline.pexpireAt(key, expiresAt.toEpochMilli());
+                }
+            }
+            pipeline.sync();
+        }
+    }
+
+    public boolean updateMarkerLabel(String runId, String markerId, String label, Instant expiresAt) {
+        if (runId == null || markerId == null) {
+            return false;
+        }
+        List<DiagnosticRunMarker> markers = listMarkers(runId);
+        boolean found = false;
+        for (DiagnosticRunMarker marker : markers) {
+            if (markerId.equals(marker.getId())) {
+                marker.setLabel(label);
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            return false;
+        }
+        replaceMarkers(runId, markers, expiresAt);
+        return true;
+    }
+
+    public boolean removeMarker(String runId, String markerId, Instant expiresAt) {
+        if (runId == null || markerId == null) {
+            return false;
+        }
+        List<DiagnosticRunMarker> markers = listMarkers(runId);
+        boolean removed = markers.removeIf(marker -> markerId.equals(marker.getId()));
+        if (!removed) {
+            return false;
+        }
+        replaceMarkers(runId, markers, expiresAt);
+        return true;
+    }
+
     public int markerCount(String runId) {
         if (runId == null || runId.trim().isEmpty()) {
             return 0;

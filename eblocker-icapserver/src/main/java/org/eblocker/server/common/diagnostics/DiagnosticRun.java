@@ -46,6 +46,11 @@ public class DiagnosticRun {
     private Boolean resultAvailable;
     private Map<String, String> resultLinks;
 
+    // Additive P4 (#99) device analysis state: bounded temporary exception and
+    // reference marker selection (banner data is part of exception).
+    private DeviceAnalysisException exception;
+    private String referenceMarkerId;
+
     public DiagnosticRun() {
     }
 
@@ -247,5 +252,21 @@ public class DiagnosticRun {
 
     public void setResultLinks(Map<String, String> resultLinks) {
         this.resultLinks = resultLinks;
+    }
+
+    public DeviceAnalysisException getException() {
+        return exception;
+    }
+
+    public void setException(DeviceAnalysisException exception) {
+        this.exception = exception;
+    }
+
+    public String getReferenceMarkerId() {
+        return referenceMarkerId;
+    }
+
+    public void setReferenceMarkerId(String referenceMarkerId) {
+        this.referenceMarkerId = referenceMarkerId;
     }
 }
