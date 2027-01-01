@@ -17,6 +17,8 @@
 package org.eblocker.server.http.service;
 
 import org.eblocker.server.common.TestClock;
+import org.eblocker.server.common.data.dns.DnsCacheBin;
+import org.eblocker.server.common.data.dns.DnsCacheBins;
 import org.eblocker.server.common.data.dns.DnsDataSource;
 import org.eblocker.server.common.data.dns.DnsDataSourceDnsResponse;
 import org.eblocker.server.common.data.dns.DnsRating;
@@ -65,6 +67,24 @@ public class DnsStatisticsServiceTest {
 
         Instant t = LocalDate.now(testClock).atStartOfDay(ZoneId.systemDefault()).minus(DAYS, ChronoUnit.DAYS).toInstant();
         Mockito.verify(dnsDataSource).deleteEventsBefore(t);
+    }
+
+    @Test
+    public void testCacheBinsDelegatesAndFailsOpen() {
+        DnsCacheBins bins = DnsCacheBins.ok(List.of(new DnsCacheBin(1767000000000L, 4, 2)));
+        Mockito.when(dnsDataSource.getCacheStatsBins()).thenReturn(bins);
+        DnsCacheBins result = dnsStatisticsService.getCacheBins();
+        Assertions.assertSame(bins, result);
+
+        Mockito.when(dnsDataSource.getCacheStatsBins()).thenReturn(null);
+        DnsCacheBins empty = dnsStatisticsService.getCacheBins();
+        Assertions.assertTrue(empty.isReadOk());
+        Assertions.assertTrue(empty.getBins().isEmpty());
+
+        Mockito.when(dnsDataSource.getCacheStatsBins()).thenThrow(new RuntimeException("redis down"));
+        DnsCacheBins failed = dnsStatisticsService.getCacheBins();
+        Assertions.assertFalse(failed.isReadOk());
+        Assertions.assertTrue(failed.getBins().isEmpty());
     }
 
     @Test
