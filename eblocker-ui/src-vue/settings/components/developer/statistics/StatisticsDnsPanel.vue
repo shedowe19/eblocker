@@ -3,6 +3,7 @@ import { computed, inject } from 'vue';
 import { settingsContextKey } from '../../../context';
 import type { AnalysisContext } from '../../../services/analysisContext';
 import type {
+    ComparisonDto,
     DnsCompareSeriesDto,
     DnsResponseDto,
     DnsWindowCountersDto,
@@ -53,20 +54,77 @@ const cacheSinceBootItems = computed(() => {
 const cache = computed(() => props.data?.cache || null);
 const compareSeriesList = computed<DnsCompareSeriesDto[]>(() => (Array.isArray(props.data?.compareSeries) ? props.data!.compareSeries! : []));
 const cacheWindowCounters = computed<DnsWindowCountersDto | null>(() => cache.value?.windowCounters || null);
-const cacheWindowUnavailableNote = computed(() => {
+const cacheWindowScoped = computed(() => cache.value?.windowScoped === true);
+const cacheWindowFallbackMode = computed<'legacy' | 'source_unavailable' | 'no_data' | 'generic' | ''>(() => {
     const block = cache.value;
+    const counters = cacheWindowCounters.value;
     if (!block) {
         return '';
     }
-    if (block.windowScoped === false
+    if (counters?.binsReason === 'no_time_bins'
         || block.windowScopedReason === 'no_time_dimension'
-        || cacheWindowCounters.value?.reason === 'no_time_dimension') {
-        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_UNAVAILABLE');
+        || counters?.reason === 'no_time_dimension') {
+        return 'legacy';
     }
-    if (cacheWindowCounters.value && cacheWindowCounters.value.status === 'missing') {
-        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_UNAVAILABLE_GENERIC');
+    if (counters?.binsReason === 'source_unavailable'
+        || block.windowScopedReason === 'source_unavailable'
+        || (counters?.status === 'missing' && counters.reason === 'source_unavailable')) {
+        return 'source_unavailable';
+    }
+    if (block.windowScoped === true) {
+        if (!counters) {
+            return 'generic';
+        }
+        if (counters.status === 'missing' && counters.reason === 'no_data') {
+            return 'no_data';
+        }
+        if (counters.status === 'missing' && !hasWindowCounterNumbers(counters)) {
+            return 'generic';
+        }
+        return '';
+    }
+    if (counters && counters.status === 'missing' && !hasWindowCounterNumbers(counters)) {
+        return 'generic';
     }
     return '';
+});
+const cacheWindowNote = computed(() => {
+    if (!cache.value) {
+        return '';
+    }
+    switch (cacheWindowFallbackMode.value) {
+        case 'legacy':
+            return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_UNAVAILABLE');
+        case 'source_unavailable':
+            return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_SOURCE_UNAVAILABLE');
+        case 'no_data':
+            return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_NO_DATA');
+        case 'generic':
+            return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_UNAVAILABLE_GENERIC');
+        default:
+            return '';
+    }
+});
+const cacheWindowHasNumbers = computed(() => !!cacheWindowCounters.value && hasWindowCounterNumbers(cacheWindowCounters.value));
+const cacheWindowShowTable = computed(() => cacheWindowScoped.value && cacheWindowHasNumbers.value);
+const cacheWindowShowBinMeta = computed(() => cacheWindowScoped.value && cacheWindowCounters.value?.binsStatus === 'measured');
+const cacheWindowHasCompareData = computed(() => {
+    const counters = cacheWindowCounters.value;
+    if (!counters) {
+        return false;
+    }
+    return [counters.compareHits, counters.compareMisses, counters.compareTotalLookups, counters.compareHitRate]
+        .some((value) => typeof value === 'number' && Number.isFinite(value));
+});
+const cacheWindowShowCompareMeta = computed(() => {
+    const counters = cacheWindowCounters.value;
+    if (!cacheWindowScoped.value || !counters) {
+        return false;
+    }
+    return cacheWindowHasCompareData.value
+        || counters.compareBoundaryPartial === true
+        || counters.compareCoveragePartial === true
+        || counters.compareRetentionTruncated === true;
 });
 
 const CHART_COLORS = {
@@ -119,6 +177,161 @@ function timeoutCompareValuesText(timeouts: TimeoutBreakdownDto): string {
 function hasWindowCounterNumbers(counters: DnsWindowCountersDto): boolean {
     return [counters.hits, counters.misses, counters.totalLookups, counters.hitRate]
         .some((value) => typeof value === 'number' && Number.isFinite(value));
+}
+
+function cacheWindowRangeText(counters: DnsWindowCountersDto | null | undefined): string {
+    if (!counters) {
+        return '';
+    }
+    const from = formatStatisticsTimestamp(counters.from || undefined, timezone.value, locale.value);
+    const to = formatStatisticsTimestamp(counters.to || undefined, timezone.value, locale.value);
+    return from && to
+        ? i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_RANGE', { from, to })
+        : '';
+}
+
+function cacheWindowResolutionText(counters: DnsWindowCountersDto | null | undefined): string {
+    if (!counters) {
+        return '';
+    }
+    if (typeof counters.resolutionSeconds !== 'number' || !Number.isFinite(counters.resolutionSeconds)) {
+        return '';
+    }
+    return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_RESOLUTION', {
+        resolution: formatBucketSeconds(counters.resolutionSeconds, i18n)
+    });
+}
+
+function cacheWindowBinStoreText(counters: DnsWindowCountersDto | null | undefined): string {
+    if (!counters) {
+        return '';
+    }
+    const from = formatStatisticsTimestamp(counters.firstBin || undefined, timezone.value, locale.value);
+    const to = formatStatisticsTimestamp(counters.lastBin || undefined, timezone.value, locale.value);
+    return from && to
+        ? i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_BIN_STORE', { from, to })
+        : '';
+}
+
+function cacheWindowCoverageText(counters: DnsWindowCountersDto | null | undefined): string {
+    if (!counters) {
+        return '';
+    }
+    const from = formatStatisticsTimestamp(counters.coveredFrom || undefined, timezone.value, locale.value);
+    const to = formatStatisticsTimestamp(counters.coveredTo || undefined, timezone.value, locale.value);
+    return from && to
+        ? i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COVERAGE', {
+            from,
+            to,
+            count: formatStatisticsNumber(counters.binsIncluded ?? 0, locale.value)
+        })
+        : '';
+}
+
+function cacheWindowBinsIncludedText(counters: DnsWindowCountersDto | null | undefined): string {
+    if (!counters) {
+        return '';
+    }
+    return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_BINS_INCLUDED', {
+        bins: formatStatisticsNumber(counters.binsIncluded ?? 0, locale.value),
+        boundary: formatStatisticsNumber(counters.boundaryBins ?? 0, locale.value)
+    });
+}
+
+function cacheWindowBoundaryText(counters: DnsWindowCountersDto | null | undefined): string {
+    if (!counters) {
+        return '';
+    }
+    return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_BOUNDARY_PARTIAL', {
+        count: formatStatisticsNumber(counters.boundaryBins ?? 0, locale.value)
+    });
+}
+
+function cacheWindowCompareBinsText(counters: DnsWindowCountersDto | null | undefined): string {
+    if (!counters) {
+        return '';
+    }
+    return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COMPARE_BINS_INCLUDED', {
+        bins: formatStatisticsNumber(counters.compareBinsIncluded ?? 0, locale.value),
+        boundary: formatStatisticsNumber(counters.compareBoundaryBins ?? 0, locale.value)
+    });
+}
+
+function cacheWindowCompareCoverageText(counters: DnsWindowCountersDto | null | undefined): string {
+    if (!counters) {
+        return '';
+    }
+    const from = formatStatisticsTimestamp(counters.compareCoveredFrom || undefined, timezone.value, locale.value);
+    const to = formatStatisticsTimestamp(counters.compareCoveredTo || undefined, timezone.value, locale.value);
+    return from && to
+        ? i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COMPARE_COVERAGE', {
+            from,
+            to,
+            count: formatStatisticsNumber(counters.compareBinsIncluded ?? 0, locale.value)
+        })
+        : '';
+}
+
+function cacheWindowCompareBoundaryText(counters: DnsWindowCountersDto | null | undefined): string {
+    if (!counters) {
+        return '';
+    }
+    return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COMPARE_BOUNDARY_PARTIAL', {
+        count: formatStatisticsNumber(counters.compareBoundaryBins ?? 0, locale.value)
+    });
+}
+
+function cacheWindowFlushText(counters: DnsWindowCountersDto | null | undefined): string {
+    if (!counters) {
+        return '';
+    }
+    if (typeof counters.flushIntervalSeconds !== 'number' || !Number.isFinite(counters.flushIntervalSeconds)) {
+        return '';
+    }
+    return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_FLUSH_NOTE', {
+        seconds: formatStatisticsNumber(counters.flushIntervalSeconds, locale.value)
+    });
+}
+
+function cacheWindowRetentionText(counters: DnsWindowCountersDto | null | undefined): string {
+    if (!counters) {
+        return '';
+    }
+    if (typeof counters.retentionSeconds !== 'number' || !Number.isFinite(counters.retentionSeconds)
+        || counters.retentionSeconds <= 0) {
+        return '';
+    }
+    return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_RETENTION_NOTE', {
+        hours: formatStatisticsNumber(counters.retentionSeconds / 3600, locale.value)
+    });
+}
+
+function cacheWindowCompareNumberText(hasCompare: boolean, value: number | null | undefined): string {
+    if (!hasCompare) {
+        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.NOT_AVAILABLE');
+    }
+    return numberText(value);
+}
+
+function cacheWindowCompareRateText(hasCompare: boolean, counters: DnsWindowCountersDto | null | undefined): string {
+    if (!hasCompare || !counters
+        || typeof counters.compareHitRate !== 'number' || !Number.isFinite(counters.compareHitRate)) {
+        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.NOT_AVAILABLE');
+    }
+    return percentText(counters.compareHitRate);
+}
+
+function cacheWindowHitRateComparison(counters: DnsWindowCountersDto | null | undefined): ComparisonDto | undefined {
+    if (!counters) {
+        return undefined;
+    }
+    const comparison = counters.hitRateComparison;
+    const windowRateKnown = typeof counters.hitRate === 'number' && Number.isFinite(counters.hitRate);
+    const compareRateKnown = typeof counters.compareHitRate === 'number' && Number.isFinite(counters.compareHitRate);
+    if (comparison?.status === 'ok' && (!windowRateKnown || !compareRateKnown)) {
+        return { status: 'insufficientData', reason: 'no_data' };
+    }
+    return comparison;
 }
 
 function summaryItems(summary: ResolverSummaryDto | undefined): Array<{ key: string; label: string; value: string }> {
@@ -440,9 +653,158 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                 <article v-else class="config-frame settings-statistics-card" data-dns-cache>
                     <header class="settings-statistics-card-header">
                         <h5>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_TITLE') }}</h5>
-                        <StatisticsStatusBadge :status="cache.status" :reason="cache.reason" />
+                        <div class="settings-statistics-card-row">
+                            <span v-if="cache.windowScoped === true" class="settings-statistics-cell-meta" data-cache-legacy-label>
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_LEGACY_TITLE') }}:
+                            </span>
+                            <StatisticsStatusBadge :status="cache.status" :reason="cache.reason" />
+                        </div>
                     </header>
-                    <p class="settings-statistics-note" role="note">
+                    <div v-if="cache.windowCounters || cache.windowScoped !== undefined" class="settings-statistics-cache-window" data-cache-window>
+                        <h6>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_TITLE') }}</h6>
+                        <p v-if="cacheWindowNote" class="settings-statistics-note settings-statistics-window-unavailable" role="note" data-cache-window-note>
+                            {{ cacheWindowNote }}
+                        </p>
+                        <p v-else-if="cacheWindowScoped" class="settings-statistics-note" role="note" data-cache-window-source-note>
+                            {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_SOURCE_NOTE') }}
+                        </p>
+                        <div v-if="cacheWindowCounters" class="settings-statistics-card-row" data-cache-window-status>
+                            <span class="settings-statistics-comparison-label">
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_BINS_LABEL') }}:
+                            </span>
+                            <StatisticsStatusBadge :status="cacheWindowCounters.binsStatus" :reason="cacheWindowCounters.binsReason" />
+                            <span class="settings-statistics-comparison-label">
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COL_WINDOW') }}:
+                            </span>
+                            <StatisticsStatusBadge :status="cacheWindowCounters.status" :reason="cacheWindowCounters.reason" />
+                            <span v-if="cacheWindowCounters.hitRateStatus && cacheWindowCounters.hitRateStatus !== 'measured'" data-cache-window-hit-rate-status>
+                                <span class="settings-statistics-comparison-label">
+                                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_HIT_RATE') }}:
+                                </span>
+                                <StatisticsStatusBadge :status="cacheWindowCounters.hitRateStatus" :reason="cacheWindowCounters.hitRateReason" />
+                            </span>
+                        </div>
+                        <div v-if="cacheWindowCounters" class="settings-statistics-card-row">
+                            <span v-if="cacheWindowRangeText(cacheWindowCounters)" class="settings-statistics-cell-meta" data-cache-window-range>
+                                {{ cacheWindowRangeText(cacheWindowCounters) }}
+                            </span>
+                            <span v-if="cacheWindowResolutionText(cacheWindowCounters)" class="settings-statistics-cell-meta" data-cache-window-resolution>
+                                {{ cacheWindowResolutionText(cacheWindowCounters) }}
+                            </span>
+                            <span v-if="cacheWindowScoped && cacheWindowBinStoreText(cacheWindowCounters)" class="settings-statistics-cell-meta" data-cache-window-bin-store>
+                                {{ cacheWindowBinStoreText(cacheWindowCounters) }}
+                            </span>
+                        </div>
+                        <template v-if="cacheWindowCounters && cacheWindowScoped">
+                            <p v-if="cacheWindowCounters.binsIncluded !== undefined" class="settings-statistics-cell-meta" data-cache-window-bins-included>
+                                {{ cacheWindowBinsIncludedText(cacheWindowCounters) }}
+                            </p>
+                            <p v-if="cacheWindowCoverageText(cacheWindowCounters)" class="settings-statistics-cell-meta" data-cache-window-coverage>
+                                {{ cacheWindowCoverageText(cacheWindowCounters) }}
+                            </p>
+                            <p v-if="cacheWindowCounters.retentionTruncated" class="settings-statistics-note" role="note" data-cache-window-retention-truncated>
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_RETENTION_TRUNCATED') }}
+                            </p>
+                            <p v-if="cacheWindowCounters.coveragePartial" class="settings-statistics-note" role="note" data-cache-window-coverage-partial>
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COVERAGE_PARTIAL') }}
+                            </p>
+                            <p v-if="cacheWindowCounters.boundaryPartial" class="settings-statistics-note" role="note" data-cache-window-boundary-partial>
+                                {{ cacheWindowBoundaryText(cacheWindowCounters) }}
+                            </p>
+                            <template v-if="cacheWindowShowBinMeta">
+                                <p v-if="cacheWindowFlushText(cacheWindowCounters)" class="settings-statistics-cell-meta" data-cache-window-flush>
+                                    {{ cacheWindowFlushText(cacheWindowCounters) }}
+                                </p>
+                                <p v-if="cacheWindowRetentionText(cacheWindowCounters)" class="settings-statistics-cell-meta" data-cache-window-retention>
+                                    {{ cacheWindowRetentionText(cacheWindowCounters) }}
+                                </p>
+                            </template>
+                        </template>
+                        <div v-if="cacheWindowShowTable && cacheWindowCounters" class="settings-table-scroll" data-cache-window-table>
+                            <table class="settings-table settings-statistics-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COL_METRIC') }}</th>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COL_WINDOW') }}</th>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COL_COMPARE') }}</th>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COL_CHANGE') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr data-cache-metric="hits">
+                                        <th scope="row">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_HITS') }}</th>
+                                        <td data-cache-window-value>{{ numberText(cacheWindowCounters.hits) }}</td>
+                                        <td data-cache-window-compare-value>{{ cacheWindowCompareNumberText(cacheWindowHasCompareData, cacheWindowCounters.compareHits) }}</td>
+                                        <td data-cache-window-delta="hits">
+                                            <ComparisonValue :comparison="cacheWindowCounters.hitsComparison" />
+                                        </td>
+                                    </tr>
+                                    <tr data-cache-metric="misses">
+                                        <th scope="row">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_MISSES') }}</th>
+                                        <td data-cache-window-value>{{ numberText(cacheWindowCounters.misses) }}</td>
+                                        <td data-cache-window-compare-value>{{ cacheWindowCompareNumberText(cacheWindowHasCompareData, cacheWindowCounters.compareMisses) }}</td>
+                                        <td data-cache-window-delta="misses">
+                                            <ComparisonValue :comparison="cacheWindowCounters.missesComparison" />
+                                        </td>
+                                    </tr>
+                                    <tr data-cache-metric="totalLookups">
+                                        <th scope="row">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_TOTAL') }}</th>
+                                        <td data-cache-window-value>{{ numberText(cacheWindowCounters.totalLookups) }}</td>
+                                        <td data-cache-window-compare-value>{{ cacheWindowCompareNumberText(cacheWindowHasCompareData, cacheWindowCounters.compareTotalLookups) }}</td>
+                                        <td data-cache-window-delta="totalLookups">
+                                            <ComparisonValue :comparison="cacheWindowCounters.comparison" />
+                                        </td>
+                                    </tr>
+                                    <tr data-cache-metric="hitRate">
+                                        <th scope="row">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_HIT_RATE') }}</th>
+                                        <td data-cache-window-value>{{ percentText(cacheWindowCounters.hitRate) }}</td>
+                                        <td data-cache-window-compare-value>{{ cacheWindowCompareRateText(cacheWindowHasCompareData, cacheWindowCounters) }}</td>
+                                        <td data-cache-window-delta="hitRate">
+                                            <ComparisonValue :comparison="cacheWindowHitRateComparison(cacheWindowCounters)" />
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div v-if="cacheWindowShowCompareMeta && cacheWindowCounters" class="settings-statistics-cache-window-compare" data-cache-window-compare>
+                            <p v-if="cacheWindowHasCompareData" class="settings-statistics-cell-meta" data-cache-window-compare-bins>
+                                {{ cacheWindowCompareBinsText(cacheWindowCounters) }}
+                            </p>
+                            <p v-if="cacheWindowHasCompareData && cacheWindowCompareCoverageText(cacheWindowCounters)" class="settings-statistics-cell-meta" data-cache-window-compare-coverage>
+                                {{ cacheWindowCompareCoverageText(cacheWindowCounters) }}
+                            </p>
+                            <p v-if="cacheWindowCounters.compareRetentionTruncated" class="settings-statistics-note" role="note" data-cache-window-compare-retention-truncated>
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COMPARE_RETENTION_TRUNCATED') }}
+                            </p>
+                            <p v-if="cacheWindowCounters.compareCoveragePartial" class="settings-statistics-note" role="note" data-cache-window-compare-coverage-partial>
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_COMPARE_COVERAGE_PARTIAL') }}
+                            </p>
+                            <p v-if="cacheWindowCounters.compareBoundaryPartial" class="settings-statistics-note" role="note" data-cache-window-compare-boundary-partial>
+                                {{ cacheWindowCompareBoundaryText(cacheWindowCounters) }}
+                            </p>
+                            <span v-if="cacheWindowCounters.compareHitRateStatus && cacheWindowCounters.compareHitRateStatus !== 'measured'" data-cache-window-compare-hit-rate-status>
+                                <span class="settings-statistics-comparison-label">
+                                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_HIT_RATE') }}:
+                                </span>
+                                <StatisticsStatusBadge :status="cacheWindowCounters.compareHitRateStatus" :reason="cacheWindowCounters.compareHitRateReason" />
+                            </span>
+                        </div>
+                        <div v-if="cacheWindowCounters && !cacheWindowShowTable" class="settings-statistics-card-row" data-cache-window-compare-fallback>
+                            <ComparisonValue
+                                :comparison="cacheWindowCounters.comparison"
+                                :label="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMPARISON.LABEL')"
+                            />
+                        </div>
+                    </div>
+                    <template v-if="cache.windowScoped === true">
+                        <h6 class="settings-statistics-cache-subtitle" data-cache-legacy-title>
+                            {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_LEGACY_TITLE') }}
+                        </h6>
+                        <p class="settings-statistics-note" role="note" data-cache-legacy-note>
+                            {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_LEGACY_NOTE') }}
+                        </p>
+                    </template>
+                    <p v-else class="settings-statistics-note" role="note" data-cache-snapshot-note>
                         {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_SNAPSHOT_NOTE') }}
                     </p>
                     <div v-if="cache.available === false || cache.status === 'missing'" class="settings-statistics-state settings-empty">
@@ -489,43 +851,6 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                             />
                         </div>
                     </template>
-                    <div v-if="cache.windowCounters || cache.windowScoped !== undefined" class="settings-statistics-cache-window" data-cache-window>
-                        <h6>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_WINDOW_TITLE') }}</h6>
-                        <p v-if="cacheWindowUnavailableNote" class="settings-statistics-note settings-statistics-window-unavailable" role="note">
-                            {{ cacheWindowUnavailableNote }}
-                        </p>
-                        <dl v-if="cache.windowScoped === true && cacheWindowCounters && hasWindowCounterNumbers(cacheWindowCounters)" class="settings-statistics-dl settings-statistics-dl-compact">
-                            <div class="settings-statistics-dl-item">
-                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_HITS') }}</dt>
-                                <dd>{{ numberText(cacheWindowCounters.hits) }}</dd>
-                            </div>
-                            <div class="settings-statistics-dl-item">
-                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_MISSES') }}</dt>
-                                <dd>{{ numberText(cacheWindowCounters.misses) }}</dd>
-                            </div>
-                            <div class="settings-statistics-dl-item">
-                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_TOTAL') }}</dt>
-                                <dd>{{ numberText(cacheWindowCounters.totalLookups) }}</dd>
-                            </div>
-                            <div class="settings-statistics-dl-item">
-                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.CACHE_HIT_RATE') }}</dt>
-                                <dd>{{ percentText(cacheWindowCounters.hitRate) }}</dd>
-                            </div>
-                        </dl>
-                        <div v-if="cacheWindowCounters" class="settings-statistics-card-row">
-                            <StatisticsStatusBadge :status="cacheWindowCounters.status" :reason="cacheWindowCounters.reason" />
-                            <StatisticsStatusBadge :status="cacheWindowCounters.hitRateStatus" :reason="cacheWindowCounters.hitRateReason" />
-                            <span v-if="cacheWindowCounters.from || cacheWindowCounters.to" class="settings-statistics-cell-meta">
-                                {{ formatStatisticsTimestamp(cacheWindowCounters.from, timezone, locale) }} – {{ formatStatisticsTimestamp(cacheWindowCounters.to, timezone, locale) }}
-                            </span>
-                        </div>
-                        <div v-if="cache.windowCounters?.comparison" class="settings-statistics-card-row">
-                            <ComparisonValue
-                                :comparison="cache.windowCounters.comparison"
-                                :label="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMPARISON.LABEL')"
-                            />
-                        </div>
-                    </div>
                 </article>
             </section>
 
