@@ -549,6 +549,23 @@ class WireGuardPeerServiceTest {
     }
 
     @Test
+    void createPeerRejectsUnknownAndAlreadyBoundDevicesWithTypedExceptions() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        existing.setDeviceId("device:bound");
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(existing));
+        DeviceService deviceService = Mockito.mock(DeviceService.class);
+        Mockito.when(deviceService.getDeviceById("device:bound")).thenReturn(new Device());
+        WireGuardPeerService service = service(fakeWg, deviceService);
+
+        assertThrows(WireGuardPeerService.InvalidDeviceException.class,
+                () -> service.createPeer("Phone", WireGuardExperimentMode.LITE, "device:unknown"));
+        assertThrows(WireGuardPeerService.DeviceAlreadyBoundException.class,
+                () -> service.createPeer("Phone", WireGuardExperimentMode.LITE, "device:bound"));
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(), Mockito.anyInt());
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine, dnsServer);
+    }
+
+    @Test
     void createPeerWithDeviceIdPersistsBindingAndSyncs() throws Exception {
         Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(Collections.emptyList());
         Mockito.when(dataSource.nextId(WireGuardPeer.class)).thenReturn(9);

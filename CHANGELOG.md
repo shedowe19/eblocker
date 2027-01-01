@@ -40,6 +40,22 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   scheduled inactive pruning and add duplicate/dismissal undo conflict checks.
   No UI changes; Vue follow-up consumes `api-contract.md`.
 
+
+- **WireGuard Phase 4 API error hardening (VM106 QA F1/F2):**
+  `PUT /authorization/devices/{deviceId}`, `PUT /authorization/users/{userId}`
+  and `PUT /peers/{id}/lan-access` now require a strict JSON boolean body;
+  malformed JSON, `null`, objects/arrays/strings/numbers and trailing-token
+  bodies return HTTP 400 with stable error keys (`wireguardInvalidAuthorization`
+  or `invalidRequest`) and never leak raw Jackson/deserialization text.
+  `PUT /peers/{id}/device` strictly requires a JSON object with a string or
+  null `deviceId` (400 `wireguardInvalidDevice` otherwise). `POST /peers`
+  validates JSON body types and now maps invalid/unknown `deviceId` to 400
+  `wireguardInvalidDevice` (instead of `wireguardInvalidPeerName`), maps
+  already-bound devices to 409 `wireguardPeerUpdateFailed`, and keeps
+  `wireguardInvalidPeerName` for name errors; malformed create bodies return
+  400 `invalidRequest`. Added controller, service and real-HTTP regression
+  tests for all invalid body shapes and valid binding/creation paths.
+  No new locale keys (existing EN/DE keys reused).
 - **WireGuard Phase 4 UI: peer device binding, authorization display and device/user grant panel (Developer → WireGuard → Server):**
   adds an optional device binding selector to the server peer create form
   (`POST /peers {name, deviceId}`; unbound create unchanged) and **Bound

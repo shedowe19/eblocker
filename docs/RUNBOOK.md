@@ -1040,7 +1040,13 @@ before sharing; share only through trusted support channels. Secrets
   confirmable `WARN` when denied bound peers exist. A binding/create `400`
   `wireguardInvalidDevice` means the device is unknown; a `409` when binding
   usually means the device is already bound to another peer (the UI disables
-  such devices, and the backend keeps one peer per device).
+  such devices, and the backend keeps one peer per device). Create/bind
+  device failures: unknown/invalid/non-string `deviceId` -> 400
+  `wireguardInvalidDevice`; already-bound device -> 409
+  `wireguardPeerUpdateFailed`; malformed JSON/non-boolean authorization body
+  -> 400 `wireguardInvalidAuthorization` (peer bind -> 400
+  `wireguardInvalidDevice`, peer create malformed -> 400 `invalidRequest`);
+  `wireguardInvalidPeerName` only for name issues.
 
 #### WireGuard outgoing provider (Developer Mode experiment, Phase 3b)
 
