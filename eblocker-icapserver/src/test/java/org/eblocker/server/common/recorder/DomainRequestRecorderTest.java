@@ -160,8 +160,16 @@ public class DomainRequestRecorderTest extends EmbeddedRedisTestBase {
 
         Assertions.assertTrue(recorder.getRecordedDomainBins(deviceId2).isEmpty());
         Assertions.assertTrue(recorder.getRecordedDomainBins(null).isEmpty());
+        recorder.recordRequest(deviceId2, "second.example", false, false);
         recorder.resetRecording(deviceId1);
-        Assertions.assertTrue(recorder.getRecordedDomainBins(deviceId1).isEmpty());
+        // #109: resetRecording only clears the dashboard view; recorded bins and totals stay.
+        Assertions.assertTrue(recorder.getDashboardRequests(deviceId1).isEmpty());
+        Assertions.assertEquals(2, recorder.getRecordedDomainBins(deviceId1).size());
+        Assertions.assertEquals(2, recorder.getRecordedDomainRequests(deviceId1).get("tracker.com").getCount());
+        Assertions.assertEquals(1, recorder.getRecordedDomainRequests(deviceId1).get("other.example").getCount());
+        // The other device's dashboard and history are unaffected.
+        Assertions.assertEquals(1, recorder.getDashboardRequests(deviceId2).get("second.example").getCount());
+        Assertions.assertEquals(1, recorder.getRecordedDomainRequests(deviceId2).get("second.example").getCount());
     }
 
     @Test

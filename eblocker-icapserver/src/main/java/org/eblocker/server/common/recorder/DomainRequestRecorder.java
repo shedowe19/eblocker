@@ -233,8 +233,8 @@ public class DomainRequestRecorder {
         currentBins.put(deviceId, reset);
     }
 
-    /** Only for the admin-authorized developer operation. */
-    public synchronized void purgeHistory(String deviceId) {
+    /** Package-private, reserved for the future admin-authorized purge operation; not reachable via HTTP. */
+    synchronized void purgeHistory(String deviceId) {
         if (deviceId == null || !deviceId.matches("device:[a-fA-F0-9]{12}")) {
             throw new IllegalArgumentException("Invalid device id");
         }

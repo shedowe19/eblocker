@@ -2544,8 +2544,12 @@ points:
   counters. Recording is never switched on by opening the page; switched off, empty,
   missing rights (HTTP 403) and load errors are shown separately. Refresh keeps the
   search and status filter for the same device. The admin API is
-  `GET /api/adminconsole/device-recorder/{deviceId}` (reset via `DELETE`); domain data
-  still comes from `DomainRequestRecorder` bins.
+  `GET /api/adminconsole/device-recorder/{deviceId}`. `DELETE` on that route (and
+  on the dashboard route `DELETE /api/dashboard/domain/recorder/{deviceId}`) only
+  clears the device's dashboard view and keeps recorded history/counters (#109);
+  deleting recorded history is not wired to HTTP and is reserved for an
+  admin-authorized follow-up. Domain data still comes from
+  `DomainRequestRecorder` bins.
 * **“Partially blocked”:** means the domain is not blocked as a whole. Example: 10 DNS
   queries and 8 pattern decisions (3 blocked, 5 allowed). DNS queries and pattern
   decisions are never added together; the last DNS status is shown separately and

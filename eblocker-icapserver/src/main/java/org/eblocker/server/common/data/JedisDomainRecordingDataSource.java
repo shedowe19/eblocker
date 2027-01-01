@@ -26,6 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.params.SetParams;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -84,8 +85,9 @@ public class JedisDomainRecordingDataSource implements DomainRecordingDataSource
         String key = KEY_PREFIX + deviceId + ":" + bin.getBegin().toEpochMilli();
         Instant expiresAt = getExpiration(bin);
         try (Jedis jedis = jedisPool.getResource()) {
-            jedis.set(key, objectMapper.writeValueAsString(bin));
-            jedis.pexpireAt(key, expiresAt.toEpochMilli());
+            // Atomic write+expiry (Redis >= 6.2) so a failed write cannot leave an immortal key.
+            jedis.set(key, objectMapper.writeValueAsString(bin),
+                    SetParams.setParams().pxAt(expiresAt.toEpochMilli()));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not persist recorded domains", e);
         }
