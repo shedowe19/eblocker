@@ -570,8 +570,15 @@ in responses/logs, no Tor control-protocol work and no DNS resolver changes.
   as `context.sources`), `deviceFilter` (including optional
   `unfilteredFields` when a block such as since-boot totals could not be
   device-filtered), `sinceBoot` and endpoint fields. Overview and DNS resolve
-  the same `dns.resolver` source status (`measured`/`partial`/`missing`;
-  measured plus missing/partial resolver → `partial`/`partial_sources`).
+  the same `dns.resolver` source status (`measured`/`partial`/`missing`:
+  measured plus missing-only resolvers → `partial`/`partial_sources`; a
+  partial resolver contributes its own reason, e.g.
+  `no_time_resolution`; only-missing → `missing` with the resolver reason;
+  only-measured → `measured`). Overview DNS KPI comparisons also propagate
+  resolver compare-source failures/limitations (`unavailable/source_unavailable`
+  or `unavailable/no_time_resolution`) to match the DNS endpoint instead of
+  reporting `insufficientData`; `insufficientData/no_data` is used only when
+  the comparison fetch succeeded but a window had no data.
   Null JSON fields are omitted by the server serializer; clients treat an
   absent field as null. Timestamps are ISO-8601 UTC strings.
 * **Sources/markers:** source `status` is `measured|partial|missing` with
@@ -654,10 +661,13 @@ in responses/logs, no Tor control-protocol work and no DNS resolver changes.
   domain totals/top domains are aggregated per unique domain (`domains.total
   == totalDomains`, mixed DNS across devices is `partiallyBlocked`), and
   device-filtered since-boot filter totals are computed from the last-reset
-  timestamp with device IPs; if that is unavailable, global totals remain
-  visible but marked `partial`/`device_filter_partial` with
-  `deviceFilter.unfilteredFields` and `deviceFilter.partial:true` (same for
-  the overview since-boot strip). VPN profile truncation has its own
+  timestamp with device IPs only when the last reset lies within the
+  filter-statistics retention (`filter.stats.days`, default 7 days; cutoff =
+  start of day minus retention, mirroring counter pruning). If the last reset
+  predates that retention cutoff or the filtered scan fails, the retained
+  scan is not reported as measured: global totals remain visible but marked
+  `partial`/`device_filter_partial` with `deviceFilter.unfilteredFields` and
+  `deviceFilter.partial:true` (same for the overview since-boot strip). VPN profile truncation has its own
   `vpnProfilesTruncated` flag; `routedDevicesTruncated` only describes
   routed devices. List outputs are bounded (500 devices, 50 top domains, 100
   failures, 20 apps, 50 local zones, 4 resolvers/nameservers, 50 VPN

@@ -11,6 +11,25 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Developer statistics hub backend P1 round 2 review fixes (PR #157):**
+  device-filtered since-boot filter totals are now retention-aware: the
+  per-device recomputation from `lastReset` is only reported
+  `measured`/`lastReset` when `lastReset` lies within the
+  `filter.stats.days` retention cutoff (start of day minus retention days,
+  mirroring counter pruning); if `lastReset` predates the cutoff (or the scan
+  fails/no device IP exists), the retained subset is never shown as measured
+  — global totals remain with `partial`/`device_filter_partial`,
+  `filter.total` partial, and `deviceFilter.partial:true`,
+  `precision:"partial"`, `unfilteredFields` for
+  `sinceBoot:firewall.total.queries|blocked` (same for the overview
+  since-boot strip). Overview DNS KPI comparisons (`dns.queries`,
+  `dns.timeouts`) now propagate resolver compare-source failures/limitations
+  (`unavailable/source_unavailable` or `unavailable/no_time_resolution`) to
+  match the DNS endpoint instead of reporting `insufficientData/no_data`.
+  Adds a DST `sameTimeLastWeek` (25 h compare across spring-forward,
+  231/240 points at 375 s) test to `StatisticsDnsWindowTest`, plus retention
+  cutoff/boundary and overview compare-failure regression tests; docs and
+  api-contract wording aligned.
 - **Developer statistics hub backend P1 round 1 review fixes (PR #157):**
   DNS resolver buckets are now end-bounded and clipped to the requested
   window/compare windows: final buckets crossing a window end get clipped

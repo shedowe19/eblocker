@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -1653,6 +1654,165 @@ class StatisticsHubServiceTest {
             assertFalse(to.isAfter(customTo), "point extends past custom window: " + to);
             assertTrue(from.isBefore(to));
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Round 2 review regressions (R2-1 retention, R2-2 overview comparison)
+    // ------------------------------------------------------------------
+
+    @Test
+    void firewallSinceBootTotalsDoNotHideRetentionLimitWhenLastResetIsOld() throws Exception {
+        Device device1 = devices.get("device-1");
+        Instant lastReset = NOW.minus(Duration.ofDays(30));
+        when(filterStatisticsService.getTotalStatistics(any())).thenReturn(
+                filterStats(lastReset, NOW, 1000, 500));
+        // The regular per-IP counter store only retains the configured 7-day window and
+        // returns a truncated subset (100/50) even though the global total is 1000/500.
+        when(filterStatisticsService.getStatistics(any(), any(), anyInt(), any(), eq(device1.getIpAddresses())))
+                .thenAnswer(inv -> {
+                    Instant from = inv.getArgument(0);
+                    Instant to = inv.getArgument(1);
+                    if (!(from instanceof Instant) || !(to instanceof Instant)) {
+                        return null;
+                    }
+                    return filterStats(from, to, 100, 50);
+                });
+
+        FirewallResponse response = service.getFirewall(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem queries = response.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        StatisticsEnvelope.SinceBootItem blocked = response.sinceBoot.stream()
+                .filter(i -> "firewall.total.blocked".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(1000L, queries.value, "must not present the retained 100-day subset as measured");
+        assertEquals(500L, blocked.value);
+        assertEquals("partial", queries.status);
+        assertEquals("device_filter_partial", queries.reason);
+        assertEquals(lastReset.toString(), queries.reference);
+        assertEquals("lastReset", queries.referenceKind);
+        assertEquals("partial", blocked.status);
+        assertEquals("device_filter_partial", blocked.reason);
+        assertTrue(response.deviceFilter.supported);
+        assertTrue(response.deviceFilter.applied);
+        assertTrue(response.deviceFilter.partial);
+        assertEquals("partial", response.deviceFilter.precision);
+        assertEquals("device_filter_partial", response.deviceFilter.reason);
+        assertNotNull(response.deviceFilter.unfilteredFields);
+        assertTrue(response.deviceFilter.unfilteredFields.contains("sinceBoot:firewall.total.queries"));
+        assertTrue(response.deviceFilter.unfilteredFields.contains("sinceBoot:firewall.total.blocked"));
+        assertTrue(response.sources.stream().anyMatch(s -> "filter.total".equals(s.getId())
+                && "partial".equals(s.getStatus()) && "device_filter_partial".equals(s.getReason())));
+
+        service.getResponseCache().clear();
+        OverviewResponse overview = service.getOverview(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem overviewQueries = overview.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(1000L, overviewQueries.value);
+        assertEquals("partial", overviewQueries.status);
+        assertEquals("device_filter_partial", overviewQueries.reason);
+        assertTrue(overview.deviceFilter.partial);
+        assertNotNull(overview.deviceFilter.unfilteredFields);
+        assertTrue(overview.deviceFilter.unfilteredFields.contains("sinceBoot:firewall.total.queries"));
+        assertTrue(overview.sources.stream().anyMatch(s -> "filter.total".equals(s.getId())
+                && "partial".equals(s.getStatus()) && "device_filter_partial".equals(s.getReason())));
+    }
+
+    @Test
+    void firewallSinceBootRetentionBoundaryIsMeasuredOnlyWhenLastResetIsRetained() throws Exception {
+        Device device1 = devices.get("device-1");
+        Instant cutoff = LocalDate.now(clock).atStartOfDay(ZoneId.systemDefault()).minusDays(7).toInstant();
+        Instant windowFromFloor = NOW.minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MINUTES);
+
+        // Boundary: lastReset == retention cutoff is still fully retained -> measured filtered.
+        when(filterStatisticsService.getTotalStatistics(any())).thenReturn(
+                filterStats(cutoff, NOW, 1000, 500));
+        when(filterStatisticsService.getStatistics(any(), any(), anyInt(), any(), eq(device1.getIpAddresses())))
+                .thenAnswer(inv -> {
+                    Instant from = inv.getArgument(0);
+                    Instant to = inv.getArgument(1);
+                    if (!(from instanceof Instant) || !(to instanceof Instant)) {
+                        return null;
+                    }
+                    return from.equals(windowFromFloor) ? filterStats(from, to, 12, 4)
+                            : filterStats(from, to, 700, 200);
+                });
+
+        FirewallResponse boundary = service.getFirewall(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem boundaryQueries = boundary.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(700L, boundaryQueries.value);
+        assertEquals("measured", boundaryQueries.status);
+        assertEquals("lastReset", boundaryQueries.referenceKind);
+        assertFalse(boundary.deviceFilter.partial);
+        assertNull(boundary.deviceFilter.unfilteredFields);
+
+        // One second before the cutoff: the retained scan would undercount -> global fallback marked partial.
+        service.getResponseCache().clear();
+        when(filterStatisticsService.getTotalStatistics(any())).thenReturn(
+                filterStats(cutoff.minusSeconds(1), NOW, 1000, 500));
+        FirewallResponse beforeCutoff = service.getFirewall(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem beforeQueries = beforeCutoff.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(1000L, beforeQueries.value);
+        assertEquals("partial", beforeQueries.status);
+        assertEquals("device_filter_partial", beforeQueries.reason);
+        assertTrue(beforeCutoff.deviceFilter.partial);
+        assertEquals("partial", beforeCutoff.deviceFilter.precision);
+        assertTrue(beforeCutoff.deviceFilter.unfilteredFields.contains("sinceBoot:firewall.total.queries"));
+    }
+
+    @Test
+    void overviewDnsKpiComparisonPropagatesCompareSourceFailureAndGuard() throws Exception {
+        Instant from = NOW.minus(Duration.ofHours(1));
+        Instant compareFrom = NOW.minus(Duration.ofHours(2));
+        when(dnsStatisticsService.getResolverStatistics(eq("unbound"), any(Instant.class), anyLong(), eq(ChronoUnit.SECONDS)))
+                .thenAnswer(inv -> {
+                    Instant start = inv.getArgument(1);
+                    if (!(start instanceof Instant)) {
+                        return List.of();
+                    }
+                    if (from.equals(start)) {
+                        return List.of(bucket(from, from.plusSeconds(15),
+                                ns("9.9.9.9", 3, 0, 0, 0, 20, 25, 10, 40,
+                                        DnsRating.GOOD, DnsReliabilityRating.HIGH, DnsResponseTimeRating.FAST)));
+                    }
+                    if (compareFrom.equals(start)) {
+                        throw new RuntimeException("compare source unavailable");
+                    }
+                    return List.of();
+                });
+        when(dnsStatisticsService.getResolverStatistics(eq("unbound"), eq(from)))
+                .thenReturn(new ResolverStats(from, NOW, List.of(
+                        ns("9.9.9.9", 3, 0, 0, 0, 20, 25, 10, 40,
+                                DnsRating.GOOD, DnsReliabilityRating.HIGH, DnsResponseTimeRating.FAST))));
+
+        DnsResponse dns = service.getDns(Map.of("preset", "1h"));
+        OverviewResponse overview = service.getOverview(Map.of("preset", "1h"));
+        DnsResponse.ResolverEntry resolver = dns.resolvers.get(0);
+        assertEquals("unavailable", resolver.aggregateComparison.status);
+        assertEquals("source_unavailable", resolver.aggregateComparison.reason);
+        OverviewResponse.KpiCard queriesKpi = overview.kpis.stream()
+                .filter(k -> "dns.queries".equals(k.id)).findFirst().orElseThrow();
+        OverviewResponse.KpiCard timeoutsKpi = overview.kpis.stream()
+                .filter(k -> "dns.timeouts".equals(k.id)).findFirst().orElseThrow();
+        assertEquals("measured", queriesKpi.status);
+        assertEquals("unavailable", queriesKpi.comparison.status);
+        assertEquals("source_unavailable", queriesKpi.comparison.reason);
+        assertEquals("unavailable", timeoutsKpi.comparison.status);
+        assertEquals("source_unavailable", timeoutsKpi.comparison.reason);
+        assertEquals(resolver.aggregateComparison.status, queriesKpi.comparison.status);
+        assertEquals(resolver.aggregateComparison.reason, queriesKpi.comparison.reason);
+
+        // Comparison bucket guard (sameTimeLastWeek on a 15m window): both report unavailable/no_time_resolution.
+        service.getResponseCache().clear();
+        DnsResponse guardedDns = service.getDns(Map.of("preset", "15m", "compare", "sameTimeLastWeek"));
+        OverviewResponse guardedOverview = service.getOverview(Map.of("preset", "15m", "compare", "sameTimeLastWeek"));
+        DnsResponse.ResolverEntry guardedResolver = guardedDns.resolvers.get(0);
+        OverviewResponse.KpiCard guardedKpi = guardedOverview.kpis.stream()
+                .filter(k -> "dns.queries".equals(k.id)).findFirst().orElseThrow();
+        assertEquals("unavailable", guardedResolver.aggregateComparison.status);
+        assertEquals("no_time_resolution", guardedResolver.aggregateComparison.reason);
+        assertEquals(guardedResolver.aggregateComparison.status, guardedKpi.comparison.status);
+        assertEquals(guardedResolver.aggregateComparison.reason, guardedKpi.comparison.reason);
     }
 
     private static final class MutableClock extends Clock {

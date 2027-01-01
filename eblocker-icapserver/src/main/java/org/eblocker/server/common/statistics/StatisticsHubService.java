@@ -2,6 +2,7 @@ package org.eblocker.server.common.statistics;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import com.google.inject.name.Named;
 import org.eblocker.server.common.analysis.AnalysisContext;
 import org.eblocker.server.common.analysis.AnalysisContextRequest;
 import org.eblocker.server.common.analysis.AnalysisSource;
@@ -46,6 +47,7 @@ import org.eblocker.server.http.ssl.AppWhitelistModule;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -112,6 +114,7 @@ public class StatisticsHubService {
     static final int MAX_PACKAGES = 50;
     static final int MAX_ADDRESSES_PER_INTERFACE = 16;
     static final int MAX_EXIT_COUNTRIES = 64;
+    static final int DEFAULT_FILTER_STATS_RETENTION_DAYS = 7;
 
     private final Clock clock;
     private final AnalysisWindow analysisWindow;
@@ -130,6 +133,7 @@ public class StatisticsHubService {
     private final EventService eventService;
     private final Supplier<DeveloperSystemInfo> systemInfoSupplier;
     private final StatisticsCache responseCache;
+    private final int filterStatsRetentionDays;
 
     @Inject
     public StatisticsHubService(Clock clock,
@@ -146,12 +150,14 @@ public class StatisticsHubService {
                                 OpenVpnServerService openVpnServerService,
                                 DeveloperPrivilegedService developerPrivilegedService,
                                 SystemUpdater systemUpdater,
-                                EventService eventService) {
+                                EventService eventService,
+                                @Named("filter.stats.days") int filterStatsRetentionDays) {
         this(clock, analysisWindow, deviceService, domainRequestRecorder, filterStatisticsService,
                 dnsStatisticsService, dnsService, squidWarningService, appModuleService, torController,
                 openVpnService, openVpnServerService, developerPrivilegedService, systemUpdater,
                 eventService, DeveloperSystemInfo::collect,
-                new StatisticsCache(clock, Duration.ofSeconds(CACHE_TTL_SECONDS), MAX_CACHE_ENTRIES));
+                new StatisticsCache(clock, Duration.ofSeconds(CACHE_TTL_SECONDS), MAX_CACHE_ENTRIES),
+                filterStatsRetentionDays);
     }
 
     public StatisticsHubService(Clock clock,
@@ -171,6 +177,30 @@ public class StatisticsHubService {
                                 EventService eventService,
                                 Supplier<DeveloperSystemInfo> systemInfoSupplier,
                                 StatisticsCache responseCache) {
+        this(clock, analysisWindow, deviceService, domainRequestRecorder, filterStatisticsService,
+                dnsStatisticsService, dnsService, squidWarningService, appModuleService, torController,
+                openVpnService, openVpnServerService, developerPrivilegedService, systemUpdater,
+                eventService, systemInfoSupplier, responseCache, DEFAULT_FILTER_STATS_RETENTION_DAYS);
+    }
+
+    public StatisticsHubService(Clock clock,
+                                AnalysisWindow analysisWindow,
+                                DeviceService deviceService,
+                                DomainRequestRecorder domainRequestRecorder,
+                                FilterStatisticsService filterStatisticsService,
+                                DnsStatisticsService dnsStatisticsService,
+                                DnsService dnsService,
+                                SquidWarningService squidWarningService,
+                                AppModuleService appModuleService,
+                                TorController torController,
+                                OpenVpnService openVpnService,
+                                OpenVpnServerService openVpnServerService,
+                                DeveloperPrivilegedService developerPrivilegedService,
+                                SystemUpdater systemUpdater,
+                                EventService eventService,
+                                Supplier<DeveloperSystemInfo> systemInfoSupplier,
+                                StatisticsCache responseCache,
+                                int filterStatsRetentionDays) {
         this.clock = clock != null ? clock : Clock.systemUTC();
         this.analysisWindow = analysisWindow;
         this.deviceService = deviceService;
@@ -190,6 +220,7 @@ public class StatisticsHubService {
         this.responseCache = responseCache != null
                 ? responseCache
                 : new StatisticsCache(this.clock, Duration.ofSeconds(CACHE_TTL_SECONDS), MAX_CACHE_ENTRIES);
+        this.filterStatsRetentionDays = Math.max(1, filterStatsRetentionDays);
     }
 
     public StatisticsCache getResponseCache() {
@@ -287,6 +318,7 @@ public class StatisticsHubService {
         long dnsCompareTimeouts = 0;
         boolean dnsHasData = false;
         boolean dnsCompareHasData = false;
+        String dnsCompareUnavailableReason = null;
         for (ResolverResult result : resolverResults) {
             dnsQueries += result.windowTotal;
             dnsTimeouts += result.windowTimeout;
@@ -297,6 +329,14 @@ public class StatisticsHubService {
             }
             if (result.compareTotal > 0) {
                 dnsCompareHasData = true;
+            }
+            StatisticsEnvelope.Comparison resolverComparison = result.entry != null
+                    ? result.entry.aggregateComparison : null;
+            if (resolverComparison != null && "unavailable".equals(resolverComparison.status)
+                    && resolverComparison.reason != null
+                    && !REASON_NO_COMPARISON.equals(resolverComparison.reason)
+                    && dnsCompareUnavailableReason == null) {
+                dnsCompareUnavailableReason = resolverComparison.reason;
             }
         }
         DnsSourceStatus dnsSourceStatus = aggregateDnsSourceStatus(resolverResults);
@@ -370,13 +410,15 @@ public class StatisticsHubService {
         // KPI cards
         response.kpis.add(kpi("dns.queries", "ADMINCONSOLE.DEVELOPER.STATISTICS.OVERVIEW.KPI.DNS_QUERIES",
                 dnsHasData ? (Object) dnsQueries : null, "count", dnsStatus, dnsSourceReason, captureStart, false,
-                compare(context, dnsHasData ? (Object) dnsQueries : null,
+                overviewDnsComparison(context, dnsCompareUnavailableReason,
+                        dnsHasData ? (Object) dnsQueries : null,
                         dnsCompareHasData ? (Object) dnsCompareQueries : null, dnsHasData, dnsCompareHasData),
                 new StatisticsEnvelope.LinkHint("statistics:dns", "dns",
                         "ADMINCONSOLE.DEVELOPER.STATISTICS.OVERVIEW.LINK.DNS", null)));
         response.kpis.add(kpi("dns.timeouts", "ADMINCONSOLE.DEVELOPER.STATISTICS.OVERVIEW.KPI.DNS_TIMEOUTS",
                 dnsHasData ? (Object) dnsTimeouts : null, "count", dnsStatus, dnsSourceReason, captureStart, false,
-                compare(context, dnsHasData ? (Object) dnsTimeouts : null,
+                overviewDnsComparison(context, dnsCompareUnavailableReason,
+                        dnsHasData ? (Object) dnsTimeouts : null,
                         dnsCompareHasData ? (Object) dnsCompareTimeouts : null, dnsHasData, dnsCompareHasData),
                 new StatisticsEnvelope.LinkHint("statistics:dns", "dns",
                         "ADMINCONSOLE.DEVELOPER.STATISTICS.OVERVIEW.LINK.DNS", null)));
@@ -468,6 +510,20 @@ public class StatisticsHubService {
         card.comparison = comparison;
         card.link = link;
         return card;
+    }
+
+    private StatisticsEnvelope.Comparison overviewDnsComparison(AnalysisContext context, String unavailableReason,
+                                                                  Object current, Object previous,
+                                                                  boolean currentHasData, boolean previousHasData) {
+        if (unavailableReason != null) {
+            StatisticsEnvelope.Comparison comparison = new StatisticsEnvelope.Comparison();
+            comparison.compareFrom = iso(context.getCompareFrom());
+            comparison.compareTo = iso(context.getCompareTo());
+            comparison.status = "unavailable";
+            comparison.reason = unavailableReason;
+            return comparison;
+        }
+        return compare(context, current, previous, currentHasData, previousHasData);
     }
 
     private StatisticsEnvelope.Comparison snapshotComparison(AnalysisContext context) {
@@ -2579,6 +2635,11 @@ public class StatisticsHubService {
         List<String> unfilteredFields = new ArrayList<>();
     }
 
+    private Instant filterRetentionCutoff() {
+        return LocalDate.now(clock).atStartOfDay(ZoneId.systemDefault())
+                .minusDays(filterStatsRetentionDays).toInstant();
+    }
+
     private FilterTotalSnapshot filterTotalSinceBoot(AnalysisContext context, boolean deviceFilter,
                                                       List<IpAddress> deviceIps, Instant captureStart,
                                                       Instant now) {
@@ -2608,7 +2669,13 @@ public class StatisticsHubService {
             long queries = total.getQueries();
             long blocked = total.getBlockedQueries();
             boolean filtered = false;
-            if (begin != null && begin.isBefore(now) && deviceIps != null && !deviceIps.isEmpty()) {
+            // Regular filter-statistics counters are pruned to the configured retention
+            // (filter.stats.days, default 7 days) while global total counters persist until
+            // a manual reset. A device-filtered recomputation is only complete (measurable)
+            // when the last reset lies inside the retained window; otherwise it would
+            // silently return a truncated subset.
+            boolean withinRetention = begin != null && !begin.isBefore(filterRetentionCutoff());
+            if (begin != null && begin.isBefore(now) && withinRetention && deviceIps != null && !deviceIps.isEmpty()) {
                 FilterWindow filteredWindow = fetchFilterWindow(begin, now, deviceIps, false, captureStart);
                 if (SOURCE_MEASURED.equals(filteredWindow.status) && filteredWindow.queries != null
                         && filteredWindow.blocked != null) {

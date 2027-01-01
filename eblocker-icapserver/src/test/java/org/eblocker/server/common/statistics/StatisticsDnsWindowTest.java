@@ -358,6 +358,39 @@ class StatisticsDnsWindowTest {
     }
 
     @Test
+    void sameTimeLastWeekAcrossDstStaysBoundedAndExact() {
+        // Europe/Berlin DST starts on 2027-03-28 at 01:00Z. Current 24h window ends
+        // after the jump; the same local wall time one week earlier is a 25h window.
+        clock.set(Instant.parse("2027-03-28T01:30:00Z"));
+        List<ResolverEvent> events = List.of(
+                event(Instant.parse("2027-03-20T02:00:00Z")), // compare
+                event(Instant.parse("2027-03-20T02:20:00Z")), // compare
+                event(Instant.parse("2027-03-28T01:20:00Z"))); // current
+        DnsResponse response = serviceWithEvents(events).getDns(
+                Map.of("preset", "24h", "compare", "sameTimeLastWeek"));
+        assertEquals(Instant.parse("2027-03-27T01:30:00Z"), response.context.getFrom());
+        assertEquals(Instant.parse("2027-03-28T01:30:00Z"), response.context.getTo());
+        assertEquals(Instant.parse("2027-03-20T01:30:00Z"), response.context.getCompareFrom());
+        assertEquals(Instant.parse("2027-03-21T02:30:00Z"), response.context.getCompareTo());
+        assertEquals(Duration.ofHours(25),
+                Duration.between(response.context.getCompareFrom(), response.context.getCompareTo()));
+
+        DnsResponse.ResolverEntry resolver = response.resolvers.get(0);
+        assertEquals(1L, resolver.summary.total);
+        assertEquals("ok", resolver.aggregateComparison.status);
+        assertEquals(2L, ((Number) resolver.aggregateComparison.compareValue).longValue());
+        StatisticsEnvelope.Series series = response.series.get(0);
+        assertEquals(375L, series.resolutionSeconds); // ceil(25h / 240), capped for compare window
+        assertEquals(231, series.points.size());
+        assertEquals(240, series.comparePoints.size());
+        assertEquals(response.context.getTo().toString(),
+                series.points.get(series.points.size() - 1).get("to"));
+        assertEquals(response.context.getCompareTo().toString(),
+                series.comparePoints.get(series.comparePoints.size() - 1).get("to"));
+        assertPointsBounded(response);
+    }
+
+    @Test
     void sameTimeLastWeekDoubleDayComparisonStaysBounded() {
         List<ResolverEvent> events = List.of(
                 event(Instant.parse("2026-12-24T12:00:00Z")), // compare

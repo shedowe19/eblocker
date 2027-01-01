@@ -914,7 +914,11 @@ existing services and require admin-console JWT plus active Developer Mode.
   that point); if the difference cannot be computed the fetch reports
   `partial`/`no_time_resolution` instead of contaminated values. Effective
   bucket seconds consider the longer of current and comparison windows
-  (DST sameTime* comparison), keeping both within 240 points. DNS cache counters are a snapshot of the
+  (DST sameTime* comparison, including the 25 h sameTimeLastWeek compare
+  window across spring-forward), keeping both within 240 points. Overview
+  DNS KPI comparisons propagate resolver compare-source failures/limitations
+  (`unavailable/source_unavailable` or `unavailable/no_time_resolution`),
+  matching the DNS endpoint. DNS cache counters are a snapshot of the
   CoreDNS cachestats window (`not_window_scoped`, comparison
   `insufficientData`), while restarts/flushes/last restart/last flush appear
   in the `sinceBoot` strip.
@@ -926,8 +930,12 @@ existing services and require admin-console JWT plus active Developer Mode.
   are deduplicated per unique domain across devices (`domains.total ==
   totalDomains`; mixed DNS blocked/allowed across devices is
   `partiallyBlocked`). With a device filter, since-boot filter totals are
-  recomputed for the device IPs from the filter-total reset timestamp; if
-  that scan fails, global totals are still shown but marked
+  recomputed for the device IPs from the filter-total reset timestamp only
+  when that reset lies within the `filter.stats.days` retention cutoff
+  (default 7 days, same start-of-day cutoff as counter pruning); a reset
+  older than retention cannot be reconstructed because per-IP counters are
+  pruned while global totals persist. If the reset predates the cutoff or the
+  scan fails, global totals are still shown but marked
   `partial`/`device_filter_partial` with `deviceFilter.partial:true` and
   `deviceFilter.unfilteredFields` naming `sinceBoot:firewall.total.queries`
   and `sinceBoot:firewall.total.blocked` (overview behaves the same). SSL failures are windowed by stored occurrences (capped at 32
