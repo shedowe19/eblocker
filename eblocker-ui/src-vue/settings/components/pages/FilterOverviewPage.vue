@@ -10,6 +10,7 @@ import {
     filterCategoryQuery,
     filterCategoryTranslationKey,
     filterListJumpQuery,
+    normalizeBlockerListId,
     normalizeFilterCategory,
     normalizeFilterType,
     readRouteQuery
@@ -138,8 +139,8 @@ function scrollToDeepLinkRow(row: Record<string, any>): void {
 
 async function resolveDeepLink(): Promise<void> {
     const query = readRouteQuery(ctx.router);
-    const listId = (query.listId || '').trim();
-    if (!listId) {
+    const listId = normalizeBlockerListId(query.listId);
+    if (listId === '') {
         return;
     }
     deepLink.active = true;

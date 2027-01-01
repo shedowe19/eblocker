@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import DeviceAnalysisWorkspace from '../settings/components/doctor/device-analysis/DeviceAnalysisWorkspace.vue';
-import { formatClockTime } from '../settings/components/doctor/device-analysis/deviceAnalysisFormat';
+import { formatClockTime, resolutionCanLinkList, resolutionListId } from '../settings/components/doctor/device-analysis/deviceAnalysisFormat';
 import { analysisContextSessionKey } from '../settings/services/analysisContext';
 import { formatDiagnosticTime } from '../settings/services/diagnosticTools';
 import { ANALYSIS_RUN_ID, ANALYSIS_DEVICES, createAnalysisHarness, markerFixture, timelineFixture, summaryFixture, settingsContextKey } from './device-analysis-test-helpers';
@@ -54,6 +54,14 @@ afterEach(() => {
 });
 
 describe('DeviceAnalysisWorkspace timeline, summary and sources', () => {
+    it('treats blocker list id 0 as a valid non-negative id in device-analysis helpers', () => {
+        expect(resolutionListId({ listId: 0 })).toBe('0');
+        expect(resolutionListId({ listId: '0' })).toBe('0');
+        expect(resolutionCanLinkList({ listId: 0 })).toBe(true);
+        expect(resolutionListId({ listId: null })).toBe('');
+        expect(resolutionCanLinkList({ listId: null })).toBe(false);
+    });
+
     it('renders grouped Vorgänge with stages, correlation, missing rows and facts-only summary', async () => {
         const harness = mountWorkspace();
         await flush(40);

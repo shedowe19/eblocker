@@ -110,17 +110,22 @@ export function filterCategoryTranslationKey(type: unknown, category: unknown): 
     return suffix ? 'ADMINCONSOLE.FILTER_OVERVIEW.FILTER.' + suffix : null;
 }
 
+export function normalizeBlockerListId(value: unknown): string {
+    let raw = '';
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        raw = String(value);
+    } else if (typeof value === 'string') {
+        raw = value.trim();
+    }
+    return /^(0|[1-9][0-9]*)$/.test(raw) ? raw : '';
+}
+
 export function filterListJumpQuery(input?: FilterListJumpInput | null): Record<string, string> | null {
     if (!input) {
         return null;
     }
-    let id = '';
-    if (typeof input.listId === 'number' && Number.isFinite(input.listId)) {
-        id = String(input.listId);
-    } else if (typeof input.listId === 'string') {
-        id = input.listId.trim();
-    }
-    if (!id || !/^[0-9]+$/.test(id) || Number(id) <= 0) {
+    const id = normalizeBlockerListId(input.listId);
+    if (!id) {
         return null;
     }
     const query: Record<string, string> = { listId: id };

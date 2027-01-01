@@ -838,7 +838,8 @@ full-recording `partiallyBlocked` counter are untouched.
 * **UI (PR3, navigation and scope-confirmed handoff):** decision rows map the
   server `jump` descriptor to fixed UI routes: `filterList` →
   `filteroverview?listId=…&highlight=…&q=…` where `listId` is the
-  `/api/blockers/` Blocker API id. The deep link resolves the list by id:
+  non-negative `/api/blockers/` Blocker API id (pseudo ids start at 0, so
+  `listId=0` is valid). The deep link resolves the list by id:
   lists matching a static overview category row (domain ADS/TRACKER/MALWARE,
   pattern ADS/TRACKER/MALWARE/CONTENT) highlight/scroll that row and open
   `filterdetails` with type/category plus search/list prefill; lists without

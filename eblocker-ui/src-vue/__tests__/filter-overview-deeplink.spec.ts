@@ -58,6 +58,17 @@ const LISTS = [
         enabled: true,
         updateStatus: 'READY',
         providedByEblocker: false
+    },
+    {
+        id: 0,
+        name: { en: 'Domain Ad Blocker', de: 'Domain Werbe-Blocker' },
+        type: 'DOMAIN',
+        category: 'ADS',
+        url: 'https://lists.example/domain-ads.txt',
+        content: 'zero-domain.example\n',
+        enabled: true,
+        updateStatus: 'READY',
+        providedByEblocker: true
     }
 ];
 
@@ -246,6 +257,89 @@ describe('FilterOverviewPage filter-list deep link', () => {
             entry: { type: 'DOMAIN', category: 'PARENTAL_CONTROL', name: 'Social media' },
             query: { listId: '5', highlight: 'social.example', q: 'social.example', type: 'DOMAIN', category: 'PARENTAL_CONTROL' }
         });
+    });
+
+    it('resolves blocker API id 0 (first built-in list) in overview matched state and passes listId 0 to details', async () => {
+        const harness = await mountOverview({
+            query: { listId: '0', highlight: 'zero-domain.example', q: 'zero-domain.example' }
+        });
+        const root = wrapper!;
+        expect(harness.blockers.getBlockers).toHaveBeenCalledWith(true, { params: { includeContent: 'false' } });
+        const deeplink = root.get('[data-filter-deeplink]');
+        expect(deeplink.attributes('data-filter-deeplink')).toBe('matched');
+        expect(deeplink.get('[data-filter-deeplink-matched]').text()).toContain('Matched list: Domain Ad Blocker');
+        expect(deeplink.get('[data-filter-deeplink-term]').text()).toContain('zero-domain.example');
+        expect(deeplink.find('[data-filter-deeplink-missing]').exists()).toBe(false);
+        const row = root.get('tr[data-filter-row="DOMAIN:ADS"]');
+        expect(row.attributes('data-highlighted')).toBe('true');
+        expect(row.classes()).toContain('ssl-rule-highlight');
+        expect(harness.scrollSpy).toHaveBeenCalled();
+
+        await deeplink.get('[data-filter-deeplink-open]').trigger('click');
+        expect(harness.router.goToState).toHaveBeenCalledWith('filterdetails', expect.objectContaining({
+            entry: expect.objectContaining({ type: 'DOMAIN', category: 'ADS' }),
+            query: {
+                listId: '0', highlight: 'zero-domain.example', q: 'zero-domain.example',
+                type: 'DOMAIN', category: 'ADS'
+            }
+        }));
+        await row.trigger('click');
+        expect(harness.router.goToState).toHaveBeenLastCalledWith('filterdetails', expect.objectContaining({
+            query: {
+                listId: '0', highlight: 'zero-domain.example', q: 'zero-domain.example',
+                type: 'DOMAIN', category: 'ADS'
+            }
+        }));
+        expect(harness.logger.error).not.toHaveBeenCalled();
+    });
+
+    it('opens a direct custom list with blocker API id 0 and keeps listId 0 in the details query', async () => {
+        const zeroCustom = [
+            {
+                id: 0,
+                name: { en: 'Zero custom list' },
+                type: 'DOMAIN',
+                category: 'CUSTOM',
+                url: 'https://lists.example/zero-custom.txt',
+                content: 'zero-custom.example\n',
+                enabled: true,
+                updateStatus: 'READY',
+                providedByEblocker: false
+            }
+        ];
+        const harness = await mountOverview({
+            query: { listId: '0', highlight: 'zero-custom.example' },
+            blockers: {
+                getBlockers: vi.fn(async () => ({ data: zeroCustom })),
+                getFormatList: vi.fn(() => []),
+                updateBlocker: vi.fn(async (entry: any) => ({ data: entry })),
+                createBlocker: vi.fn(async (entry: any) => ({ data: entry })),
+                deleteBlocker: vi.fn(async () => ({ data: {} }))
+            }
+        });
+        const deeplink = wrapper!.get('[data-filter-deeplink]');
+        expect(deeplink.attributes('data-filter-deeplink')).toBe('direct');
+        expect(deeplink.get('[data-filter-deeplink-matched]').text()).toContain('Matched list: Zero custom list');
+        expect(deeplink.find('[data-filter-deeplink-missing]').exists()).toBe(false);
+        await deeplink.get('[data-filter-deeplink-open]').trigger('click');
+        const [, params] = harness.router.goToState.mock.calls[0];
+        expect(params).toMatchObject({
+            entry: { type: 'DOMAIN', category: 'CUSTOM', name: 'Zero custom list' },
+            query: { listId: '0', highlight: 'zero-custom.example', q: 'zero-custom.example', type: 'DOMAIN', category: 'CUSTOM' }
+        });
+    });
+
+    it('treats empty, negative and malformed listId queries as absent on the overview', async () => {
+        const getBlockers = vi.fn(async () => ({ data: LISTS }));
+        for (const listId of ['', '-1', 'abc', '1.5', '00']) {
+            wrapper?.unmount();
+            wrapper = undefined;
+            const harness = await mountOverview({ query: { listId }, getBlockers });
+            expect(wrapper!.find('[data-filter-deeplink]').exists(), 'listId=' + JSON.stringify(listId)).toBe(false);
+            expect(harness.router.goToState).not.toHaveBeenCalled();
+            expect(harness.logger.error).not.toHaveBeenCalled();
+        }
+        expect(getBlockers).not.toHaveBeenCalled();
     });
 
     it('shows an honest missing notice for an unknown listId and does not navigate', async () => {
@@ -556,6 +650,84 @@ describe('FilterDetailsPage deep link search and list highlight', () => {
         expect(root.find('[data-highlighted="true"]').exists()).toBe(false);
         expect(root.get('.settings-filter-details-summary').text()).toContain('List #3');
         expect(harness.scrollSpy).not.toHaveBeenCalled();
+    });
+
+    it('finds and highlights blocker API id 0 on a direct/hash-refreshed details deep link', async () => {
+        const harness = await mountDetails({
+            entry: null,
+            query: {
+                listId: '0', type: 'DOMAIN', category: 'ADS',
+                highlight: 'zero-domain.example', q: 'zero-domain.example'
+            }
+        });
+        const root = wrapper!;
+        expect(harness.blockers.getBlockers).toHaveBeenCalledWith(true, {
+            params: { type: 'DOMAIN', category: 'ADS' }
+        });
+        expect(root.get('[data-filter-details-deeplink]').attributes('data-deeplink-state')).toBe('found');
+        expect((root.get('[data-filter-search]').element as HTMLInputElement).value).toBe('zero-domain.example');
+        expect(root.get('[data-filter-search-prefill]').text()).toContain('zero-domain.example');
+        const highlighted = root.get('tr[data-filter-list-id="0"]');
+        expect(highlighted.classes()).toContain('ssl-rule-highlight');
+        expect(highlighted.classes()).toContain('filter-list-highlight');
+        expect(highlighted.attributes('data-highlighted')).toBe('true');
+        expect(root.get('[data-filter-content-matches]').text()).toContain('zero-domain.example');
+        expect(root.get('.settings-filter-details-summary').text()).toContain('Domain Ad Blocker');
+        expect(root.find('[data-filter-list-missing]').exists()).toBe(false);
+        expect(harness.scrollSpy).toHaveBeenCalled();
+        expect(harness.logger.error).not.toHaveBeenCalled();
+    });
+
+    it('shows the honest missing notice for listId 0 only when the blocker API does not contain id 0', async () => {
+        const harness = await mountDetails({
+            entry: null,
+            query: {
+                listId: '0', type: 'DOMAIN', category: 'ADS',
+                highlight: 'zero-domain.example', q: 'zero-domain.example'
+            },
+            blockers: {
+                getBlockers: vi.fn(async () => ({ data: [LISTS[0]] })),
+                getFormatList: vi.fn(() => []),
+                updateBlocker: vi.fn(async (value: any) => ({ data: value })),
+                createBlocker: vi.fn(async (value: any) => ({ data: value })),
+                deleteBlocker: vi.fn(async () => ({ data: {} }))
+            }
+        });
+        const root = wrapper!;
+        expect(root.get('[data-filter-details-deeplink]').attributes('data-deeplink-state')).toBe('missing');
+        const missing = root.get('[data-filter-list-missing]');
+        expect(missing.attributes('role')).toBe('alert');
+        expect(missing.text()).toContain('#0');
+        expect(root.findAll('tr[data-filter-list-id]').length).toBe(0);
+        expect(root.find('[data-highlighted="true"]').exists()).toBe(false);
+        expect(root.get('.settings-filter-details-summary').text()).toContain('Domain Ad Blocker');
+        expect(harness.scrollSpy).not.toHaveBeenCalled();
+    });
+
+    it('routes a legacy details deep link with listId 0 back to the overview preserving listId 0', async () => {
+        const harness = await mountDetails({
+            entry: null,
+            query: { listId: '0', highlight: 'zero-domain.example', q: 'zero-domain.example' }
+        });
+        expect(harness.router.goToState).toHaveBeenCalledWith('filteroverview', {
+            query: { listId: '0', highlight: 'zero-domain.example', q: 'zero-domain.example' }
+        });
+        expect(harness.blockers.getBlockers).not.toHaveBeenCalled();
+    });
+
+    it('treats negative/malformed listId query values as no deep link on filter details', async () => {
+        const harness = await mountDetails({
+            entry: null,
+            query: { listId: '-1', type: 'DOMAIN', category: 'ADS' }
+        });
+        const root = wrapper!;
+        expect(harness.blockers.getBlockers).toHaveBeenCalledWith(true, {
+            params: { type: 'DOMAIN', category: 'ADS' }
+        });
+        expect(root.find('[data-filter-details-deeplink]').exists()).toBe(false);
+        expect(root.find('[data-filter-list-missing]').exists()).toBe(false);
+        expect(harness.router.goToState).not.toHaveBeenCalled();
+        expect(harness.logger.error).not.toHaveBeenCalled();
     });
 
     it('routes a legacy details deep link without type/category back to the overview with its jump query preserved', async () => {

@@ -9,6 +9,7 @@ import {
     filterCategoryQuery,
     filterCategoryTranslationKey,
     filterListJumpQuery,
+    normalizeBlockerListId,
     normalizeFilterCategory,
     normalizeFilterType,
     readRouteQuery
@@ -140,7 +141,7 @@ const deepLinkContentMatches = computed<string[]>(() => {
 });
 
 function scrollToDeepLinkList(): void {
-    if (typeof document === 'undefined' || !deepLink.listId) {
+    if (typeof document === 'undefined' || deepLink.listId === '') {
         return;
     }
     const rows = Array.from(document.querySelectorAll('[data-filter-list-id]'));
@@ -403,10 +404,10 @@ function isUpdating(entry: BlockerData): boolean {
 
 onMounted(() => {
     const query = readRouteQuery(ctx.router);
-    const listId = (query.listId || '').trim();
+    const listId = normalizeBlockerListId(query.listId);
     const queryType = normalizeFilterType(query.type);
     const queryCategory = normalizeFilterCategory(query.category);
-    if (listId) {
+    if (listId !== '') {
         deepLink.active = true;
         deepLink.listId = listId;
         deepLink.q = (query.q || '').trim();

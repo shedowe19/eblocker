@@ -12,7 +12,10 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 ## [Unreleased]
 
 - **Personal firewall decision filter-list jump: custom/other list deep links (#97, VM106 QA follow-up):**
-  `filterList` decision jumps resolve the `/api/blockers/` Blocker API list id
+  `filterList` decision jumps resolve the non-negative `/api/blockers/`
+  Blocker API list id (including id `0` for the first built-in blocker; ids
+  are parsed/serialized as non-negative integers, rejecting negative,
+  non-numeric and malformed values while treating empty/missing as absent)
   and, for lists without a static overview row (e.g. `DOMAIN`/`CUSTOM`,
   `DOMAIN`/`PARENTAL_CONTROL`), show a matched notice with an "Open list"
   action instead of a false missing notice and open `filterdetails` directly
