@@ -61,6 +61,13 @@ public class HostnameFilterTest {
     }
 
     @Test
+    public void testMatchedHostnameKeepsLeadingDotForNormalization() {
+        FilterDecision<String> decision = filter.isBlocked("www.twitter.com");
+        Assertions.assertTrue(decision.isBlocked());
+        Assertions.assertEquals(".twitter.com", decision.getDomain());
+    }
+
+    @Test
     public void testDelegation() {
         Assertions.assertEquals(filteredDomains.size(), filter.getSize());
         Assertions.assertEquals(filteredDomains, filter.getDomains().collect(Collectors.toList()));
