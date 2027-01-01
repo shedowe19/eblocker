@@ -7086,6 +7086,10 @@
                 "NOT_REGISTERED_TEXT1" : "No valid update licenses found.",
                 "NOT_REGISTERED_TEXT2" : "Automatic updates are not available at this time."
             },
+            "LOAD_ERROR" : {
+                "TEXT" : "The update status could not be loaded. Update settings are disabled until the status is available.",
+                "RETRY" : "Try again"
+            },
             "QUIET_UPDATE" : {
                 "HEADER" : "Quiet network installation",
                 "ENABLED_LABEL" : "Wait for a quiet network before installing automatic updates",

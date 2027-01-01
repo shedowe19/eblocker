@@ -1372,6 +1372,19 @@ pre.settings-eula-text {
     gap: 8px;
 }
 
+.settings-update-load-error .settings-field-error {
+    margin: 0 0 8px;
+}
+
+.settings-auto-update-edit:disabled {
+    cursor: default;
+    opacity: 0.62;
+}
+
+.settings-auto-update-edit:disabled:hover {
+    border-color: var(--settings-border);
+}
+
 .settings-quiet-update {
     margin-top: 12px;
     padding-top: 12px;

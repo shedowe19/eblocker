@@ -25,6 +25,7 @@ const canShowProgress = computed(() => {
 const waitingForQuietNetwork = computed(() => updatingStatus.value?.waitingForQuietNetwork === true);
 
 watch(waitingForQuietNetwork, (waiting) => {
+    immediateError.value = '';
     if (!waiting) {
         immediatePending.value = false;
     }

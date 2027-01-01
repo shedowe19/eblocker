@@ -7086,6 +7086,10 @@
                 "NOT_REGISTERED_TEXT1": "Keine gültige Aktualisierungslizenz gefunden.",
                 "NOT_REGISTERED_TEXT2": "Automatische Aktualisierungen stehen zur Zeit nicht zur Verfügung."
             },
+            "LOAD_ERROR": {
+                "TEXT": "Der Aktualisierungsstatus konnte nicht geladen werden. Die Update-Einstellungen sind deaktiviert, bis der Status verfügbar ist.",
+                "RETRY": "Erneut versuchen"
+            },
             "QUIET_UPDATE": {
                 "HEADER": "Installation bei ruhigem Netzwerk",
                 "ENABLED_LABEL": "Vor der Installation automatischer Aktualisierungen auf ein ruhiges Netzwerk warten",

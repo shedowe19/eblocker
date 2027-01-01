@@ -49,9 +49,13 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `automaticUpdatesConfig` while preserving the existing automatic-update time
   window (begin/end). Invalid inputs are blocked with accessible inline errors
   before any request; failed saves show an alert and roll back the draft to the
-  last persisted values. The existing automatic-update toggle and set-time
-  dialog remain unchanged (time-only posts keep persisted quiet values). The
-  Updating view now shows an “Install now” / “Jetzt installieren” action while
+  last persisted values. Automatic-update configuration controls (toggle,
+  set-time dialog and quiet form) are gated on a successful status load: a
+  failed or pending initial status request disables them, shows an error with
+  retry, and never posts default values over persisted settings. The existing
+  automatic-update toggle and set-time dialog semantics remain unchanged
+  (time-only posts keep persisted quiet values). The Updating view now shows
+  an “Install now” / “Jetzt installieren” action while
   an automatic update is waiting for a quiet network (`waitingForQuietNetwork`);
   it posts `{updating:true}` to preempt the wait, disables the button while
   pending, reports errors inline, keeps polling, and is not shown for

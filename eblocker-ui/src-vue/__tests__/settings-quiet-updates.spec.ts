@@ -40,11 +40,13 @@ function makeLogger() {
 function mountUpdatePage(overrides: {
     status?: Record<string, unknown>;
     setAutoUpdateConfig?: ReturnType<typeof vi.fn>;
+    getStatus?: ReturnType<typeof vi.fn>;
     lang?: 'en' | 'de';
 } = {}) {
     const status = overrides.status || STATUS;
     const setAutoUpdateConfig = overrides.setAutoUpdateConfig
         || vi.fn(async (config: Record<string, unknown>) => ({ data: { ...status, ...config } }));
+    const getStatus = overrides.getStatus || vi.fn(async () => ({ data: { ...status } }));
     const i18n = createI18n(settingsMessages, overrides.lang || 'en');
     const ctx = {
         i18n,
@@ -58,7 +60,7 @@ function mountUpdatePage(overrides: {
             getRegistrationInfo: () => ({})
         },
         update: {
-            getStatus: vi.fn(async () => ({ data: { ...status } })),
+            getStatus,
             setAutoUpdateConfig,
             setAutoUpdateStatus: vi.fn(async () => ({ data: { ...status } })),
             setStatus: vi.fn(async () => ({ data: { updating: true } })),
@@ -77,11 +79,12 @@ function mountUpdatingView(options: {
     updatingStatus?: Record<string, unknown> | undefined;
     setStatus?: ReturnType<typeof vi.fn>;
     getStatusPromise?: ReturnType<typeof vi.fn>;
+    getUpdatingStatus?: ReturnType<typeof vi.fn>;
 } = {}) {
     const i18n = createI18n(settingsMessages, options.lang || 'en');
     const getStatusPromise = options.getStatusPromise || vi.fn(async () => ({ executionState: 'UPDATING' }));
     const setStatus = options.setStatus || vi.fn(async () => ({ data: { updating: true } }));
-    const getUpdatingStatus = vi.fn(() => options.updatingStatus === undefined
+    const getUpdatingStatus = options.getUpdatingStatus || vi.fn(() => options.updatingStatus === undefined
         ? { progress: 0, waitingForQuietNetwork: false, updateablePackages: [], updateProgress: [] }
         : options.updatingStatus);
     const ctx = {
@@ -295,6 +298,80 @@ describe('UpdatePage quiet-network configuration', () => {
         wrapper.unmount();
     });
 
+    it('disables config and save on failed initial status load and never posts defaults', async () => {
+        const getStatus = vi.fn(async (): Promise<{ data: Record<string, unknown> }> => { throw new Error('offline'); });
+        const { wrapper, ctx, setAutoUpdateConfig } = mountUpdatePage({ getStatus });
+        await settle();
+        expect(wrapper.get('.settings-update-load-error [role="alert"]').text())
+            .toContain('The update status could not be loaded. Update settings are disabled until the status is available.');
+        expect(wrapper.get('.config-frame input[type="checkbox"]').attributes('disabled')).toBeDefined();
+        expect(wrapper.get('#update-quiet-enabled').attributes('disabled')).toBeDefined();
+        for (const id of ['update-quiet-max-wait', 'update-quiet-window', 'update-quiet-interval', 'update-quiet-threshold']) {
+            expect(wrapper.get('#' + id).attributes('disabled'), id).toBeDefined();
+        }
+        expect(wrapper.get('.settings-quiet-update button[type="submit"]').attributes('disabled')).toBeDefined();
+        expect(wrapper.find('.settings-auto-update-edit').exists()).toBe(false);
+        // Programmatic submit/toggle mutations must not post defaults either.
+        await wrapper.get('.settings-quiet-update').trigger('submit');
+        await settle();
+        expect(setAutoUpdateConfig).not.toHaveBeenCalled();
+        expect(ctx.update.setAutoUpdateStatus).not.toHaveBeenCalled();
+        expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+        // Retry loads the server values and re-enables editing/saving with those values.
+        getStatus.mockImplementation(async () => ({ data: { ...STATUS } }));
+        await wrapper.get('.settings-update-load-error button').trigger('click');
+        await settle();
+        expect(wrapper.find('.settings-update-load-error').exists()).toBe(false);
+        expect(wrapper.get('#update-quiet-enabled').attributes('disabled')).toBeUndefined();
+        expect((wrapper.get('#update-quiet-max-wait').element as HTMLInputElement).value).toBe('600');
+        await wrapper.get('#update-quiet-max-wait').setValue('700');
+        await wrapper.get('.settings-quiet-update').trigger('submit');
+        await settle();
+        expect(setAutoUpdateConfig).toHaveBeenCalledTimes(1);
+        expect(setAutoUpdateConfig.mock.calls[0][0]).toEqual({
+            beginHour: 1,
+            beginMin: 15,
+            endHour: 3,
+            endMin: 15,
+            quietUpdateEnabled: false,
+            quietUpdateMaxWait: 700,
+            quietUpdateWindow: 45,
+            quietUpdateInterval: 10,
+            quietUpdateThresholdKib: 12
+        });
+        wrapper.unmount();
+    });
+
+    it('blocks saving while the initial status request is still pending', async () => {
+        let resolveStatus: ((value: unknown) => void) | undefined;
+        const getStatus = vi.fn(() => new Promise((resolve) => { resolveStatus = resolve; }));
+        const { wrapper, setAutoUpdateConfig } = mountUpdatePage({ getStatus });
+        await settle(5);
+        expect(wrapper.get('#update-quiet-max-wait').attributes('disabled')).toBeDefined();
+        expect(wrapper.get('.settings-quiet-update button[type="submit"]').attributes('disabled')).toBeDefined();
+        expect(wrapper.get('.config-frame input[type="checkbox"]').attributes('disabled')).toBeDefined();
+        await wrapper.get('.settings-quiet-update').trigger('submit');
+        await settle(5);
+        expect(setAutoUpdateConfig).not.toHaveBeenCalled();
+
+        resolveStatus?.({ data: { ...STATUS } });
+        await settle();
+        expect(wrapper.get('#update-quiet-max-wait').attributes('disabled')).toBeUndefined();
+        expect(wrapper.get('.settings-quiet-update button[type="submit"]').attributes('disabled')).toBeUndefined();
+        await wrapper.get('.settings-quiet-update').trigger('submit');
+        await settle();
+        expect(setAutoUpdateConfig).toHaveBeenCalledTimes(1);
+        expect(setAutoUpdateConfig.mock.calls[0][0]).toMatchObject({
+            beginHour: 1,
+            beginMin: 15,
+            endHour: 3,
+            endMin: 15,
+            quietUpdateMaxWait: 600
+        });
+        wrapper.unmount();
+    });
+
     it('treats a null save response as failure and restores the previous values', async () => {
         const setAutoUpdateConfig = vi.fn(async () => ({ data: null }));
         const { wrapper } = mountUpdatePage({ setAutoUpdateConfig });
@@ -418,6 +495,43 @@ describe('UpdatingView immediate installation', () => {
             expect(setStatus).not.toHaveBeenCalled();
             wrapper.unmount();
         }
+    });
+
+    it('clears a stale error when the wait state changes and on a later wait', async () => {
+        vi.useFakeTimers();
+        let waiting = true;
+        const getUpdatingStatus = vi.fn(() => ({
+            progress: 0,
+            waitingForQuietNetwork: waiting,
+            updateablePackages: ['a'],
+            updateProgress: []
+        }));
+        const setStatus = vi.fn().mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValue({ data: { updating: true } });
+        const { wrapper } = mountUpdatingView({ getUpdatingStatus, setStatus });
+        await settle();
+        await wrapper.get('.settings-update-immediate button').trigger('click');
+        await settle();
+        expect(wrapper.find('.settings-update-immediate [role="alert"]').exists()).toBe(true);
+
+        // Wait ends: error (and action) disappear.
+        waiting = false;
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(wrapper.find('.settings-update-immediate').exists()).toBe(false);
+        expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+
+        // A later quiet-network wait starts clean without the stale error.
+        waiting = true;
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(wrapper.find('.settings-update-immediate button').exists()).toBe(true);
+        expect(wrapper.find('.settings-update-immediate [role="alert"]').exists()).toBe(false);
+        expect(wrapper.get('.settings-update-immediate button').attributes('disabled')).toBeUndefined();
+        await wrapper.get('.settings-update-immediate button').trigger('click');
+        await settle();
+        expect(setStatus).toHaveBeenCalledTimes(2);
+        wrapper.unmount();
     });
 
     it('renders the German immediate-install action', async () => {
