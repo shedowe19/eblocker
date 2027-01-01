@@ -188,6 +188,37 @@ class DiagnosticRunStoreTest {
     }
 
     @Test
+    void eventsAreAppendedTrimmedWithTtlReadBackOrderedAndOrphansPurged() {
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        Instant expiresAt = now.plusSeconds(3600);
+        store.appendEvent("run-events", "{\"seq\":1}", 2, expiresAt);
+        store.appendEvent("run-events", "{\"seq\":2}", 2, expiresAt);
+        store.appendEvent("run-events", "{\"seq\":3}", 2, expiresAt);
+
+        assertEquals(List.of("{\"seq\":2}", "{\"seq\":3}"), store.listEventJson("run-events"));
+        assertEquals(2, store.eventCount("run-events"));
+        try (Jedis jedis = pool.getResource()) {
+            long ttl = jedis.pttl("analysis:run:run-events:events");
+            assertTrue(ttl > 0 && ttl <= 3600_000L, "unexpected events ttl " + ttl);
+        }
+
+        try (Jedis jedis = pool.getResource()) {
+            jedis.rpush("analysis:run:run-orphan:events", "[]");
+            jedis.set("analysis:run:run-orphan:markers", "[]");
+            jedis.set("analysis:run:run-events:markers", "keep-with-existing-run");
+            jedis.set("unrelated:key", "keep");
+        }
+        store.save(run("run-events", DiagnosticRunState.COMPLETED, now));
+        assertEquals(2, store.purgeOrphanRunSubKeys());
+        try (Jedis jedis = pool.getResource()) {
+            assertNull(jedis.get("analysis:run:run-orphan:events"));
+            assertNull(jedis.get("analysis:run:run-orphan:markers"));
+            assertEquals("keep-with-existing-run", jedis.get("analysis:run:run-events:markers"));
+            assertEquals("keep", jedis.get("unrelated:key"));
+        }
+    }
+
+    @Test
     void reservedEventsKeyIsRemovedWithRunAndDeleteAllOnlyTouchesAnalysisKeys() {
         Instant now = Instant.now();
         DiagnosticRun run = run("run-1", DiagnosticRunState.COMPLETED, now);

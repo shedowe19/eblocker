@@ -21,21 +21,34 @@ import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.blacklist.BlockedDomainLog;
 import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.data.UserModule;
 import org.eblocker.server.common.data.parentalcontrol.Category;
+import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.service.DomainRecordingService;
 import org.eblocker.server.common.service.FilterStatisticsService;
 import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.util.UrlUtils;
 import org.eblocker.server.http.service.DeviceService;
+import org.eblocker.server.http.service.UserService;
+import org.eblocker.server.icap.filter.AbstractFilter;
+import org.eblocker.server.icap.filter.Filter;
+import org.eblocker.server.icap.filter.FilterManager;
 import org.eblocker.server.icap.filter.FilterResult;
 import org.eblocker.server.icap.transaction.Transaction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Singleton
 public class PatternBlockerUtils {
+    private static final Logger logger = LoggerFactory.getLogger(PatternBlockerUtils.class);
+
     private final DeviceService deviceService;
     private final BlockedDomainLog blockedDomainLog;
     private final FilterStatisticsService filterStatisticsService;
     private final DomainRecordingService domainRecordingService;
+    private final FilterManager filterManager;
+    private final UserService userService;
+    private final DeviceEventRecorder eventRecorder;
     private final boolean ignoreFirstParty;
 
     @Inject
@@ -43,12 +56,39 @@ public class PatternBlockerUtils {
                                DeviceService deviceService,
                                BlockedDomainLog blockedDomainLog,
                                FilterStatisticsService filterStatisticsService,
-                               DomainRecordingService domainRecordingService) {
+                               DomainRecordingService domainRecordingService,
+                               FilterManager filterManager,
+                               UserService userService,
+                               DeviceEventRecorder eventRecorder) {
         this.ignoreFirstParty = ignoreFirstParty;
         this.deviceService = deviceService;
         this.blockedDomainLog = blockedDomainLog;
         this.filterStatisticsService = filterStatisticsService;
         this.domainRecordingService = domainRecordingService;
+        this.filterManager = filterManager;
+        this.userService = userService;
+        this.eventRecorder = eventRecorder;
+    }
+
+    /** Backwards-compatible constructor without event metadata providers. */
+    public PatternBlockerUtils(boolean ignoreFirstParty,
+                               DeviceService deviceService,
+                               BlockedDomainLog blockedDomainLog,
+                               FilterStatisticsService filterStatisticsService,
+                               DomainRecordingService domainRecordingService) {
+        this(ignoreFirstParty, deviceService, blockedDomainLog, filterStatisticsService,
+                domainRecordingService, null, null, null);
+    }
+
+    /** Convenience constructor for tests that only need the event recorder hook. */
+    public PatternBlockerUtils(boolean ignoreFirstParty,
+                               DeviceService deviceService,
+                               BlockedDomainLog blockedDomainLog,
+                               FilterStatisticsService filterStatisticsService,
+                               DomainRecordingService domainRecordingService,
+                               DeviceEventRecorder eventRecorder) {
+        this(ignoreFirstParty, deviceService, blockedDomainLog, filterStatisticsService,
+                domainRecordingService, null, null, eventRecorder);
     }
 
     public void countBlockedDomain(Category category, FilterResult filterResult, Session session, Transaction transaction) {
@@ -59,11 +99,59 @@ public class PatternBlockerUtils {
             blockedDomainLog.addEntry(device.getId(), domain, category);
         }
         domainRecordingService.log(device, UrlUtils.getHostname(transaction.getUrl()), true, true);
+        recordDecision(device, domain, "blocked", filterResult, true);
     }
 
     public void countPassedDomain(Session session, Transaction transaction) {
         Device device = deviceService.getDeviceById(session.getDeviceId());
-        domainRecordingService.log(device, UrlUtils.getHostname(transaction.getUrl()), false, true);
+        String hostname = UrlUtils.getHostname(transaction.getUrl());
+        domainRecordingService.log(device, hostname, false, true);
+        recordDecision(device, hostname, "allowed", null, false);
+    }
+
+    private void recordDecision(Device device, String domain, String decision, FilterResult filterResult,
+                                boolean blocked) {
+        if (eventRecorder == null || device == null) {
+            return;
+        }
+        try {
+            Filter decider = filterResult != null ? filterResult.getDecider() : null;
+            String ruleId = decider != null ? decider.getDefinition() : null;
+            Integer listId = null;
+            String listName = null;
+            if (decider != null) {
+                if (decider instanceof AbstractFilter) {
+                    int sourceId = ((AbstractFilter) decider).getSourceId();
+                    if (sourceId >= 0) {
+                        listId = sourceId;
+                    }
+                }
+                if (filterManager != null) {
+                    listName = filterManager.getSourceName(decider);
+                }
+            }
+            Integer profileId = resolveProfileId(device);
+            eventRecorder.recordFilterDecision(device.getId(), domain, decision, "pattern", ruleId,
+                    listId, listName, profileId, null, "pattern");
+            if (blocked) {
+                eventRecorder.recordAbort(device.getId(), domain, "blocked", "pattern");
+            }
+        } catch (RuntimeException e) {
+            logger.warn("Device event recorder hook failed in pattern blocker ({})",
+                    e.getClass().getSimpleName());
+        }
+    }
+
+    private Integer resolveProfileId(Device device) {
+        if (userService == null || device == null) {
+            return null;
+        }
+        try {
+            UserModule user = userService.getUserById(device.getOperatingUser());
+            return user != null ? user.getAssociatedProfileId() : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private String getDomain(FilterResult filterResult, Transaction transaction) {

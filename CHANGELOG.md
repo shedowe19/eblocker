@@ -11,6 +11,35 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics P0.5 device event recorder backend (F2, #97/#99):** adds
+  `DeviceEventRecorder` (`common.recorder`) with immutable schema v1
+  metadata-only events (allowlisted fields only: no URL paths/queries,
+  headers, cookies, auth data, bodies, TLS contents or packet captures),
+  stages `DNS_QUERY, DNS_CNAME, DNS_ANSWER, FILTER_DECISION, CONNECT_TCP,
+  TLS_HANDSHAKE, QUIC, ABORT, TOR, PLAYBACK_MARKER, EXCEPTION, SYSTEM` and
+  availability values `measured, not_instrumented, no_data, dropped, expired,
+  privacy_disabled`. icapserver hooks in `RequestHandler` (DNS query, filter
+  decision with profile/list/target, abort), `PatternBlockerUtils` (pattern
+  filter decision with rule/list/profile, abort; aggregate counters
+  unchanged) and `TransactionHandler` (connect/tls outcome/abort metadata)
+  bind only to the active/preparing `DEVICE_ANALYSIS` run of the same device,
+  are inert without a run/pre-roll and fail open without content logging.
+  Active runs use a bounded in-memory ring (5000 events / 2 MiB defaults)
+  asynchronously persisted on a single worker to Redis
+  `analysis:run:{id}:events` (`LTRIM` + TTL synced to run `expiresAt`);
+  overflow drops oldest events and reports `dropped` counts/availability
+  marker; a 2 min/500-event pre-roll buffer merges into the run on start.
+  Markers append `PLAYBACK_MARKER` events. Implements
+  `GET /api/adminconsole/diagnostic-tools/runs/{id}/events`
+  (`afterSeq&stage&domain&limit`, strict 400 validation, ordered paging,
+  context/events/availability/nextAfterSeq/hasMore/dropped envelope, 401/403/
+  404/past-TTL semantics, route registered before static catch-all) and
+  reports `not_instrumented` markers for `DNS_CNAME`, `QUIC`,
+  `TLS_HANDSHAKE` detail, `TOR` and `EXCEPTION` per Q7. Cleanup removes
+  buffers/events on run removal/TTL/expiry/cancel/interrupt/deactivation
+  (only `analysis:*` keys) and startup purges orphan run sub-keys; no new
+  config keys (reference remains 449 keys); docs updated in
+  `docs/DEVELOPER_MODE.md` and `docs/RUNBOOK.md`; no UI/Tor/P4.2 sinks.
 - **Diagnostics/statistics/device-analysis P0 foundation completion backend
   (issues #92/#95/#98/#99):** extends the F1/F3 foundation with the P0
   backend contract and hardening. `AnalysisWindow` now accepts the nested

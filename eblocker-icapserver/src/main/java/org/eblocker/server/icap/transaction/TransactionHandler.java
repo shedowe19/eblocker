@@ -21,11 +21,15 @@ import com.google.inject.Singleton;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.recorder.TransactionRecorder;
+import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.system.FatalErrorHandler;
+import org.eblocker.server.common.util.UrlUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.net.URI;
 import java.util.List;
 
 @ChannelHandler.Sharable
@@ -37,24 +41,35 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
     private final TransactionProcessorsConfiguration configuration;
 
     private final TransactionRecorder transactionRecorder;
+    private final DeviceEventRecorder eventRecorder;
     private final FatalErrorHandler fatalErrorHandler;
 
     public TransactionHandler(
             TransactionProcessorsConfiguration configuration,
             TransactionRecorder transactionRecorder
     ) {
-        this(configuration, transactionRecorder, FatalErrorHandler.noOp());
+        this(configuration, transactionRecorder, null, FatalErrorHandler.noOp());
+    }
+
+    public TransactionHandler(
+            TransactionProcessorsConfiguration configuration,
+            TransactionRecorder transactionRecorder,
+            FatalErrorHandler fatalErrorHandler
+    ) {
+        this(configuration, transactionRecorder, null, fatalErrorHandler);
     }
 
     @Inject
     public TransactionHandler(
             TransactionProcessorsConfiguration configuration,
             TransactionRecorder transactionRecorder,
+            DeviceEventRecorder eventRecorder,
             FatalErrorHandler fatalErrorHandler
     ) {
         log.info("Creating new TransactionHandler");
         this.configuration = configuration;
         this.transactionRecorder = transactionRecorder;
+        this.eventRecorder = eventRecorder;
         this.fatalErrorHandler = fatalErrorHandler != null ? fatalErrorHandler : FatalErrorHandler.noOp();
     }
 
@@ -71,6 +86,7 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
 
         try {
             boolean outbound;
+            boolean requestTransaction = transaction.isRequest();
             if (transaction.isRequest()) {
                 log.debug("Handling REQMOD Transaction for {}", transaction.getUrl());
                 outbound = true;
@@ -86,6 +102,9 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
                 processResponse(transaction);
             }
 
+            if (requestTransaction) {
+                recordRequestOutcome(transaction);
+            }
             transactionRecorder.addTransaction(transaction, outbound);
         } catch (Error e) {
             log.error("Fatal error processing ICAP transaction for {}", transaction.getUrl(), e);
@@ -95,6 +114,7 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
             throw e;
         } catch (RuntimeException e) {
             log.error("Failed to process ICAP transaction for {}, failing open", transaction.getUrl(), e);
+            recordTransactionAbort(transaction, "exception");
             transaction.setComplete(true);
         }
 
@@ -127,6 +147,102 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
             if (!processor.process(transaction)) {
                 return;
             }
+        }
+    }
+
+    private void recordRequestOutcome(Transaction transaction) {
+        if (eventRecorder == null || transaction == null) {
+            return;
+        }
+        try {
+            Session session = transaction.getSession();
+            if (session == null || session.getDeviceId() == null) {
+                return;
+            }
+            String deviceId = session.getDeviceId();
+            if (!eventRecorder.isCapturingDevice(deviceId)) {
+                return;
+            }
+            String url = transaction.getUrl();
+            String domain = hostnameOf(url);
+            if (domain == null) {
+                return;
+            }
+            int port = portOf(url);
+            boolean https = url != null && url.regionMatches(true, 0, "https://", 0, 8);
+            boolean blocked = transaction.isResponse() && transaction.isComplete();
+            if (blocked) {
+                String reason = "blocked";
+                if (transaction.getFilterResult() != null
+                        && transaction.getFilterResult().getDecision() != null) {
+                    reason = transaction.getFilterResult().getDecision().name().toLowerCase(java.util.Locale.ROOT);
+                } else if (transaction.getDecision() != null) {
+                    reason = transaction.getDecision().name().toLowerCase(java.util.Locale.ROOT);
+                }
+                eventRecorder.recordAbort(deviceId, domain, reason, "icap");
+                return;
+            }
+            eventRecorder.recordConnectTcp(deviceId, domain, port, "tcp", "icap");
+            if (https) {
+                eventRecorder.recordTlsHandshake(deviceId, domain, port, "ok", null, "icap");
+            }
+        } catch (RuntimeException e) {
+            log.warn("Device event recorder hook failed in transaction handler ({})",
+                    e.getClass().getSimpleName());
+        }
+    }
+
+    private void recordTransactionAbort(Transaction transaction, String reason) {
+        if (eventRecorder == null || transaction == null) {
+            return;
+        }
+        try {
+            Session session = transaction.getSession();
+            if (session == null || session.getDeviceId() == null) {
+                return;
+            }
+            String deviceId = session.getDeviceId();
+            if (!eventRecorder.isCapturingDevice(deviceId)) {
+                return;
+            }
+            String domain = hostnameOf(transaction.getUrl());
+            if (domain != null) {
+                eventRecorder.recordAbort(deviceId, domain, reason, "icap");
+            }
+        } catch (RuntimeException e) {
+            log.warn("Device event recorder hook failed in transaction handler ({})",
+                    e.getClass().getSimpleName());
+        }
+    }
+
+    private static String hostnameOf(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        try {
+            String host = UrlUtils.getHostname(url);
+            return host != null && !host.isBlank() ? host : null;
+        } catch (RuntimeException e) {
+            try {
+                URI uri = URI.create(url);
+                return uri.getHost();
+            } catch (RuntimeException ignored) {
+                return null;
+            }
+        }
+    }
+
+    private static int portOf(String url) {
+        boolean https = url != null && url.regionMatches(true, 0, "https://", 0, 8);
+        int defaultPort = https ? 443 : 80;
+        if (url == null) {
+            return defaultPort;
+        }
+        try {
+            URI uri = URI.create(url);
+            return uri.getPort() > 0 ? uri.getPort() : defaultPort;
+        } catch (RuntimeException e) {
+            return defaultPort;
         }
     }
 }

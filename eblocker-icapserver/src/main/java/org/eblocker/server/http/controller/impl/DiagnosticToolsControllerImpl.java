@@ -8,6 +8,8 @@ import io.netty.buffer.ByteBuf;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import org.eblocker.server.common.diagnostics.DiagnosticActor;
 import org.eblocker.server.common.diagnostics.DiagnosticAuditResponse;
+import org.eblocker.server.common.diagnostics.DiagnosticEventQuery;
+import org.eblocker.server.common.diagnostics.DiagnosticEventsResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticMarkerRequest;
 import org.eblocker.server.common.diagnostics.DiagnosticMarkersResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticRun;
@@ -20,6 +22,8 @@ import org.eblocker.server.common.diagnostics.DiagnosticRunsResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticToolDescriptor;
 import org.eblocker.server.common.diagnostics.DiagnosticToolGating;
 import org.eblocker.server.common.diagnostics.DiagnosticToolRegistry;
+import org.eblocker.server.common.recorder.DeviceEventSanitizer;
+import org.eblocker.server.common.recorder.DeviceEventStage;
 import org.eblocker.server.http.controller.DiagnosticToolsController;
 import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.web.Request;
@@ -46,6 +50,7 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
     private static final String ERROR_INACTIVE = "adminconsole.developer.error.inactive";
     private static final Set<String> CONTEXT_PARAM_KEYS =
             Set.of("preset", "from", "to", "compare", "unit", "markerAt", "markerLabel");
+    private static final Set<String> EVENT_QUERY_KEYS = Set.of("afterSeq", "stage", "domain", "limit");
     private static final String DURATION_PARAM = "durationSeconds";
 
     private final DeveloperModeService modeService;
@@ -151,6 +156,79 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
         String label = optionalText(body, "label", DiagnosticRunService.ERROR_INVALID_MARKER);
         return runService.addMarker(request.getHeader("id"),
                 new DiagnosticMarkerRequest(at, label), resolveActor(request));
+    }
+
+    @Override
+    public DiagnosticEventsResponse getEvents(Request request, Response response) {
+        Map<String, String> query = request != null ? request.getQueryStringMap() : null;
+        long afterSeq = 0L;
+        DeviceEventStage stage = null;
+        String domain = null;
+        int limit = DiagnosticEventQuery.DEFAULT_LIMIT;
+        if (query != null) {
+            for (String key : query.keySet()) {
+                if (!EVENT_QUERY_KEYS.contains(key)) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST);
+                }
+            }
+            if (query.containsKey("afterSeq")) {
+                String raw = query.get("afterSeq");
+                if (raw == null || raw.trim().isEmpty()) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST);
+                }
+                try {
+                    afterSeq = Long.parseLong(raw.trim());
+                } catch (NumberFormatException e) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST, e);
+                }
+                if (afterSeq < 0) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST);
+                }
+            }
+            if (query.containsKey("stage")) {
+                String raw = query.get("stage");
+                if (raw == null || raw.trim().isEmpty()) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST);
+                }
+                try {
+                    stage = DeviceEventStage.valueOf(raw.trim());
+                } catch (IllegalArgumentException e) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST, e);
+                }
+            }
+            if (query.containsKey("domain")) {
+                String raw = query.get("domain");
+                if (raw == null) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST);
+                }
+                String trimmed = raw.trim();
+                if (trimmed.isEmpty() || trimmed.length() > 253
+                        || trimmed.indexOf('/') >= 0 || trimmed.indexOf('?') >= 0 || trimmed.indexOf('#') >= 0
+                        || trimmed.indexOf('@') >= 0) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST);
+                }
+                domain = DeviceEventSanitizer.normalizeDomain(trimmed);
+                if (domain == null) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST);
+                }
+            }
+            if (query.containsKey("limit")) {
+                String raw = query.get("limit");
+                if (raw == null || raw.trim().isEmpty()) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST);
+                }
+                try {
+                    limit = Integer.parseInt(raw.trim());
+                } catch (NumberFormatException e) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST, e);
+                }
+                if (limit <= 0 || limit > DiagnosticEventQuery.MAX_LIMIT) {
+                    throw new BadRequestException(ERROR_INVALID_REQUEST);
+                }
+            }
+        }
+        return runService.listEvents(request != null ? request.getHeader("id") : null,
+                new DiagnosticEventQuery(afterSeq, stage, domain, limit));
     }
 
     @Override

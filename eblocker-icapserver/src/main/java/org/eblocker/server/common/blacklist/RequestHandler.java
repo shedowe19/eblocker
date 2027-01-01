@@ -22,6 +22,7 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.IpAddress;
+import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.service.DomainRecordingService;
 import org.eblocker.server.common.service.FilterStatisticsService;
 import org.eblocker.server.http.service.DeviceService;
@@ -48,6 +49,7 @@ public class RequestHandler extends SimpleChannelInboundHandler<String> {
     private final DeviceService deviceService;
     private final FilterStatisticsService filterStatisticsService;
     private final DomainRecordingService domainRecordingService;
+    private final DeviceEventRecorder eventRecorder;
 
     private final AtomicInteger requestId = new AtomicInteger();
 
@@ -56,12 +58,23 @@ public class RequestHandler extends SimpleChannelInboundHandler<String> {
                           DomainBlockingService domainBlockingService,
                           DeviceService deviceService,
                           FilterStatisticsService filterStatisticsService,
-                          DomainRecordingService domainRecordingService) {
+                          DomainRecordingService domainRecordingService,
+                          DeviceEventRecorder eventRecorder) {
         this.domainBlockingService = domainBlockingService;
         this.blockedDomainLog = blockedDomainLog;
         this.deviceService = deviceService;
         this.filterStatisticsService = filterStatisticsService;
         this.domainRecordingService = domainRecordingService;
+        this.eventRecorder = eventRecorder;
+    }
+
+    public RequestHandler(BlockedDomainLog blockedDomainLog,
+                          DomainBlockingService domainBlockingService,
+                          DeviceService deviceService,
+                          FilterStatisticsService filterStatisticsService,
+                          DomainRecordingService domainRecordingService) {
+        this(blockedDomainLog, domainBlockingService, deviceService, filterStatisticsService,
+                domainRecordingService, null);
     }
 
     @Override
@@ -101,6 +114,7 @@ public class RequestHandler extends SimpleChannelInboundHandler<String> {
 
         DomainBlockingService.Decision decision = domainBlockingService.isBlocked(device, hostname);
         domainRecordingService.log(device, hostname, decision.isBlocked(), false);
+        recordDecisionEvents(device, decision, hostname);
 
         if (decision.isBlocked()) {
             ctx.writeAndFlush("OK message=" + toString(decision.getProfileId()) + "," + toString(decision.getListId()) + "," + decision.getDomain() + "," + device.getOperatingUser() + "," + toString(decision.getTarget()) + "\n");
@@ -115,6 +129,30 @@ public class RequestHandler extends SimpleChannelInboundHandler<String> {
         }
 
         logger.debug("id {} device {} user {} profile {} hostname {} blocked {}", id, device, device.getOperatingUser(), decision.getProfileId(), hostname, decision.isBlocked());
+    }
+
+    private void recordDecisionEvents(Device device, DomainBlockingService.Decision decision, String hostname) {
+        if (eventRecorder == null || device == null) {
+            return;
+        }
+        String domain = decision != null && decision.getDomain() != null ? decision.getDomain() : hostname;
+        try {
+            eventRecorder.recordDnsQuery(device.getId(), domain, null, "request-handler");
+            if (decision != null) {
+                String ruleId = decision.getTarget() != null && !decision.getTarget().trim().isEmpty()
+                        ? decision.getTarget() : null;
+                eventRecorder.recordFilterDecision(device.getId(), domain,
+                        decision.isBlocked() ? "blocked" : "allowed", "list", ruleId,
+                        decision.getListId(), null, decision.getProfileId(), decision.getTarget(),
+                        "request-handler");
+                if (decision.isBlocked()) {
+                    eventRecorder.recordAbort(device.getId(), domain, "blocked", "request-handler");
+                }
+            }
+        } catch (RuntimeException e) {
+            logger.warn("Device event recorder hook failed in request handler ({})",
+                    e.getClass().getSimpleName());
+        }
     }
 
     @Override

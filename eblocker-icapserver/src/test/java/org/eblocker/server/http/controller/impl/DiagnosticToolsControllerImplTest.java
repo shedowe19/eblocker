@@ -5,6 +5,8 @@ import io.netty.handler.codec.http.HttpResponseStatus;
 import org.eblocker.server.common.diagnostics.DiagnosticActor;
 import org.eblocker.server.common.diagnostics.DiagnosticAuditEntry;
 import org.eblocker.server.common.diagnostics.DiagnosticAuditResponse;
+import org.eblocker.server.common.diagnostics.DiagnosticEventQuery;
+import org.eblocker.server.common.diagnostics.DiagnosticEventsResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticMarkerRequest;
 import org.eblocker.server.common.diagnostics.DiagnosticMarkersResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticRun;
@@ -18,6 +20,8 @@ import org.eblocker.server.common.diagnostics.DiagnosticRunsResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticToolDescriptor;
 import org.eblocker.server.common.diagnostics.DiagnosticToolGating;
 import org.eblocker.server.common.diagnostics.DiagnosticToolRegistry;
+import org.eblocker.server.common.recorder.DeviceEventQueryResult;
+import org.eblocker.server.common.recorder.DeviceEventStage;
 import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
@@ -345,5 +349,54 @@ class DiagnosticToolsControllerImplTest {
         verify(runService).startRun(any(), actorCaptor.capture());
         assertEquals("admin", actorCaptor.getValue().getUser());
         assertEquals("adminconsole", actorCaptor.getValue().getSession());
+    }
+
+    @Test
+    void eventsEndpointValidatesStrictQueryAndNormalizesFilters() {
+        DiagnosticEventsResponse expected = new DiagnosticEventsResponse("run-1", null,
+                new DeviceEventQueryResult(List.of(), List.of(), null, false, 0));
+        when(runService.listEvents(eq("run-1"), any(DiagnosticEventQuery.class))).thenReturn(expected);
+
+        Request request = mock(Request.class);
+        when(request.getHeader("id")).thenReturn("run-1");
+        when(request.getQueryStringMap()).thenReturn(Map.of(
+                "afterSeq", "5", "stage", "DNS_QUERY", "domain", "Example.COM", "limit", "25"));
+        assertEquals(expected, controller.getEvents(request, new Response()));
+        ArgumentCaptor<DiagnosticEventQuery> captor = ArgumentCaptor.forClass(DiagnosticEventQuery.class);
+        verify(runService).listEvents(eq("run-1"), captor.capture());
+        assertEquals(5L, captor.getValue().getAfterSeq());
+        assertEquals(DeviceEventStage.DNS_QUERY, captor.getValue().getStage());
+        assertEquals("example.com", captor.getValue().getDomain());
+        assertEquals(25, captor.getValue().getLimit());
+
+        Request empty = mock(Request.class);
+        when(empty.getHeader("id")).thenReturn("run-1");
+        when(empty.getQueryStringMap()).thenReturn(Map.of());
+        when(runService.listEvents(eq("run-1"), any(DiagnosticEventQuery.class))).thenReturn(expected);
+        controller.getEvents(empty, new Response());
+        ArgumentCaptor<DiagnosticEventQuery> defaults = ArgumentCaptor.forClass(DiagnosticEventQuery.class);
+        verify(runService, org.mockito.Mockito.times(2)).listEvents(eq("run-1"), defaults.capture());
+        assertEquals(0L, defaults.getValue().getAfterSeq());
+        assertNull(defaults.getValue().getStage());
+        assertNull(defaults.getValue().getDomain());
+        assertEquals(DiagnosticEventQuery.DEFAULT_LIMIT, defaults.getValue().getLimit());
+
+        String[][] invalid = {
+                { "unknown", "1" },
+                { "afterSeq", "" }, { "afterSeq", "abc" }, { "afterSeq", "-1" },
+                { "stage", "" }, { "stage", "dns_query" }, { "stage", "UNKNOWN" },
+                { "domain", "" }, { "domain", "bad domain" }, { "domain", "a/b" },
+                { "domain", "https://example.com" },
+                { "limit", "" }, { "limit", "abc" }, { "limit", "0" }, { "limit", "501" }
+        };
+        for (String[] entry : invalid) {
+            Request bad = mock(Request.class);
+            when(bad.getHeader("id")).thenReturn("run-1");
+            when(bad.getQueryStringMap()).thenReturn(Map.of(entry[0], entry[1]));
+            BadRequestException exception = assertThrows(BadRequestException.class,
+                    () -> controller.getEvents(bad, new Response()), entry[0] + "=" + entry[1]);
+            assertEquals("adminconsole.diagnostics.error.invalidRequest", exception.getMessage());
+        }
+        verify(runService, org.mockito.Mockito.times(2)).listEvents(eq("run-1"), any());
     }
 }

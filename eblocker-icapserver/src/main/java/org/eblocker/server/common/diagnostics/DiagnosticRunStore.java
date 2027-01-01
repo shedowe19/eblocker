@@ -23,8 +23,9 @@ import java.util.Set;
  *
  * Keys: {@code analysis:run:{id}} (JSON, expires at run.expiresAt), index set
  * {@code analysis:runs}, marker list {@code analysis:run:{id}:markers} (capped,
- * expires with the run) and the reserved event list
- * {@code analysis:run:{id}:events} (P0.5/P4; removed with the run).
+ * expires with the run) and the bounded event list
+ * {@code analysis:run:{id}:events} (capped, expires with the run; removed with
+ * the run).
  */
 @Singleton
 public class DiagnosticRunStore {
@@ -210,6 +211,73 @@ public class DiagnosticRunStore {
 
     public static String eventsKey(String runId) {
         return KEY_PREFIX + runId + EVENTS_SUFFIX;
+    }
+
+    /**
+     * Appends a serialized event to the bounded run event list and trims it to
+     * the given retained count. The list expires with the run.
+     */
+    public void appendEvent(String runId, String json, int retainCount, Instant expiresAt) {
+        if (runId == null || runId.trim().isEmpty() || json == null) {
+            throw new IllegalArgumentException("Event append requires run id and json");
+        }
+        String key = eventsKey(runId);
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.rpush(key, json);
+            if (retainCount <= 0) {
+                jedis.del(key);
+            } else {
+                jedis.ltrim(key, -retainCount, -1);
+                if (expiresAt != null) {
+                    jedis.pexpireAt(key, expiresAt.toEpochMilli());
+                }
+            }
+        }
+    }
+
+    public List<String> listEventJson(String runId) {
+        if (runId == null || runId.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        try (Jedis jedis = jedisPool.getResource()) {
+            List<String> raw = jedis.lrange(eventsKey(runId), 0, -1);
+            return raw != null ? raw : Collections.emptyList();
+        }
+    }
+
+    public int eventCount(String runId) {
+        if (runId == null || runId.trim().isEmpty()) {
+            return 0;
+        }
+        try (Jedis jedis = jedisPool.getResource()) {
+            long count = jedis.llen(eventsKey(runId));
+            return count > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) count;
+        }
+    }
+
+    /**
+     * Deletes run sub-keys ({@code analysis:run:{id}:*}) whose run metadata key
+     * no longer exists (for example after a crash or interrupted cleanup).
+     * Only keys under the run prefix are touched.
+     */
+    public int purgeOrphanRunSubKeys() {
+        int removed = 0;
+        try (Jedis jedis = jedisPool.getResource()) {
+            Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PREFIX + "*",
+                    candidate -> candidate.startsWith(KEY_PREFIX) && candidate.indexOf(':', KEY_PREFIX.length()) >= 0);
+            for (String candidate : keys) {
+                int separator = candidate.indexOf(':', KEY_PREFIX.length());
+                if (separator < 0) {
+                    continue;
+                }
+                String base = candidate.substring(0, separator);
+                if (!jedis.exists(base)) {
+                    jedis.del(candidate);
+                    removed++;
+                }
+            }
+        }
+        return removed;
     }
 
     /**
