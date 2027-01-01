@@ -1,7 +1,9 @@
 package org.eblocker.server.http.controller.impl;
 
 import io.netty.buffer.Unpooled;
+import org.eblocker.server.common.statistics.DecisionQueryService;
 import org.eblocker.server.common.statistics.DevicesResponse;
+import org.eblocker.server.common.statistics.FirewallDecisionsResponse;
 import org.eblocker.server.common.statistics.DnsResponse;
 import org.eblocker.server.common.statistics.FirewallResponse;
 import org.eblocker.server.common.statistics.HttpsResponse;
@@ -33,14 +35,16 @@ class StatisticsControllerImplTest {
 
     private DeveloperModeService modeService;
     private StatisticsHubService hubService;
+    private DecisionQueryService decisionQueryService;
     private StatisticsControllerImpl controller;
 
     @BeforeEach
     void setUp() {
         modeService = mock(DeveloperModeService.class);
         hubService = mock(StatisticsHubService.class);
+        decisionQueryService = mock(DecisionQueryService.class);
         when(modeService.isActive()).thenReturn(true);
-        controller = new StatisticsControllerImpl(modeService, hubService);
+        controller = new StatisticsControllerImpl(modeService, hubService, decisionQueryService);
     }
 
     @Test
@@ -63,7 +67,11 @@ class StatisticsControllerImplTest {
                 assertThrows(ForbiddenException.class, () -> controller.getVpnTor(request, response)).getMessage());
         assertEquals("adminconsole.developer.error.inactive",
                 assertThrows(ForbiddenException.class, () -> controller.getSystem(request, response)).getMessage());
+        assertEquals("adminconsole.developer.error.inactive",
+                assertThrows(ForbiddenException.class,
+                        () -> controller.getFirewallDecisions(request, response)).getMessage());
         verifyNoInteractions(hubService);
+        verifyNoInteractions(decisionQueryService);
     }
 
     @Test
@@ -110,6 +118,39 @@ class StatisticsControllerImplTest {
                 () -> controller.getOverview(bad, new Response()));
         assertEquals("adminconsole.statistics.error.invalidRequest", exception.getMessage());
         verify(hubService, never()).getOverview(any());
+    }
+
+    @Test
+    void firewallDecisionsDelegatesWithStrictDecisionQueryAndNoStore() {
+        Request request = request("/api/adminconsole/developer/statistics/firewall/decisions"
+                + "?preset=1h&deviceId=device-1&view=partial&target=example.com&layer=DNS"
+                + "&decision=blocked&limit=25&cursor=abc");
+        Response response = new Response();
+        FirewallDecisionsResponse expected = new FirewallDecisionsResponse();
+        when(decisionQueryService.query(any())).thenReturn(expected);
+
+        FirewallDecisionsResponse actual = controller.getFirewallDecisions(request, response);
+
+        assertSame(expected, actual);
+        verify(decisionQueryService).query(Map.of(
+                "preset", "1h", "deviceId", "device-1", "view", "partial",
+                "target", "example.com", "layer", "DNS", "decision", "blocked",
+                "limit", "25", "cursor", "abc"));
+        assertEquals("no-store", response.getHeader("Cache-Control"));
+        verifyNoInteractions(hubService);
+    }
+
+    @Test
+    void firewallDecisionsRejectsUnknownOrDuplicateQueryBeforeService() {
+        BadRequestException unknown = assertThrows(BadRequestException.class, () ->
+                controller.getFirewallDecisions(request("/api/adminconsole/developer/statistics/firewall/decisions?preset=1h&extra=1"),
+                        new Response()));
+        assertEquals("adminconsole.statistics.error.invalidRequest", unknown.getMessage());
+        BadRequestException duplicate = assertThrows(BadRequestException.class, () ->
+                controller.getFirewallDecisions(request("/api/adminconsole/developer/statistics/firewall/decisions?preset=1h&preset=6h"),
+                        new Response()));
+        assertEquals("adminconsole.statistics.error.invalidRequest", duplicate.getMessage());
+        verifyNoInteractions(decisionQueryService);
     }
 
     private static Request request(String path) {

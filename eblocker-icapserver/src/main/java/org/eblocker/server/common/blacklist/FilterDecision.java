@@ -24,11 +24,25 @@ public class FilterDecision<T> {
     private final boolean blocked;
     @Nullable
     private final DomainFilter<?> filter;
+    @Nullable
+    private final String ruleType;
+    @Nullable
+    private final String ruleId;
+    @Nullable
+    private final String ruleScope;
 
     public FilterDecision(T domain, boolean blocked, @Nullable DomainFilter<?> filter) {
+        this(domain, blocked, filter, null, null, null);
+    }
+
+    public FilterDecision(T domain, boolean blocked, @Nullable DomainFilter<?> filter,
+                          @Nullable String ruleType, @Nullable String ruleId, @Nullable String ruleScope) {
         this.domain = domain;
         this.blocked = blocked;
         this.filter = filter;
+        this.ruleType = ruleType;
+        this.ruleId = ruleId;
+        this.ruleScope = ruleScope;
     }
 
     public T getDomain() {
@@ -42,6 +56,21 @@ public class FilterDecision<T> {
     @Nullable
     public DomainFilter<?> getFilter() {
         return filter;
+    }
+
+    @Nullable
+    public String getRuleType() {
+        return ruleType;
+    }
+
+    @Nullable
+    public String getRuleId() {
+        return ruleId;
+    }
+
+    @Nullable
+    public String getRuleScope() {
+        return ruleScope;
     }
 }
 

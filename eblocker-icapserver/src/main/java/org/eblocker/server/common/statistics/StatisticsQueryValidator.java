@@ -23,11 +23,22 @@ public final class StatisticsQueryValidator {
     public static final String ERROR_REQUEST_TOO_LARGE = "adminconsole.statistics.error.requestTooLarge";
     public static final int MAX_QUERY_BYTES = 64 * 1024;
     public static final Set<String> ALLOWED_KEYS = Set.of("preset", "from", "to", "compare", "unit", "deviceId");
+    public static final Set<String> DECISION_QUERY_KEYS = Set.of(
+            "preset", "from", "to", "deviceId", "view", "target", "layer", "decision", "cursor", "limit");
+    public static final Set<String> DEVICE_DECISION_QUERY_KEYS = Set.of(
+            "preset", "from", "to", "view", "target", "layer", "decision", "cursor", "limit");
 
     private StatisticsQueryValidator() {
     }
 
     public static Map<String, String> validate(Request request) {
+        return validate(request, ALLOWED_KEYS);
+    }
+
+    public static Map<String, String> validate(Request request, Set<String> allowedKeys) {
+        if (allowedKeys == null || allowedKeys.isEmpty()) {
+            throw new BadRequestException(ERROR_INVALID_REQUEST);
+        }
         if (request == null) {
             throw new BadRequestException(ERROR_INVALID_REQUEST);
         }
@@ -40,7 +51,7 @@ public final class StatisticsQueryValidator {
             if (rawQuery.length() > MAX_QUERY_BYTES) {
                 throw new ServiceException(HttpResponseStatus.REQUEST_ENTITY_TOO_LARGE, ERROR_REQUEST_TOO_LARGE);
             }
-            return parseRawQuery(rawQuery);
+            return parseRawQuery(rawQuery, allowedKeys);
         }
         // Controller unit tests may mock the parsed query map without a raw URI.
         Map<String, String> parsed = request.getQueryStringMap();
@@ -50,7 +61,7 @@ public final class StatisticsQueryValidator {
         LinkedHashMap<String, String> result = new LinkedHashMap<>();
         for (Map.Entry<String, String> entry : parsed.entrySet()) {
             String key = entry.getKey();
-            if (key == null || !ALLOWED_KEYS.contains(key)) {
+            if (key == null || !allowedKeys.contains(key)) {
                 throw new BadRequestException(ERROR_INVALID_REQUEST);
             }
             String value = entry.getValue();
@@ -61,6 +72,10 @@ public final class StatisticsQueryValidator {
     }
 
     static Map<String, String> parseRawQuery(String rawQuery) {
+        return parseRawQuery(rawQuery, ALLOWED_KEYS);
+    }
+
+    static Map<String, String> parseRawQuery(String rawQuery, Set<String> allowedKeys) {
         LinkedHashMap<String, String> result = new LinkedHashMap<>();
         if (rawQuery == null || rawQuery.isEmpty()) {
             return result;
@@ -75,7 +90,7 @@ public final class StatisticsQueryValidator {
             String rawValue = equals >= 0 ? pair.substring(equals + 1) : "";
             String name = decode(rawName);
             String value = decode(rawValue);
-            if (name.isEmpty() || !ALLOWED_KEYS.contains(name)) {
+            if (name.isEmpty() || !allowedKeys.contains(name)) {
                 throw new BadRequestException(ERROR_INVALID_REQUEST);
             }
             if (result.containsKey(name)) {

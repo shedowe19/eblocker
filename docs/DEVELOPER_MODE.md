@@ -676,12 +676,12 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   returned; marker labels remain in marker metadata/run response only.
 * **#97 PF drill-down interface:** `FILTER_DECISION` events carry `decision`
   (`blocked`/`allowed`), `domain`, `rule {type, ruleId, listId, listName,
-  profileId}`, `source` and timestamps; #97 UI (P1/P2) can query
+  profileId}`, `source` and timestamps; run-scoped events remain queryable via
   `GET /runs/{id}/events?stage=FILTER_DECISION&domain=…` (paged via `afterSeq`)
-  to show time/target/decision/list/rule and link to rule/list views (ids are
-  authoritative; list names may be absent if no longer present). Existing
-  aggregate counters (`DomainRecordingService`/`FilterStatisticsService`) are
-  unchanged.
+  for the #99 timeline. The always-on, non-run-scoped decision store and
+  breakdown API for statistics/device details are described in P1.6 below.
+  Existing aggregate counters (`DomainRecordingService`/
+  `FilterStatisticsService`) are unchanged.
 * **Cleanup/retention:** in-memory rings/finished counters and queued
   persistence are released on run end/cancel/expire/interrupt/removal and
   Developer Mode deactivation; persisted event lists remain readable until run
@@ -694,7 +694,8 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   `GET /runs/{id}/comparison`, `POST /runs/{id}/exceptions`,
   `DELETE /runs/{id}/exceptions/{exceptionId}`, statistics hub UI/endpoints
   (backend implemented below; Vue hub shell remaining), device-analysis
-  timeline/exception UI (#99), #97 UI drill-down and #96 DNS comparison.
+  timeline/exception UI (#99), #97 UI drill-down (backend P1.6 below; UI in
+  PR2/PR3) and #96 DNS comparison.
   The P4.1 preparing phase/pre-roll buffer and P4.2 TLS-forwarder/QUIC-proxy
   event sinks are implemented (see the P4/P4.2 sections below). The P1 statistics hub backend endpoints are implemented as
   described below; P2 Doctor active tools (real execution/state backing for
@@ -704,6 +705,115 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   alias) is implemented in the P3 section below; `DEVICE_ANALYSIS` (#99)
   is implemented in the P4 section below. The Vue hub shell, Doctor Tor UI
   and #96/#97 extensions follow.
+
+### P1.6 personal-firewall decision breakdown backend (issue #97, PR1)
+
+Additive backend slice for "Personal Firewall · Teilweise blockierte
+Verbindungen aufschlüsseln" (no UI in PR1; no new config keys —
+`docs/configuration-reference.md` stays at 457 keys). Legacy
+`domains`/`topDomains`/`windowDomains` aggregates and the legacy
+full-recording `partiallyBlocked` counter are untouched.
+
+* **Decision recorder:** new always-on, bounded, metadata-only
+  `FilterDecisionRecorder` (`common.recorder`) stores one
+  `FilterDecisionEvent` (schema v1) per enforcement check for devices with
+  `domainRecordingEnabled` (gate re-checked at hook sites). Recording is
+  asynchronous (bounded queue default 1024, coalesced batches ≤50), fail-open
+  and never changes a filter decision. It is independent of Developer Mode
+  and diagnostic runs; keys use their own `pf:decisions:*` prefix and are
+  never under `analysis:*`.
+* **Event schema/allowlist:** `{v,seq,ts,deviceId,target,layer,source,
+  decision,rule,ruleScope}` only: normalized hostname target (≤253 chars,
+  no URL path/query), per-device monotonic `seq`, ms UTC timestamp,
+  `layer` ∈ `DNS|ACL|PATTERN|TLS|QUIC`, `decision` ∈ `allowed|blocked`,
+  `rule` = #99 `DeviceEventRule` `{type,ruleId,listId,listName,profileId}`
+  (types `list|pattern|central|exception|whitelist|https_exception|none`),
+  optional `ruleScope` `DEVICE|USER`. Forbidden: paths, queries, headers,
+  cookies, bodies, client IPs, DNS answers, TLS payload/keys, packet data.
+  Values are sanitized/bounded on construction; invalid or oversized
+  mandatory fields are rejected at the schema boundary. Allowed decisions
+  without an instrumented allow source store `rule.type="none"` ("Keine
+  Sperrregel ausgelöst") — never a fabricated list. `DeviceEventRule` is
+  shared with #99; #99 run-scoped events and storage remain unchanged.
+* **Provenance hooks:** `RequestHandler` records layers `DNS` (helper proto
+  `dns`) and `ACL` (http/HTTPS/SNI helper), list id and `ruleId=null`
+  (the redirect/access-denied IP is no longer used as a rule id);
+  `PatternBlockerUtils` records blocked pattern rule/list/name and passed
+  `type="none"`; `DomainBlockingService.Decision` carries typed provenance
+  for temporary exceptions (`type="exception"`, exception id) and central
+  rule override/ALLOW (`type="central"`, rule domain, scope `DEVICE|USER`).
+  Local whitelist/pattern-exception allow attribution remains honestly
+  `none` in v1 (residual). TLS/QUIC connection sinks remain PR3; DNS/ACL/
+  PATTERN are covered in v1.
+* **Storage/retention:** per-device Redis list `pf:decisions:{deviceId}`
+  (newest first), metadata `pf:decisions:{deviceId}:meta`
+  (`epoch,dropped,bytes,count,lastSeq,firstEventAt`), lazy index set
+  `pf:decisions:index`. Defaults 5,000 events and ~2 MiB per device
+  (tests/ops can inject bounds), retention from existing
+  `domainRecorder.binLifetimeInSeconds` (default 24 h), TTL refreshed on
+  writes. Overflow/cap trims oldest first and increments visible `dropped`;
+  queue overflow/oversized events/failed writes are fail-open and accounted;
+  an in-memory latest ring (≤200 events, bounded by count/bytes) is merged
+  with Redis without duplicates by `seq`. A per-device epoch guards stale
+  queued writes after cleanup. Device deletion purges that device's keys via
+  `DeviceService` delete listener; Developer Mode deactivation deletes only
+  `analysis:*` and leaves decisions intact; dashboard view reset (#109/#111)
+  never touches decisions; factory reset wipes Redis (`/var/lib/redis/*`).
+  No backfill: `decisionStart` is earliest retained event / recorder
+  ingestion start.
+* **Query/classification (`DecisionQueryService`):** window resolved with
+  the shared `AnalysisWindow` and clamped to retention and `decisionStart`;
+  bounded scan (default 20,000 events per request, `scanTruncated` marker);
+  target/layer/decision/device filters, `view=all|partial|blocked|allowed`,
+  cursor pagination by `(ts, deviceId, seq)` (default limit 50, max 200,
+  stable under new inserts). Classification is window+scope-scoped:
+  `partiallyBlocked` = `mixedTime` (same `(device,target,layer)` has both
+  decisions) or `mixedDevices` (all-devices view: some devices effectively
+  blocked, others allowed); allowed `DNS`/`ACL` plus blocked
+  `PATTERN`/`TLS`/`QUIC` is `stageMix` and the target stays `blocked`, not
+  partial. Summary counts checks/attempts (layers can exceed browser
+  requests), allowed, blocked, targets, partial/stageMix targets, and never
+  blends legacy counters. `coverage` includes `decisionStart`,
+  `recordingEnabled`, `truncated`, `dropped`, source `pf.decisions`
+  (`measured|partial|missing` with `no_data|recording_disabled|
+  retention_truncated|scan_truncated|source_unavailable|dropped_events`),
+  and per-layer coverage (TLS/QUIC marked `not_instrumented` with
+  `missing` in v1). Rule resolution is read-time current state via shared
+  `RuleReferenceResolver` (extracted from #99 `resolveRule`; adds
+  central/exception/HTTPS exception cases and `not_verifiable_indexed`);
+  `ruleState` ∈ `active|list_disabled|list_not_loaded|list_removed|
+  rule_removed|not_verifiable|not_verifiable_indexed|no_rule|lookup_failed`.
+  `jump` is a descriptor only (`filterList|centralRule|httpsException|
+  deviceAnalysis|none`), never a URL; there is no write endpoint and no
+  direct central-list bypass.
+* **Endpoints (read-only, `Cache-Control: no-store`):**
+  * `GET /api/adminconsole/developer/statistics/firewall/decisions`
+    (admin-console JWT + active Developer Mode via `requireActive()` → 403
+    `adminconsole.developer.error.inactive`; route
+    `adminconsole.statistics.firewallDecisions.route`, before static
+    catch-all). Query keys: `preset|from|to` (F1 context validation),
+    `deviceId` optional/`all`, `view`, `target` (exact normalized),
+    `layer`, `decision`, `cursor`, `limit` (1–200, default 50).
+  * `GET /api/adminconsole/device-recorder/{deviceId}/decisions`
+    (admin-console JWT only, no Developer Mode; route
+    `adminconsole.deviceRecorder.decisions.route`). `deviceId` path-only
+    (query `deviceId` rejected); unknown device 404; `preset` default `1h`;
+    same filters/pagination; recording off returns honest
+    `recordingEnabled:false` with `recording_disabled` source state while
+    prior retained events stay readable until TTL.
+  * Strict query allowlists reuse `StatisticsQueryValidator` semantics
+    (unknown/duplicate/control chars/malformed percent escapes → 400
+    `adminconsole.statistics.error.invalidRequest`; >64 KiB → 413
+    `adminconsole.statistics.error.requestTooLarge`; F1 context/device
+    errors `adminconsole.diagnostics.error.*`). Error messages/logs never
+    echo raw domains/queries. Response fields are documented in evidence
+    `impl-pf-decisions-97/api-contract.md`.
+* **Residuals:** UI (PR2/PR3), rule deep-link pages and scope-confirmed
+  central-list handoff (existing Rules-tab prefill/preview flow, PR3),
+  TLS/QUIC P4.2 sink rows, local whitelist allow provenance, exact rule
+  verification for indexed pattern lists (`not_verifiable_indexed`), and
+  historical rule snapshots (resolution is current-state) remain out of
+  PR1.
 
 ### P2 Doctor active tools backend (issue #98)
 
@@ -1672,8 +1782,10 @@ the unchanged legacy `dns_cache_stats` hash:
   `missing`/`no_data`, recorder failure → `missing`/`source_unavailable`
   (or `partial` if other devices still contributed). Legacy `domains`/
   `topDomains` stay the full-recording snapshot (`partial`/
-  `no_time_resolution`); per-request PF time resolution remains deferred to
-  #97. Source id `domain.recorder.window`.
+  `no_time_resolution`); per-request PF time resolution is provided
+  separately by the always-on #97 filter decision recorder/API (P1.6 below),
+  while these legacy aggregate blocks remain unchanged. Source id
+  `domain.recorder.window`.
 * **HTTPS windowed failure series:** the HTTPS response populates the
   envelope `series` with `https.failures` (unit `count`, effective bucket
   grid/`resolutionSeconds` ≤240 points clipped to the window and comparison

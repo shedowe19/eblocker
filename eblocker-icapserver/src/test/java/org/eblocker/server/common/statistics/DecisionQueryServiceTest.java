@@ -1,0 +1,633 @@
+package org.eblocker.server.common.statistics;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import org.eblocker.server.common.TestRedisServer;
+import org.eblocker.server.common.analysis.AnalysisWindow;
+import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.diagnostics.RuleReferenceResolver;
+import org.eblocker.server.common.recorder.DeviceEventRule;
+import org.eblocker.server.common.recorder.FilterDecisionEvent;
+import org.eblocker.server.common.recorder.FilterDecisionRecorder;
+import org.eblocker.server.common.recorder.FilterDecisionStore;
+import org.eblocker.server.http.service.DeviceService;
+import org.eblocker.server.http.web.exception.BadRequestException;
+import org.eblocker.server.http.web.exception.NotFoundException;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import redis.clients.jedis.Jedis;
+import redis.clients.jedis.JedisPool;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class DecisionQueryServiceTest {
+
+    private static final String DEVICE_A = "device:aaaaaaaaaaaa";
+    private static final String DEVICE_B = "device:bbbbbbbbbbbb";
+    private static final String DEVICE_C = "device:cccccccccccc";
+    private static final Instant NOW = Instant.parse("2030-01-01T10:00:00Z");
+    private static final long RETENTION = 86400L;
+
+    private static TestRedisServer redisServer;
+    private static JedisPool pool;
+
+    private ObjectMapper mapper;
+    private MutableClock clock;
+    private Map<String, Device> devices;
+    private DeviceService deviceService;
+    private AnalysisWindow analysisWindow;
+    private FilterDecisionStore store;
+    private ExecutorService executor;
+    private FilterDecisionRecorder recorder;
+    private RuleReferenceResolver resolver;
+    private DecisionQueryService service;
+
+    @BeforeAll
+    static void startRedis() {
+        redisServer = new TestRedisServer();
+        redisServer.start();
+        pool = redisServer.getPool();
+    }
+
+    @AfterAll
+    static void stopRedis() {
+        pool.close();
+        redisServer.stop();
+    }
+
+    @BeforeEach
+    void setUp() {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.flushAll();
+        }
+        mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        clock = new MutableClock(NOW);
+        devices = new LinkedHashMap<>();
+        devices.put(DEVICE_A, device(DEVICE_A, "Living Room", true));
+        devices.put(DEVICE_B, device(DEVICE_B, "Kitchen", true));
+        devices.put(DEVICE_C, device(DEVICE_C, "Disabled", false));
+        deviceService = mock(DeviceService.class);
+        when(deviceService.getDeviceById(any())).thenAnswer(inv -> devices.get(inv.getArgument(0)));
+        when(deviceService.getDevices(false)).thenAnswer(inv -> new ArrayList<>(devices.values()));
+        analysisWindow = new AnalysisWindow(clock, () -> ZoneId.of("Europe/Berlin"),
+                now -> now.minus(Duration.ofDays(7)),
+                () -> NOW.minus(Duration.ofDays(3)),
+                devices::containsKey);
+        store = new FilterDecisionStore(pool, mapper, RETENTION);
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "decision-query-test");
+            t.setDaemon(true);
+            return t;
+        });
+        recorder = new FilterDecisionRecorder(store, mapper, clock, executor,
+                5000, 2097152L, 256, 200, RETENTION);
+        resolver = mock(RuleReferenceResolver.class);
+        when(resolver.resolve(any())).thenAnswer(inv -> {
+            DeviceEventRule rule = inv.getArgument(0);
+            if (rule == null) {
+                return null;
+            }
+            String type = rule.getType() != null ? rule.getType() : "none";
+            if ("none".equals(type)) {
+                return new RuleReferenceResolver.RuleResolution("none", null, null, rule.getProfileId(),
+                        null, null, null, null, null, null, "no_rule", false, null);
+            }
+            if ("list".equals(type)) {
+                return new RuleReferenceResolver.RuleResolution("list", null, rule.getListId(), rule.getProfileId(),
+                        rule.getListName(), "domainBlacklistService", true, true, true, null,
+                        "not_verifiable", false, null);
+            }
+            return new RuleReferenceResolver.RuleResolution(type, rule.getRuleId(), rule.getListId(),
+                    rule.getProfileId(), rule.getListName(), "filterManager", true, true, true, true,
+                    "verified_present", false, null);
+        });
+        service = new DecisionQueryService(clock, analysisWindow, deviceService, recorder, resolver,
+                RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (recorder != null) {
+            recorder.shutdown();
+        }
+        if (executor != null) {
+            executor.shutdownNow();
+        }
+        try (Jedis jedis = pool.getResource()) {
+            jedis.flushAll();
+        }
+    }
+
+    private static Device device(String id, String name, boolean recording) {
+        Device device = new Device();
+        device.setId(id);
+        device.setName(name);
+        device.setDomainRecordingEnabled(recording);
+        return device;
+    }
+
+    private void recordAt(Instant ts, String deviceId, String target, String layer, String decision,
+                          DeviceEventRule rule, String scope) {
+        clock.setInstant(ts);
+        recorder.recordDecision(deviceId, target, layer, decision, rule, scope, "test");
+        clock.setInstant(NOW);
+    }
+
+    private void recordAt(Instant ts, String deviceId, String target, String layer, String decision) {
+        recordAt(ts, deviceId, target, layer, decision, nullRule(), null);
+    }
+
+    private static DeviceEventRule nullRule() {
+        return new DeviceEventRule("none", null, null, null, null);
+    }
+
+    private static DeviceEventRule listRule(Integer listId) {
+        return new DeviceEventRule("list", null, listId, "Stored list name", 2);
+    }
+
+    @Test
+    void classifiesMixedTimeAsPartialAndStageMixAsBlocked() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(30));
+        recordAt(t0.plusSeconds(1), DEVICE_A, "mix.example", "DNS", "blocked", listRule(7), null);
+        recordAt(t0.plusSeconds(2), DEVICE_A, "mix.example", "DNS", "allowed", listRule(7), null);
+        recordAt(t0.plusSeconds(3), DEVICE_A, "stage.example", "ACL", "allowed", nullRule(), null);
+        recordAt(t0.plusSeconds(4), DEVICE_A, "stage.example", "PATTERN", "blocked",
+                new DeviceEventRule("pattern", "||stage.example^", 9, "Patterns", 3), null);
+        recordAt(t0.plusSeconds(5), DEVICE_A, "allow.example", "ACL", "allowed", nullRule(), null);
+        assertTrue(recorder.flush());
+
+        FirewallDecisionsResponse all = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A));
+        assertEquals(5, all.summary.attempts);
+        assertEquals(3, all.summary.allowed);
+        assertEquals(2, all.summary.blocked);
+        assertEquals(3, all.summary.targets);
+        assertEquals(1, all.summary.partialTargets);
+        assertEquals(1, all.summary.stageMixTargets);
+        assertFalse(all.summary.scanTruncated);
+        assertEquals("measured", all.coverage.sources.get(0).getStatus());
+        assertTrue(all.coverage.recordingEnabled);
+        assertEquals(DEVICE_A, all.context.deviceId);
+        assertEquals("Europe/Berlin", all.context.timezone);
+        assertEquals(NOW.minusSeconds(RETENTION), all.context.retentionStart);
+
+        Map<String, FirewallDecisionsResponse.Item> byTarget = all.items.stream()
+                .collect(Collectors.toMap(i -> i.target + "|" + i.layer + "|" + i.decision, i -> i));
+        FirewallDecisionsResponse.Item mixBlocked = byTarget.get("mix.example|DNS|blocked");
+        assertEquals("partiallyBlocked", mixBlocked.targetClass);
+        assertEquals(List.of("mixedTime"), mixBlocked.partialReasons);
+        assertFalse(mixBlocked.stageMix);
+        FirewallDecisionsResponse.Item stageAllowed = byTarget.get("stage.example|ACL|allowed");
+        assertEquals("blocked", stageAllowed.targetClass);
+        assertTrue(stageAllowed.partialReasons.isEmpty());
+        assertTrue(stageAllowed.stageMix);
+        FirewallDecisionsResponse.Item stageBlocked = byTarget.get("stage.example|PATTERN|blocked");
+        assertEquals("blocked", stageBlocked.targetClass);
+        assertTrue(stageBlocked.stageMix);
+        assertEquals("active", stageBlocked.ruleState);
+
+        // view=partial returns only events of target mix.example
+        FirewallDecisionsResponse partial = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A,
+                "view", "partial"));
+        assertEquals(2, partial.items.size());
+        assertTrue(partial.items.stream().allMatch(i -> "mix.example".equals(i.target)));
+        assertEquals(5, partial.summary.attempts); // summary stays window-scoped
+        FirewallDecisionsResponse blocked = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A,
+                "view", "blocked"));
+        assertEquals(2, blocked.items.size());
+        assertTrue(blocked.items.stream().allMatch(i -> "stage.example".equals(i.target)));
+        FirewallDecisionsResponse allowed = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A,
+                "view", "allowed"));
+        assertEquals(1, allowed.items.size());
+        assertEquals("allow.example", allowed.items.get(0).target);
+
+        FirewallDecisionsResponse filtered = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A,
+                "target", "STAGE.Example", "layer", "pattern", "decision", "blocked"));
+        assertEquals(1, filtered.items.size());
+        assertEquals("stage.example", filtered.items.get(0).target);
+        assertEquals("PATTERN", filtered.items.get(0).layer);
+    }
+
+    @Test
+    void mixedDevicesOnlyClassifiesPartialInAllDevicesView() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(10));
+        recordAt(t0, DEVICE_A, "cross.example", "DNS", "blocked", listRule(7), null);
+        recordAt(t0, DEVICE_B, "cross.example", "DNS", "allowed", nullRule(), null);
+        assertTrue(recorder.flush());
+
+        FirewallDecisionsResponse all = service.query(Map.of("preset", "1h"));
+        assertEquals(1, all.summary.partialTargets);
+        assertEquals("partiallyBlocked", all.items.get(0).targetClass);
+        assertEquals(List.of("mixedDevices"), all.items.get(0).partialReasons);
+        assertFalse(all.items.get(0).stageMix);
+        // All-device merge order for equal ts: device id ascending.
+        assertEquals(List.of(DEVICE_A, DEVICE_B),
+                all.items.stream().map(i -> i.device.id).collect(Collectors.toList()));
+        FirewallDecisionsResponse partial = service.query(Map.of("preset", "1h", "view", "partial"));
+        assertEquals(2, partial.items.size());
+
+        FirewallDecisionsResponse singleA = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A));
+        assertEquals(1, singleA.items.size());
+        assertEquals("blocked", singleA.items.get(0).targetClass);
+        assertTrue(singleA.items.get(0).partialReasons.isEmpty());
+        FirewallDecisionsResponse singleB = service.query(Map.of("preset", "1h", "deviceId", DEVICE_B));
+        assertEquals("allowed", singleB.items.get(0).targetClass);
+        assertFalse(singleB.items.get(0).partialReasons.contains("mixedDevices"));
+    }
+
+    @Test
+    void mergeOrderAcrossDevicesSortsByTimeDescendingThenDeviceThenSequenceDescending() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(20));
+        recordAt(t0, DEVICE_B, "b1.example", "DNS", "blocked");
+        recordAt(t0.plusSeconds(5), DEVICE_A, "a1.example", "DNS", "blocked");
+        recordAt(t0, DEVICE_A, "a2.example", "DNS", "allowed");
+        recordAt(t0, DEVICE_A, "a3.example", "DNS", "blocked");
+        assertTrue(recorder.flush());
+        FirewallDecisionsResponse response = service.query(Map.of("preset", "1h"));
+        assertEquals(List.of("a1.example", "a3.example", "a2.example", "b1.example"),
+                response.items.stream().map(i -> i.target).collect(Collectors.toList()));
+    }
+
+    @Test
+    void clampsWindowToRetentionAndDecisionStartAndReturnsHonestCoverage() {
+        Instant t0 = NOW.minus(Duration.ofHours(2));
+        recordAt(t0, DEVICE_A, "old.example", "DNS", "blocked");
+        assertTrue(recorder.flush());
+
+        FirewallDecisionsResponse sevenDays = service.query(Map.of("preset", "7d", "deviceId", DEVICE_A));
+        assertEquals(t0, sevenDays.context.from);
+        assertEquals(NOW.minusSeconds(RETENTION), sevenDays.context.retentionStart);
+        assertEquals(NOW, sevenDays.context.to);
+        assertEquals(t0, sevenDays.coverage.decisionStart);
+        assertEquals("partial", sevenDays.coverage.sources.get(0).getStatus());
+        assertEquals("retention_truncated", sevenDays.coverage.sources.get(0).getReason());
+        assertEquals(1, sevenDays.items.size());
+
+        FirewallDecisionsResponse fullyOld = service.query(Map.of(
+                "from", NOW.minus(Duration.ofHours(48)).toString(),
+                "to", NOW.minus(Duration.ofHours(25)).toString(),
+                "deviceId", DEVICE_A));
+        assertTrue(fullyOld.items.isEmpty());
+        assertEquals("missing", fullyOld.coverage.sources.get(0).getStatus());
+        assertEquals("retention_truncated", fullyOld.coverage.sources.get(0).getReason());
+
+        FirewallDecisionsResponse clampedToStart = service.query(Map.of(
+                "from", NOW.minus(Duration.ofHours(5)).toString(),
+                "to", NOW.toString(),
+                "deviceId", DEVICE_A));
+        assertEquals(t0, clampedToStart.context.from);
+        assertEquals(1, clampedToStart.items.size());
+    }
+
+    @Test
+    void paginationCursorIsStableAcrossNewInsertsAndValidatesInputs() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(30));
+        for (int i = 0; i < 5; i++) {
+            recordAt(t0.plusSeconds(i), DEVICE_A, "p" + i + ".example", "DNS",
+                    i % 2 == 0 ? "blocked" : "allowed");
+        }
+        assertTrue(recorder.flush());
+
+        FirewallDecisionsResponse page1 = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A, "limit", "2"));
+        assertEquals(2, page1.items.size());
+        assertTrue(page1.page.hasMore);
+        assertNotNull(page1.page.nextCursor);
+        assertEquals(5, page1.page.scanned);
+
+        // Insert a newer event; cursor pagination stays stable for older pages.
+        recordAt(NOW.minus(Duration.ofMinutes(1)), DEVICE_A, "new.example", "DNS", "blocked");
+        FirewallDecisionsResponse page2 = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A,
+                "limit", "2", "cursor", page1.page.nextCursor));
+        assertEquals(2, page2.items.size());
+        assertNull(page2.items.stream().filter(i -> "new.example".equals(i.target)).findAny().orElse(null));
+        assertTrue(page2.page.hasMore);
+        FirewallDecisionsResponse page3 = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A,
+                "limit", "2", "cursor", page2.page.nextCursor));
+        assertEquals(1, page3.items.size());
+        assertFalse(page3.page.hasMore);
+        assertNull(page3.page.nextCursor);
+        List<String> seen = new ArrayList<>();
+        page1.items.forEach(i -> seen.add(i.id));
+        page2.items.forEach(i -> seen.add(i.id));
+        page3.items.forEach(i -> seen.add(i.id));
+        assertEquals(5, seen.size());
+        assertEquals(5, seen.stream().distinct().count());
+
+        assertThrows(BadRequestException.class, () -> service.query(Map.of("preset", "1h", "limit", "0")));
+        assertThrows(BadRequestException.class, () -> service.query(Map.of("preset", "1h", "limit", "201")));
+        assertThrows(BadRequestException.class, () -> service.query(Map.of("preset", "1h", "limit", "abc")));
+        assertThrows(BadRequestException.class, () -> service.query(Map.of("preset", "1h", "cursor", "not-a-cursor")));
+        assertThrows(BadRequestException.class, () -> service.query(Map.of("preset", "1h", "view", "bogus")));
+        assertThrows(BadRequestException.class, () -> service.query(Map.of("preset", "1h", "layer", "bogus")));
+        assertThrows(BadRequestException.class, () -> service.query(Map.of("preset", "1h", "decision", "failed")));
+        assertThrows(BadRequestException.class, () -> service.query(Map.of("preset", "1h", "target", "a.example/path")));
+        assertThrows(BadRequestException.class, () -> service.query(Map.of("preset", "1h", "extra", "1")));
+    }
+
+    @Test
+    void scanTruncatedAndDroppedEventsAreVisibleInSummaryAndSource() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(30));
+        for (int i = 0; i < 5; i++) {
+            recordAt(t0.plusSeconds(i), DEVICE_A, "s" + i + ".example", "DNS", "blocked");
+        }
+        assertTrue(recorder.flush());
+        DecisionQueryService bounded = new DecisionQueryService(clock, analysisWindow, deviceService,
+                recorder, resolver, RETENTION, 3);
+        FirewallDecisionsResponse truncated = bounded.query(Map.of("preset", "1h", "deviceId", DEVICE_A));
+        assertEquals(3, truncated.summary.attempts);
+        assertTrue(truncated.summary.scanTruncated);
+        assertEquals(3, truncated.page.scanned);
+        assertEquals("partial", truncated.coverage.sources.get(0).getStatus());
+        assertEquals("scan_truncated", truncated.coverage.sources.get(0).getReason());
+
+        // Small storage cap reports dropped events and truncated coverage.
+        ExecutorService smallExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "decision-query-small-test");
+            t.setDaemon(true);
+            return t;
+        });
+        FilterDecisionRecorder small = new FilterDecisionRecorder(store, mapper, clock, smallExecutor,
+                2, 2097152L, 256, 200, RETENTION);
+        try {
+            for (int i = 0; i < 5; i++) {
+                clock.setInstant(t0.plusSeconds(10 + i));
+                small.recordDecision(DEVICE_B, "d" + i + ".example", "DNS", "blocked", nullRule(), null, "test");
+            }
+            assertTrue(small.flush());
+            clock.setInstant(NOW);
+            DecisionQueryService droppedService = new DecisionQueryService(clock, analysisWindow, deviceService,
+                    small, resolver, RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
+            FirewallDecisionsResponse response = droppedService.query(Map.of("preset", "1h", "deviceId", DEVICE_B));
+            assertEquals(2, response.summary.attempts);
+            assertEquals(3, response.coverage.dropped);
+            assertTrue(response.coverage.truncated);
+            assertEquals("partial", response.coverage.sources.get(0).getStatus());
+            assertEquals("dropped_events", response.coverage.sources.get(0).getReason());
+        } finally {
+            small.shutdown();
+            smallExecutor.shutdownNow();
+        }
+    }
+
+    @Test
+    void recordingDisabledAndNoDataStatesAreHonest() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(10));
+        FirewallDecisionsResponse noData = service.queryForDevice(DEVICE_C, Map.of("preset", "1h"));
+        assertTrue(noData.items.isEmpty());
+        assertEquals(Boolean.FALSE, noData.coverage.recordingEnabled);
+        assertEquals("missing", noData.coverage.sources.get(0).getStatus());
+        assertEquals("recording_disabled", noData.coverage.sources.get(0).getReason());
+
+        // Events from before the toggle-off remain visible and are labelled.
+        recordAt(t0, DEVICE_C, "before-off.example", "DNS", "blocked");
+        assertTrue(recorder.flush());
+        devices.get(DEVICE_C).setDomainRecordingEnabled(false);
+        FirewallDecisionsResponse existing = service.queryForDevice(DEVICE_C, Map.of("preset", "1h"));
+        assertEquals(1, existing.items.size());
+        assertEquals(Boolean.FALSE, existing.coverage.recordingEnabled);
+        assertEquals("partial", existing.coverage.sources.get(0).getStatus());
+        assertEquals("recording_disabled", existing.coverage.sources.get(0).getReason());
+
+        FirewallDecisionsResponse noCoverageWindow = service.queryForDevice(DEVICE_A, Map.of(
+                "preset", "1h"));
+        assertTrue(noCoverageWindow.items.isEmpty());
+        assertEquals("missing", noCoverageWindow.coverage.sources.get(0).getStatus());
+        assertEquals("no_data", noCoverageWindow.coverage.sources.get(0).getReason());
+    }
+
+    @Test
+    void beforeCoverageWindowReturnsNoFakeZeros() {
+        clock.setInstant(NOW);
+        ExecutorService freshExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "decision-query-fresh-test");
+            t.setDaemon(true);
+            return t;
+        });
+        FilterDecisionRecorder fresh = new FilterDecisionRecorder(store, mapper, clock, freshExecutor,
+                5000, 2097152L, 256, 200, RETENTION);
+        try {
+            DecisionQueryService freshService = new DecisionQueryService(clock, analysisWindow, deviceService,
+                    fresh, resolver, RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
+            FirewallDecisionsResponse response = freshService.queryForDevice(DEVICE_A, Map.of(
+                    "from", NOW.minus(Duration.ofMinutes(30)).toString(),
+                    "to", NOW.minus(Duration.ofMinutes(10)).toString()));
+            assertTrue(response.items.isEmpty());
+            assertEquals(0, response.summary.attempts);
+            assertEquals(NOW, response.coverage.decisionStart);
+            assertEquals("missing", response.coverage.sources.get(0).getStatus());
+            assertEquals("no_data", response.coverage.sources.get(0).getReason());
+        } finally {
+            fresh.shutdown();
+            freshExecutor.shutdownNow();
+        }
+    }
+
+    @Test
+    void ruleResolutionStatesAndJumpDescriptors() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(20));
+        recordAt(t0.plusSeconds(1), DEVICE_A, "list.example", "DNS", "blocked", listRule(7), null);
+        recordAt(t0.plusSeconds(2), DEVICE_A, "indexed.example", "PATTERN", "blocked",
+                new DeviceEventRule("pattern", "||indexed.example^", 9, "Indexed list", 3), null);
+        recordAt(t0.plusSeconds(3), DEVICE_A, "removed.example", "PATTERN", "blocked",
+                new DeviceEventRule("pattern", "||removed.example^", 11, "Stored fallback", 3), null);
+        recordAt(t0.plusSeconds(4), DEVICE_A, "central.example", "DNS", "allowed",
+                new DeviceEventRule("central", "central.example", null, null, null), "DEVICE");
+        recordAt(t0.plusSeconds(5), DEVICE_A, "exception.example", "DNS", "allowed",
+                new DeviceEventRule("exception", "exc-1", null, null, null), null);
+        recordAt(t0.plusSeconds(6), DEVICE_A, "failed.example", "DNS", "blocked",
+                new DeviceEventRule("central", "failed.example", null, null, null), null);
+        recordAt(t0.plusSeconds(7), DEVICE_A, "none.example", "ACL", "allowed", nullRule(), null);
+        assertTrue(recorder.flush());
+
+        when(resolver.resolve(any())).thenAnswer(inv -> {
+            DeviceEventRule rule = inv.getArgument(0);
+            if (rule == null) {
+                return null;
+            }
+            String id = rule.getRuleId();
+            String type = rule.getType();
+            if ("list".equals(type)) {
+                return new RuleReferenceResolver.RuleResolution("list", null, 7, 2, "Resolved list",
+                        "domainBlacklistService", true, true, true, null, "not_verifiable", false, null);
+            }
+            if ("pattern".equals(type) && Integer.valueOf(9).equals(rule.getListId())) {
+                return new RuleReferenceResolver.RuleResolution("pattern", id, 9, 3, "Indexed list",
+                        "filterManager", true, true, true, null, "not_verifiable_indexed", false, null);
+            }
+            if ("pattern".equals(type) && Integer.valueOf(11).equals(rule.getListId())) {
+                return new RuleReferenceResolver.RuleResolution("pattern", id, 11, 3, null,
+                        "filterManager", false, false, false, null, "not_available", true, "list");
+            }
+            if ("central".equals(type) && "central.example".equals(id)) {
+                return new RuleReferenceResolver.RuleResolution("central", id, null, null, id,
+                        "centralDomainRuleService", null, null, null, true, "verified_present", false, null);
+            }
+            if ("exception".equals(type)) {
+                return new RuleReferenceResolver.RuleResolution("exception", id, null, null, null,
+                        "temporaryExceptionService", null, null, null, true, "verified_present", false, null);
+            }
+            if ("central".equals(type)) {
+                throw new RuntimeException("lookup exploded");
+            }
+            return new RuleReferenceResolver.RuleResolution("none", null, null, null, null, null,
+                    null, null, null, null, "no_rule", false, null);
+        });
+
+        FirewallDecisionsResponse response = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A));
+        Map<String, FirewallDecisionsResponse.Item> byTarget = response.items.stream()
+                .collect(Collectors.toMap(i -> i.target, i -> i));
+
+        FirewallDecisionsResponse.Item list = byTarget.get("list.example");
+        assertEquals("Resolved list", list.rule.listName);
+        assertEquals("active", list.ruleState);
+        assertEquals("filterList", list.jump.kind);
+        assertEquals(7, list.jump.listId);
+        assertEquals("list.example", list.jump.highlight);
+
+        FirewallDecisionsResponse.Item indexed = byTarget.get("indexed.example");
+        assertEquals("not_verifiable_indexed", indexed.ruleState);
+        assertEquals("||indexed.example^", indexed.rule.ruleDefinition);
+        assertEquals("filterList", indexed.jump.kind);
+        assertEquals(9, indexed.jump.listId);
+        assertEquals("||indexed.example^", indexed.jump.highlight);
+
+        FirewallDecisionsResponse.Item removed = byTarget.get("removed.example");
+        assertEquals("list_removed", removed.ruleState);
+        assertEquals("Stored fallback", removed.rule.listName);
+        assertEquals("none", removed.jump.kind);
+
+        FirewallDecisionsResponse.Item central = byTarget.get("central.example");
+        assertEquals("central", central.rule.type);
+        assertEquals("DEVICE", central.rule.scope);
+        assertEquals("active", central.ruleState);
+        assertEquals("centralRule", central.jump.kind);
+        assertEquals(DEVICE_A, central.jump.deviceId);
+        assertEquals("central.example", central.jump.highlight);
+
+        FirewallDecisionsResponse.Item exception = byTarget.get("exception.example");
+        assertEquals("active", exception.ruleState);
+        assertEquals("deviceAnalysis", exception.jump.kind);
+        assertEquals(DEVICE_A, exception.jump.deviceId);
+
+        FirewallDecisionsResponse.Item failed = byTarget.get("failed.example");
+        assertEquals("lookup_failed", failed.ruleState);
+        assertEquals("none", failed.jump.kind);
+
+        FirewallDecisionsResponse.Item none = byTarget.get("none.example");
+        assertEquals("no_rule", none.ruleState);
+        assertEquals("none", none.jump.kind);
+        assertNull(none.rule.listName);
+        assertNull(none.rule.ruleDefinition);
+    }
+
+    @Test
+    void deviceNameFallsBackToDeviceIdWhenNameIsMissing() {
+        devices.get(DEVICE_B).setName(null);
+        Instant t0 = NOW.minus(Duration.ofMinutes(5));
+        recordAt(t0, DEVICE_B, "noname.example", "DNS", "blocked");
+        assertTrue(recorder.flush());
+        FirewallDecisionsResponse response = service.queryForDevice(DEVICE_B, Map.of("preset", "1h"));
+        assertEquals(1, response.items.size());
+        assertEquals(DEVICE_B, response.items.get(0).device.id);
+        assertEquals(DEVICE_B, response.items.get(0).device.name);
+    }
+
+    @Test
+    void layerCoverageMarksUninstrumentedTlsAndQuicAndInstrumentedLayers() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(5));
+        recordAt(t0, DEVICE_A, "dns.example", "DNS", "allowed");
+        recordAt(t0.plusSeconds(1), DEVICE_A, "acl.example", "ACL", "blocked");
+        assertTrue(recorder.flush());
+        FirewallDecisionsResponse response = service.queryForDevice(DEVICE_A, Map.of("preset", "1h"));
+        Map<String, FirewallDecisionsResponse.LayerCoverage> layers = response.coverage.layers.stream()
+                .collect(Collectors.toMap(l -> l.layer, l -> l));
+        assertEquals("measured", layers.get("DNS").status);
+        assertEquals(1, layers.get("DNS").events);
+        assertEquals("measured", layers.get("ACL").status);
+        assertEquals("missing", layers.get("PATTERN").status);
+        assertEquals("no_data", layers.get("PATTERN").reason);
+        assertEquals("missing", layers.get("TLS").status);
+        assertEquals("not_instrumented", layers.get("TLS").reason);
+        assertEquals("missing", layers.get("QUIC").status);
+        assertEquals("not_instrumented", layers.get("QUIC").reason);
+    }
+
+    @Test
+    void storeFailureReturnsSourceUnavailableInsteadOfThrowing() {
+        FilterDecisionRecorder failing = mock(FilterDecisionRecorder.class);
+        when(failing.getDecisionStart(any(Collection.class))).thenReturn(NOW.minus(Duration.ofMinutes(5)));
+        when(failing.readDeviceEvents(any(), any(), any(), anyInt()))
+                .thenReturn(new FilterDecisionRecorder.DeviceReadResult(Collections.emptyList(),
+                        new FilterDecisionRecorder.DeviceCoverage(true, 0, false, null, 0), true, false, 0));
+        DecisionQueryService failingService = new DecisionQueryService(clock, analysisWindow, deviceService,
+                failing, resolver, RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
+        FirewallDecisionsResponse response = failingService.queryForDevice(DEVICE_A, Map.of("preset", "1h"));
+        assertTrue(response.items.isEmpty());
+        assertEquals("missing", response.coverage.sources.get(0).getStatus());
+        assertEquals("source_unavailable", response.coverage.sources.get(0).getReason());
+    }
+
+    @Test
+    void deviceEndpointRejectsUnknownOrMalformedDeviceAndDeviceIdQueryParameter() {
+        assertThrows(NotFoundException.class, () -> service.queryForDevice("device:ffffffffffff", Map.of("preset", "1h")));
+        assertThrows(NotFoundException.class, () -> service.queryForDevice("", Map.of("preset", "1h")));
+        assertThrows(BadRequestException.class, () -> service.queryForDevice("bad device id", Map.of("preset", "1h")));
+        assertThrows(BadRequestException.class, () -> service.queryForDevice(DEVICE_A,
+                Map.of("preset", "1h", "deviceId", DEVICE_B)));
+        assertThrows(BadRequestException.class, () -> service.query(
+                Map.of("preset", "1h", "deviceId", "device:ffffffffffff")));
+    }
+
+    static final class MutableClock extends Clock {
+        private Instant instant;
+
+        MutableClock(Instant instant) {
+            this.instant = instant;
+        }
+
+        void setInstant(Instant instant) {
+            this.instant = instant;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return instant;
+        }
+    }
+}

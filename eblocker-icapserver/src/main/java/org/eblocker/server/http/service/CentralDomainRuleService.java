@@ -60,7 +60,11 @@ public class CentralDomainRuleService {
     private volatile CentralDomainRulesConfig config;
     private final Object lookupLock = new Object();
 
-    public record ResolvedRule(String domain, CentralDomainRule.Action action, boolean includeSubdomains) {
+    public record ResolvedRule(String domain, CentralDomainRule.Action action, boolean includeSubdomains,
+                               Integer id, CentralDomainRule.Scope scope) {
+        public ResolvedRule(String domain, CentralDomainRule.Action action, boolean includeSubdomains) {
+            this(domain, action, includeSubdomains, null, null);
+        }
     }
 
     public record LocalAllowMatch(String domain, Integer userId, String userName, Integer whitelistId,
@@ -833,7 +837,22 @@ public class CentralDomainRuleService {
     }
 
     private ResolvedRule toResolvedRule(CentralDomainRule rule) {
-        return new ResolvedRule(rule.getDomain(), rule.getAction(), rule.isIncludeSubdomains());
+        return new ResolvedRule(rule.getDomain(), rule.getAction(), rule.isIncludeSubdomains(),
+                rule.getId(), rule.getScope());
+    }
+
+    /**
+     * Returns all currently configured central rules as lightweight resolved
+     * references, including id and scope, for read-time rule verification.
+     */
+    public List<ResolvedRule> resolveAllRules() {
+        List<ResolvedRule> result = new ArrayList<>();
+        for (CentralDomainRule rule : currentConfig().getRules()) {
+            if (rule != null && rule.getDomain() != null && rule.getAction() != null) {
+                result.add(toResolvedRule(rule));
+            }
+        }
+        return result;
     }
 
     public CentralDomainRule.Action evaluateForDevice(Device device, String domain) {
@@ -869,6 +888,15 @@ public class CentralDomainRuleService {
     }
 
     public static CentralDomainRule.Action evaluate(List<ResolvedRule> rules, String domain) {
+        ResolvedRule match = match(rules, domain);
+        return match != null ? match.action() : null;
+    }
+
+    /**
+     * Returns the most specific matching central rule, including id/scope for
+     * decision provenance, or null when no rule matches.
+     */
+    public static ResolvedRule match(List<ResolvedRule> rules, String domain) {
         if (rules == null || rules.isEmpty()) {
             return null;
         }
@@ -890,7 +918,7 @@ public class CentralDomainRuleService {
                 best = rule;
             }
         }
-        return best != null ? best.action() : null;
+        return best;
     }
 
     private static boolean isMoreSpecific(ResolvedRule candidate, ResolvedRule current) {

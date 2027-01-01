@@ -3,6 +3,8 @@ package org.eblocker.server.http.controller.impl;
 import com.google.inject.Inject;
 import org.eblocker.server.common.statistics.DevicesResponse;
 import org.eblocker.server.common.statistics.DnsResponse;
+import org.eblocker.server.common.statistics.DecisionQueryService;
+import org.eblocker.server.common.statistics.FirewallDecisionsResponse;
 import org.eblocker.server.common.statistics.FirewallResponse;
 import org.eblocker.server.common.statistics.HttpsResponse;
 import org.eblocker.server.common.statistics.OverviewResponse;
@@ -29,11 +31,18 @@ public class StatisticsControllerImpl implements StatisticsController {
 
     private final DeveloperModeService modeService;
     private final StatisticsHubService hubService;
+    private final DecisionQueryService decisionQueryService;
+
+    public StatisticsControllerImpl(DeveloperModeService modeService, StatisticsHubService hubService) {
+        this(modeService, hubService, null);
+    }
 
     @Inject
-    public StatisticsControllerImpl(DeveloperModeService modeService, StatisticsHubService hubService) {
+    public StatisticsControllerImpl(DeveloperModeService modeService, StatisticsHubService hubService,
+                                    DecisionQueryService decisionQueryService) {
         this.modeService = modeService;
         this.hubService = hubService;
+        this.decisionQueryService = decisionQueryService;
     }
 
     @Override
@@ -58,6 +67,20 @@ public class StatisticsControllerImpl implements StatisticsController {
     public FirewallResponse getFirewall(Request request, Response response) {
         requireActive();
         return hubService.getFirewall(readQuery(request));
+    }
+
+    @Override
+    public FirewallDecisionsResponse getFirewallDecisions(Request request, Response response) {
+        requireActive();
+        Map<String, String> query = StatisticsQueryValidator.validate(request,
+                StatisticsQueryValidator.DECISION_QUERY_KEYS);
+        if (response != null) {
+            response.setHeader("Cache-Control", "no-store");
+        }
+        if (decisionQueryService == null) {
+            throw new IllegalStateException("Decision query service unavailable");
+        }
+        return decisionQueryService.query(query);
     }
 
     @Override

@@ -11,6 +11,30 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Personal firewall decision breakdown backend (#97, PR1):** adds an
+  always-on, bounded, metadata-only `FilterDecisionRecorder`/store under
+  `pf:decisions:*` (24 h retention via `domainRecorder.binLifetimeInSeconds`,
+  5,000 events / ~2 MiB per device, drop-oldest with visible dropped count,
+  fail-open async queue, device-delete purge; untouched by Developer Mode
+  deactivation and dashboard view reset) gated by `domainRecordingEnabled`.
+  Records per-check `FilterDecisionEvent` schema v1 (ts, device, normalized
+  target, layer DNS/ACL/PATTERN/TLS/QUIC, decision, rule/list provenance,
+  central scope; no paths/headers/bodies/secrets) from DNS/ACL,
+  pattern-blocker and temporary-exception/central-override hooks, sharing
+  `DeviceEventRule`/sanitizer and fixing the DNS list target-as-rule-id
+  provenance. Adds shared `RuleReferenceResolver` (extracted from #99
+  `resolveRule`, adding central/exception/HTTPS-exception resolution) and
+  read-only `DecisionQueryService` with window/retention clamp, scan budget,
+  honest `mixedTime`/`mixedDevices` partial classification (stage mix
+  explanation not partial), cursor pagination and jump descriptors. New
+  admin endpoints `GET /api/adminconsole/developer/statistics/firewall/decisions`
+  (Developer-Mode gated) and `GET /api/adminconsole/device-recorder/{deviceId}/decisions`
+  (admin JWT, no Developer Mode), both `Cache-Control: no-store` and strict
+  query validation. Legacy aggregate counters, `windowDomains` and #99
+  run-scoped events/storage are unchanged; no config keys added (reference
+  stays 457). UI, TLS/QUIC sink rows and scope-confirmed rule deep-links
+  follow in PR2/PR3; docs updated in `DEVELOPER_MODE.md`/`RUNBOOK.md`.
+
 - **Personal firewall dashboard clear keeps recordings (#109 / PR #111):**
   clearing the device firewall card on the dashboard (`DELETE
   /api/dashboard/domain/recorder/{deviceId}`) now clears only that device's

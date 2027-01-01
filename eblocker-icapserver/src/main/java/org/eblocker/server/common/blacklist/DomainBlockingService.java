@@ -244,9 +244,13 @@ public class DomainBlockingService {
     @Nonnull
     public Decision isBlocked(@Nonnull Device device, String domain) {
         try {
-            if (temporaryExceptionService != null && device != null && domain != null
-                    && temporaryExceptionService.isExempt(device.getId(), domain)) {
-                return new Decision(false, domain, null, null, device.getOperatingUser(), null);
+            if (temporaryExceptionService != null && device != null && domain != null) {
+                org.eblocker.server.common.diagnostics.TemporaryExceptionService.ActiveException exception =
+                        temporaryExceptionService.findExempt(device.getId(), domain);
+                if (exception != null) {
+                    return new Decision(false, domain, null, null, device.getOperatingUser(), null,
+                            "exception", exception.getExceptionId(), null);
+                }
             }
             DomainFilter<String> filter = filterByDeviceId.get(device.getId(), () -> createDeviceFilter(device));
             logger.debug("using filter: {}", filter.getName());
@@ -704,15 +708,26 @@ public class DomainBlockingService {
         private final Integer listId;
         private final int userId;
         private final String target;
+        private final String ruleType;
+        private final String ruleId;
+        private final String ruleScope;
 
         public Decision(boolean blocked, String domain, Integer profileId, @Nullable Integer listId, int userId, String target) {
-            super(domain, blocked, null);
+            this(blocked, domain, profileId, listId, userId, target, null, null, null);
+        }
+
+        public Decision(boolean blocked, String domain, Integer profileId, @Nullable Integer listId, int userId,
+                        String target, @Nullable String ruleType, @Nullable String ruleId, @Nullable String ruleScope) {
+            super(domain, blocked, null, ruleType, ruleId, ruleScope);
             this.blocked = blocked;
             this.domain = domain;
             this.profileId = profileId;
             this.listId = listId;
             this.userId = userId;
             this.target = target;
+            this.ruleType = ruleType;
+            this.ruleId = ruleId;
+            this.ruleScope = ruleScope;
         }
 
         @Override
@@ -741,13 +756,29 @@ public class DomainBlockingService {
         public String getTarget() {
             return target;
         }
+
+        @Nullable
+        public String getRuleType() {
+            return ruleType;
+        }
+
+        @Nullable
+        public String getRuleId() {
+            return ruleId;
+        }
+
+        @Nullable
+        public String getRuleScope() {
+            return ruleScope;
+        }
     }
 
     private static class AttributeDecision<T> extends FilterDecision<T> {
         private final Map<String, Object> attributes;
 
-        AttributeDecision(T domain, boolean blocked, @Nullable DomainFilter<?> filter, Map<String, Object> attributes) {
-            super(domain, blocked, filter);
+        AttributeDecision(T domain, boolean blocked, @Nullable DomainFilter<?> filter, Map<String, Object> attributes,
+                          @Nullable String ruleType, @Nullable String ruleId, @Nullable String ruleScope) {
+            super(domain, blocked, filter, ruleType, ruleId, ruleScope);
             this.attributes = attributes;
         }
 
@@ -800,7 +831,8 @@ public class DomainBlockingService {
                 decisionAttributes.putAll(((AttributeDecision<T>) decision).getAttributes());
             }
             decisionAttributes.putAll(attributes);
-            return new AttributeDecision<>(decision.getDomain(), decision.isBlocked(), decision.getFilter(), decisionAttributes);
+            return new AttributeDecision<>(decision.getDomain(), decision.isBlocked(), decision.getFilter(),
+                    decisionAttributes, decision.getRuleType(), decision.getRuleId(), decision.getRuleScope());
         }
 
         @Nonnull
@@ -852,17 +884,37 @@ public class DomainBlockingService {
             FilterDecision<String> delegateDecision = delegate.isBlocked(domain);
             Map<String, Object> attributes = delegateDecision instanceof AttributeDecision ? ((AttributeDecision<String>) delegateDecision).getAttributes() : Collections.emptyMap();
             DomainFilter<?> filter = delegateDecision.getFilter();
+            String ruleType = delegateDecision.getRuleType();
+            String ruleId = delegateDecision.getRuleId();
+            String ruleScope = delegateDecision.getRuleScope();
+            boolean blocked = delegateDecision.isBlocked();
             Integer listId = null;
-            if (filter != null) {
-                listId = filter.getListId();
+            if (ruleType != null) {
+                if ("list".equals(ruleType) && filter != null) {
+                    listId = filter.getListId();
+                }
+            } else if (blocked) {
+                ruleType = "list";
+                if (filter != null) {
+                    listId = filter.getListId();
+                }
+            } else {
+                // No instrumented allow source (e.g. local whitelist): never
+                // fabricate a blocking rule/list reference.
+                ruleType = "none";
+                ruleId = null;
+                ruleScope = null;
             }
             return new Decision(
-                    delegateDecision.isBlocked(),
+                    blocked,
                     delegateDecision.getDomain(),
                     attributes.containsKey(ATTRIBUTE_ADD_PROFILE_ID) ? profileId : null,
                     listId,
                     userId,
-                    (String) attributes.get(ATTRIBUTE_TARGET));
+                    (String) attributes.get(ATTRIBUTE_TARGET),
+                    ruleType,
+                    ruleId,
+                    ruleScope);
         }
 
         @Nonnull

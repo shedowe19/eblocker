@@ -85,16 +85,24 @@ public class TemporaryExceptionService {
      * and notifies the run service via the expiry listener (at most once).
      */
     public boolean isExempt(String deviceId, String domain) {
+        return findExempt(deviceId, domain) != null;
+    }
+
+    /**
+     * Returns the active temporary exception covering this device and target,
+     * or null. Expires lazily like {@link #isExempt}.
+     */
+    public ActiveException findExempt(String deviceId, String domain) {
         if (deviceId == null || domain == null) {
-            return false;
+            return null;
         }
         ActiveException active = activeByDevice.get(deviceId);
         if (active == null) {
-            return false;
+            return null;
         }
         String normalizedDomain = DeviceEventSanitizer.normalizeDomain(domain);
         if (normalizedDomain == null || !active.getTarget().equals(normalizedDomain)) {
-            return false;
+            return null;
         }
         Instant now = Instant.now(clock);
         if (!now.isBefore(active.getEndsAt())) {
@@ -102,9 +110,24 @@ public class TemporaryExceptionService {
                 activeById.remove(active.getExceptionId(), active);
                 notifyExpired(active);
             }
-            return false;
+            return null;
         }
-        return true;
+        return active;
+    }
+
+    public ActiveException getActiveById(String exceptionId) {
+        if (exceptionId == null) {
+            return null;
+        }
+        ActiveException active = activeById.get(exceptionId);
+        if (active == null) {
+            return null;
+        }
+        if (!Instant.now(clock).isBefore(active.getEndsAt())) {
+            deactivate(exceptionId);
+            return null;
+        }
+        return active;
     }
 
     public boolean isActiveForDevice(String deviceId) {

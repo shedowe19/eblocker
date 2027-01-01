@@ -4,9 +4,12 @@ import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.DeviceRecording;
 import org.eblocker.server.common.recorder.DomainRequestRecorder;
 import org.eblocker.server.common.recorder.RecordedDomainCounter;
+import org.eblocker.server.common.statistics.DecisionQueryService;
+import org.eblocker.server.common.statistics.FirewallDecisionsResponse;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
+import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,12 +23,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class DomainRecorderControllerImplTest {
     private DomainRequestRecorder recorder;
     private DeviceService deviceService;
+    private DecisionQueryService decisionQueryService;
     private DomainRecorderControllerImpl controller;
     private Request request;
     private Response response;
@@ -34,9 +42,11 @@ class DomainRecorderControllerImplTest {
     void setUp() {
         recorder = Mockito.mock(DomainRequestRecorder.class);
         deviceService = Mockito.mock(DeviceService.class);
-        controller = new DomainRecorderControllerImpl(recorder, deviceService);
+        decisionQueryService = mock(DecisionQueryService.class);
+        controller = new DomainRecorderControllerImpl(recorder, deviceService, decisionQueryService);
         request = Mockito.mock(Request.class);
         response = new Response();
+        when(request.getBody()).thenReturn(io.netty.buffer.Unpooled.EMPTY_BUFFER);
     }
 
     @Test
@@ -95,5 +105,77 @@ class DomainRecorderControllerImplTest {
         when(request.getHeader("deviceId")).thenReturn("device:010203040506");
         controller.resetRecording(request, response);
         verify(recorder).resetRecording("device:010203040506");
+    }
+
+    @Test
+    void deviceDecisionsReturnsNoStoreAndDelegatesValidatedQuery() {
+        String deviceId = "device:010203040506";
+        Device device = new Device();
+        device.setId(deviceId);
+        device.setDomainRecordingEnabled(false);
+        when(request.getHeader("deviceId")).thenReturn(deviceId);
+        when(request.getPath()).thenReturn("/api/adminconsole/device-recorder/" + deviceId
+                + "/decisions?preset=1h&view=partial&layer=DNS&target=Example.com&limit=10");
+        when(deviceService.getDeviceById(deviceId)).thenReturn(device);
+        FirewallDecisionsResponse expected = new FirewallDecisionsResponse();
+        expected.coverage.recordingEnabled = false;
+        when(decisionQueryService.queryForDevice(eq(deviceId), any())).thenReturn(expected);
+
+        FirewallDecisionsResponse actual = controller.getDeviceDecisions(request, response);
+
+        assertEquals(expected, actual);
+        assertEquals("no-store", response.getHeader("Cache-Control"));
+        verify(decisionQueryService).queryForDevice(deviceId, Map.of(
+                "preset", "1h", "view", "partial", "layer", "DNS",
+                "target", "Example.com", "limit", "10"));
+    }
+
+    @Test
+    void deviceDecisionsUnknownOrMissingDeviceIs404AndMalformedIs400() {
+        when(request.getHeader("deviceId")).thenReturn(null);
+        assertThrows(NotFoundException.class, () -> controller.getDeviceDecisions(request, response));
+        when(request.getHeader("deviceId")).thenReturn("device:ffffffffffff");
+        when(deviceService.getDeviceById("device:ffffffffffff")).thenReturn(null);
+        assertThrows(NotFoundException.class, () -> controller.getDeviceDecisions(request, response));
+        when(request.getHeader("deviceId")).thenReturn("a".repeat(129));
+        assertThrows(BadRequestException.class, () -> controller.getDeviceDecisions(request, response));
+        verifyNoInteractions(decisionQueryService);
+    }
+
+    @Test
+    void deviceDecisionsRejectsDeviceIdInQueryAndUnknownKeys() {
+        String deviceId = "device:010203040506";
+        Device device = new Device();
+        device.setId(deviceId);
+        when(request.getHeader("deviceId")).thenReturn(deviceId);
+        when(deviceService.getDeviceById(deviceId)).thenReturn(device);
+        when(request.getPath()).thenReturn("/api/adminconsole/device-recorder/" + deviceId
+                + "/decisions?deviceId=" + deviceId);
+        BadRequestException deviceParam = assertThrows(BadRequestException.class,
+                () -> controller.getDeviceDecisions(request, response));
+        assertEquals("adminconsole.statistics.error.invalidRequest", deviceParam.getMessage());
+        when(request.getPath()).thenReturn("/api/adminconsole/device-recorder/" + deviceId
+                + "/decisions?unknown=1");
+        assertThrows(BadRequestException.class, () -> controller.getDeviceDecisions(request, response));
+        verifyNoInteractions(decisionQueryService);
+    }
+
+    @Test
+    void deviceDecisionsRejectsInvalidLimitAndDuplicateKeys() {
+        String deviceId = "device:010203040506";
+        Device device = new Device();
+        device.setId(deviceId);
+        when(request.getHeader("deviceId")).thenReturn(deviceId);
+        when(deviceService.getDeviceById(deviceId)).thenReturn(device);
+        when(request.getPath()).thenReturn("/api/adminconsole/device-recorder/" + deviceId
+                + "/decisions?limit=201");
+        when(decisionQueryService.queryForDevice(eq(deviceId), any()))
+                .thenThrow(new BadRequestException("adminconsole.statistics.error.invalidRequest"));
+        BadRequestException tooLarge = assertThrows(BadRequestException.class,
+                () -> controller.getDeviceDecisions(request, response));
+        assertEquals("adminconsole.statistics.error.invalidRequest", tooLarge.getMessage());
+        when(request.getPath()).thenReturn("/api/adminconsole/device-recorder/" + deviceId
+                + "/decisions?preset=1h&preset=6h");
+        assertThrows(BadRequestException.class, () -> controller.getDeviceDecisions(request, response));
     }
 }
