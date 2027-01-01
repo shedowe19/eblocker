@@ -12,6 +12,7 @@ import EnvelopeNotices from './EnvelopeNotices.vue';
 import SinceBootStrip from './SinceBootStrip.vue';
 import StatisticsPanelShell from './StatisticsPanelShell.vue';
 import StatisticsStatusBadge from './StatisticsStatusBadge.vue';
+import { doctorHrefForStatistics, openInDoctorLabel } from '../../doctor/doctorContext';
 
 const props = defineProps<{
     data: DevicesResponseDto | null;
@@ -80,6 +81,15 @@ function openRecording(row: DeviceRowDto): void {
     ctx.router.goToState('devicedetails', {
         initialTab: 'personalFirewall',
         query: { deviceId, tab: 'personalFirewall' }
+    });
+}
+
+function doctorHrefForRow(row: DeviceRowDto): string {
+    const deviceId = row.deviceId || row.link?.deviceId || props.requestedContext.deviceId;
+    return doctorHrefForStatistics('DEVICE_ANALYSIS', {
+        ...props.requestedContext,
+        range: { ...props.requestedContext.range },
+        deviceId
     });
 }
 </script>
@@ -181,6 +191,14 @@ function openRecording(row: DeviceRowDto): void {
                                     <button type="button" class="settings-orange-link settings-statistics-row-action" @click="openRecording(row)">
                                         {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DEVICES.ACTION_RECORDING') }}
                                     </button>
+                                    <a
+                                        class="settings-orange-link settings-statistics-row-doctor"
+                                        :href="doctorHrefForRow(row)"
+                                        data-open-doctor="DEVICE_ANALYSIS"
+                                        :data-row-doctor="row.deviceId"
+                                    >
+                                        {{ openInDoctorLabel(i18n) }}
+                                    </a>
                                 </div>
                             </td>
                         </tr>

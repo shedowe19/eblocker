@@ -720,8 +720,41 @@ function hasSafeReturnToShape(value: string): boolean {
         && !value.includes('..');
 }
 
-function relativeCurrentRoute(location: AnalysisContextLocation): string {
-    return location.pathname + location.search + location.hash;
+export function relativeCurrentRoute(location?: AnalysisContextLocation): string {
+    const resolved = location ?? (typeof window !== 'undefined'
+        ? {
+            pathname: window.location.pathname,
+            search: window.location.search,
+            hash: window.location.hash
+        }
+        : { pathname: '/', search: '', hash: '' });
+    return resolved.pathname + resolved.search + resolved.hash;
+}
+
+/*
+ * Converts a validated relative returnTo value into a same-document hash
+ * target (for history/hash navigation). Returns null when the value is
+ * unsafe or cannot be mapped to an in-app route.
+ */
+export function returnToHashTarget(value: unknown): string | null {
+    if (!isSafeReturnTo(value)) {
+        return null;
+    }
+    const trimmed = value.trim();
+    if (trimmed.startsWith('#!/')) {
+        return trimmed;
+    }
+    if (trimmed.startsWith('#/')) {
+        return '#!/' + trimmed.slice(2);
+    }
+    if (trimmed.startsWith('/settings/#')) {
+        const index = trimmed.indexOf('#');
+        return returnToHashTarget(trimmed.slice(index));
+    }
+    if (trimmed.startsWith('/')) {
+        return '#!/' + trimmed.replace(/^\/+/, '');
+    }
+    return null;
 }
 
 export function openInDoctor(tool: string, context: AnalysisContext, options: OpenInDoctorOptions = {}): string {

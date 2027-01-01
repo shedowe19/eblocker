@@ -14,6 +14,8 @@ import {
     type DiagnosticsSection,
     type DiagnosticsWithheldEntry
 } from '../../services/system';
+import { createDefaultAnalysisContext } from '../../services/analysisContext';
+import { doctorLinkWithCurrentLocation, openInDoctorLabel } from '../doctor/doctorContext';
 import {
     countSecretSpans,
     localizeServerWarning,
@@ -91,6 +93,8 @@ let pollInFlight = false;
 let runToken = 0;
 let cleanupPromise: Promise<void> | undefined;
 let unmounted = false;
+
+const doctorLink = computed(() => doctorLinkWithCurrentLocation('DIAGNOSTICS_REPORT', createDefaultAnalysisContext()));
 
 const canSubmit = computed(() => !submitting.value
     && !cancelling.value
@@ -770,6 +774,11 @@ onBeforeUnmount(() => {
                 </a>.
             </p>
             <p>{{ i18n.t('ADMINCONSOLE.REPORT.EXPLAIN_PART2') }}</p>
+            <p class="settings-info-text diag-doctor-link-row">
+                <a class="settings-orange-link" :href="doctorLink" data-open-doctor="DIAGNOSTICS_REPORT">
+                    {{ openInDoctorLabel(i18n) }}
+                </a>
+            </p>
 
             <div v-if="step === 'profile'" class="diag-step diag-profile-step">
                 <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.REPORT.PROFILE_STEP.HINT') }}</p>
