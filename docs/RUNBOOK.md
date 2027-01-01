@@ -600,7 +600,9 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   pending file and `/run/reboot-required[.pkgs]` are cleared only after
   `systemctl reboot` returns success. `updates-start` during pending reboot
   (and no live updater marker) only touches `/run/eblocker-updater-reboot-now`
-  and starts `eblocker-reboot.service` — it never starts apt/dpkg;
+  and starts `eblocker-reboot.service` non-blocking (`systemctl --no-block`)
+  so the HTTP request returns immediately while the oneshot gate continues
+  its quiet wait/drain — it never starts apt/dpkg;
   `updates-start-automatic` skips while a reboot is pending. Manual
   preemption of an install wait still uses `/run/eblocker-updater-now`.
   `recover-eblocker-updates.sh` still forces the safety reboot immediately
@@ -650,8 +652,9 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   warning that active streams and connections may be interrupted; the action
   reuses `POST /api/adminconsole/updates/status {"updating":true}` (with
   pending reboot and no live updater, `updates-start` only touches
-  `/run/eblocker-updater-reboot-now` and starts `eblocker-reboot.service`,
-  never apt/dpkg), with pending/disabled state, error + retry and no
+  `/run/eblocker-updater-reboot-now` and starts `eblocker-reboot.service`
+  non-blocking via `systemctl --no-block`, never apt/dpkg), with
+  pending/disabled state, error + retry and no
   double-trigger. The action is disabled with an explanation while an update
   check, download, recovery or local check preparation is active (backend
   `CHECKING`/`DOWNLOADING`/`RECOVERING` no-op path), and an unconfirmed

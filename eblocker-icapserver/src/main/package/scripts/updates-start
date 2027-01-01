@@ -40,7 +40,9 @@ REBOOT_FLAG=$(reboot_flag_file)
 if ! updater_active_live && { [[ -e "$REBOOT_PENDING" ]] || [[ -e "$REBOOT_FLAG" ]]; }; then
     rm -f "$AUTOMATIC_MARKER"
     ( umask 077; : > "$REBOOT_NOW_MARKER" ) 2>/dev/null || touch "$REBOOT_NOW_MARKER" 2>/dev/null || true
-    systemctl start eblocker-reboot.service >/dev/null 2>&1 || true
+    # Do not wait for the oneshot gate's quiet wait/drain: the API request
+    # must return immediately and let the UI poll live drain/reboot state.
+    systemctl --no-block start eblocker-reboot.service >/dev/null 2>&1 || true
     exit 0
 fi
 

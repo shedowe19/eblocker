@@ -147,6 +147,11 @@ mkdir -p "$fakebin"
 cat > "$fakebin/systemctl" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >> "${FAKE_SYSTEMCTL_LOG:?}"
+no_block=0
+if [ "$1" = "--no-block" ]; then
+    no_block=1
+    shift
+fi
 case "$1" in
     is-active)
         unit=$3
@@ -171,7 +176,14 @@ case "$1" in
         fi
         exit 0
         ;;
-    start|try-restart)
+    start)
+        if [ "$2" = "eblocker-reboot.service" ] && [ "$no_block" -ne 1 ]; then
+            # Simulate the oneshot gate's long-running ExecStart.
+            sleep 5
+        fi
+        exit 0
+        ;;
+    try-restart)
         exit 0
         ;;
     reboot)
@@ -607,8 +619,13 @@ run_start() {
 reset_coord
 printf 'pending=1\nreason=libc6\nrequestedAt=900\nautomatic=1\nstate=waiting\nscheduledAt=1000\n' > reboot-pending
 : > automatic-marker
+start_ms=$(date +%s%3N)
 run_start "$start_script" pending
-grep -Fxq 'start eblocker-reboot.service' systemctl.log || fail "updates-start pending did not start reboot gate"
+elapsed_ms=$(( $(date +%s%3N) - start_ms ))
+grep -Fxq -- '--no-block start eblocker-reboot.service' systemctl.log \
+    || fail "updates-start pending did not start reboot gate non-blocking"
+(( elapsed_ms < 3000 )) \
+    || fail "updates-start pending blocked on reboot gate (${elapsed_ms}ms)"
 if grep -Fxq 'start eblocker-updater.service' systemctl.log; then
     fail "updates-start pending started updater concurrently with reboot gate"
 fi
