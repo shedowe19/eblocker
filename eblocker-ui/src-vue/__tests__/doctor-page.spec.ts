@@ -39,7 +39,7 @@ function makeDescriptors(): Array<Record<string, any>> {
         { ...base, id: 'MANUAL_RECORDING', nameKey: 'adminconsole.diagnostics.tools.manualRecording.name', descriptionKey: 'adminconsole.diagnostics.tools.manualRecording.description', deviceRequired: true, gating: 'EVERYONE', maxDurationSeconds: 1800, defaultDurationSeconds: 600, resultType: 'RECORDING_METADATA', cancelSupported: true, endSupported: true, abortSupported: false, runsUntilDisabled: false, paramFields: ['sizeLimit'] },
         { ...base, id: 'PF_DOMAIN_RECORDING', nameKey: 'adminconsole.diagnostics.tools.pfDomainRecording.name', descriptionKey: 'adminconsole.diagnostics.tools.pfDomainRecording.description', deviceRequired: true, gating: 'EVERYONE', maxDurationSeconds: 1800, defaultDurationSeconds: 1800, resultType: 'COUNTERS', cancelSupported: true, endSupported: true, abortSupported: false, runsUntilDisabled: true },
         { ...base, id: 'SSL_ERROR_RECORDING', nameKey: 'adminconsole.diagnostics.tools.sslErrorRecording.name', descriptionKey: 'adminconsole.diagnostics.tools.sslErrorRecording.description', deviceRequired: false, contextFields: [], gating: 'EVERYONE', maxDurationSeconds: 3600, defaultDurationSeconds: 3600, resultType: 'RECORDING_METADATA', cancelSupported: true, endSupported: true, abortSupported: false, runsUntilDisabled: true },
-        { ...base, id: 'TOR_PROBE', nameKey: 'adminconsole.diagnostics.tools.torProbe.name', descriptionKey: 'adminconsole.diagnostics.tools.torProbe.description', deviceRequired: true, contextFields: ['range', 'compare', 'unit', 'deviceId'], gating: 'DEVELOPER_MODE', maxDurationSeconds: 30, defaultDurationSeconds: 30, resultType: 'PROBE_RESULT', cancelSupported: true, endSupported: true, abortSupported: false, runsUntilDisabled: false, availability: 'placeholder', availabilityReason: 'issue_92_tor_doktor_pending' },
+        { ...base, id: 'TOR_PROBE', nameKey: 'adminconsole.diagnostics.tools.torProbe.name', descriptionKey: 'adminconsole.diagnostics.tools.torProbe.description', deviceRequired: true, contextFields: ['range', 'compare', 'unit', 'deviceId'], gating: 'DEVELOPER_MODE', maxDurationSeconds: 30, defaultDurationSeconds: 30, resultType: 'PROBE_RESULT', cancelSupported: true, endSupported: true, abortSupported: true, runsUntilDisabled: false, availability: 'available', availabilityReason: null, paramFields: ['mode', 'confirm'] },
         { ...base, id: 'DEVICE_ANALYSIS', nameKey: 'adminconsole.diagnostics.tools.deviceAnalysis.name', descriptionKey: 'adminconsole.diagnostics.tools.deviceAnalysis.description', deviceRequired: true, contextFields: ['range', 'compare', 'unit', 'deviceId'], gating: 'DEVELOPER_MODE', maxDurationSeconds: 1800, defaultDurationSeconds: 600, resultType: 'EVENT_TIMELINE', cancelSupported: true, endSupported: true, abortSupported: false, runsUntilDisabled: false, availability: 'placeholder', availabilityReason: 'issue_99_device_analysis_pending' }
     ];
 }
@@ -353,15 +353,21 @@ describe('DoctorPage tools registry, gating and placeholders', () => {
         expect(wrapper.get('[data-tool-card="PING"]').text()).toContain('Ping');
         expect(wrapper.get('[data-tool-card="PING"]').text()).toContain('Active developer mode required');
 
-        for (const placeholder of ['TOR_PROBE', 'DEVICE_ANALYSIS']) {
-            const card = wrapper.get('[data-tool-card="' + placeholder + '"]');
-            expect(card.attributes('data-tool-availability')).toBe('placeholder');
-            expect(card.get('[data-tool-placeholder]').text()).toContain('cannot be started');
-            expect(card.find('[data-tool-start="' + placeholder + '"]').exists()).toBe(false);
-            expect(card.find('form').exists()).toBe(false);
-        }
-        expect(wrapper.get('[data-tool-card="TOR_PROBE"]').text()).toContain('Tor Doctor follows with #92');
-        expect(wrapper.get('[data-tool-card="DEVICE_ANALYSIS"]').text()).toContain('Device analysis follows with #99');
+        const placeholder = wrapper.get('[data-tool-card="DEVICE_ANALYSIS"]');
+        expect(placeholder.attributes('data-tool-availability')).toBe('placeholder');
+        expect(placeholder.get('[data-tool-placeholder]').text()).toContain('cannot be started');
+        expect(placeholder.find('[data-tool-start="DEVICE_ANALYSIS"]').exists()).toBe(false);
+        expect(placeholder.find('form').exists()).toBe(false);
+        expect(placeholder.text()).toContain('Device analysis follows with #99');
+
+        // TOR_PROBE is a real tool now (P3 #92): available, abort supported, mode/confirm params.
+        const torProbe = wrapper.get('[data-tool-card="TOR_PROBE"]');
+        expect(torProbe.attributes('data-tool-availability')).toBe('available');
+        expect(torProbe.find('[data-tool-placeholder]').exists()).toBe(false);
+        expect(torProbe.get('[data-tool-availability-badge]').text()).toBe('Available');
+        expect(torProbe.text()).toContain('Process abort supported');
+        expect(torProbe.find('[data-tor-mode-select="TOR_PROBE"]').exists()).toBe(true);
+        expect(torProbe.find('[data-tool-start="TOR_PROBE"]').exists()).toBe(true);
 
         // PF card flags the unbounded legacy recording.
         const pf = wrapper.get('[data-tool-card="PF_DOMAIN_RECORDING"]');
@@ -379,15 +385,18 @@ describe('DoctorPage tools registry, gating and placeholders', () => {
         expect(mounted.mock.find('POST', '/api/adminconsole/diagnostic-tools/runs')).toHaveLength(0);
     });
 
-    it('keeps the Tor view as an honest placeholder without actions or dead links', async () => {
+    it('opens the Tor view with the inherited device context and probe panel', async () => {
         const mounted = mountDoctor({ query: '?view=tor&deviceId=device:1' });
         wrapper = mounted.wrapper;
         await flush();
-        const panel = wrapper.get('[data-doctor-tor-placeholder]');
-        expect(panel.text()).toContain('Tor Doctor not available yet');
-        expect(panel.text()).toContain('TOR_PROBE');
-        expect(panel.text()).toContain('Living Room');
-        expect(panel.findAll('button, a').length).toBe(0);
+        expect(wrapper.find('[data-doctor-tor-view]').exists()).toBe(true);
+        expect(wrapper.find('[data-doctor-tor-placeholder]').exists()).toBe(false);
+        expect((wrapper.get('[data-tor-device-select]').element as HTMLSelectElement).value).toBe('device:1');
+        expect(wrapper.get('[data-tor-device-context]').text()).toContain('Living Room');
+        expect(wrapper.find('[data-tor-probe-panel]').exists()).toBe(true);
+        expect(wrapper.find('[data-tor-probe-placeholder]').exists()).toBe(false);
+        expect(wrapper.find('[data-tor-probe-start-path]').exists()).toBe(true);
+        expect(wrapper.find('[data-tor-probe-start-strict]').exists()).toBe(true);
     });
 
     it('shows gating hints when developer mode is inactive and still allows everyone tools', async () => {

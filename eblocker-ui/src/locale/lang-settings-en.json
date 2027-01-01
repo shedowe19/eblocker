@@ -1878,12 +1878,22 @@
                 "COL_DEVICES": "Devices",
                 "MISSING_TITLE": "Not instrumented yet",
                 "MISSING_DATA_TITLE": "Missing data",
-                "TOR_DOCTOR_NOTE": "Tor Doctor follows with #92; no route exists yet.",
+                "TOR_DOCTOR_NOTE": "The Tor Doctor shows live per-device Tor status, exit choice, latency and path checks.",
                 "LINK": {
                     "TOR": "Open Tor",
                     "TOR_DOCTOR": "Open Tor Doctor",
                     "VPN": "Open VPN profiles"
-                }
+                },
+                "TOR_STATUS_TITLE" : "Tor status (live)",
+                "TOR_STATUS_SUBTITLE" : "Live per-device Tor status from the Tor Doctor read model; supplements the best-effort Tor summary above.",
+                "TOR_STATUS_CHECKED_AT" : "Status from {time}",
+                "TOR_STATUS_GATED" : "Developer mode is not active; live Tor status is not loaded.",
+                "TOR_STATUS_UNSUPPORTED_FILTER" : "Live Tor status is not available for this device filter.",
+                "TOR_STATUS_SELECT_DEVICE" : "Select a single device in the device filter to load detailed live Tor status.",
+                "TOR_STATUS_REFRESH" : "Refresh status",
+                "TOR_STATUS_REFRESHING" : "Refreshing…",
+                "TOR_STATUS_LOADING" : "Loading Tor status…",
+                "TOR_STATUS_FILTER_NOTE" : "The statistics device filter is only partially applied; the live Tor status is shown for the selected device."
             },
             "SYSTEM": {
                 "SNAPSHOT_NOTE": "System and update values are snapshots; comparison is not available.",
@@ -2654,7 +2664,7 @@
                 },
                 "TOR_PROBE": {
                     "NAME": "Tor probe",
-                    "DESCRIPTION": "Bounded Tor path and leak probe per device – announced with the Tor Doctor (#92)."
+                    "DESCRIPTION": "Bounded Tor path check (IPv4/IPv6) or confirmation-gated strict-mode abort check with automatic restore."
                 },
                 "DEVICE_ANALYSIS": {
                     "NAME": "Temporary device analysis",
@@ -2694,7 +2704,9 @@
                 "CONFLICT_REASON_DEVICE": "A recording is already active for this device.",
                 "CONFLICT_REASON_MANUAL_RECORDING": "A manual recording is already active.",
                 "CONFLICT_REASON_DIAGNOSTICS_REPORT": "A diagnostics report is already being generated.",
-                "CONFLICT_REASON_MAX_CONCURRENT": "The maximum number of concurrent runs is reached."
+                "CONFLICT_REASON_MAX_CONCURRENT": "The maximum number of concurrent runs is reached.",
+                "CONFLICT_ACTIVE_TOR_PROBE" : "A strict-mode abort check is already running.",
+                "CONFLICT_REASON_TOR_PROBE" : "A strict-mode abort check is already running."
             },
             "RUNS": {
                 "TITLE": "Recordings",
@@ -2827,11 +2839,54 @@
                 "NOTIFICATION_COMPLETED_LINK": "View result"
             },
             "TOR": {
-                "TITLE": "Tor",
-                "PLACEHOLDER_TITLE": "Tor Doctor not available yet",
-                "TEXT": "Tor status, exit countries, latency, DNS path and path checks will appear here with the Tor Doctor (#92).",
-                "PLACEHOLDER_TEXT": "The TOR_PROBE tool is registered as a placeholder and cannot be started yet. No Tor data is shown or simulated.",
-                "DEVICE_NOTE": "Selected device: {device}"
+                "TITLE" : "Tor",
+                "SUBTITLE" : "Per-device Tor status, exit selection, latency, last disturbance, DNS path and path checks from the Tor Doctor.",
+                "DEVICE_CONTEXT_ARIA" : "Tor status device context",
+                "DEVICE_CONTEXT" : "Tor status for {device}",
+                "CHECKED_AT" : "Status from {time}",
+                "SELECT_DEVICE_TITLE" : "Select a device",
+                "SELECT_DEVICE_TEXT" : "Tor status is shown per device. Select a single device to load its bootstrap progress, exit selection, latency, disturbance, DNS path and path checks.",
+                "STATUS" : {
+                    "LOADING" : "Loading Tor status…",
+                    "LOADED_LIVE" : "Tor status for {device}: {status}",
+                    "DEVICE_NOT_USING_TOR" : "This device is not routed through Tor. Bootstrap progress and circuit state are not applicable; missing values are stated explicitly instead of showing a misleading 0 %."
+                },
+                "ERROR" : {
+                    "INVALID_REQUEST" : "The Tor status request is invalid.",
+                    "REQUEST_TOO_LARGE" : "The Tor status request is too large.",
+                    "INVALID_DEVICE" : "The selected device is invalid or unknown.",
+                    "INACTIVE" : "Developer mode is not active.",
+                    "SESSION_EXPIRED" : "Your session has expired. Please sign in again.",
+                    "FORBIDDEN" : "You do not have permission to read the Tor status.",
+                    "NETWORK" : "The Tor status could not be loaded. The eBlocker may be unreachable.",
+                    "UNAVAILABLE" : "Tor status is currently unavailable.",
+                    "UNKNOWN" : "The Tor status request failed."
+                },
+                "FORM" : {
+                    "MODE_LABEL" : "Mode",
+                    "MODE_PATH" : "Path check (IPv4/IPv6)",
+                    "MODE_STRICT_ABORT" : "Strict-mode abort check (interrupts Tor globally)",
+                    "PATH_HINT" : "Checks IPv4 and IPv6 via Tor's local DNSPort and a direct TCP connection from the eBlocker host to eBlocker-owned targets (bounded to 30 s).",
+                    "CONFIRM_LABEL" : "Confirmed"
+                },
+                "DIALOG_STRICT_TITLE" : "Check strict mode (interrupt Tor)",
+                "DIALOG_STRICT_TEXT" : "This check temporarily interrupts Tor for all devices and paths, not only for the selected device. Saved Tor settings are never changed.",
+                "DIALOG_STRICT_RISK_GLOBAL" : "Interrupts Tor globally for all devices during the check (runtime DisableNetwork=1).",
+                "DIALOG_STRICT_RISK_TIMEOUT" : "The probe is bounded to 30 seconds.",
+                "DIALOG_STRICT_RISK_RESTORE" : "The previous runtime Tor state is restored automatically in a finally guard and verified.",
+                "DIALOG_STRICT_RISK_SETTINGS" : "Saved Tor settings, exit country selection, torrc and device routing are never edited.",
+                "DIALOG_STRICT_CONFIRM_LABEL" : "I understand that Tor is interrupted globally during this check.",
+                "PROBE" : {
+                    "TITLE" : "Path check (TOR_PROBE)",
+                    "SUBTITLE" : "IPv4/IPv6 path check via Tor's DNSPort and host-scope TCP probes, or the confirmation-gated strict-mode abort check with automatic restore.",
+                    "UNAVAILABLE" : "The TOR_PROBE tool descriptor is not available.",
+                    "START_PATH" : "Run path check now",
+                    "START_STRICT" : "Check strict mode (abort)",
+                    "LATEST_TITLE" : "Latest probe result",
+                    "OPEN_RUN" : "Open run details",
+                    "RESULT_NOT_AVAILABLE" : "This run has no result available.",
+                    "EMPTY" : "No path check recorded yet for this device. Run a path check to see IPv4/IPv6 results."
+                }
             }
         },
         "DIALOG" : {
@@ -4206,6 +4261,380 @@
                         "DEVICES_BLOCKING_TEST_DOMAIN": "On the following devices the dashboard function test will not work correctly, because the domain 'eblocker.org' is blocked:",
                         "TEST_DOMAIN_HTTPS_WHITELISTED": "The dashboard function test will not work correctly, because 'eblocker.org' is configured as a trusted website."
                     }
+                }
+            },
+            "TOR" : {
+                "COMMON" : {
+                    "YES" : "Yes",
+                    "NO" : "No",
+                    "UNKNOWN" : "Unknown"
+                },
+                "UNKNOWN_WARNING" : "Unknown warning",
+                "UNKNOWN_NOTE" : "Unknown note",
+                "WARNINGS_TITLE" : "Warnings",
+                "NOTES_TITLE" : "Notes",
+                "DEVICE_STATE" : {
+                    "ROUTED" : "Routed through Tor",
+                    "TOR_DISABLED" : "Tor disabled for this device",
+                    "NOT_ROUTED" : "Not routed through Tor",
+                    "DEVICE_DISABLED" : "Device disabled",
+                    "UNKNOWN" : "Unknown device state"
+                },
+                "STATUS" : {
+                    "READY" : "Tor ready",
+                    "BOOTSTRAPPING" : "Tor bootstrapping",
+                    "CIRCUIT_NOT_ESTABLISHED" : "Circuit not established",
+                    "CONTROL_UNAVAILABLE" : "Tor control port not reachable",
+                    "TOR_DISABLED" : "Tor disabled",
+                    "NOT_ROUTED" : "Not routed through Tor",
+                    "DEVICE_DISABLED" : "Device disabled",
+                    "UNKNOWN" : "Tor status unknown"
+                },
+                "BOOTSTRAP" : {
+                    "TITLE" : "Bootstrap progress and circuit",
+                    "TAG" : "Bootstrap tag",
+                    "PERCENTAGE" : "Progress",
+                    "PROGRESS_ARIA" : "Tor bootstrap progress",
+                    "PHASE" : "Phase",
+                    "UNAVAILABLE" : "Bootstrap status unavailable ({reason})",
+                    "NOT_APPLICABLE" : "Tor is not used by this device, so there is no bootstrap progress or circuit state."
+                },
+                "BOOTSTRAP_REASON" : {
+                    "CONTROL_UNAVAILABLE" : "Tor control port not reachable",
+                    "BOOTSTRAP_PHASE_UNAVAILABLE" : "Bootstrap phase not reported",
+                    "DEVICE_DISABLED" : "Device disabled",
+                    "TOR_DISABLED" : "Tor disabled",
+                    "NOT_ROUTED" : "Not routed through Tor",
+                    "UNKNOWN" : "Unknown reason"
+                },
+                "CIRCUIT" : {
+                    "LABEL" : "Circuit",
+                    "ESTABLISHED" : "Established",
+                    "NOT_ESTABLISHED" : "Not established",
+                    "UNKNOWN" : "Unknown"
+                },
+                "CONTROL" : {
+                    "ISSUE" : "Tor control connection",
+                    "UNAVAILABLE" : "Tor control port not reachable",
+                    "UNKNOWN" : "Unknown control error",
+                    "LAST_ERROR_AT" : "Last error: {time}",
+                    "RECONNECT_FAILURE" : "Last control reconnect failure: {time} ({reason})",
+                    "REQUEST_CONNECTED" : "Request connection",
+                    "EVENT_CONNECTED" : "Event connection",
+                    "LAST_CONNECTED" : "Last connected"
+                },
+                "CONTROL_ERROR" : {
+                    "CONTROL_UNAVAILABLE" : "Control connection unavailable",
+                    "COOKIE_UNAVAILABLE" : "Control cookie unavailable",
+                    "AUTH_FAILED" : "Control authentication failed",
+                    "TIMEOUT" : "Control timeout",
+                    "EOF" : "Control connection closed",
+                    "PROTOCOL_ERROR" : "Control protocol error",
+                    "SETEVENTS_FAILED" : "Could not subscribe to Tor events",
+                    "UNKNOWN" : "Unknown control error"
+                },
+                "EXIT" : {
+                    "TITLE" : "Exit country selection",
+                    "CONFIGURED_COUNTRIES" : "Configured exit countries",
+                    "CONFIGURED_STRICT_NODES" : "Tor StrictNodes (exit selection)",
+                    "STRICT_NODES_HINT" : "exit node selection only, not fail-closed routing",
+                    "RAW" : "Configured ExitNodes",
+                    "ACTUAL_COUNTRY" : "Actual exit country",
+                    "ACTUAL_CIRCUIT" : "Exit circuit",
+                    "ACTUAL_RELAY" : "Exit relay",
+                    "ACTUAL_FINGERPRINT" : "Exit fingerprint",
+                    "COUNTRY_SOURCE" : "Country source",
+                    "COUNTRY_SOURCE_LOCAL_GEOIP" : "Local GeoIP database (no external lookup)",
+                    "NO_RESTRICTION" : "No country restriction",
+                    "COUNTRY_UNKNOWN" : "Unknown",
+                    "ACTUAL_REASON" : "Reason: {reason}",
+                    "MISMATCH" : "The configured exit countries do not match the actual exit country of the current circuit.",
+                    "MISMATCH_UNKNOWN" : "Cannot verify the exit country match because the actual exit country is unknown.",
+                    "MATCH" : "The actual exit country matches the configured exit country selection (or no restriction is configured).",
+                    "CHANGE_LINK" : "Change exit selection on Tor page"
+                },
+                "EXIT_REASON" : {
+                    "NO_BUILT_CIRCUIT" : "No built circuit",
+                    "RELAY_LOOKUP_FAILED" : "Relay lookup failed",
+                    "NO_LOCAL_GEOIP" : "No local GeoIP database available",
+                    "COUNTRY_UNKNOWN" : "Country unknown (local GeoIP has no entry)",
+                    "CONTROL_UNAVAILABLE" : "Control connection unavailable",
+                    "TOR_DISABLED" : "Tor disabled",
+                    "NOT_ROUTED" : "Not routed through Tor",
+                    "DEVICE_DISABLED" : "Device disabled",
+                    "UNKNOWN" : "Unknown reason"
+                },
+                "LATENCY" : {
+                    "TITLE" : "Latency",
+                    "VALUE" : "Last measured latency",
+                    "TARGET" : "Target",
+                    "AT" : "Measured at",
+                    "METHOD" : "Method",
+                    "OUTCOME" : "Outcome",
+                    "NOT_MEASURED" : "Not measured yet",
+                    "UNKNOWN" : "Unknown"
+                },
+                "DISTURBANCE" : {
+                    "TITLE" : "Last disturbance",
+                    "LEVEL_LABEL" : "Level",
+                    "LEVEL" : {
+                        "NOTICE" : "Notice",
+                        "WARN" : "Warning",
+                        "ERR" : "Error",
+                        "UNKNOWN" : "Unknown level"
+                    },
+                    "RECONNECT_FAILURE" : "Last control reconnect failure: {time} ({reason})",
+                    "NONE" : "No disturbance since {since}",
+                    "PRESENT" : "Disturbance recorded",
+                    "SINCE" : "Reference time: {since}",
+                    "SINCE_LABEL" : {
+                        "SINCE_RESTART" : "since restart",
+                        "RETAINED" : "retained pre-restart entries present",
+                        "UNKNOWN" : "unknown reference"
+                    }
+                },
+                "DNS" : {
+                    "TITLE" : "DNS path",
+                    "EFFECTIVE_RESOLVER" : "Effective resolver",
+                    "DEFAULT_RESOLVER" : "Default resolver",
+                    "ASSIGNED_RESOLVER" : "Device override",
+                    "FLAGS" : "Flags",
+                    "USES_TOR_RESOLVER" : "Uses Tor resolver",
+                    "OVER_TOR" : "DNS over Tor",
+                    "STRICT_NODES" : "Tor StrictNodes",
+                    "MISMATCH" : "The DNS path does not match the Tor routing of this device.",
+                    "MATCH" : "The DNS path matches the Tor routing of this device.",
+                    "RESOLVER_SOURCE" : {
+                        "DEVICE_OVERRIDE" : "device override",
+                        "DEFAULT" : "default"
+                    },
+                    "STEP" : {
+                        "UNKNOWN" : "Unknown step",
+                        "DEVICE" : {
+                            "ROUTED" : "Device routed through Tor",
+                            "TOR_DISABLED" : "Tor disabled for device",
+                            "NOT_ROUTED" : "Device not routed through Tor",
+                            "DEVICE_DISABLED" : "Device disabled"
+                        },
+                        "EBLOCKER_DNS" : {
+                            "ENABLED" : "eBlocker DNS enabled",
+                            "DISABLED" : "eBlocker DNS disabled"
+                        },
+                        "RESOLVER" : {
+                            "TOR" : "Tor resolver selected",
+                            "UPSTREAM" : "Upstream resolver selected"
+                        },
+                        "TOR_DNS_PORT" : {
+                            "USED" : "Tor DNSPort used",
+                            "NOT_USED" : "Tor DNSPort not used"
+                        },
+                        "TOR_EXIT" : {
+                            "NOT_USED" : "Tor exit not used",
+                            "UNKNOWN" : "Tor exit unknown (control unavailable)",
+                            "READY" : "Tor exit circuit ready",
+                            "CIRCUIT_MISSING" : "No built Tor exit circuit"
+                        }
+                    }
+                },
+                "STRICT_MODE" : {
+                    "TITLE" : "Strict mode",
+                    "ENFORCED" : "Strict mode enforced (fail-closed)",
+                    "NOT_ENFORCED" : "Strict mode not enforced (fail-closed)",
+                    "SUPPORTED" : "Supported",
+                    "AVAILABLE" : "Available",
+                    "ENABLED" : "Enabled",
+                    "FAIL_CLOSED" : "Fail-closed",
+                    "REASON" : "Reason",
+                    "TOR_STRICT_NODES" : "Tor StrictNodes",
+                    "TOR_STRICT_NODES_HINT" : "exit node selection only, not fail-closed routing",
+                    "EXIT_RESTRICTED" : "Exit nodes restricted",
+                    "ACTIVE_BLOCKS" : "Active blocks",
+                    "PLANNED_BLOCKS" : "Planned blocks",
+                    "DEFERRED" : "Fail-closed strict mode is not enforced in this version; no Tor routing behaviour is changed."
+                },
+                "STRICT_MODE_REASON" : {
+                    "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Strict-mode enforcement deferred",
+                    "UNKNOWN" : "Unknown reason"
+                },
+                "STRICT_MODE_BLOCK" : {
+                    "IPV4" : "IPv4",
+                    "IPV6" : "IPv6",
+                    "QUIC" : "QUIC",
+                    "LAN" : "LAN / local network",
+                    "UNKNOWN" : "Unknown"
+                },
+                "CAPABILITIES" : {
+                    "TITLE" : "Capabilities (honest markers)"
+                },
+                "CAPABILITY" : {
+                    "PATH_PROBE" : "Path probe",
+                    "STRICT_ABORT_PROBE" : "Strict-mode abort probe",
+                    "LOCAL_GEO_IP" : "Local GeoIP",
+                    "CONTROL_PROTOCOL" : "Tor control protocol",
+                    "DEVICE_BOUND_LEAK_PROBE" : "Device-bound leak probe",
+                    "TOR_TCP_EGRESS_PROBE" : "Local Tor TCP egress probe",
+                    "STRICT_MODE_ENFORCEMENT" : "Strict-mode enforcement",
+                    "UNKNOWN" : "Unknown capability"
+                },
+                "NOTES" : {
+                    "TLS_QUIC_BYPASS_NOT_INSPECTED" : "TLS-forwarder and QUIC-proxy bypass paths are not inspected.",
+                    "IPV6_NOT_CARRIED_BY_TOR" : "IPv6 traffic is not carried by Tor.",
+                    "PROBES_HOST_SCOPE_ONLY" : "Direct TCP probes run from the eBlocker host (host scope), not from the client device.",
+                    "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Per-device fail-closed strict-mode enforcement is deferred.",
+                    "DEVICE_NOT_USING_TOR" : "The target device itself is not routed through Tor; probes ran against the global Tor path.",
+                    "STRICT_ABORT_INTERRUPTS_TOR_GLOBALLY" : "This check interrupts Tor globally for all devices (runtime DisableNetwork=1), not only for the selected device.",
+                    "UNKNOWN" : "Unknown note"
+                },
+                "NOTE" : {
+                    "TLS_QUIC_BYPASS" : "TLS-forwarder and QUIC-proxy traffic bypasses Tor inspection and is not covered by this status or these probes."
+                },
+                "WARNINGS" : {
+                    "TOR_CONTROL_UNAVAILABLE" : "Tor control port is not reachable.",
+                    "DEVICE_NOT_ROUTED_THROUGH_TOR" : "Device is not routed through Tor.",
+                    "TOR_DISABLED" : "Tor is disabled for this device.",
+                    "DEVICE_DISABLED" : "Device is disabled.",
+                    "EXIT_COUNTRY_MISMATCH" : "Configured exit country does not match the actual exit country.",
+                    "EXIT_COUNTRY_UNKNOWN" : "Actual exit country is unknown.",
+                    "NO_LOCAL_GEOIP" : "Local GeoIP database is not available.",
+                    "NO_CIRCUIT" : "No built exit circuit available.",
+                    "DNS_NOT_OVER_TOR" : "DNS is not resolved over Tor although the device is routed through Tor.",
+                    "DNS_TOR_WITHOUT_TOR_ROUTING" : "DNS uses the Tor resolver although the device is not routed through Tor.",
+                    "UNKNOWN" : "Unknown warning"
+                },
+                "PROBE" : {
+                    "MODE" : {
+                        "PATH" : "Path check (IPv4/IPv6)",
+                        "STRICT_ABORT" : "Strict-mode abort check",
+                        "UNKNOWN" : "Unknown mode"
+                    },
+                    "PHASE" : {
+                        "PATH" : "Path check",
+                        "STRICT_ABORT" : "Strict-mode abort",
+                        "UNKNOWN" : "Unknown phase"
+                    },
+                    "FAMILY" : {
+                        "IPV4" : "IPv4",
+                        "IPV6" : "IPv6",
+                        "UNKNOWN" : "Unknown family"
+                    },
+                    "METHOD" : {
+                        "TOR_DNS" : "Tor DNSPort (Tor path)",
+                        "DIRECT_HOST" : "Direct TCP from eBlocker host",
+                        "UNKNOWN" : "Unknown method"
+                    },
+                    "SCOPE" : {
+                        "TOR_PATH" : "Tor path",
+                        "HOST" : "eBlocker host",
+                        "UNKNOWN" : "Unknown scope"
+                    },
+                    "OUTCOME" : {
+                        "OVER_TOR" : "Over Tor",
+                        "DIRECT" : "Direct (unexpected)",
+                        "BLOCKED" : "Blocked",
+                        "UNSUPPORTED" : "Unsupported",
+                        "FAILED" : "Failed",
+                        "UNKNOWN" : "Unknown outcome"
+                    },
+                    "DETAIL" : {
+                        "TIMEOUT" : "Timeout",
+                        "ABORTED" : "Aborted",
+                        "UNEXPECTED_ANSWER" : "Unexpected answer while Tor was interrupted",
+                        "UNREACHABLE" : "DNSPort unreachable",
+                        "SERVFAIL" : "DNS server failure",
+                        "REFUSED" : "Connection refused",
+                        "NXDOMAIN" : "Domain does not exist",
+                        "INVALID_RESPONSE" : "Invalid response",
+                        "NO_ADDRESSES" : "No addresses returned",
+                        "PROBE_ERROR" : "Probe error",
+                        "IPV6_UNAVAILABLE" : "IPv6 unavailable",
+                        "NO_ROUTE" : "No route",
+                        "NO_ADDRESS" : "No address",
+                        "DNS_LOOKUP_FAILED" : "DNS lookup failed",
+                        "CONNECTION_ERROR" : "Connection error",
+                        "UNKNOWN" : "Unknown detail"
+                    },
+                    "ERROR" : {
+                        "DEVICE_UNAVAILABLE" : "Device unavailable.",
+                        "STRICT_ABORT_UNAVAILABLE" : "Strict-mode abort check unavailable.",
+                        "EXECUTION_UNAVAILABLE" : "Probe execution unavailable.",
+                        "UNKNOWN" : "Unknown probe error."
+                    },
+                    "STRICT_RESULT" : {
+                        "RESTORE_FAILED" : "Restore failed",
+                        "ABORTED" : "Aborted",
+                        "TIMEOUT" : "Timed out",
+                        "UNSUPPORTED" : "Unsupported",
+                        "STRICT_MODE_NOT_ENFORCED" : "Strict mode not enforced",
+                        "FAILED" : "Failed",
+                        "PASSED" : "Passed",
+                        "UNKNOWN" : "Unknown result"
+                    },
+                    "STRICT_REASON" : {
+                        "CONTROL_UNAVAILABLE" : "Control connection unavailable",
+                        "TOR_ALREADY_DISABLED" : "Tor was already disabled; nothing was changed",
+                        "INTERRUPT_FAILED" : "Interrupting Tor failed",
+                        "PROBE_ERROR" : "Probe error",
+                        "RESTORE_FAILED" : "Restore failed",
+                        "DIRECT_ANSWER_DETECTED" : "Direct answer detected on the device path",
+                        "PROBE_INCOMPLETE" : "Probe incomplete",
+                        "STRICT_MODE_NOT_ENFORCED" : "Strict mode not enforced",
+                        "ABORTED" : "Aborted",
+                        "TIMEOUT" : "Timed out",
+                        "UNKNOWN" : "Unknown reason"
+                    },
+                    "TOR_EVENT" : {
+                        "PATH_DECISION" : "Path check: IPv4 {ipv4}, IPv6 {ipv6}",
+                        "DECISION_DEVICE_UNAVAILABLE" : "Device unavailable",
+                        "DECISION_STRICT_ABORT_UNAVAILABLE" : "Strict-mode abort unavailable",
+                        "DECISION_STRICT_ABORT" : "Strict-mode abort: {result}",
+                        "DECISION_GENERIC" : "TOR stage recorded"
+                    },
+                    "MODE_LABEL" : "Mode",
+                    "DEVICE_LABEL" : "Device",
+                    "DEVICE_USES_TOR" : "Device uses Tor",
+                    "STARTED" : "Started",
+                    "FINISHED" : "Finished",
+                    "DURATION" : "Duration",
+                    "ABORT_STATE" : "Abort state",
+                    "TIMED_OUT" : "Timed out",
+                    "ABORTED" : "Aborted",
+                    "STRICT_TITLE" : "Strict-mode abort check",
+                    "STRICT_RESULT_LABEL" : "Result",
+                    "STRICT_REASON_LABEL" : "Reason",
+                    "STRICT_NOT_ENFORCED_BANNER" : "Fail-closed strict mode is not enforced in this version. No direct answer was observed on the device path, but this does not prove leak protection; the check is reported as not enforced.",
+                    "RESTORE_VERIFIED" : "Tor runtime state restored and verified.",
+                    "RESTORE_FAILED" : "Restoring the Tor runtime state could not be verified. Tor may still be interrupted; an abort guard remains active and recovery is retried automatically.",
+                    "RESTORE_UNVERIFIED" : "Tor runtime state was restored but the restore could not be verified.",
+                    "RESTORE_NOT_NEEDED" : "No runtime Tor change was made.",
+                    "RESTORE_ERROR_LABEL" : "Restore error: {reason}",
+                    "STRICT_EXECUTED" : "Interrupt executed",
+                    "STRICT_INTERRUPTED" : "Tor interrupted",
+                    "STRICT_RESTORED" : "Restored",
+                    "STRICT_RESTORE_VERIFIED" : "Restore verified",
+                    "STRICT_PREVIOUS_DISABLE_NETWORK" : "Previous DisableNetwork",
+                    "STRICT_PREVIOUS_UNSET" : "not set",
+                    "STRICT_INTERRUPT_METHOD" : "Interrupt method",
+                    "STRICT_INTERRUPT_SCOPE" : "Interrupt scope",
+                    "STRICT_SCOPE_GLOBAL" : "Global (all devices)",
+                    "STRICT_IPV4_NO_DIRECT" : "IPv4: no direct answer",
+                    "STRICT_IPV6_NO_DIRECT" : "IPv6: no direct answer",
+                    "STRICT_DIRECT_DETECTED" : "Direct answer detected",
+                    "STRICT_HOST_DIRECT" : "Host direct egress detected (host scope, not counted as device path)",
+                    "STRICT_ENFORCED" : "Strict mode enforced",
+                    "STRICT_PASSED" : "Passed",
+                    "ROWS_TITLE" : "Probe rows",
+                    "ROWS_EMPTY" : "No probe rows were returned.",
+                    "COL_PHASE" : "Phase",
+                    "COL_FAMILY" : "Family",
+                    "COL_TARGET" : "Target / time",
+                    "COL_METHOD" : "Method / scope",
+                    "COL_OUTCOME" : "Outcome",
+                    "COL_DETAIL" : "Detail",
+                    "UNEXPECTED_DIRECT_ANSWER" : "Unexpected direct answer",
+                    "LATENCY_RESULT" : "Probe latency: {latency} to {target} at {at} ({outcome})",
+                    "LIMITATIONS" : "Not available in this version: {items}.",
+                    "TOR_EVENT_LABEL" : "TOR stage result",
+                    "OPEN_TOR_VIEW" : "Open Tor view"
                 }
             }
         },

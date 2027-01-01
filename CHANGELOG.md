@@ -11,6 +11,36 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Tor-Doktor UI (#92, PR follow-up):** the Doctor's `Tor` view is now a real
+  per-device read model view instead of a placeholder: device selector/context
+  inherited from URL/statistics, `GET /api/adminconsole/doctor/tor/status?deviceId=…`
+  with manual refresh, refresh-on-focus after the server cache TTL, stale-data
+  clearing on device switch and no default polling; honest device states
+  (routed/`tor_disabled`/`not_routed`/`device_disabled` never shown as a
+  misleading 0 %), bootstrap tag/percentage + circuit-established, configured
+  exit countries vs actual exit relay/country with mismatch/unknown warnings
+  and a link to the Tor page, last probe latency or "not measured yet", newest
+  disturbance/reconnect failure or "no disturbance since …", per-device DNS
+  path chain with resolver/strict flags and mismatch warnings, strict-mode
+  status with honest `strict_mode_not_enforced` labelling, capabilities and
+  notes (TLS/QUIC bypass, IPv6, host-scope probes). `TOR_PROBE` is rendered as
+  a real Doctor tool (available, abort supported, dynamic `mode`/`confirm`
+  param fields): path check (`path`) and confirmation-gated strict-mode abort
+  check (`strict-abort`, required risk checkbox in the start dialog explaining
+  the global Tor interrupt, 30 s bound, automatic restore and that saved Tor
+  settings are never edited), structured result view for IPv4/IPv6 rows
+  (`over_tor`/`direct`/`blocked`/`unsupported`/`failed`), global
+  `interruptScope`, restore verified/failed states with abort-guard notice,
+  `strict_mode_not_enforced` banner, TLS/QUIC bypass note, device context,
+  TOR stage summary and Tor-view deep link — no generic JSON or raw tokens;
+  409 `conflictActiveTorProbe` maps to its reason/active run. The statistics
+  VPN/Tor subtab gains a live read-only Tor status card fed by the F4 endpoint
+  (device-filter select/unsupported/gated/loading/error/403/401 states,
+  refresh, Tor-Doktor and Tor-page links) plus a Tor-Doktor link from the
+  panel. DE/EN parity (5137 → 5472 keys each), accessible sections/progressbar,
+  tables with responsive columns, reduced-motion rules, Vitest specs (4 new
+  files) and Playwright EN 1280/DE 390 evidence; frontend-only, no backend
+  changes or new runtime dependencies.
 - **Temporary device analysis backend (#99, P4):** `DEVICE_ANALYSIS` is now
   a real run on the F3 lifecycle (descriptor available, Developer Mode,
   device required, durations 5/10/15/30 min default 10 max 30, one per
