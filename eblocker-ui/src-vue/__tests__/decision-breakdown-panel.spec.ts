@@ -1035,6 +1035,15 @@ describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
     it('maps filter list queries and unknown jump kinds honestly in the shared helper', () => {
         expect(filterListJumpQuery({ listId: 7, highlight: 'mix.example' }))
             .toEqual({ listId: '7', highlight: 'mix.example', q: 'mix.example' });
+        expect(filterListJumpQuery({ listId: 13, highlight: '||telemetry.001-studio.com^' }))
+            .toEqual({ listId: '13', highlight: '||telemetry.001-studio.com^', q: '||telemetry.001-studio.com^' });
+        expect(filterListJumpQuery({ listId: 3, highlight: 'list-alpha.example', type: 'DOMAIN', category: 'CUSTOM' }))
+            .toEqual({
+                listId: '3', highlight: 'list-alpha.example', q: 'list-alpha.example',
+                type: 'DOMAIN', category: 'CUSTOM'
+            });
+        expect(filterListJumpQuery({ listId: 3, type: 'DOMAIN;evil', category: 'custom' }))
+            .toEqual({ listId: '3' });
         expect(filterListJumpQuery({ listId: '4' })).toEqual({ listId: '4' });
         expect(filterListJumpQuery({ listId: 7, highlight: 'rule-1', q: 'rule-1' }))
             .toEqual({ listId: '7', highlight: 'rule-1', q: 'rule-1' });

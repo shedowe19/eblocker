@@ -5390,10 +5390,12 @@
                 "TITLE": "Filterliste aus Entscheidung",
                 "LOADING": "Referenzierte Filterliste wird gesucht...",
                 "LOAD_ERROR": "Die Filterlisten konnten nicht geladen werden, um die referenzierte Liste aufzulösen.",
-                "MISSING": "Die referenzierte Filterliste (#{id}) wurde nicht gefunden oder ist in der Übersicht nicht verfügbar.",
+                "MISSING": "Die referenzierte Filterliste (#{id}) wurde nicht gefunden.",
                 "MATCHED": "Gefundene Liste: {name}",
                 "SEARCH_HINT": "Filterdetails öffnen mit vorausgewählter Suche: {term}",
+                "DIRECT_HINT": "Diese Liste wird nicht in den Übersichtstabellen angezeigt. Öffne sie direkt in den Filterdetails.",
                 "OPEN_DETAILS": "Filterdetails öffnen",
+                "OPEN_LIST": "Liste öffnen",
                 "NAME_FALLBACK": "Liste #{id}"
             },
             "ACTION": {

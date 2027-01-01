@@ -5390,10 +5390,12 @@
                 "TITLE": "Filter list from decision",
                 "LOADING": "Resolving referenced filter list...",
                 "LOAD_ERROR": "The filter lists could not be loaded to resolve the referenced list.",
-                "MISSING": "The referenced filter list (#{id}) was not found or is not available in the overview.",
+                "MISSING": "The referenced filter list (#{id}) was not found.",
                 "MATCHED": "Matched list: {name}",
                 "SEARCH_HINT": "Filter details open with search preselected: {term}",
+                "DIRECT_HINT": "This list is not shown in the overview tables. Open it directly in the filter details.",
                 "OPEN_DETAILS": "Open filter details",
+                "OPEN_LIST": "Open list",
                 "NAME_FALLBACK": "List #{id}"
             },
             "ACTION" : {
