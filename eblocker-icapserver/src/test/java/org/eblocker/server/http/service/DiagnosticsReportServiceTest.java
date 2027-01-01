@@ -681,6 +681,21 @@ public class DiagnosticsReportServiceTest {
     }
 
     @Test
+    public void cancelIfJobOnlyCancelsMatchingJob() throws Exception {
+        Runnable runnable = startAndCapture(DiagnosticsProfile.SHORT);
+        DiagnosticsReportStatus status = reportService.getStatus();
+        Assertions.assertFalse(reportService.cancelIfJob("other-job"));
+        Assertions.assertFalse(reportService.cancelIfJob(null));
+        Assertions.assertEquals(DiagnosticsJobState.RUNNING, reportService.getStatus().getState());
+        Assertions.assertTrue(reportService.cancelIfJob(status.getJobId()));
+        Assertions.assertEquals(DiagnosticsJobState.CANCELLED, reportService.getStatus().getState());
+        Assertions.assertTrue(reportService.cancelIfJob(status.getJobId()));
+        Assertions.assertEquals(DiagnosticsJobState.CANCELLED, reportService.getStatus().getState());
+        runnable.run();
+        Assertions.assertEquals(DiagnosticsJobState.CANCELLED, reportService.getStatus().getState());
+    }
+
+    @Test
     public void cancelDeletesFinishedArtifactAndBlocksPreviewAndDownload() throws Exception {
         Assertions.assertDoesNotThrow(() -> reportService.cancel());
         Runnable runnable = startAndCapture(DiagnosticsProfile.SHORT);

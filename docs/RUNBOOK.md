@@ -928,6 +928,74 @@ statistics and filter caches and are never touched by unrelated cleanup.
   `api-contract.md`; `/runs/{id}/events` is implemented in P0.5, while
   reserved endpoints (`/comparison`, `/exceptions`) are not registered yet.
 
+### Doctor active tools backend (P2, issue #98)
+
+The #98 Doctor tool runs reuse the P0/P0.5 `/api/adminconsole/diagnostic-tools/*`
+API and Redis keys (`analysis:run:{id}` metadata, `analysis:audit`); P2 adds
+no Redis keys and no configuration keys (`docs/configuration-reference.md`
+remains at 449 keys). Results (command output ≤64 KiB, system snapshot,
+diagnosis list, report job ids/links, recording metadata, PF/SSL state) are
+stored as `result` inside the existing run metadata under the run TTL and
+are admin data for the retention window; audit entries stay content-free
+(params, targets, output, origin URLs, domains, client IP never enter
+`analysis:audit` or the `AUDIT` log). Command/doctor results can contain
+target hostnames/IPs and diagnosis text; treat them as admin data and rely
+on `analysis.run.ttlSeconds` (default 1 h) / Developer Mode deactivation
+cleanup.
+
+* **Real vs deferred tools:** `PING`, `TRACEROUTE`, `DNS_QUERY`,
+  `SYSTEM_INFO`, `DOCTOR_DIAGNOSIS`, `DIAGNOSTICS_REPORT`,
+  `MANUAL_RECORDING`, `PF_DOMAIN_RECORDING` and `SSL_ERROR_RECORDING` are
+  executed/wrapped by `DoctorToolRunnerRegistrar`; `TOR_PROBE` (#92, P3) and
+  `DEVICE_ANALYSIS` (#99, P4 timeline/result) remain placeholder runs with
+  descriptor `availability:"placeholder"` and `availabilityReason`
+  `issue_92_tor_doktor_pending` / `issue_99_device_analysis_pending`
+  (`result` stays empty; `DEVICE_ANALYSIS` still records P0.5 metadata
+  events). If a descriptor shows a placeholder reason, no tool execution or
+  result is expected.
+* **Commands/timeouts/abort:** PING/TRACEROUTE run via the existing
+  privileged developer helper with strict host validation and the effective
+  run duration (max 15 s / 60 s) passed as timeout; DNS_QUERY uses the
+  existing resolver query (max 10 s run, 2 s query timeout, bounded output).
+  Timeouts fail the run with `adminconsole.diagnostics.error.timeout` and
+  keep partial result (`timedOut:true`). Cancel/end/expire aborts
+  ping/traceroute processes and keeps partial output (`abortSupported:true`);
+  DNS_QUERY cannot interrupt the UDP wait and reports
+  `abortSupported:false`, `abortUnavailable:true`,
+  `abortMessageKey:"adminconsole.diagnostics.abortUnavailable"`. `POST
+  /runs/{id}/return` records a content-free `RETURN` audit entry and returns
+  the run with its persisted origin/returnTo URL.
+* **Manual recording:** runs share the singleton `RecordingService` with the
+  legacy `/api/adminconsole/recording/toggle` endpoint; one recording is
+  active at a time across both paths (Doctor conflict → structured 409
+  `conflictActiveManualRecording`). `durationSeconds` (default 600, max
+  1800) and `sizeLimit` MB (1..1024, default `recording.default.size`) map
+  to the existing `recording_start` limits; end/cancel/expire/interrupt stop
+  the capture via `recording_stop`.
+* **Diagnostics report:** Doctor runs start the existing report job
+  (`profile` default `SHORT`; no client address recorded), expose
+  `resultLinks` (`status`, `preview`, and `download` only when `FINISHED`),
+  poll status on read/maintenance, and cancel only their own job
+  (`cancelIfJob(jobId)`). A legacy report job already running returns
+  structured 409 `conflictActiveDiagnosticsReport` (`reason:"diagnosticsReport"`)
+  without leaving a failed run. Legacy report endpoints are unchanged.
+* **PF/SSL recording:** PF domain recording uses the existing
+  `Device.domainRecordingEnabled` toggle (`DeviceService.updateDevice`); a
+  run enables/adopts it and end/cancel turns it off, while **expiry does not
+  turn off the unbounded legacy setting** — results carry `unbounded:true`,
+  `runsUntilDisabled:true`, `unboundedReason:"until_disabled"`
+  ("läuft bis ausgeschaltet"). External toggle-off is reflected on the next
+  read (`stoppedExternally`). SSL error recording runs are read-only state
+  snapshots (`enabled`, global, unbounded flag, toggle endpoint link);
+  toggling stays on `GET/PUT /api/adminconsole/ssl/errors/recording`.
+* **Errors/ops:** existing P0 error keys stay stable; P2 adds
+  `adminconsole.diagnostics.error.timeout` and
+  `adminconsole.diagnostics.error.conflictActiveDiagnosticsReport`.
+  Content-type/JSON strictness and 64 KiB 413 keep applying (including the
+  new `return` route). Developer Mode deactivation still cancels active
+  runs (invoking runner cleanup, e.g. stopping manual/PF recording and
+  cancelling report jobs) and deletes only `analysis:*` keys.
+
 ### Developer statistics hub backend (P1, issue #95)
 
 The read-only statistics hub endpoints

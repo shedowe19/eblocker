@@ -32,11 +32,16 @@ public class DiagnosticToolRegistry {
 
     private static final String KEY_PREFIX = "adminconsole.diagnostics.tools.";
 
+    public static final String AVAILABILITY_AVAILABLE = "available";
+    public static final String AVAILABILITY_PLACEHOLDER = "placeholder";
+    public static final String REASON_TOR_DOKTOR_PENDING = "issue_92_tor_doktor_pending";
+    public static final String REASON_DEVICE_ANALYSIS_PENDING = "issue_99_device_analysis_pending";
+
     private final Map<String, DiagnosticToolDescriptor> descriptors = new LinkedHashMap<>();
 
     @Inject
     public DiagnosticToolRegistry() {
-        register(new DiagnosticToolDescriptor(
+        DiagnosticToolDescriptor doctorDiagnosis = new DiagnosticToolDescriptor(
                 DOCTOR_DIAGNOSIS,
                 KEY_PREFIX + "doctorDiagnosis.name",
                 KEY_PREFIX + "doctorDiagnosis.description",
@@ -45,8 +50,10 @@ public class DiagnosticToolRegistry {
                 DiagnosticToolGating.EVERYONE,
                 30L,
                 "DIAGNOSIS_TABLE",
-                false));
-        register(new DiagnosticToolDescriptor(
+                false);
+        doctorDiagnosis.setEndSupported(false);
+        register(doctorDiagnosis);
+        DiagnosticToolDescriptor ping = new DiagnosticToolDescriptor(
                 PING,
                 KEY_PREFIX + "ping.name",
                 KEY_PREFIX + "ping.description",
@@ -55,8 +62,11 @@ public class DiagnosticToolRegistry {
                 DiagnosticToolGating.DEVELOPER_MODE,
                 15L,
                 "TOOL_OUTPUT",
-                true));
-        register(new DiagnosticToolDescriptor(
+                true);
+        ping.setAbortSupported(true);
+        ping.setParamFields(List.of("host"));
+        register(ping);
+        DiagnosticToolDescriptor traceroute = new DiagnosticToolDescriptor(
                 TRACEROUTE,
                 KEY_PREFIX + "traceroute.name",
                 KEY_PREFIX + "traceroute.description",
@@ -65,8 +75,11 @@ public class DiagnosticToolRegistry {
                 DiagnosticToolGating.DEVELOPER_MODE,
                 60L,
                 "TOOL_OUTPUT",
-                true));
-        register(new DiagnosticToolDescriptor(
+                true);
+        traceroute.setAbortSupported(true);
+        traceroute.setParamFields(List.of("host"));
+        register(traceroute);
+        DiagnosticToolDescriptor dnsQuery = new DiagnosticToolDescriptor(
                 DNS_QUERY,
                 KEY_PREFIX + "dnsQuery.name",
                 KEY_PREFIX + "dnsQuery.description",
@@ -75,8 +88,10 @@ public class DiagnosticToolRegistry {
                 DiagnosticToolGating.DEVELOPER_MODE,
                 10L,
                 "TOOL_OUTPUT",
-                true));
-        register(new DiagnosticToolDescriptor(
+                true);
+        dnsQuery.setParamFields(List.of("name", "type"));
+        register(dnsQuery);
+        DiagnosticToolDescriptor systemInfo = new DiagnosticToolDescriptor(
                 SYSTEM_INFO,
                 KEY_PREFIX + "systemInfo.name",
                 KEY_PREFIX + "systemInfo.description",
@@ -85,8 +100,10 @@ public class DiagnosticToolRegistry {
                 DiagnosticToolGating.DEVELOPER_MODE,
                 10L,
                 "SYSTEM_INFO",
-                false));
-        register(new DiagnosticToolDescriptor(
+                false);
+        systemInfo.setEndSupported(false);
+        register(systemInfo);
+        DiagnosticToolDescriptor diagnosticsReport = new DiagnosticToolDescriptor(
                 DIAGNOSTICS_REPORT,
                 KEY_PREFIX + "diagnosticsReport.name",
                 KEY_PREFIX + "diagnosticsReport.description",
@@ -95,7 +112,9 @@ public class DiagnosticToolRegistry {
                 DiagnosticToolGating.EVERYONE,
                 120L,
                 "REPORT_ARTIFACT",
-                true));
+                true);
+        diagnosticsReport.setParamFields(List.of("profile"));
+        register(diagnosticsReport);
         DiagnosticToolDescriptor manualRecording = new DiagnosticToolDescriptor(
                 MANUAL_RECORDING,
                 KEY_PREFIX + "manualRecording.name",
@@ -107,8 +126,9 @@ public class DiagnosticToolRegistry {
                 "RECORDING_METADATA",
                 true);
         manualRecording.setDefaultDurationSeconds(600L);
+        manualRecording.setParamFields(List.of("sizeLimit"));
         register(manualRecording);
-        register(new DiagnosticToolDescriptor(
+        DiagnosticToolDescriptor pfDomainRecording = new DiagnosticToolDescriptor(
                 PF_DOMAIN_RECORDING,
                 KEY_PREFIX + "pfDomainRecording.name",
                 KEY_PREFIX + "pfDomainRecording.description",
@@ -117,8 +137,10 @@ public class DiagnosticToolRegistry {
                 DiagnosticToolGating.EVERYONE,
                 1800L,
                 "COUNTERS",
-                true));
-        register(new DiagnosticToolDescriptor(
+                true);
+        pfDomainRecording.setRunsUntilDisabled(true);
+        register(pfDomainRecording);
+        DiagnosticToolDescriptor sslErrorRecording = new DiagnosticToolDescriptor(
                 SSL_ERROR_RECORDING,
                 KEY_PREFIX + "sslErrorRecording.name",
                 KEY_PREFIX + "sslErrorRecording.description",
@@ -127,8 +149,10 @@ public class DiagnosticToolRegistry {
                 DiagnosticToolGating.EVERYONE,
                 3600L,
                 "RECORDING_METADATA",
-                true));
-        register(new DiagnosticToolDescriptor(
+                true);
+        sslErrorRecording.setRunsUntilDisabled(true);
+        register(sslErrorRecording);
+        DiagnosticToolDescriptor torProbe = new DiagnosticToolDescriptor(
                 TOR_PROBE,
                 KEY_PREFIX + "torProbe.name",
                 KEY_PREFIX + "torProbe.description",
@@ -137,7 +161,10 @@ public class DiagnosticToolRegistry {
                 DiagnosticToolGating.DEVELOPER_MODE,
                 30L,
                 "PROBE_RESULT",
-                true));
+                true);
+        torProbe.setAvailability(AVAILABILITY_PLACEHOLDER);
+        torProbe.setAvailabilityReason(REASON_TOR_DOKTOR_PENDING);
+        register(torProbe);
         DiagnosticToolDescriptor deviceAnalysis = new DiagnosticToolDescriptor(
                 DEVICE_ANALYSIS,
                 KEY_PREFIX + "deviceAnalysis.name",
@@ -149,6 +176,8 @@ public class DiagnosticToolRegistry {
                 "EVENT_TIMELINE",
                 true);
         deviceAnalysis.setDefaultDurationSeconds(600L);
+        deviceAnalysis.setAvailability(AVAILABILITY_PLACEHOLDER);
+        deviceAnalysis.setAvailabilityReason(REASON_DEVICE_ANALYSIS_PENDING);
         register(deviceAnalysis);
     }
 

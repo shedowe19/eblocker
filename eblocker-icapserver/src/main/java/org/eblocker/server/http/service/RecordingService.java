@@ -80,7 +80,7 @@ public class RecordingService {
         this.clock = clock;
     }
 
-    public boolean recordingStartStop(StartRecordingRequestData requestData) {
+    public synchronized boolean recordingStartStop(StartRecordingRequestData requestData) {
         /*
          * map contains: recordingStatus: either "start" or "stop" targetID: the
          * device id (used to get the ip) timeLimit: integer for the minutes
@@ -158,7 +158,7 @@ public class RecordingService {
         return false;
     }
 
-    public boolean getRecordingStatus() {
+    public synchronized boolean getRecordingStatus() {
         try {
             int retVal = this.scriptRunner.runScript("recording_status");
 

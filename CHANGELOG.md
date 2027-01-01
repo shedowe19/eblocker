@@ -11,6 +11,35 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Doctor active tools backend P2 (#98):** additive, backwards-compatible
+  F3 execution/state backing for the #98 Doctor inventory while keeping P0
+  endpoints/fields/error codes stable, all 11 descriptors, per-tool gating,
+  concurrency 409, content-free audit, strict JSON/413 and relative
+  origin/returnTo validation; no new config or Redis keys (config reference
+  stays 449 keys). Real async runs for `PING`/`TRACEROUTE`/`DNS_QUERY` reuse
+  the existing developer helpers (strict host/DNS validation, no shell,
+  effective duration 15/60/10 s timeout, 64 KiB output cap + truncation,
+  process abort with explicit `abortSupported` marker and
+  `abortUnavailable`/"Abbruch nicht verfügbar" fields for DNS),
+  `SYSTEM_INFO` snapshot linked to System/Updates, `DOCTOR_DIAGNOSIS` via
+  existing `runDiagnosis()`, `DIAGNOSTICS_REPORT` run with status/download
+  links and safe job-scoped `cancelIfJob`, `MANUAL_RECORDING` adapter on the
+  shared singleton `RecordingService` (time/size limits, end/cancel/expire
+  stop, single-active rule preserved), per-device `PF_DOMAIN_RECORDING`
+  active-state adapter with stop and explicit unbounded
+  `runsUntilDisabled`/`until_disabled` flag (expiry leaves the legacy toggle
+  on), and read-only `SSL_ERROR_RECORDING` state snapshot (toggle stays on
+  existing endpoint). Descriptors and runs expose additive capability/
+  metadata/result-link fields (`availability`, `availabilityReason`,
+  `endSupported`, `abortSupported`, `runsUntilDisabled`, `resultAvailable`,
+  `resultLinks`); `TOR_PROBE` (#92) and `DEVICE_ANALYSIS` (#99) remain
+  honest placeholders (`availability:"placeholder"` with issue reasons, no
+  fabricated results). Adds content-free `POST /runs/{id}/return` audit
+  action (`RETURN`), error keys
+  `adminconsole.diagnostics.error.timeout` and
+  `...conflictActiveDiagnosticsReport`; tests (command/snapshot/report/
+  recording/PF runners, contract, HTTP P2, controlled helper, report cancel)
+  and docs (`DEVELOPER_MODE`, `RUNBOOK`, evidence `api-contract.md`).
 - **Developer statistics hub P1.5 review fixes (PR #159):** `DomainRequestRecorder.getRecordedDomainBins` now returns detached deep copies (current bin copied under the recorder monitor; persisted bins fetched outside the monitor so slow Redis reads cannot block `recordRequest`; bounded rotation race documented), eliminating concurrent-modification/500 risks while firewall reads recorder bins; adds snapshot/concurrency/slow-I/O tests and verifies the review race probe (0 CMEs). HTTPS `https.failures` bucketing is now one-pass O(occurrences + buckets) with a brute-force equivalence test. DNS timeout `rateReason` uses `no_data`/`source_unavailable` when the source is unavailable and only `no_denominator` when data is available with total 0; compare series ids use the collision-proof `dns.compare.<resolver>.<nameServer>` namespace; firewall `windowDomains` with a null recorder aligns with legacy `source_unavailable`; `api-contract.md`/docs updated.
 - **Developer statistics hub P1.5 / #96 DNS, cache, firewall and HTTPS
   windowed aggregates backend:** additive, backwards-compatible extension

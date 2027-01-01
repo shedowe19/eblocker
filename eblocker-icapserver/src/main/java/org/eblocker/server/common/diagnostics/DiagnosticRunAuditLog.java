@@ -48,6 +48,10 @@ public class DiagnosticRunAuditLog {
         log("diagnostic_run_probe", run, actor);
     }
 
+    public void returned(DiagnosticRun run, DiagnosticActor actor) {
+        log("diagnostic_run_return", run, actor);
+    }
+
     private void log(String event, DiagnosticRun run, DiagnosticActor actor) {
         if (run == null) {
             return;

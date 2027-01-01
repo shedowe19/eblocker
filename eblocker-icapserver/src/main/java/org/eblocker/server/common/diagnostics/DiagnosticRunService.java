@@ -35,6 +35,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -68,8 +69,11 @@ public class DiagnosticRunService {
     public static final String ERROR_CONFLICT_LIMIT = "adminconsole.diagnostics.error.conflictMaxConcurrent";
     public static final String ERROR_CONFLICT_MANUAL_RECORDING =
             "adminconsole.diagnostics.error.conflictActiveManualRecording";
+    public static final String ERROR_CONFLICT_REPORT =
+            "adminconsole.diagnostics.error.conflictActiveDiagnosticsReport";
     public static final String ERROR_INVALID_MARKER = "adminconsole.diagnostics.error.invalidMarker";
     public static final String ERROR_MARKER_LIMIT = "adminconsole.diagnostics.error.markerLimit";
+    public static final String ERROR_TIMEOUT = "adminconsole.diagnostics.error.timeout";
     public static final String ERROR_FAILED = "adminconsole.diagnostics.error.runFailed";
     public static final String ERROR_INTERRUPTED = "adminconsole.diagnostics.error.interrupted";
     public static final String ERROR_INACTIVE = "adminconsole.developer.error.inactive";
@@ -290,6 +294,7 @@ public class DiagnosticRunService {
         }
 
         Map<String, Object> validatedParams = validateParams(request.getParams());
+        DiagnosticToolParams.validate(toolId, validatedParams);
         AnalysisContextRequest contextRequest = new AnalysisContextRequest();
         contextRequest.setPreset(stringParam(validatedParams, "preset"));
         contextRequest.setFrom(stringParam(validatedParams, "from"));
@@ -336,6 +341,14 @@ public class DiagnosticRunService {
                     }
                 }
             }
+            if (DiagnosticToolRegistry.PF_DOMAIN_RECORDING.equals(toolId)) {
+                for (DiagnosticRun run : active) {
+                    if (DiagnosticToolRegistry.PF_DOMAIN_RECORDING.equals(run.getTool())
+                            && deviceId != null && deviceId.equals(run.getDeviceId())) {
+                        throw new DiagnosticRunConflictException(ERROR_CONFLICT_DEVICE, run.getId(), "device");
+                    }
+                }
+            }
             if (active.size() >= maxConcurrentRuns) {
                 String activeId = active.isEmpty() ? null : active.get(0).getId();
                 throw new DiagnosticRunConflictException(ERROR_CONFLICT_LIMIT, activeId, "maxConcurrent");
@@ -353,6 +366,7 @@ public class DiagnosticRunService {
             run.setContext(context);
             run.setOrigin(origin);
             run.setExpiresAt(run.getEndsAt().plusSeconds(runTtlSeconds));
+            enrichRunLocked(run);
             transition(run, DiagnosticRunState.RUNNING);
 
             store.save(run);
@@ -362,14 +376,31 @@ public class DiagnosticRunService {
             DiagnosticToolRunner runner = runners.get(toolId);
             if (runner != null) {
                 try {
-                    runner.onStart(run);
+                    if (runner instanceof DiagnosticToolRunnerV2) {
+                        ((DiagnosticToolRunnerV2) runner).onStartWithParams(run,
+                                Collections.unmodifiableMap(validatedParams));
+                    } else {
+                        runner.onStart(run);
+                    }
                 } catch (RuntimeException e) {
+                    if (e instanceof DiagnosticRunConflictException) {
+                        // A tool-level conflict (for example a legacy recording or report
+                        // job already active) must not leave a FAILED run behind.
+                        store.remove(run.getId());
+                        notifyRunRemoved(run.getId());
+                        throw e;
+                    }
                     log.warn("Diagnostic tool runner failed to start run {}", run.getId());
                     markFailedLocked(run);
                     auditLog.failed(run, auditActor);
                     recordAudit("FAILED", run, auditActor);
                     throw e;
                 }
+                if (run.getResult() != null) {
+                    run.setResultAvailable(true);
+                }
+                enrichRunLocked(run);
+                store.save(run);
             }
             auditLog.started(run, auditActor);
             recordAudit("START", run, auditActor);
@@ -396,8 +427,11 @@ public class DiagnosticRunService {
 
     public DiagnosticRun getRun(String id) {
         synchronized (lock) {
-            DiagnosticRun run = loadForAccessLocked(id, clock.instant());
+            Instant now = clock.instant();
+            DiagnosticRun run = loadForAccessLocked(id, now);
+            syncRunnerLocked(run, now);
             syncProgressLocked(run);
+            enrichRunLocked(run);
             return run;
         }
     }
@@ -421,7 +455,9 @@ public class DiagnosticRunService {
                 if (!isRunToolAllowed(run)) {
                     continue;
                 }
+                syncRunnerLocked(run, now);
                 syncProgressLocked(run);
+                enrichRunLocked(run);
                 if (run.getState().isActive()) {
                     active.add(run);
                 } else {
@@ -448,6 +484,7 @@ public class DiagnosticRunService {
             DiagnosticRun run = loadForAccessLocked(id, now);
             if (run.getState() == DiagnosticRunState.COMPLETED) {
                 syncProgressLocked(run);
+                enrichRunLocked(run);
                 return run;
             }
             if (run.getState() != DiagnosticRunState.RUNNING) {
@@ -462,6 +499,11 @@ public class DiagnosticRunService {
             applyProgress(run);
             store.save(run);
             invokeRunner("end", run, runner -> runner.onEnd(run));
+            if (run.getResult() != null) {
+                run.setResultAvailable(true);
+            }
+            enrichRunLocked(run);
+            store.save(run);
             auditLog.completed(run, auditActor);
             recordAudit("END", run, auditActor);
             result = run;
@@ -478,6 +520,7 @@ public class DiagnosticRunService {
             DiagnosticRun run = loadForAccessLocked(id, now);
             if (run.getState() == DiagnosticRunState.CANCELLED) {
                 syncProgressLocked(run);
+                enrichRunLocked(run);
                 return run;
             }
             if (!run.getState().isActive()) {
@@ -492,12 +535,292 @@ public class DiagnosticRunService {
             applyProgress(run);
             store.save(run);
             invokeRunner("cancel", run, runner -> runner.onCancel(run));
+            if (run.getResult() != null) {
+                run.setResultAvailable(true);
+            }
+            enrichRunLocked(run);
+            store.save(run);
             auditLog.cancelled(run, auditActor);
             recordAudit("CANCEL", run, auditActor);
             result = run;
         }
         flushEventsOutsideLock();
         return result;
+    }
+
+    /**
+     * Records a content-free RETURN audit entry when the admin UI navigates
+     * back to the origin saved on the run. Does not mutate the run itself.
+     */
+    public DiagnosticRun recordReturn(String id, DiagnosticActor actor) {
+        DiagnosticActor auditActor = actor != null ? actor : DiagnosticActor.adminconsole();
+        synchronized (lock) {
+            Instant now = clock.instant();
+            DiagnosticRun run = loadForAccessLocked(id, now);
+            syncRunnerLocked(run, now);
+            enrichRunLocked(run);
+            auditLog.returned(run, auditActor);
+            recordAudit("RETURN", run, auditActor);
+            return run;
+        }
+    }
+
+    /**
+     * Asynchronous tool completion callback (system actor). Only active runs
+     * transition to COMPLETED; for already finished/cancelled/expired runs the
+     * partial result is attached without changing the terminal state.
+     */
+    public DiagnosticRun completeRunAsync(String id, Map<String, Object> result, Map<String, String> links) {
+        synchronized (lock) {
+            Instant now = clock.instant();
+            DiagnosticRun run = findForAsyncCallbackLocked(id, now);
+            if (run == null) {
+                return null;
+            }
+            if (run.getState().isActive()) {
+                transitionActive(run, DiagnosticRunState.COMPLETED);
+                run.setFinishedAt(now);
+                run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+                applyResultLocked(run, result, links);
+                if (eventRecorder != null) {
+                    eventRecorder.onRunFinished(run);
+                }
+                applyProgress(run);
+                enrichRunLocked(run);
+                store.save(run);
+                auditLog.completed(run, DiagnosticActor.system());
+                recordAudit("END", run, DiagnosticActor.system());
+            } else {
+                applyResultLocked(run, result, links);
+                enrichRunLocked(run);
+                store.save(run);
+            }
+            return run;
+        }
+    }
+
+    /**
+     * Asynchronous tool failure callback (system actor). Only active runs
+     * transition to FAILED; terminal runs keep their state and attach partial
+     * result metadata if present.
+     */
+    public DiagnosticRun failRunAsync(String id, String errorKey, Map<String, Object> result,
+                                      Map<String, String> links) {
+        synchronized (lock) {
+            Instant now = clock.instant();
+            DiagnosticRun run = findForAsyncCallbackLocked(id, now);
+            if (run == null) {
+                return null;
+            }
+            if (run.getState().isActive()) {
+                transitionActive(run, DiagnosticRunState.FAILED);
+                run.setFinishedAt(now);
+                run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+                run.setError(errorKey != null ? errorKey : ERROR_FAILED);
+                applyResultLocked(run, result, links);
+                if (eventRecorder != null) {
+                    eventRecorder.onRunFinished(run);
+                }
+                applyProgress(run);
+                enrichRunLocked(run);
+                store.save(run);
+                auditLog.failed(run, DiagnosticActor.system());
+                recordAudit("FAILED", run, DiagnosticActor.system());
+            } else {
+                applyResultLocked(run, result, links);
+                enrichRunLocked(run);
+                store.save(run);
+            }
+            return run;
+        }
+    }
+
+    /**
+     * Attaches (or merges) partial result metadata to an already ended,
+     * cancelled or expired run without changing its state or timestamps.
+     */
+    public DiagnosticRun attachResultToFinishedRun(String id, Map<String, Object> result,
+                                                    Map<String, String> links) {
+        synchronized (lock) {
+            Instant now = clock.instant();
+            DiagnosticRun run = findForAsyncCallbackLocked(id, now);
+            if (run == null) {
+                return null;
+            }
+            if (result != null || links != null) {
+                applyResultLocked(run, result, links);
+                enrichRunLocked(run);
+                store.save(run);
+            }
+            return run;
+        }
+    }
+
+    private DiagnosticRun findForAsyncCallbackLocked(String id, Instant now) {
+        try {
+            return loadOrThrow(id, now);
+        } catch (NotFoundException e) {
+            return null;
+        }
+    }
+
+    private void applyResultLocked(DiagnosticRun run, Map<String, Object> result, Map<String, String> links) {
+        if (result != null) {
+            Map<String, Object> merged = new LinkedHashMap<>();
+            if (run.getResult() != null) {
+                merged.putAll(run.getResult());
+            }
+            merged.putAll(result);
+            run.setResult(merged);
+            run.setResultAvailable(true);
+        }
+        if (links != null) {
+            Map<String, String> mergedLinks = new LinkedHashMap<>();
+            if (run.getResultLinks() != null) {
+                mergedLinks.putAll(run.getResultLinks());
+            }
+            mergedLinks.putAll(links);
+            run.setResultLinks(mergedLinks);
+        }
+    }
+
+    private void transitionActive(DiagnosticRun run, DiagnosticRunState next) {
+        if (run.getState() == DiagnosticRunState.PENDING) {
+            transition(run, DiagnosticRunState.RUNNING);
+        }
+        transition(run, next);
+    }
+
+    private void syncRunnerLocked(DiagnosticRun run, Instant now) {
+        if (run == null || run.getState() == null || !run.getState().isActive()) {
+            return;
+        }
+        DiagnosticToolRunner runner = runners.get(run.getTool());
+        if (!(runner instanceof DiagnosticToolRunnerV2)) {
+            return;
+        }
+        try {
+            ((DiagnosticToolRunnerV2) runner).onSync(run, new SyncControl(run, now));
+        } catch (RuntimeException e) {
+            log.warn("Diagnostic tool runner sync failed for run {}", run.getId());
+        }
+    }
+
+    private void syncActiveRunsLocked(Instant now) {
+        for (DiagnosticRun run : store.findAll()) {
+            if (run.getState() != null && run.getState().isActive()) {
+                syncRunnerLocked(run, now);
+            }
+        }
+    }
+
+    private void enrichRunLocked(DiagnosticRun run) {
+        if (run == null) {
+            return;
+        }
+        registry.find(run.getTool()).ifPresent(descriptor -> {
+            run.setToolNameKey(descriptor.getNameKey());
+            run.setToolDescriptionKey(descriptor.getDescriptionKey());
+            run.setResultType(descriptor.getResultType());
+            run.setAvailability(descriptor.getAvailability());
+            run.setAvailabilityReason(descriptor.getAvailabilityReason());
+            run.setEndSupported(descriptor.isEndSupported());
+            run.setCancelSupported(descriptor.isCancelSupported());
+            run.setAbortSupported(descriptor.isAbortSupported());
+            run.setRunsUntilDisabled(descriptor.isRunsUntilDisabled());
+        });
+        run.setResultAvailable(run.getResult() != null);
+    }
+
+    private final class SyncControl implements DiagnosticRunControl {
+        private final DiagnosticRun run;
+        private final Instant now;
+
+        private SyncControl(DiagnosticRun run, Instant now) {
+            this.run = run;
+            this.now = now;
+        }
+
+        private boolean active() {
+            return run.getState() != null && run.getState().isActive();
+        }
+
+        @Override
+        public void complete(Map<String, Object> result, Map<String, String> links) {
+            if (!active()) {
+                return;
+            }
+            transitionActive(run, DiagnosticRunState.COMPLETED);
+            run.setFinishedAt(now);
+            run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+            applyResultLocked(run, result, links);
+            finishTransition();
+            auditLog.completed(run, DiagnosticActor.system());
+            recordAudit("END", run, DiagnosticActor.system());
+        }
+
+        @Override
+        public void fail(String errorKey, Map<String, Object> result, Map<String, String> links) {
+            if (!active()) {
+                return;
+            }
+            transitionActive(run, DiagnosticRunState.FAILED);
+            run.setFinishedAt(now);
+            run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+            run.setError(errorKey != null ? errorKey : ERROR_FAILED);
+            applyResultLocked(run, result, links);
+            finishTransition();
+            auditLog.failed(run, DiagnosticActor.system());
+            recordAudit("FAILED", run, DiagnosticActor.system());
+        }
+
+        @Override
+        public void cancel(Map<String, Object> result, Map<String, String> links) {
+            if (!active()) {
+                return;
+            }
+            transitionActive(run, DiagnosticRunState.CANCELLED);
+            run.setFinishedAt(now);
+            run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+            applyResultLocked(run, result, links);
+            finishTransition();
+            auditLog.cancelled(run, DiagnosticActor.system());
+            recordAudit("CANCEL", run, DiagnosticActor.system());
+        }
+
+        @Override
+        public void expire(Map<String, Object> result, Map<String, String> links) {
+            if (!active()) {
+                return;
+            }
+            Instant finished = run.getEndsAt() != null && run.getEndsAt().isBefore(now) ? run.getEndsAt() : now;
+            transitionActive(run, DiagnosticRunState.EXPIRED);
+            run.setFinishedAt(finished);
+            run.setExpiresAt(finished.plusSeconds(runTtlSeconds));
+            applyResultLocked(run, result, links);
+            finishTransition();
+            auditLog.expired(run, DiagnosticActor.system());
+            recordAudit("EXPIRE", run, DiagnosticActor.system());
+        }
+
+        @Override
+        public void updateResult(Map<String, Object> result, Map<String, String> links) {
+            if (!active() || (result == null && links == null)) {
+                return;
+            }
+            applyResultLocked(run, result, links);
+            enrichRunLocked(run);
+            store.save(run);
+        }
+
+        private void finishTransition() {
+            if (eventRecorder != null) {
+                eventRecorder.onRunFinished(run);
+            }
+            applyProgress(run);
+            enrichRunLocked(run);
+            store.save(run);
+        }
     }
 
     public DiagnosticMarkersResponse addMarker(String id, DiagnosticMarkerRequest request, DiagnosticActor actor) {
@@ -644,6 +967,7 @@ public class DiagnosticRunService {
         synchronized (lock) {
             Instant now = clock.instant();
             expireDueLocked(now);
+            syncActiveRunsLocked(now);
             cleanupExpiredLocked(now);
         }
     }
@@ -670,8 +994,9 @@ public class DiagnosticRunService {
                     if (eventRecorder != null) {
                         eventRecorder.onRunFinished(run);
                     }
-                    store.save(run);
                     invokeRunner("interrupt", run, runner -> runner.onInterrupt(run));
+                    enrichRunLocked(run);
+                    store.save(run);
                     auditLog.interrupted(run, DiagnosticActor.system());
                     recordAudit("INTERRUPT", run, DiagnosticActor.system());
                 }
@@ -878,14 +1203,15 @@ public class DiagnosticRunService {
         }
         for (Map.Entry<String, Object> entry : params.entrySet()) {
             String key = entry.getKey();
-            if (key == null || !(ALLOWED_CONTEXT_PARAMS.contains(key) || DURATION_PARAM.equals(key))) {
+            boolean toolParam = DiagnosticToolParams.TOOL_PARAM_KEYS.contains(key);
+            if (key == null || !(ALLOWED_CONTEXT_PARAMS.contains(key) || DURATION_PARAM.equals(key) || toolParam)) {
                 throw new BadRequestException(ERROR_INVALID_PARAMS);
             }
             Object value = entry.getValue();
             if (value == null) {
                 continue;
             }
-            if (DURATION_PARAM.equals(key)) {
+            if (DURATION_PARAM.equals(key) || DiagnosticToolParams.SIZE_LIMIT.equals(key)) {
                 if (value instanceof Integer || value instanceof Long || value instanceof Short || value instanceof Byte) {
                     result.put(key, value);
                 } else if (value instanceof String) {
@@ -958,6 +1284,7 @@ public class DiagnosticRunService {
             expireRunLocked(run, now);
         }
         assertToolAllowed(run);
+        enrichRunLocked(run);
         return run;
     }
 
@@ -1005,6 +1332,11 @@ public class DiagnosticRunService {
         applyProgress(run);
         store.save(run);
         invokeRunner("expire", run, runner -> runner.onExpire(run));
+        if (run.getResult() != null) {
+            run.setResultAvailable(true);
+        }
+        enrichRunLocked(run);
+        store.save(run);
         auditLog.expired(run, DiagnosticActor.system());
         recordAudit("EXPIRE", run, DiagnosticActor.system());
     }

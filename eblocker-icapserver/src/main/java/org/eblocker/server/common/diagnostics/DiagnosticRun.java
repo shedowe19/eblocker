@@ -33,6 +33,19 @@ public class DiagnosticRun {
     private String error;
     private Map<String, Object> result;
 
+    // Additive P2 (#98) descriptor metadata / capability and result visibility fields.
+    private String toolNameKey;
+    private String toolDescriptionKey;
+    private String resultType;
+    private String availability;
+    private String availabilityReason;
+    private Boolean endSupported;
+    private Boolean cancelSupported;
+    private Boolean abortSupported;
+    private Boolean runsUntilDisabled;
+    private Boolean resultAvailable;
+    private Map<String, String> resultLinks;
+
     public DiagnosticRun() {
     }
 
@@ -146,5 +159,93 @@ public class DiagnosticRun {
 
     public void setResult(Map<String, Object> result) {
         this.result = result;
+    }
+
+    public String getToolNameKey() {
+        return toolNameKey;
+    }
+
+    public void setToolNameKey(String toolNameKey) {
+        this.toolNameKey = toolNameKey;
+    }
+
+    public String getToolDescriptionKey() {
+        return toolDescriptionKey;
+    }
+
+    public void setToolDescriptionKey(String toolDescriptionKey) {
+        this.toolDescriptionKey = toolDescriptionKey;
+    }
+
+    public String getResultType() {
+        return resultType;
+    }
+
+    public void setResultType(String resultType) {
+        this.resultType = resultType;
+    }
+
+    public String getAvailability() {
+        return availability;
+    }
+
+    public void setAvailability(String availability) {
+        this.availability = availability;
+    }
+
+    public String getAvailabilityReason() {
+        return availabilityReason;
+    }
+
+    public void setAvailabilityReason(String availabilityReason) {
+        this.availabilityReason = availabilityReason;
+    }
+
+    public Boolean getEndSupported() {
+        return endSupported;
+    }
+
+    public void setEndSupported(Boolean endSupported) {
+        this.endSupported = endSupported;
+    }
+
+    public Boolean getCancelSupported() {
+        return cancelSupported;
+    }
+
+    public void setCancelSupported(Boolean cancelSupported) {
+        this.cancelSupported = cancelSupported;
+    }
+
+    public Boolean getAbortSupported() {
+        return abortSupported;
+    }
+
+    public void setAbortSupported(Boolean abortSupported) {
+        this.abortSupported = abortSupported;
+    }
+
+    public Boolean getRunsUntilDisabled() {
+        return runsUntilDisabled;
+    }
+
+    public void setRunsUntilDisabled(Boolean runsUntilDisabled) {
+        this.runsUntilDisabled = runsUntilDisabled;
+    }
+
+    public Boolean getResultAvailable() {
+        return resultAvailable;
+    }
+
+    public void setResultAvailable(Boolean resultAvailable) {
+        this.resultAvailable = resultAvailable;
+    }
+
+    public Map<String, String> getResultLinks() {
+        return resultLinks;
+    }
+
+    public void setResultLinks(Map<String, String> resultLinks) {
+        this.resultLinks = resultLinks;
     }
 }

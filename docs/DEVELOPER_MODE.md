@@ -470,10 +470,13 @@ timeline/exceptions) follows in P1–P4.
   Redis still holds the key. `end`/`cancel` on a due active run first expire
   it (409 `invalidState`); expired/completed runs keep results until
   `expiresAt`; startup marks active `PENDING`/`RUNNING` runs `INTERRUPTED`.
-  All P0 tools except the P0.5 `DEVICE_ANALYSIS` recorder integration are
-  lifecycle placeholders (start/end/cancel/expire without tool-specific
-  execution); `DEVICE_ANALYSIS` now activates the bounded metadata recorder
-  described below.
+  P0 initially shipped lifecycle placeholders for tool execution. Since
+  P2 (see below, #98) `PING`, `TRACEROUTE`, `DNS_QUERY`, `SYSTEM_INFO`,
+  `DOCTOR_DIAGNOSIS`, `DIAGNOSTICS_REPORT`, `MANUAL_RECORDING`,
+  `PF_DOMAIN_RECORDING` and `SSL_ERROR_RECORDING` have real execution/state
+  backing with results; `TOR_PROBE` (#92) and `DEVICE_ANALYSIS` (#99) remain
+  explicit placeholders/not-instrumented runs (`DEVICE_ANALYSIS` still
+  activates the bounded P0.5 metadata recorder described below).
 * **Markers and audit:** `POST /runs/{id}/markers` `{at?,label?}` and
   `GET /runs/{id}/markers` return `{run,markers}`; markers are stored in
   Redis `analysis:run:{id}:markers` (≤ `analysis.run.maxMarkers`, default
@@ -653,8 +656,77 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   device-analysis timeline/exception UI (#99), #97 UI drill-down and #96 DNS
   comparison, the P4.1 preparing-phase pre-roll event buffer, and P4.2
   TLS-forwarder/QUIC-proxy event sinks. The P1 statistics hub backend
-  endpoints are implemented as described below; the Vue hub shell and
+  endpoints are implemented as described below; P2 Doctor active tools
+  (real execution/state backing for the #98 inventory except #92/#99) is
+  implemented in the P2 section below. The Vue hub shell, Doctor UI and
   #96/#97 extensions follow.
+
+### P2 Doctor active tools backend (issue #98)
+
+The #98 Doctor tool inventory is backed by the same F3 run lifecycle,
+registry, gating, concurrency, audit, strict JSON/413 and origin/returnTo
+rules as P0; P0 endpoints, fields and error codes stay stable and all new
+run/descriptor fields are optional/additive. Tool execution is wired by
+`DoctorToolRunnerRegistrar` (explicitly bound for subsystem init) and runs
+asynchronously; results are persisted in `analysis:run:{id}` under the run
+TTL (never in audit or logs) and are bounded. No new configuration or Redis
+keys are added (`docs/configuration-reference.md` stays at 449 keys).
+
+| Tool | P2 behaviour | Gating | Result / links | End / cancel |
+| --- | --- | --- | --- | --- |
+| `PING` / `TRACEROUTE` | Reuses `DeveloperPrivilegedService` controlled helper (strict host regex, no shell, optional helper timeout arg, 64 KiB output cap + `truncated` flag) | developerMode | `result {kind, host, output, exitCode, success, timedOut, truncated, abortSupported, aborted, abortUnavailable, abortReason?, durationMs}` | Process abort via `destroyProcessTree` on cancel/end/expire; result `aborted=true`, `abortSupported=true` |
+| `DNS_QUERY` | Reuses `DeveloperDnsQueryService` (validated name, type `A/AAAA/CNAME/MX/TXT/NS`, 2 s UDP query bounded by 10 s run max) | developerMode | `result {kind:"dns", name, type, output, success, truncated, abortSupported:false, aborted, abortUnavailable, abortReason?, durationMs}` | Cancel/end/expire set `aborted=true`, `abortSupported:false`, `abortUnavailable:true`, `abortMessageKey:"adminconsole.diagnostics.abortUnavailable"` ("Abbruch nicht verfügbar") |
+| `SYSTEM_INFO` | Snapshot via existing `DeveloperSystemInfo.collect()` | developerMode | `result {capturedAt, uptimeSeconds, loadAverage, processors, memory*, disk*, interfaces[], routes[]}`; `resultLinks.system=/settings/#!/developer?tab=statistics&view=system` | One-shot, `endSupported:false`, `cancelSupported:false` |
+| `DOCTOR_DIAGNOSIS` | Existing `DoctorService.runDiagnosis()` stays unchanged at `/api/adminconsole/doctor/diagnosis`; a run executes the same service for recent-run entries | everyone | `result {diagnoses:[{severity,audience,tag,dynamicInfo,severityOrder}], capturedAt}`; `resultLinks.doctor=/settings/#!/doctor` | One-shot, `endSupported:false`, `cancelSupported:false` |
+| `DIAGNOSTICS_REPORT` | Starts existing `DiagnosticsReportService` job (`profile` optional `SHORT|SUPPORT|DETAIL`, default `SHORT`; no client address recorded by tool runs), polls job status, exposes links; job-scoped cancel added (`cancelIfJob(jobId)`) | everyone | `result {jobId, profile, state, downloadAvailable, reportError?, aborted?, incomplete?}`; `resultLinks {status,preview,download?}` (`download=/api/adminconsole/diagnostics/download?jobId=…` only when FINISHED) | Cancel/expire cancel only the matching job; end switches a running job to CANCELLED/incomplete; report job conflict returns structured 409 `conflictActiveDiagnosticsReport` (`reason:"diagnosticsReport"`) without leaving a run |
+| `MANUAL_RECORDING` | Adopts existing `RecordingService` (now singleton + synchronized) with `durationSeconds` (default 600, max 1800) and optional `sizeLimit` MB (1..1024, default `recording.default.size`=100); legacy `/api/adminconsole/recording/toggle` stays unchanged and shares the same single-active recording rule | everyone | `result {deviceId, timeLimitSeconds, sizeLimitMb, state:"recording"|"stopped", recordingActive, stopReason, stoppedAt, aborted?, incomplete?, expired?, interrupted?}`; `resultLinks {status,result}` (existing recording endpoints) | End/cancel/expire/interrupt call the existing `recording_stop` path; start while another (including legacy) recording is active → structured 409 `conflictActiveManualRecording`; one `MANUAL_RECORDING` run globally |
+| `PF_DOMAIN_RECORDING` | Per-device active-state adapter for `Device.domainRecordingEnabled` using existing `DeviceService.updateDevice`; start enables or adopts (`adopted`), end/cancel disable; external toggle-off is detected on read (`stoppedExternally`) | everyone | `result {deviceId, enabled, recordingActive, adopted, unbounded:true, runsUntilDisabled:true, unboundedReason:"until_disabled", adopted, recordingStart?, recordingEnd?, state, stoppedExternally?, stillEnabled?, runExpired?}` | End/cancel stop the recording; one active PF run per device → 409 `conflictActiveDevice`; **expiry does not toggle the unbounded legacy setting off** (`stillEnabled:true`, flagged "läuft bis ausgeschaltet") |
+| `SSL_ERROR_RECORDING` | Read-only global state snapshot via `SquidWarningService.isEnabled()`; never mutates the toggle | everyone | `result {enabled, global:true, unbounded:true, runsUntilDisabled:true, unboundedReason:"until_disabled", readAt, toggleEndpoint:"/api/adminconsole/ssl/errors/recording"}`; `resultLinks.toggle` | One-shot snapshot; toggling stays on existing `GET/PUT /api/adminconsole/ssl/errors/recording` |
+| `TOR_PROBE` (#92) | Deferred placeholder: no runner, no fabricated result; descriptor `availability:"placeholder"`, `availabilityReason:"issue_92_tor_doktor_pending"` | developerMode | `result` stays null | Generic F3 lifecycle only |
+| `DEVICE_ANALYSIS` (#99) | Deferred placeholder/not-instrumented for timeline/result/exception: no P2 runner; P0.5 event recorder still captures metadata events; descriptor `availability:"placeholder"`, `availabilityReason:"issue_99_device_analysis_pending"` | developerMode | `result` stays null; events API unchanged | Generic F3 lifecycle only |
+
+* **New/existing params (strict):** besides P0 context keys and
+  `durationSeconds`, `params` allows only tool-relevant keys:
+  `host` (PING/TRACEROUTE, required, strict `[A-Za-z0-9.-]{1,253}` without
+  leading `-`), `name` (+ optional `type`, default `A`, case-insensitive
+  allowlist) for DNS_QUERY, optional `profile` for DIAGNOSTICS_REPORT,
+  optional `sizeLimit` (integral or digit string, 1..1024) for
+  MANUAL_RECORDING. Wrong/missing/irrelevant keys → 400
+  `adminconsole.diagnostics.error.invalidParams`; unknown top-level/params/
+  origin fields and duplicate/trailing JSON stay rejected; bodies >64 KiB
+  remain 413 `adminconsole.diagnostics.error.bodyTooLarge` (including
+  `end`, `cancel` and the new `return` action).
+* **Timeouts/abort markers:** run duration equals the tool's bounded timeout
+  (PING 15 s, TRACEROUTE 60 s, DNS_QUERY 10 s max; effective
+  `durationSeconds` passed to the developer helper for ping/traceroute).
+  Process timeout → FAILED with stable error
+  `adminconsole.diagnostics.error.timeout` and partial result
+  (`timedOut:true`). Cancel/end/expire while running aborts ping/traceroute
+  processes (`destroyProcessTree`) and keeps partial output in the terminal
+  run's result; DNS_QUERY cannot abort the UDP wait and explicitly reports
+  `abortSupported:false`, `abortUnavailable:true`,
+  `abortMessageKey:"adminconsole.diagnostics.abortUnavailable"` (UI label
+  "Abbruch nicht verfügbar"). Descriptor exposes `endSupported`,
+  `cancelSupported`, `abortSupported`, `runsUntilDisabled`, `availability`,
+  `availabilityReason` and `paramFields` (PING/TRACEROUTE `["host"]`,
+  DNS_QUERY `["name","type"]`, DIAGNOSTICS_REPORT `["profile"]`,
+  MANUAL_RECORDING `["sizeLimit"]`); runs enrich the same descriptor
+  metadata plus `resultAvailable` and `resultLinks`.
+* **Async completion/audit:** tool completion/failure by the runner uses the
+  system actor (`adminUser=system`, `adminSession=system`) and records
+  `END`/`FAILED` content-free audit entries; audit never contains params,
+  targets, output, marker labels, origin URLs, domains or client IP.
+* **Return/audit:** `POST /api/adminconsole/diagnostic-tools/runs/{id}/return`
+  (no body ≤64 KiB, POST only, admin JWT, per-tool gating) returns the run
+  with its persisted `origin {view,url}` and records a content-free `RETURN`
+  audit entry (Redis audit action `RETURN` + AUDIT log
+  `diagnostic_run_return`). Relative `returnTo`/origin URLs keep the P0
+  validation; origin survives reload/restart persistence.
+* **Deferred items:** Tor status/Tor probe (#92: `TorControlClient`, Tor
+  view/probes/leak probes/strict mode) and the device-analysis timeline,
+  exceptions, comparison and bounded-exception UI/API (#99) remain deferred
+  to P3/P4; no Tor status/probe execution or device-analysis result is
+  fabricated in P2.
 
 ### P1 statistics hub backend (issue #95)
 

@@ -16,6 +16,12 @@ public class DiagnosticToolDescriptor {
     private long defaultDurationSeconds;
     private String resultType;
     private boolean cancelSupported;
+    private boolean endSupported = true;
+    private boolean abortSupported;
+    private String availability = DiagnosticToolRegistry.AVAILABILITY_AVAILABLE;
+    private String availabilityReason;
+    private boolean runsUntilDisabled;
+    private List<String> paramFields = new ArrayList<>();
 
     public DiagnosticToolDescriptor() {
     }
@@ -119,5 +125,53 @@ public class DiagnosticToolDescriptor {
 
     public void setCancelSupported(boolean cancelSupported) {
         this.cancelSupported = cancelSupported;
+    }
+
+    public boolean isEndSupported() {
+        return endSupported;
+    }
+
+    public void setEndSupported(boolean endSupported) {
+        this.endSupported = endSupported;
+    }
+
+    public boolean isAbortSupported() {
+        return abortSupported;
+    }
+
+    public void setAbortSupported(boolean abortSupported) {
+        this.abortSupported = abortSupported;
+    }
+
+    public String getAvailability() {
+        return availability;
+    }
+
+    public void setAvailability(String availability) {
+        this.availability = availability;
+    }
+
+    public String getAvailabilityReason() {
+        return availabilityReason;
+    }
+
+    public void setAvailabilityReason(String availabilityReason) {
+        this.availabilityReason = availabilityReason;
+    }
+
+    public boolean isRunsUntilDisabled() {
+        return runsUntilDisabled;
+    }
+
+    public void setRunsUntilDisabled(boolean runsUntilDisabled) {
+        this.runsUntilDisabled = runsUntilDisabled;
+    }
+
+    public List<String> getParamFields() {
+        return Collections.unmodifiableList(paramFields);
+    }
+
+    public void setParamFields(List<String> paramFields) {
+        this.paramFields = paramFields == null ? new ArrayList<>() : new ArrayList<>(paramFields);
     }
 }

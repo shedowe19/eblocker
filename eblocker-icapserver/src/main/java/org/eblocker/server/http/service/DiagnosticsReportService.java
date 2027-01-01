@@ -513,6 +513,29 @@ public class DiagnosticsReportService {
         log.info("Diagnostics report cancelled job={} profile={}", currentJob.jobId, currentJob.profile);
     }
 
+    /**
+     * Cancels the current report job only when it matches {@code jobId}.
+     * Used by the Doctor DIAGNOSTICS_REPORT run so cancelling/expiring a run
+     * can never stop a newer report started through another path.
+     */
+    public synchronized boolean cancelIfJob(String jobId) {
+        expireIfNeeded();
+        if (currentJob == null || jobId == null || !currentJob.jobId.equals(jobId)) {
+            return false;
+        }
+        cancel();
+        return true;
+    }
+
+    /**
+     * Starts report generation without recording a client address (Doctor
+     * tool runs do not carry the admin-console client address into the
+     * report/manifest).
+     */
+    public synchronized DiagnosticsReportStatus startGeneration(DiagnosticsProfile profile) throws IOException {
+        return startGeneration(null, profile);
+    }
+
     private void expireIfNeeded() {
         if (currentJob != null) {
             expireJobIfDue(currentJob);

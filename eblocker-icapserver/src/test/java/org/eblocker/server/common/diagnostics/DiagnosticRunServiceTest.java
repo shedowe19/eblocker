@@ -264,7 +264,7 @@ class DiagnosticRunServiceTest {
         assertEquals(1800L, run.getMaxDuration());
 
         DiagnosticRun stringDuration = service.startRun(new DiagnosticRunRequest("PING", null,
-                Map.of("durationSeconds", "5"), null), DiagnosticActor.adminconsole());
+                Map.of("host", "example.com", "durationSeconds", "5"), null), DiagnosticActor.adminconsole());
         assertEquals(clock.instant().plusSeconds(5), stringDuration.getEndsAt());
         assertEquals(15L, stringDuration.getMaxDuration());
     }

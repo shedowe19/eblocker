@@ -25,6 +25,8 @@ public interface DiagnosticToolsController {
 
     DiagnosticRun cancelRun(Request request, Response response);
 
+    DiagnosticRun returnRun(Request request, Response response);
+
     DiagnosticMarkersResponse getMarkers(Request request, Response response);
 
     DiagnosticMarkersResponse addMarker(Request request, Response response);
