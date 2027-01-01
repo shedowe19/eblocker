@@ -7,6 +7,7 @@ import com.google.inject.Singleton;
 import org.eblocker.server.common.data.Ip4Address;
 import org.eblocker.server.common.data.Ip6Address;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
+import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
 import org.eblocker.server.common.startup.SubSystemShutdown;
 import org.eblocker.server.common.system.LoggingProcess;
@@ -48,12 +49,13 @@ public class TorDeviceProbeService {
     public static final long TEARDOWN_TIMEOUT_MILLIS = 5000L;
     public static final int MIN_PROBE_TIMEOUT_MILLIS = 50;
     public static final int MAX_PROBE_TIMEOUT_MILLIS = 30000;
-    private static final int PROCESS_GRACE_MILLIS = 1000;
+    private static final int PROCESS_GRACE_MILLIS = 2000;
     private static final long POLL_INTERVAL_MILLIS = 20L;
 
     public static final Set<String> VALID_OUTCOMES = new HashSet<>(Arrays.asList(
-            "connected", "refused", "timeout", "no_route",
-            "answer", "refused_dns", "servfail", "timeout_dns"));
+            "connected", "refused", "timeout", "no_route", "send_failed",
+            "answer", "refused_dns", "servfail", "timeout_dns",
+            "unexpected_answer", "unexpected_response"));
 
     public enum State {
         UNINITIALIZED, READY, UNAVAILABLE
@@ -101,9 +103,8 @@ public class TorDeviceProbeService {
             if (state == State.READY) {
                 return true;
             }
-            if (state == State.UNAVAILABLE) {
-                return false;
-            }
+            // Setup failures are not sticky: a transient failure is retried
+            // on the next explicit use (TOR_PROBE / probe).
             HelperResult result = runHelper(commandWithArgs(CMD_SETUP), SETUP_TIMEOUT_MILLIS);
             if (result.isSuccess() && "setup_ok".equals(result.outcome)) {
                 state = State.READY;
@@ -138,23 +139,25 @@ public class TorDeviceProbeService {
 
     private HelperResult probe(String family, String srcIp, String dstIp, int port,
                                int timeoutMillis, String mode) {
-        if (!validProbeArguments(family, srcIp, dstIp, port, timeoutMillis, mode)) {
-            return HelperResult.error("invalid_arguments", false, 2);
-        }
-        if (!ensureReady()) {
-            return HelperResult.error("helper_unavailable", false, -1);
-        }
-        String command = "v4".equals(family) ? CMD_PROBE_V4 : CMD_PROBE_V6;
-        String[] args = { command, srcIp, dstIp, Integer.toString(port),
-                Integer.toString(timeoutMillis), mode };
-        HelperResult raw = runHelper(args, timeoutMillis + PROCESS_GRACE_MILLIS);
-        if (raw.error != null) {
+        synchronized (lock) {
+            if (!validProbeArguments(family, srcIp, dstIp, port, timeoutMillis, mode)) {
+                return HelperResult.error("invalid_arguments", false, 2);
+            }
+            if (!ensureReady()) {
+                return HelperResult.error("helper_unavailable", false, -1);
+            }
+            String command = "v4".equals(family) ? CMD_PROBE_V4 : CMD_PROBE_V6;
+            String[] args = { command, srcIp, dstIp, Integer.toString(port),
+                    Integer.toString(timeoutMillis), mode };
+            HelperResult raw = runHelper(args, timeoutMillis + PROCESS_GRACE_MILLIS);
+            if (raw.error != null) {
+                return raw;
+            }
+            if ("setup_ok".equals(raw.outcome)) {
+                return HelperResult.error("invalid_output", false, raw.exitCode);
+            }
             return raw;
         }
-        if ("setup_ok".equals(raw.outcome)) {
-            return HelperResult.error("invalid_output", false, raw.exitCode);
-        }
-        return raw;
     }
 
     public void teardown() {
@@ -166,6 +169,20 @@ public class TorDeviceProbeService {
             } finally {
                 state = State.UNINITIALIZED;
             }
+        }
+    }
+
+    @SubSystemInit
+    public void init() {
+        // Reconcile stale netns/veth/route/neighbor artifacts from a crashed
+        // previous process at startup (best effort; setup remains lazy).
+        synchronized (lock) {
+            try {
+                runHelper(commandWithArgs(CMD_TEARDOWN), TEARDOWN_TIMEOUT_MILLIS);
+            } catch (RuntimeException ignored) {
+                // Missing helper must not fail subsystem startup.
+            }
+            state = State.UNINITIALIZED;
         }
     }
 
@@ -186,6 +203,12 @@ public class TorDeviceProbeService {
             return false;
         }
         if (!MODE_DNS.equals(mode) && !MODE_TCP.equals(mode)) {
+            return false;
+        }
+        if (MODE_DNS.equals(mode) && port != 53) {
+            return false;
+        }
+        if (MODE_TCP.equals(mode) && port != 443) {
             return false;
         }
         if (srcIp == null || dstIp == null) {

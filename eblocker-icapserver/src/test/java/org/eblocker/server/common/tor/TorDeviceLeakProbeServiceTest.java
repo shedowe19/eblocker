@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -59,18 +60,30 @@ class TorDeviceLeakProbeServiceTest {
                 return ipv6Available;
             }
         };
+        return service(deviceService, helper, network,
+                TorDeviceLeakProbeService.Resolution.of(endpointIp4),
+                TorDeviceLeakProbeService.Resolution.of(endpointIp6),
+                (eb4, eb6, endpoint4, endpoint6) -> { });
+    }
+
+    private TorDeviceLeakProbeService service(DeviceService deviceService,
+                                              TorDeviceProbeService helper,
+                                              TorDeviceLeakProbeService.NetworkContext network,
+                                              TorDeviceLeakProbeService.Resolution endpointIp4,
+                                              TorDeviceLeakProbeService.Resolution endpointIp6,
+                                              TorDeviceLeakProbeService.TargetAllowlistWriter writer) {
         TorDeviceLeakProbeService.EndpointResolver resolver = new TorDeviceLeakProbeService.EndpointResolver() {
             @Override
-            public String resolveIpv4() {
+            public TorDeviceLeakProbeService.Resolution resolveIpv4() {
                 return endpointIp4;
             }
 
             @Override
-            public String resolveIpv6() {
+            public TorDeviceLeakProbeService.Resolution resolveIpv6() {
                 return endpointIp6;
             }
         };
-        return new TorDeviceLeakProbeService(deviceService, helper, network, resolver, CLOCK, 500);
+        return new TorDeviceLeakProbeService(deviceService, helper, network, resolver, writer, CLOCK, 500);
     }
 
     private ProbeControl control() {
@@ -245,4 +258,163 @@ class TorDeviceLeakProbeServiceTest {
         }
         verify(helper, never()).probeV4("192.168.1.50", "192.0.2.10", 443, 120, "tcp");
     }
+
+    @Test
+    void localSendErrorsAndUnexpectedDnsAnswersAreFailedNotBlockedEvidence() {
+        DeviceService deviceService = mock(DeviceService.class);
+        when(deviceService.getDeviceById("device-1")).thenReturn(deviceWithIps("192.168.1.50", "2001:db8::50"));
+        TorDeviceProbeService helper = mock(TorDeviceProbeService.class);
+        when(helper.ensureReady()).thenReturn(true);
+        when(helper.probeV4(eq("192.168.1.50"), eq("192.168.1.1"), eq(53), anyInt(), eq("dns")))
+                .thenReturn(new TorDeviceProbeService.HelperResult("no_route", 1L, null, null, false, 0));
+        when(helper.probeV4(eq("192.168.1.50"), eq("192.0.2.10"), eq(443), anyInt(), eq("tcp")))
+                .thenReturn(new TorDeviceProbeService.HelperResult("send_failed", 1L, null, null, false, 0));
+        when(helper.probeV6(eq("2001:db8::50"), eq("2001:db8::1"), eq(53), anyInt(), eq("dns")))
+                .thenReturn(new TorDeviceProbeService.HelperResult("unexpected_answer", 1L, null, null, false, 0));
+        when(helper.probeV6(eq("2001:db8::50"), eq("2001:db8::20"), eq(443), anyInt(), eq("tcp")))
+                .thenReturn(new TorDeviceProbeService.HelperResult("servfail", 1L, null, null, false, 0));
+
+        TorDeviceLeakProbeService service = service(deviceService, helper,
+                "192.168.1.1", "2001:db8::1", true, "192.0.2.10", "2001:db8::20");
+        TorDeviceLeakProbeService.ProbeOutcome outcome = service.probe("device-1", "strict_abort", control());
+        assertEquals("failed", outcome.rows.get(0).outcome);
+        assertEquals("no_route", outcome.rows.get(0).reason);
+        assertEquals("failed", outcome.rows.get(1).outcome);
+        assertEquals("send_failed", outcome.rows.get(1).reason);
+        assertEquals("failed", outcome.rows.get(2).outcome);
+        assertEquals("unexpected_answer", outcome.rows.get(2).reason);
+        assertEquals("failed", outcome.rows.get(3).outcome);
+        assertEquals("servfail", outcome.rows.get(3).reason);
+        for (TorProbeRow row : outcome.rows) {
+            assertNotEquals("blocked", row.outcome);
+            assertFalse(row.directAnswer);
+        }
+    }
+
+    @Test
+    void endpointResolutionFailureFailsClosedInsteadOfIpv6Unsupported() {
+        DeviceService deviceService = mock(DeviceService.class);
+        when(deviceService.getDeviceById("device-1")).thenReturn(deviceWithIps("192.168.1.50", "2001:db8::50"));
+        TorDeviceProbeService helper = mock(TorDeviceProbeService.class);
+        when(helper.ensureReady()).thenReturn(true);
+        when(helper.probeV4(anyString(), anyString(), anyInt(), anyInt(), anyString()))
+                .thenReturn(new TorDeviceProbeService.HelperResult("refused_dns", 1L, null, null, false, 0));
+        when(helper.probeV4(eq("192.168.1.50"), eq("192.0.2.10"), eq(443), anyInt(), eq("tcp")))
+                .thenReturn(new TorDeviceProbeService.HelperResult("refused", 1L, null, null, false, 0));
+        when(helper.probeV6(anyString(), anyString(), anyInt(), anyInt(), anyString()))
+                .thenReturn(new TorDeviceProbeService.HelperResult("refused_dns", 1L, null, null, false, 0));
+
+        TorDeviceLeakProbeService.NetworkContext network = new TorDeviceLeakProbeService.NetworkContext() {
+            @Override
+            public String eblockerIp4() {
+                return "192.168.1.1";
+            }
+
+            @Override
+            public String eblockerIp6() {
+                return "2001:db8::1";
+            }
+
+            @Override
+            public boolean ipv6Available() {
+                return true;
+            }
+        };
+        TorDeviceLeakProbeService failedService = service(deviceService, helper, network,
+                TorDeviceLeakProbeService.Resolution.resolved("192.0.2.10"),
+                TorDeviceLeakProbeService.Resolution.failed(),
+                (a, b, c, d) -> { });
+        TorDeviceLeakProbeService.ProbeOutcome failed = failedService.probe("device-1", "strict_abort", control());
+        assertFalse(failed.ipv6Unsupported);
+        assertEquals(4, failed.rows.size());
+        assertEquals("failed", failed.rows.get(3).outcome);
+        assertEquals("endpoint_unresolved", failed.rows.get(3).reason);
+        assertEquals("blocked", failed.rows.get(2).outcome);
+
+        TorDeviceLeakProbeService noRecordService = service(deviceService, helper, network,
+                TorDeviceLeakProbeService.Resolution.resolved("192.0.2.10"),
+                TorDeviceLeakProbeService.Resolution.noRecord(),
+                (a, b, c, d) -> { });
+        TorDeviceLeakProbeService.ProbeOutcome noRecord = noRecordService.probe("device-1", "strict_abort", control());
+        assertTrue(noRecord.ipv6Unsupported);
+        assertEquals("unsupported", noRecord.rows.get(2).outcome);
+        assertEquals("unsupported", noRecord.rows.get(3).outcome);
+        assertEquals("ipv6_unavailable", noRecord.rows.get(2).reason);
+
+        TorDeviceLeakProbeService ipv4FailedService = service(deviceService, helper, network,
+                TorDeviceLeakProbeService.Resolution.failed(),
+                TorDeviceLeakProbeService.Resolution.resolved("2001:db8::20"),
+                (a, b, c, d) -> { });
+        TorDeviceLeakProbeService.ProbeOutcome ipv4Failed = ipv4FailedService.probe("device-1", "strict_abort", control());
+        assertEquals("failed", ipv4Failed.rows.get(1).outcome);
+        assertEquals("endpoint_unresolved", ipv4Failed.rows.get(1).reason);
+        assertEquals("blocked", ipv4Failed.rows.get(0).outcome);
+    }
+
+    @Test
+    void prepareSnapshotsEndpointResolutionAndAllowlistFailureFailsClosed() {
+        DeviceService deviceService = mock(DeviceService.class);
+        when(deviceService.getDeviceById("device-1")).thenReturn(deviceWithIps("192.168.1.50", "2001:db8::50"));
+        TorDeviceProbeService helper = mock(TorDeviceProbeService.class);
+        when(helper.ensureReady()).thenReturn(true);
+        when(helper.probeV4(anyString(), anyString(), anyInt(), anyInt(), anyString()))
+                .thenReturn(new TorDeviceProbeService.HelperResult("refused_dns", 1L, null, null, false, 0));
+        when(helper.probeV6(anyString(), anyString(), anyInt(), anyInt(), anyString()))
+                .thenReturn(new TorDeviceProbeService.HelperResult("refused_dns", 1L, null, null, false, 0));
+        TorDeviceLeakProbeService.NetworkContext network = new TorDeviceLeakProbeService.NetworkContext() {
+            @Override
+            public String eblockerIp4() {
+                return "192.168.1.1";
+            }
+
+            @Override
+            public String eblockerIp6() {
+                return "2001:db8::1";
+            }
+
+            @Override
+            public boolean ipv6Available() {
+                return true;
+            }
+        };
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        TorDeviceLeakProbeService.EndpointResolver mutableResolver = new TorDeviceLeakProbeService.EndpointResolver() {
+            @Override
+            public TorDeviceLeakProbeService.Resolution resolveIpv4() {
+                return TorDeviceLeakProbeService.Resolution.resolved("192.0.2.10");
+            }
+
+            @Override
+            public TorDeviceLeakProbeService.Resolution resolveIpv6() {
+                calls.incrementAndGet();
+                return TorDeviceLeakProbeService.Resolution.resolved("2001:db8::20");
+            }
+        };
+        java.util.concurrent.atomic.AtomicReference<String> writtenEndpoint = new java.util.concurrent.atomic.AtomicReference<>();
+        TorDeviceLeakProbeService service = new TorDeviceLeakProbeService(deviceService, helper, network,
+                mutableResolver,
+                (eb4, eb6, ep4, ep6) -> writtenEndpoint.set(ep4 + "|" + ep6),
+                CLOCK, 500);
+        TorDeviceLeakProbeService.PreparedProbe prepared = service.prepare("device-1", "strict_abort");
+        assertEquals(1, calls.get());
+        TorDeviceLeakProbeService.ProbeOutcome outcome = service.probe(prepared, control());
+        assertEquals(1, calls.get(), "probe must use the pre-resolved snapshot");
+        assertEquals("192.0.2.10|2001:db8::20", writtenEndpoint.get());
+        assertEquals(4, outcome.rows.size());
+
+        TorDeviceLeakProbeService failingAllowlist = new TorDeviceLeakProbeService(deviceService, helper, network,
+                mutableResolver,
+                (eb4, eb6, ep4, ep6) -> {
+                    throw new java.io.IOException("disk full");
+                },
+                CLOCK, 500);
+        TorDeviceLeakProbeService.ProbeOutcome failed = failingAllowlist.probe(
+                failingAllowlist.prepare("device-1", "strict_abort"), control());
+        assertEquals(4, failed.rows.size());
+        for (TorProbeRow row : failed.rows) {
+            assertEquals("failed", row.outcome);
+            assertEquals("target_allowlist_unavailable", row.reason);
+        }
+    }
+
 }

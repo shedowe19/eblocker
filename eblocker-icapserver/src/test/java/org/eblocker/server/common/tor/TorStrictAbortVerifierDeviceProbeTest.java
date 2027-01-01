@@ -243,4 +243,63 @@ class TorStrictAbortVerifierDeviceProbeTest {
         verify(device, never()).probe(anyString(), anyString(), any());
         verify(device, never()).teardown();
     }
+
+    @Test
+    void noRouteOrLocalSendErrorCannotCountAsValidBlockedEvidence() {
+        TorStrictAbortVerifierTest.FakeControl torControl =
+                new TorStrictAbortVerifierTest.FakeControl(CLOCK);
+        TorDeviceLeakProbeService.ProbeOutcome blockedNoRoute = outcome(true, null, false);
+        for (TorProbeRow row : blockedNoRoute.rows) {
+            row.outcome = "blocked";
+            row.reason = "no_route";
+        }
+        TorProbeExecution.StrictAbortOutcome blocked = new TorStrictAbortVerifier(torControl,
+                blockedPathProbe(), null, null, mockDevice(blockedNoRoute), 10_000L)
+                .verify("run-no-route", "device-1", control(), true);
+        assertFalse(blocked.passed);
+        assertEquals("failed", blocked.result);
+        assertEquals("probe_incomplete", blocked.reason);
+        assertFalse(TorStrictAbortVerifier.isObservedBlockedDeviceRow(blockedNoRoute.rows.get(0)));
+
+        TorStrictAbortVerifierTest.FakeControl secondControl =
+                new TorStrictAbortVerifierTest.FakeControl(CLOCK);
+        TorDeviceLeakProbeService.ProbeOutcome failedNoRoute = outcome(true, null, false);
+        failedNoRoute.rows.get(0).outcome = "failed";
+        failedNoRoute.rows.get(0).reason = "no_route";
+        TorProbeExecution.StrictAbortOutcome failed = new TorStrictAbortVerifier(secondControl,
+                blockedPathProbe(), null, null, mockDevice(failedNoRoute), 10_000L)
+                .verify("run-failed-route", "device-1", control(), true);
+        assertFalse(failed.passed);
+        assertEquals("failed", failed.result);
+        assertEquals("probe_error", failed.reason);
+    }
+
+    @Test
+    void endpointResolutionFailureIsPreparedBeforeInterruptAndFailsClosed() {
+        TorStrictAbortVerifierTest.FakeControl torControl =
+                new TorStrictAbortVerifierTest.FakeControl(CLOCK);
+        TorDeviceLeakProbeService.ProbeOutcome failedOutcome = outcome(true, null, false);
+        failedOutcome.rows.get(3).outcome = "failed";
+        failedOutcome.rows.get(3).reason = "endpoint_unresolved";
+        TorDeviceLeakProbeService device = mock(TorDeviceLeakProbeService.class);
+        java.util.concurrent.atomic.AtomicBoolean preparedBeforeTor = new java.util.concurrent.atomic.AtomicBoolean();
+        when(device.prepare(anyString(), anyString())).thenAnswer(inv -> {
+            assertFalse(torControl.present);
+            assertTrue(torControl.commands.isEmpty(),
+                    "targets must be prepared before any Tor control command: " + torControl.commands);
+            preparedBeforeTor.set(true);
+            return null;
+        });
+        when(device.probe(anyString(), anyString(), any())).thenReturn(failedOutcome);
+        TorProbeExecution.StrictAbortOutcome result = new TorStrictAbortVerifier(torControl,
+                blockedPathProbe(), null, null, device, 10_000L)
+                .verify("run-resolve", "device-1", control(), true);
+        assertTrue(preparedBeforeTor.get());
+        assertFalse(result.passed);
+        assertEquals("failed", result.result);
+        assertEquals("probe_error", result.reason);
+        assertTrue(torControl.commands.contains("SETCONF DisableNetwork=1"));
+        assertFalse(torControl.present);
+    }
+
 }

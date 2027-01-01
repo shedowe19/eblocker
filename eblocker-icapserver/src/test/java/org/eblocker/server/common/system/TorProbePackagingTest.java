@@ -84,7 +84,25 @@ class TorProbePackagingTest {
         assertTrue(source.contains("\"refused_dns\""));
         assertTrue(source.contains("\"servfail\""));
         assertTrue(source.contains("\"timeout_dns\""));
+        assertTrue(source.contains("\"send_failed\""));
+        assertTrue(source.contains("\"unexpected_answer\""));
+        assertTrue(source.contains("\"unexpected_response\""));
         assertTrue(source.contains("ip netns exec") || source.contains("\"$IP_BIN\" netns exec"));
+        assertTrue(source.contains("check_caller"));
+        assertTrue(source.contains("unauthorized_caller"));
+        assertTrue(source.contains("source_not_allowed"));
+        assertTrue(source.contains("destination_not_allowed"));
+        assertTrue(source.contains("source_route_conflict"));
+        assertTrue(source.contains("source_neighbor_conflict"));
+        assertTrue(source.contains("TARGETS_FILE"));
+        assertTrue(source.contains("STRICT_STATE_FILE"));
+        assertTrue(source.contains("flock"));
+        assertTrue(source.contains("STATE_FILE"));
+        assertTrue(source.contains("cleanup_from_state_file"));
+        assertTrue(source.contains("start_watchdog"));
+        assertTrue(source.contains("route add"));
+        assertTrue(source.contains("question_matches"));
+        assertTrue(source.contains("sock.connect"));
         assertFalse(source.contains("tcpdump"));
         assertFalse(source.contains("tshark"));
         assertFalse(source.contains("pcap"));
@@ -149,4 +167,118 @@ class TorProbePackagingTest {
         assertTrue(Files.isRegularFile(script()));
         assertFalse(script().getFileName().toString().contains("/"));
     }
+
+    private static String extractProbePython(String source) {
+        String marker = "<<'PY' &\n";
+        int start = source.indexOf(marker);
+        assertTrue(start >= 0, "probe python marker missing");
+        start += marker.length();
+        int end = source.indexOf("\nPY\n", start);
+        assertTrue(end > start, "probe python terminator missing");
+        return source.substring(start, end);
+    }
+
+    private static byte[] dnsQuestion(byte[] query) {
+        int offset = 12;
+        while (offset < query.length) {
+            int length = query[offset] & 0xff;
+            offset += 1;
+            if (length == 0) {
+                break;
+            }
+            offset += length;
+        }
+        return java.util.Arrays.copyOfRange(query, 12, Math.min(query.length, offset + 4));
+    }
+
+    private static byte[] dnsResponse(byte[] query, int rcode, boolean answerA, boolean wrongTid) {
+        byte[] question = dnsQuestion(query);
+        boolean withAnswer = answerA && rcode == 0;
+        java.nio.ByteBuffer buffer = java.nio.ByteBuffer.allocate(12 + question.length + (withAnswer ? 16 : 0));
+        int tid = ((query[0] & 0xff) << 8) | (query[1] & 0xff);
+        if (wrongTid) {
+            tid ^= 0x0001;
+        }
+        buffer.putShort((short) tid);
+        buffer.putShort((short) (0x8180 | (rcode & 0x0f)));
+        buffer.putShort((short) 1);
+        buffer.putShort((short) (withAnswer ? 1 : 0));
+        buffer.putShort((short) 0);
+        buffer.putShort((short) 0);
+        buffer.put(question);
+        if (withAnswer) {
+            buffer.put((byte) 0xc0).put((byte) 0x0c);
+            buffer.putShort((short) 1);
+            buffer.putShort((short) 1);
+            buffer.putInt(60);
+            buffer.putShort((short) 4);
+            buffer.put((byte) 192).put((byte) 0).put((byte) 2).put((byte) 10);
+        }
+        return buffer.array();
+    }
+
+    private static Result runDnsProbe(Path pythonFile, int port, java.util.function.Function<byte[], byte[]> responder)
+            throws Exception {
+        try (java.net.DatagramSocket server = new java.net.DatagramSocket(0, java.net.InetAddress.getByName("127.0.0.1"))) {
+            int listenPort = server.getLocalPort();
+            server.setSoTimeout(3000);
+            Thread thread = new Thread(() -> {
+                try {
+                    byte[] buf = new byte[512];
+                    java.net.DatagramPacket packet = new java.net.DatagramPacket(buf, buf.length);
+                    server.receive(packet);
+                    byte[] query = java.util.Arrays.copyOf(packet.getData(), packet.getLength());
+                    byte[] response = responder.apply(query);
+                    server.send(new java.net.DatagramPacket(response, response.length,
+                            packet.getAddress(), packet.getPort()));
+                } catch (Exception ignored) {
+                    // probe assertions report failure
+                }
+            }, "fake-dns-server");
+            thread.setDaemon(true);
+            thread.start();
+            Result result = run("python3", pythonFile.toString(), "v4", "127.0.0.1", "127.0.0.1",
+                    Integer.toString(listenPort), "250", "dns");
+            thread.join(2000);
+            return result;
+        }
+    }
+
+    @Test
+    void embeddedDnsProbeValidatesTransactionQuestionAndClassifiesAnswers() throws Exception {
+        String source = Files.readString(script(), StandardCharsets.UTF_8);
+        Path dir = Files.createTempDirectory("tor-probe-python");
+        Path pythonFile = dir.resolve("probe.py");
+        Files.writeString(pythonFile, extractProbePython(source));
+
+        Result answer = runDnsProbe(pythonFile, 0, query -> dnsResponse(query, 0, true, false));
+        assertEquals(0, answer.exitCode, answer.output);
+        assertTrue(answer.output.contains("\"result\":\"answer\""), answer.output);
+        assertTrue(answer.output.contains("\"addresses\":[\"192.0.2.10\"]"), answer.output);
+
+        Result refused = runDnsProbe(pythonFile, 0, query -> dnsResponse(query, 5, false, false));
+        assertEquals(0, refused.exitCode, refused.output);
+        assertTrue(refused.output.contains("\"result\":\"refused_dns\""), refused.output);
+
+        Result emptyNoError = runDnsProbe(pythonFile, 0, query -> dnsResponse(query, 0, false, false));
+        assertEquals(0, emptyNoError.exitCode, emptyNoError.output);
+        assertTrue(emptyNoError.output.contains("\"result\":\"unexpected_answer\""), emptyNoError.output);
+
+        Result nxdomain = runDnsProbe(pythonFile, 0, query -> dnsResponse(query, 3, false, false));
+        assertEquals(0, nxdomain.exitCode, nxdomain.output);
+        assertTrue(nxdomain.output.contains("\"result\":\"unexpected_answer\""), nxdomain.output);
+
+        Result wrongTid = runDnsProbe(pythonFile, 0, query -> dnsResponse(query, 5, false, true));
+        assertEquals(0, wrongTid.exitCode, wrongTid.output);
+        assertTrue(wrongTid.output.contains("\"result\":\"unexpected_response\""), wrongTid.output);
+
+        Result wrongQuestion = runDnsProbe(pythonFile, 0, query -> {
+            byte[] response = dnsResponse(query, 5, false, false);
+            response[13] = (byte) (response[13] ^ 0x01);
+            return response;
+        });
+        assertEquals(0, wrongQuestion.exitCode, wrongQuestion.output);
+        assertTrue(wrongQuestion.output.contains("\"result\":\"unexpected_response\""), wrongQuestion.output);
+    }
+
 }

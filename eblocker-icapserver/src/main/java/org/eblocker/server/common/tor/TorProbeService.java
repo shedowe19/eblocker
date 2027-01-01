@@ -37,6 +37,7 @@ public class TorProbeService {
     private final Clock clock;
     private final TorStrictModeService strictModeService;
     private final TorDeviceLeakProbeService deviceLeakProbeService;
+    private final TorTcpEgressProbeService tcpEgressProbeService;
 
     public TorProbeService(TorStatusService statusService,
                            TorPathProbeService pathProbeService,
@@ -44,7 +45,8 @@ public class TorProbeService {
                            TorProbeHistory probeHistory,
                            DeviceService deviceService,
                            Clock clock) {
-        this(statusService, pathProbeService, abortVerifier, probeHistory, deviceService, clock, null, null);
+        this(statusService, pathProbeService, abortVerifier, probeHistory, deviceService, clock,
+                null, null, null);
     }
 
     public TorProbeService(TorStatusService statusService,
@@ -55,7 +57,19 @@ public class TorProbeService {
                            Clock clock,
                            TorStrictModeService strictModeService) {
         this(statusService, pathProbeService, abortVerifier, probeHistory, deviceService, clock,
-                strictModeService, null);
+                strictModeService, null, null);
+    }
+
+    public TorProbeService(TorStatusService statusService,
+                           TorPathProbeService pathProbeService,
+                           TorStrictAbortVerifier abortVerifier,
+                           TorProbeHistory probeHistory,
+                           DeviceService deviceService,
+                           Clock clock,
+                           TorStrictModeService strictModeService,
+                           TorDeviceLeakProbeService deviceLeakProbeService) {
+        this(statusService, pathProbeService, abortVerifier, probeHistory, deviceService, clock,
+                strictModeService, deviceLeakProbeService, null);
     }
 
     @Inject
@@ -66,7 +80,8 @@ public class TorProbeService {
                            DeviceService deviceService,
                            Clock clock,
                            TorStrictModeService strictModeService,
-                           TorDeviceLeakProbeService deviceLeakProbeService) {
+                           TorDeviceLeakProbeService deviceLeakProbeService,
+                           TorTcpEgressProbeService tcpEgressProbeService) {
         this.statusService = statusService;
         this.pathProbeService = pathProbeService;
         this.abortVerifier = abortVerifier;
@@ -75,6 +90,7 @@ public class TorProbeService {
         this.clock = clock;
         this.strictModeService = strictModeService;
         this.deviceLeakProbeService = deviceLeakProbeService;
+        this.tcpEgressProbeService = tcpEgressProbeService;
     }
 
     public static String normalizeMode(String mode) {
@@ -146,6 +162,9 @@ public class TorProbeService {
                     execution.notes.add("device_bound_probe_unavailable");
                 }
             }
+            if (tcpEgressProbeService != null) {
+                execution.capabilities.torTcpEgressProbe = tcpEgressProbeService.isAvailable();
+            }
         } else {
             execution.capabilities.pathProbe = true;
             execution.capabilities.strictAbortProbe = true;
@@ -153,7 +172,8 @@ public class TorProbeService {
             execution.capabilities.controlProtocol = true;
             boolean deviceAvailable = deviceLeakProbeService != null && deviceLeakProbeService.isAvailable();
             execution.capabilities.deviceBoundLeakProbe = deviceAvailable;
-            execution.capabilities.torTcpEgressProbe = false;
+            execution.capabilities.torTcpEgressProbe = tcpEgressProbeService != null
+                    && tcpEgressProbeService.isAvailable();
             execution.capabilities.strictModeEnforcement = strictModeService != null;
             if (deviceAvailable) {
                 execution.notes.remove("probes_host_scope_only");

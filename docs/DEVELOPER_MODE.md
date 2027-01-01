@@ -1332,13 +1332,35 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   `TorDeviceLeakProbeService` builds the four device rows; helper setup is
   triggered lazily inside the developer-gated `TOR_PROBE` (status before
   first successful setup reports the capability false with the honest
-  unavailable note), helper unavailable → capability
-  `deviceBoundLeakProbe=false`, note `device_bound_probe_unavailable`, rows
-  `unsupported (probe_helper_unavailable)`; helper timeout/crash → rows
-  `failed`, restore still runs; teardown on shutdown/abort.
-  Status/`TOR_PROBE` capabilities flip only from real readiness, and
-  `probes_host_scope_only` is omitted once device-bound probes are ready;
-  result adds
+  unavailable note; setup failure is retried on the next explicit use, not
+  sticky), helper unavailable → capability `deviceBoundLeakProbe=false`,
+  note `device_bound_probe_unavailable`, rows `unsupported
+  (probe_helper_unavailable)`; helper timeout/crash → rows `failed`, restore
+  still runs; teardown on shutdown/abort plus startup stale-artifact cleanup.
+  Helper dependencies: Debian 12 `iproute2` (ip netns/veth/route/neigh) and
+  `python3` (probe sockets, DNS validation, allowlist parsing). Local-send /
+  no-route helper results (`send_failed`/`no_route`), SERVFAIL and
+  non-A/AAAA/unexpected DNS replies (`unexpected_answer`/
+  `unexpected_response`) map to `failed` rows, never valid blocked evidence;
+  only observed `blocked/timeout` or `blocked/refused` counts. DNS replies
+  validate transaction ID, QR bit, connected source address/port and echoed
+  question. Endpoint IPv4/IPv6 literals and eBlocker addresses are
+  pre-resolved/snapshotted before `SETCONF DisableNetwork=1`; a failed
+  lookup fails closed (`failed/endpoint_unresolved`) instead of silently
+  setting `ipv6Unsupported` (only missing device/eBlocker IPv6, no global
+  IPv6 route, or genuinely absent AAAA record marks IPv6 unsupported). The
+  helper enforces caller real-UID `root`/`icapd`, source IP membership in
+  the strict state file, destination membership in the icapd-written 0600
+  `/opt/eblocker-icap/network/tor-probe-targets.json` allowlist (eBlocker
+  DNS IP for UDP/53, resolved endpoint literal for TCP/443), and
+  serializes with `flock`. It refuses to clobber a pre-existing host route/
+  neighbor for the probe source (`source_route_conflict`/
+  `source_neighbor_conflict` fail closed honestly), keeps the temporary host
+  `/32`/`/128` route window minimal, and cleans routes/neighbors/state via
+  EXIT/INT/TERM/HUP traps plus a watchdog process (`/run/eblocker-tor-probe.state`
+  token check) so SIGKILL/restart cleans stale state. Status/`TOR_PROBE`
+  capabilities flip only from real readiness, and `probes_host_scope_only`
+  is omitted once device-bound probes are ready; result adds
   `strictAbort.deviceBoundLeakProbe`, `ipv6Unsupported` and rows with
   `scope:"device"`. No new config keys (reference stays 457); helper path is
   the fixed packaged script. UI labels for these new tokens remain slice C.
@@ -1365,11 +1387,17 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   `tor.strict.recovery.stable-polls=3` (1..10, 0 → default). Redis keys:
   `tor:status:events`, internal `tor:status:abort-guard`, informational
   `tor:strict:state`.
-* **Deferred (honest):** full Doctor Tor UI/i18n (device strict toggle,
-  redesigned card, device-row labels; slice C) and VPN/Tor hub live
-  telemetry; UDP/53-over-TCP variant for device DNS probes (UDP evidence is
-  used; skipped to stay inside the 30 s probe budget); #99
-  `DEVICE_ANALYSIS` remains placeholder.
+* **Deferred/residuals (honest):** slice C Tor UI landed separately in
+  #176; VPN/Tor hub live telemetry; UDP/53-over-TCP variant for device DNS
+  probes (UDP evidence used to stay inside the 30 s probe budget); #99
+  `DEVICE_ANALYSIS` remains placeholder. Device probes use a brief host
+  `/32`/`/128` route + permanent veth neighbor while a probe runs (never
+  overwriting an existing route/neighbor; conflict fails closed; watchdog/
+  stale cleanup removes crash residue; brief host→probed-IP redirection
+  window documented). Helper policy requires strict-state source allowlisting;
+  local processes other than root/icapd are rejected by the real-UID check;
+  a compromised `icapd` could still call the wrapper (existing root-helper
+  trust model). `iproute2`+`python3` are required on the appliance.
 
 ### P1 statistics hub backend (issue #95)
 

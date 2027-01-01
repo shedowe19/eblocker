@@ -1264,9 +1264,28 @@ separately.
   `/opt/eblocker-icap/scripts/eblocker-tor-probe` passes lazy `setup` +
   self-test triggered inside the developer-gated `TOR_PROBE` (netns
   `eb-tor-probe`, veth `ebtorp0`/`ebtorp1`, host side without IP, no packet
-  capture; teardown on shutdown/abort; check `ip netns list`). Before the
-  first successful setup the capability is false with the honest note. When
-  unavailable the capability stays false with note
+  capture; teardown on shutdown/abort plus startup stale cleanup; check
+  `ip netns list`). Before the first successful setup the capability is
+  false with the honest note; a failed setup is retried on the next probe.
+  Helper dependencies: Debian 12 `iproute2` and `python3`. Helper invocation
+  is restricted by real UID (`root`/`icapd`), source IP from
+  `/opt/eblocker-icap/network/tor-strict.state`, destination allowlist
+  `/opt/eblocker-icap/network/tor-probe-targets.json` (eBlocker DNS IP for
+  UDP/53, resolved endpoint literal for TCP/443), and a serialization lock.
+  Local send/no-route errors (`send_failed`/`no_route`), SERVFAIL and
+  unexpected DNS answers map to `failed` rows, never valid blocked evidence;
+  only observed timeout/refused outcomes count. Endpoint literals are
+  pre-resolved before `SETCONF DisableNetwork=1`; lookup failure fails
+  closed (`endpoint_unresolved`), while genuinely unsupported IPv6 (no
+  device/eBlocker IPv6, no global IPv6, or no AAAA record) is flagged
+  `ipv6Unsupported:true`. The helper refuses to overwrite an existing host
+  route/neighbor for the probe source (`source_route_conflict`/
+  `source_neighbor_conflict`) and uses a short-lived host `/32`/`/128` route
+  + permanent veth neighbor while a probe runs (no LAN ARP/ND); traps plus a
+  watchdog `/run/eblocker-tor-probe.state` cleanup handle SIGKILL/restart;
+  inspect `ip route`, `ip neigh` and `ip netns list`, and remove
+  `/run/eblocker-tor-probe.state` only after confirming no probe is active.
+  When unavailable the capability stays false with note
   `device_bound_probe_unavailable` and device rows are `unsupported
   (probe_helper_unavailable)`; helper timeout/crash yields `failed` rows and
   never a pass. TLS/QUIC bypass is reported as a note, not inspected.
@@ -1314,7 +1333,11 @@ separately.
   `strict_enforcement_not_applied` preconditions without touching Tor. The
   helper self-tests on first use and its netns/veth is torn down on
   shutdown/abort; helper timeout/crash never yields a pass and the Tor
-  restore still runs. If restore cannot be verified the result is
+  restore still runs. Device endpoint literals are resolved before the
+  interrupt; local send/no-route/setup failures and unexpected DNS replies
+  are `failed` (never blocked evidence), and failed resolution of a
+  dual-stack target fails closed rather than skipping IPv6. If restore
+  cannot be verified the result is
   `restore_failed` and the guard key is kept for retry/startup recovery; if
   Tor config restores but strict state cannot be confirmed active within the
   bounded ≤10 s wait inside the 15 s restore budget the result is
@@ -1409,8 +1432,9 @@ separately.
   **457**): `tor.status.cache.seconds=3` (1..60), `tor.geoip.v4.file`,
   `tor.geoip.v6.file`, `tor.probe.timeout.millis=2000` (250..10000).
   Device-bound leak probes (`eblocker-tor-probe` netns/veth helper) and
-  `tor_transport` are active without new config keys; the full Doctor Tor
-  UI toggle/labels remain slice C.
+  `tor_transport` are active without new config keys; slice C UI is in
+  #176. Helper requires `iproute2` + `python3`; route/neighbor conflicts fail
+  closed and crash residue is cleaned by watchdog/startup/reconcile.
 
 ### Developer statistics hub backend (P1, issue #95)
 

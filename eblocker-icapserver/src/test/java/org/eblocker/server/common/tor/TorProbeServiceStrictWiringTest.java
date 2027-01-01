@@ -11,6 +11,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -87,4 +88,25 @@ class TorProbeServiceStrictWiringTest {
         assertFalse(execution.notes.contains("strict_mode_enforcement_deferred"));
         assertEquals(true, execution.capabilities.strictModeEnforcement);
     }
+
+    @Test
+    void statusNullFallbackReportsRealTcpEgressCapability() {
+        DeviceService deviceService = mock(DeviceService.class);
+        Device device = new Device();
+        device.setId("device-1");
+        when(deviceService.getDeviceById("device-1")).thenReturn(device);
+        TorPathProbeService pathProbe = mock(TorPathProbeService.class);
+        when(pathProbe.probeFamilies(anyString(), anyBoolean(), any())).thenReturn(new java.util.ArrayList<>());
+        TorTcpEgressProbeService tcpEgress = mock(TorTcpEgressProbeService.class);
+        when(tcpEgress.isAvailable()).thenReturn(true);
+        TorProbeService service = new TorProbeService(null, pathProbe,
+                mock(TorStrictAbortVerifier.class), new TorProbeHistory(), deviceService, CLOCK,
+                mock(TorStrictModeService.class), null, tcpEgress);
+        TorProbeExecution execution = service.run("run-fallback", "device-1", "path",
+                new ProbeControl(CLOCK, CLOCK.millis() + 30_000));
+        assertEquals(true, execution.capabilities.torTcpEgressProbe);
+        assertEquals(false, execution.capabilities.deviceBoundLeakProbe);
+        assertTrue(execution.notes.contains("device_bound_probe_unavailable"));
+    }
+
 }

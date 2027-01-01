@@ -62,7 +62,9 @@ public class TorTcpEgressProbeService {
             return new TorPathProbeService.TcpProbeResult(false,
                     TorPathProbeService.OUTCOME_FAILED, "invalid_target");
         }
-        int timeout = (int) TorPathProbeService.clampTimeout(timeoutMillis);
+        int timeout = timeoutMillis > 0
+                ? Math.max(50, Math.min(10000, timeoutMillis))
+                : (int) TorPathProbeService.clampTimeout(timeoutMillis);
         long deadlineNanos = System.nanoTime() + timeout * 1_000_000L;
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, torPort), timeout);

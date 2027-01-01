@@ -66,9 +66,11 @@ class TorDeviceProbeServiceTest {
         assertFalse(unavailable.isAvailable());
         assertEquals(TorDeviceProbeService.State.UNAVAILABLE, unavailable.getState());
         assertFalse(unavailable.ensureReady());
-        verify(failing, times(1)).startScript(eq("eblocker-tor-probe"), eq("setup"));
+        // Setup failures are retried on the next explicit use, not sticky.
+        verify(failing, times(2)).startScript(eq("eblocker-tor-probe"), eq("setup"));
         TorDeviceProbeService.HelperResult result = unavailable.probeV4("192.168.1.50", "192.168.1.1", 53, 500, "dns");
         assertEquals("helper_unavailable", result.error);
+        verify(failing, times(3)).startScript(eq("eblocker-tor-probe"), eq("setup"));
         verify(failing, never()).startScript(eq("eblocker-tor-probe"), eq("probe-v4"),
                 anyString(), anyString(), anyString(), anyString(), anyString());
 
@@ -95,6 +97,8 @@ class TorDeviceProbeServiceTest {
         assertEquals("invalid_arguments", service.probeV4("192.168.1.50", "192.168.1.1", 53, 500, "udp").error);
         assertEquals("invalid_arguments", service.probeV6("192.168.1.50", "2001:db8::1", 53, 500, "dns").error);
         assertEquals("invalid_arguments", service.probeV6("2001:db8::50", "not-v6", 53, 500, "tcp").error);
+        assertEquals("invalid_arguments", service.probeV4("192.168.1.50", "192.168.1.1", 80, 500, "dns").error);
+        assertEquals("invalid_arguments", service.probeV4("192.168.1.50", "192.168.1.1", 80, 500, "tcp").error);
         org.mockito.Mockito.verifyNoInteractions(runner);
     }
 

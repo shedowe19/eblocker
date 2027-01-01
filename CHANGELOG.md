@@ -11,6 +11,33 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Tor strict mode probes review fixes (PR #177 / #92 slice B):** F1 local
+  send/no-route outcomes (`send_failed`/`no_route`), SERVFAIL and unexpected
+  DNS replies map to `failed` device rows and never count as valid blocked
+  evidence (only observed `blocked/timeout` or `blocked/refused` passes the
+  verifier); probes serialized via JVM lock + helper `flock`, cleanup no
+  longer deletes the shared netns default route. F2 endpoint IPv4/IPv6
+  literals and eBlocker addresses are pre-resolved/snapshotted before
+  `SETCONF DisableNetwork=1`; endpoint lookup failure fails closed
+  (`failed/endpoint_unresolved`) instead of silently setting
+  `ipv6Unsupported` (only genuinely absent IPv6/AAAA marks unsupported). F3
+  helper refuses to overwrite pre-existing host route/neighbor
+  (`source_route_conflict`/`source_neighbor_conflict`), minimizes the
+  temporary `/32`/`/128` route window, removes route/neigh/state before
+  returning, uses EXIT/INT/TERM/HUP traps + parent-death/SIGKILL watchdog
+  (`/run/eblocker-tor-probe.state`) and startup/teardown stale cleanup. F4
+  DNS probe uses connected UDP, validates transaction ID/QR/source/question
+  and maps non-A/AAAA/unexpected replies to `unexpected_answer`/`unexpected_response`
+  (failed). F5 helper requires real UID root/icapd, source IP from strict
+  state file, destination allowlist `/opt/eblocker-icap/network/tor-probe-targets.json`
+  (written 0600 by icapd) and fixed DNS/TCP ports 53/443. F6 setup failures
+  are retried (not sticky), status-null `TOR_PROBE` fallback reports real
+  `torTcpEgressProbe`, tiny-budget `tor_transport` no longer clamps up to
+  250 ms, and `iproute2`/`python3`/route-residual semantics are documented.
+  Tests cover no_route/EADDRNOTAVAIL/non-A/AAAA/wrong-tid/wrong-question,
+  cold-resolution failure, route conflict, allowlist failure, retry/fallback.
+  No new config keys (reference stays 457); no UI diff.
+
 - **Tor strict mode probes (PR #173 follow-up / #92 slice B):** local Tor TCP
   egress probe `torTcpEgressProbe` (`method:"tor_transport"`,
   `scope:"tor_path"`, HTTP CONNECT to `ipv4.eblocker.org:443` via

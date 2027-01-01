@@ -240,7 +240,8 @@ class TorDoctorHttpTest {
         TorStrictAbortVerifier verifier = new TorStrictAbortVerifier(new HttpFakeControl(clock), pathProbe, null,
                 strictModeService, deviceLeakProbeService);
         TorProbeService probeService = new TorProbeService(torStatusService, pathProbe, verifier,
-                new TorProbeHistory(), deviceService, clock, strictModeService, deviceLeakProbeService);
+                new TorProbeHistory(), deviceService, clock, strictModeService, deviceLeakProbeService,
+                tcpEgressProbeService);
         executor = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "tor-doctor-http-test");
             t.setDaemon(true);

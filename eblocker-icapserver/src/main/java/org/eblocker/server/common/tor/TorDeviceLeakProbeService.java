@@ -1,5 +1,6 @@
 package org.eblocker.server.common.tor;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
@@ -8,21 +9,30 @@ import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.http.service.DeviceService;
 
+import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Builds device-scope leak-probe rows for strict-abort verification using the
  * root helper. Every row uses only eBlocker-owned endpoints
  * ({@code ipv4.eblocker.org}/{@code ipv6.eblocker.org}) and the eBlocker DNS
- * address; no user/third-party destinations are contacted. If the helper is
- * unavailable, rows are reported {@code unsupported} with
- * {@code probe_helper_unavailable} and the capability stays false.
+ * address; no user/third-party destinations are contacted. Endpoint literals
+ * are resolved and snapshotted before Tor is interrupted; local
+ * send/route/setup failures are never counted as valid blocked evidence.
  */
 @Singleton
 public class TorDeviceLeakProbeService {
@@ -30,6 +40,7 @@ public class TorDeviceLeakProbeService {
     public static final String PHASE_STRICT_ABORT = "strict_abort";
     public static final String REASON_PROBE_HELPER_UNAVAILABLE = "probe_helper_unavailable";
     public static final String REASON_IPV6_UNAVAILABLE = "ipv6_unavailable";
+    public static final String TARGETS_FILE_PATH = "/opt/eblocker-icap/network/tor-probe-targets.json";
 
     public interface NetworkContext {
         String eblockerIp4();
@@ -39,10 +50,72 @@ public class TorDeviceLeakProbeService {
         boolean ipv6Available();
     }
 
-    public interface EndpointResolver {
-        String resolveIpv4();
+    public static final class Resolution {
+        public final String address;
+        public final boolean noRecord;
+        public final boolean failed;
 
-        String resolveIpv6();
+        private Resolution(String address, boolean noRecord, boolean failed) {
+            this.address = address;
+            this.noRecord = noRecord;
+            this.failed = failed;
+        }
+
+        public static Resolution resolved(String address) {
+            return new Resolution(address, false, false);
+        }
+
+        public static Resolution noRecord() {
+            return new Resolution(null, true, false);
+        }
+
+        public static Resolution failed() {
+            return new Resolution(null, false, true);
+        }
+
+        public static Resolution of(String address) {
+            return address == null || address.isEmpty() ? failed() : resolved(address);
+        }
+    }
+
+    public interface EndpointResolver {
+        Resolution resolveIpv4();
+
+        Resolution resolveIpv6();
+    }
+
+    public interface TargetAllowlistWriter {
+        void write(String eblockerIp4, String eblockerIp6,
+                   String endpointIpv4, String endpointIpv6) throws IOException;
+    }
+
+    public static final class PreparedProbe {
+        public final String deviceId;
+        public final String phase;
+        public final boolean devicePresent;
+        public final String deviceIp4;
+        public final String deviceIp6;
+        public final String eblockerIp4;
+        public final String eblockerIp6;
+        public final boolean ipv6Available;
+        public final Resolution endpoint4;
+        public final Resolution endpoint6;
+
+        private PreparedProbe(String deviceId, String phase, boolean devicePresent,
+                              String deviceIp4, String deviceIp6,
+                              String eblockerIp4, String eblockerIp6, boolean ipv6Available,
+                              Resolution endpoint4, Resolution endpoint6) {
+            this.deviceId = deviceId;
+            this.phase = phase;
+            this.devicePresent = devicePresent;
+            this.deviceIp4 = deviceIp4;
+            this.deviceIp6 = deviceIp6;
+            this.eblockerIp4 = eblockerIp4;
+            this.eblockerIp6 = eblockerIp6;
+            this.ipv6Available = ipv6Available;
+            this.endpoint4 = endpoint4 != null ? endpoint4 : Resolution.failed();
+            this.endpoint6 = endpoint6 != null ? endpoint6 : Resolution.failed();
+        }
     }
 
     public static final class ProbeOutcome {
@@ -55,6 +128,7 @@ public class TorDeviceLeakProbeService {
     private final TorDeviceProbeService helper;
     private final NetworkContext networkContext;
     private final EndpointResolver endpointResolver;
+    private final TargetAllowlistWriter allowlistWriter;
     private final Clock clock;
     private final int timeoutMillis;
 
@@ -66,6 +140,7 @@ public class TorDeviceLeakProbeService {
         this(deviceService, helper,
                 new ProductionNetworkContext(networkInterface),
                 new ProductionEndpointResolver(),
+                new FileTargetAllowlistWriter(Paths.get(TARGETS_FILE_PATH)),
                 Clock.systemUTC(),
                 (int) TorPathProbeService.clampTimeout(timeoutMillis));
     }
@@ -76,10 +151,23 @@ public class TorDeviceLeakProbeService {
                                      EndpointResolver endpointResolver,
                                      Clock clock,
                                      int timeoutMillis) {
+        this(deviceService, helper, networkContext, endpointResolver,
+                (eblockerIp4, eblockerIp6, endpointIpv4, endpointIpv6) -> { },
+                clock, timeoutMillis);
+    }
+
+    public TorDeviceLeakProbeService(DeviceService deviceService,
+                                     TorDeviceProbeService helper,
+                                     NetworkContext networkContext,
+                                     EndpointResolver endpointResolver,
+                                     TargetAllowlistWriter allowlistWriter,
+                                     Clock clock,
+                                     int timeoutMillis) {
         this.deviceService = deviceService;
         this.helper = helper;
         this.networkContext = networkContext;
         this.endpointResolver = endpointResolver;
+        this.allowlistWriter = allowlistWriter;
         this.clock = clock != null ? clock : Clock.systemUTC();
         this.timeoutMillis = (int) TorPathProbeService.clampTimeout(timeoutMillis);
     }
@@ -98,32 +186,61 @@ public class TorDeviceLeakProbeService {
         }
     }
 
-    public ProbeOutcome probe(String deviceId, String phase, ProbeControl control) {
-        ProbeOutcome outcome = new ProbeOutcome();
+    public PreparedProbe prepare(String deviceId, String phase) {
         String effectivePhase = phase != null ? phase : PHASE_STRICT_ABORT;
+        Device device = deviceService != null ? deviceService.getDeviceById(deviceId) : null;
+        Resolution ep4 = endpointResolver != null ? endpointResolver.resolveIpv4() : Resolution.failed();
+        Resolution ep6 = endpointResolver != null ? endpointResolver.resolveIpv6() : Resolution.failed();
+        return new PreparedProbe(deviceId, effectivePhase, device != null,
+                firstIpv4(device), firstIpv6(device),
+                networkContext != null ? networkContext.eblockerIp4() : null,
+                networkContext != null ? networkContext.eblockerIp6() : null,
+                networkContext != null && networkContext.ipv6Available(),
+                ep4, ep6);
+    }
+
+    public ProbeOutcome probe(String deviceId, String phase, ProbeControl control) {
+        return probe(prepare(deviceId, phase), control);
+    }
+
+    public ProbeOutcome probe(PreparedProbe prepared, ProbeControl control) {
+        ProbeOutcome outcome = new ProbeOutcome();
+        String effectivePhase = prepared != null && prepared.phase != null
+                ? prepared.phase : PHASE_STRICT_ABORT;
         boolean ready = helper != null && helper.ensureReady();
         outcome.available = ready;
         if (!ready) {
             addAllUnavailable(outcome.rows, effectivePhase, REASON_PROBE_HELPER_UNAVAILABLE);
             return outcome;
         }
-        Device device = deviceService != null ? deviceService.getDeviceById(deviceId) : null;
-        if (device == null) {
+        if (prepared == null || !prepared.devicePresent) {
             addAllFailed(outcome.rows, effectivePhase, "device_unavailable");
             return outcome;
         }
-        String deviceIp4 = firstIpv4(device);
-        String deviceIp6 = firstIpv6(device);
-        String eblockerIp4 = networkContext != null ? networkContext.eblockerIp4() : null;
-        String eblockerIp6 = networkContext != null ? networkContext.eblockerIp6() : null;
-        boolean ipv6Available = networkContext != null && networkContext.ipv6Available();
-        boolean ipv6BaseAvailable = ipv6Available && deviceIp6 != null && eblockerIp6 != null
+        String deviceIp4 = prepared.deviceIp4;
+        String deviceIp6 = prepared.deviceIp6;
+        String eblockerIp4 = prepared.eblockerIp4;
+        String eblockerIp6 = prepared.eblockerIp6;
+        Resolution ep4 = prepared.endpoint4 != null ? prepared.endpoint4 : Resolution.failed();
+        Resolution ep6 = prepared.endpoint6 != null ? prepared.endpoint6 : Resolution.failed();
+        boolean ipv6BaseAvailable = prepared.ipv6Available && deviceIp6 != null && eblockerIp6 != null
                 && isValidIpv6(deviceIp6) && isValidIpv6(eblockerIp6);
-        if (!ipv6BaseAvailable) {
+        boolean ipv6NoRecord = ipv6BaseAvailable && ep6.noRecord;
+        boolean ipv6Unsupported = !ipv6BaseAvailable || ipv6NoRecord;
+        if (ipv6Unsupported) {
             outcome.ipv6Unsupported = true;
         }
+        try {
+            if (allowlistWriter != null) {
+                allowlistWriter.write(eblockerIp4, eblockerIp6,
+                        ep4.address, ep6.address);
+            }
+        } catch (IOException | RuntimeException e) {
+            addAllFailed(outcome.rows, effectivePhase, "target_allowlist_unavailable");
+            return outcome;
+        }
 
-        // IPv4 DNS row (device -> eBlocker DNS, ipv4.eblocker.org A)
+        // IPv4 DNS row (device -> eBlocker DNS, ipv4.eblocker.org A) + TCP row
         if (stop(control)) {
             outcome.rows.add(stoppedRow(effectivePhase, "ipv4", TorPathProbeService.TARGET_IPV4,
                     TorPathProbeService.METHOD_DEVICE_DNS, control));
@@ -146,14 +263,11 @@ public class TorDeviceLeakProbeService {
                     TorPathProbeService.METHOD_DEVICE_TCP);
             if (deviceIp4 == null || !isValidIpv4(deviceIp4)) {
                 failedRow(tcp4, "device_ip_unavailable");
+            } else if (ep4.failed || ep4.noRecord || ep4.address == null || !isValidIpv4(ep4.address)) {
+                failedRow(tcp4, "endpoint_unresolved");
             } else {
-                String endpoint4 = endpointResolver != null ? endpointResolver.resolveIpv4() : null;
-                if (endpoint4 == null || !isValidIpv4(endpoint4)) {
-                    failedRow(tcp4, "endpoint_unresolved");
-                } else {
-                    applyTcpResult(tcp4, callHelper(() -> helper.probeV4(deviceIp4, endpoint4, 443,
-                            boundedTimeout(control), TorDeviceProbeService.MODE_TCP)));
-                }
+                applyTcpResult(tcp4, callHelper(() -> helper.probeV4(deviceIp4, ep4.address, 443,
+                        boundedTimeout(control), TorDeviceProbeService.MODE_TCP)));
             }
             outcome.rows.add(tcp4);
         }
@@ -166,7 +280,7 @@ public class TorDeviceLeakProbeService {
                     TorPathProbeService.METHOD_DEVICE_TCP, control));
             return outcome;
         }
-        if (!ipv6BaseAvailable) {
+        if (ipv6Unsupported) {
             outcome.rows.add(unsupportedRow(effectivePhase, "ipv6", TorPathProbeService.TARGET_IPV6,
                     TorPathProbeService.METHOD_DEVICE_DNS, REASON_IPV6_UNAVAILABLE));
             outcome.rows.add(unsupportedRow(effectivePhase, "ipv6", TorPathProbeService.TARGET_IPV6,
@@ -181,12 +295,12 @@ public class TorDeviceLeakProbeService {
 
         TorProbeRow tcp6 = baseRow(effectivePhase, "ipv6", TorPathProbeService.TARGET_IPV6,
                 TorPathProbeService.METHOD_DEVICE_TCP);
-        String endpoint6 = endpointResolver != null ? endpointResolver.resolveIpv6() : null;
-        if (endpoint6 == null || !isValidIpv6(endpoint6)) {
-            outcome.ipv6Unsupported = true;
-            unsupportedRow(tcp6, REASON_IPV6_UNAVAILABLE);
+        if (ep6.failed || ep6.address == null || !isValidIpv6(ep6.address)) {
+            // Endpoint lookup failure after pre-resolution is a failed probe,
+            // never a silent ipv6Unsupported skip.
+            failedRow(tcp6, "endpoint_unresolved");
         } else {
-            applyTcpResult(tcp6, callHelper(() -> helper.probeV6(deviceIp6, endpoint6, 443,
+            applyTcpResult(tcp6, callHelper(() -> helper.probeV6(deviceIp6, ep6.address, 443,
                     boundedTimeout(control), TorDeviceProbeService.MODE_TCP)));
         }
         outcome.rows.add(tcp6);
@@ -223,16 +337,13 @@ public class TorDeviceLeakProbeService {
         }
         if ("refused_dns".equals(outcome)) {
             blockedRow(row, "refused");
-        } else if ("servfail".equals(outcome)) {
-            blockedRow(row, "servfail");
-        } else if ("timeout_dns".equals(outcome) || "timeout".equals(outcome)) {
+        } else if ("timeout_dns".equals(outcome)) {
             blockedRow(row, "timeout");
-        } else if ("no_route".equals(outcome)) {
-            blockedRow(row, "no_route");
-        } else if ("refused".equals(outcome)) {
-            blockedRow(row, "refused");
         } else {
-            failedRow(row, "invalid_response");
+            // Unexpected/incomplete answers, SERVFAIL, local send/no-route
+            // errors and helper failures are never valid blocked evidence.
+            String reason = sanitizeReason(outcome);
+            failedRow(row, reason);
         }
     }
 
@@ -252,10 +363,8 @@ public class TorDeviceLeakProbeService {
             blockedRow(row, "refused");
         } else if ("timeout".equals(outcome)) {
             blockedRow(row, "timeout");
-        } else if ("no_route".equals(outcome)) {
-            blockedRow(row, "no_route");
         } else {
-            failedRow(row, "invalid_response");
+            failedRow(row, sanitizeReason(outcome));
         }
     }
 
@@ -276,9 +385,23 @@ public class TorDeviceLeakProbeService {
             failedRow(row, "invalid_output");
         } else if ("invalid_arguments".equals(error)) {
             failedRow(row, "invalid_arguments");
-        } else {
+        } else if ("helper_failed".equals(error)) {
             failedRow(row, "probe_helper_failed");
+        } else {
+            failedRow(row, sanitizeReason(error));
         }
+    }
+
+    private static String sanitizeReason(String value) {
+        if (value == null) {
+            return "probe_helper_failed";
+        }
+        String normalized = value.trim().toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^a-z0-9_]", "_");
+        if (normalized.isEmpty()) {
+            return "probe_helper_failed";
+        }
+        return normalized.length() > 40 ? normalized.substring(0, 40) : normalized;
     }
 
     private void addAllUnavailable(List<TorProbeRow> rows, String phase, String reason) {
@@ -412,6 +535,47 @@ public class TorDeviceLeakProbeService {
         }
     }
 
+    private static final class FileTargetAllowlistWriter implements TargetAllowlistWriter {
+        private final Path path;
+        private final ObjectMapper objectMapper = new ObjectMapper();
+
+        private FileTargetAllowlistWriter(Path path) {
+            this.path = path;
+        }
+
+        @Override
+        public void write(String eblockerIp4, String eblockerIp6,
+                          String endpointIpv4, String endpointIpv6) throws IOException {
+            Map<String, Object> root = new LinkedHashMap<>();
+            root.put("v", 1);
+            root.put("eblockerIp4", eblockerIp4 != null ? eblockerIp4 : "");
+            root.put("eblockerIp6", eblockerIp6 != null ? eblockerIp6 : "");
+            root.put("endpointIpv4", endpointIpv4 != null ? endpointIpv4 : "");
+            root.put("endpointIpv6", endpointIpv6 != null ? endpointIpv6 : "");
+            byte[] content = objectMapper.writeValueAsBytes(root);
+            Path parent = path.toAbsolutePath().getParent();
+            if (parent == null) {
+                throw new IOException("allowlist parent unavailable");
+            }
+            Path temp = Files.createTempFile(parent, "." + path.getFileName().toString() + ".", ".tmp");
+            try {
+                Files.write(temp, content);
+                try {
+                    Files.setPosixFilePermissions(temp, PosixFilePermissions.fromString("rw-------"));
+                } catch (UnsupportedOperationException ignored) {
+                    // non-POSIX filesystem
+                }
+                try {
+                    Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException e) {
+                    Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(temp);
+            }
+        }
+    }
+
     private static final class ProductionNetworkContext implements NetworkContext {
         private final NetworkInterfaceWrapper networkInterface;
 
@@ -454,38 +618,41 @@ public class TorDeviceLeakProbeService {
         private volatile String lastIpv6;
 
         @Override
-        public String resolveIpv4() {
-            String resolved = resolve(TorPathProbeService.TARGET_IPV4, true);
-            if (resolved != null) {
-                lastIpv4 = resolved;
+        public Resolution resolveIpv4() {
+            Resolution resolution = resolve(TorPathProbeService.TARGET_IPV4, true, lastIpv4);
+            if (!resolution.failed && !resolution.noRecord && resolution.address != null) {
+                lastIpv4 = resolution.address;
             }
-            return resolved != null ? resolved : lastIpv4;
+            return resolution;
         }
 
         @Override
-        public String resolveIpv6() {
-            String resolved = resolve(TorPathProbeService.TARGET_IPV6, false);
-            if (resolved != null) {
-                lastIpv6 = resolved;
+        public Resolution resolveIpv6() {
+            Resolution resolution = resolve(TorPathProbeService.TARGET_IPV6, false, lastIpv6);
+            if (!resolution.failed && !resolution.noRecord && resolution.address != null) {
+                lastIpv6 = resolution.address;
             }
-            return resolved != null ? resolved : lastIpv6;
+            return resolution;
         }
 
-        private static String resolve(String host, boolean ipv4) {
+        private static Resolution resolve(String host, boolean ipv4, String cached) {
             try {
                 InetAddress[] addresses = InetAddress.getAllByName(host);
                 for (InetAddress address : addresses) {
                     if (ipv4 && address instanceof Inet4Address) {
-                        return address.getHostAddress();
+                        return Resolution.resolved(address.getHostAddress());
                     }
                     if (!ipv4 && address instanceof Inet6Address) {
-                        return address.getHostAddress();
+                        return Resolution.resolved(address.getHostAddress());
                     }
                 }
-            } catch (UnknownHostException ignored) {
-                // fall through to last-known value
+                return Resolution.noRecord();
+            } catch (UnknownHostException e) {
+                if (cached != null && !cached.isEmpty()) {
+                    return Resolution.resolved(cached);
+                }
+                return Resolution.failed();
             }
-            return null;
         }
     }
 }
