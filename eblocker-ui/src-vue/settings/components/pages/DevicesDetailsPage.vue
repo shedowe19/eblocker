@@ -170,6 +170,8 @@ const centralBusy = ref(false);
 const centralFormError = ref('');
 const centralNotice = ref('');
 const centralLastAppliedRuleId = ref<number | null>(null);
+const centralPrefilledFromHttps = ref(false);
+const centralHighlightDomain = ref('');
 let centralDeviceId: string | undefined;
 let centralRulesRequestId = 0;
 let centralPreviewRequestId = 0;
@@ -187,9 +189,54 @@ function initCentralRulesForDevice(entry: DeviceData | undefined): void {
     centralFormError.value = '';
     centralNotice.value = '';
     centralLastAppliedRuleId.value = null;
+    centralPrefilledFromHttps.value = false;
+    centralHighlightDomain.value = '';
     centralBusy.value = false;
     centralPreviewRequestId++;
     void loadCentralRules();
+}
+
+function isCentralRuleHighlighted(entry: CentralDomainRuleView): boolean {
+    const highlight = centralHighlightDomain.value;
+    if (!highlight || !entry || !entry.rule || !entry.rule.domain) {
+        return false;
+    }
+    const domain = String(entry.rule.domain).toLowerCase();
+    const target = highlight.toLowerCase();
+    return target === domain || (entry.rule.includeSubdomains === true && target.endsWith('.' + domain));
+}
+
+function applyRoutePrefill(
+    param: Record<string, any> | undefined,
+    query: Record<string, string>
+): void {
+    const initialTab = typeof param?.initialTab === 'string'
+        ? param.initialTab
+        : (typeof query.tab === 'string' ? query.tab : '');
+    if (initialTab && tabs.value.some((tab) => tab.id === initialTab && !tab.disabled)) {
+        selectedTab.value = initialTab;
+    }
+    const prefill = param && typeof param.prefill === 'object' && param.prefill !== null
+        ? param.prefill as Record<string, any>
+        : {};
+    const domain = typeof prefill.domain === 'string' && prefill.domain.length > 0
+        ? prefill.domain
+        : (typeof query.domain === 'string' ? query.domain : '');
+    if (domain.trim().length > 0) {
+        centralDomain.value = domain.trim();
+        const action = prefill.action !== undefined ? prefill.action : query.action;
+        centralAction.value = action === 'ALLOW' ? 'ALLOW' : 'BLOCK';
+        const includeSubdomains = prefill.includeSubdomains !== undefined
+            ? prefill.includeSubdomains === true
+            : query.includeSubdomains === 'true';
+        centralIncludeSubdomains.value = includeSubdomains;
+        centralScope.value = 'DEVICE';
+        centralPrefilledFromHttps.value = true;
+    }
+    const highlight = typeof param?.highlightDomain === 'string' && param.highlightDomain.length > 0
+        ? param.highlightDomain
+        : (typeof query.highlight === 'string' ? query.highlight : '');
+    centralHighlightDomain.value = highlight;
 }
 
 function userDisplayName(userId: number | undefined): string {
@@ -319,6 +366,7 @@ async function confirmCentralRule(): Promise<void> {
         centralPreviewRequest.value = null;
         centralDomain.value = '';
         centralIncludeSubdomains.value = false;
+        centralPrefilledFromHttps.value = false;
         centralLastAppliedRuleId.value = saved && saved.rule && typeof saved.rule.id === 'number' ? saved.rule.id : null;
         centralNotice.value = i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.APPLY_SUCCESS', { domain: preview.domain });
         await loadCentralRules();
@@ -1155,14 +1203,43 @@ function detectOperatingSystem(): typeof osTypes[number] {
 }
 
 onMounted(async () => {
-    const param = ctx.router.current.value.params.param as Record<string, any> | undefined;
-    const entry = param && param.entry ? param.entry as DeviceData : undefined;
+    const current = ctx.router.current.value;
+    const param = current.params.param as Record<string, any> | undefined;
+    const query: Record<string, string> = {
+        ...((current.params.query && typeof current.params.query === 'object') ? current.params.query as Record<string, string> : {}),
+        ...((param && param.query && typeof param.query === 'object') ? param.query as Record<string, string> : {}),
+        ...(current.query || {})
+    };
+    let entry = param && param.entry ? param.entry as DeviceData : undefined;
+    let tableFromQuery: DeviceData[] | undefined;
+    if (!entry) {
+        const queryDeviceId = typeof query.deviceId === 'string' && query.deviceId.length > 0
+            ? query.deviceId
+            : (typeof param?.deviceId === 'string' ? param.deviceId : '');
+        if (queryDeviceId) {
+            try {
+                if (ctx.device && typeof ctx.device.getAll === 'function') {
+                    const allResponse = await ctx.device.getAll();
+                    tableFromQuery = (allResponse.data || []) as DeviceData[];
+                    entry = tableFromQuery.find((device) => String(device.id) === String(queryDeviceId));
+                }
+                if (!entry && ctx.device && typeof ctx.device.getById === 'function') {
+                    const response = await ctx.device.getById(queryDeviceId);
+                    entry = response?.data as DeviceData | undefined;
+                }
+            } catch (e) {
+                entry = undefined;
+            }
+        }
+    }
     if (!entry) {
         goBack();
         return;
     }
     if (param && typeof param.getTableData === 'function') {
         tableData.value = param.getTableData() || [];
+    } else if (tableFromQuery && tableFromQuery.length > 0) {
+        tableData.value = tableFromQuery;
     } else {
         tableData.value = [entry];
     }
@@ -1187,6 +1264,7 @@ onMounted(async () => {
     }
     setupDevice(entry, false);
     initCentralRulesForDevice(entry);
+    applyRoutePrefill(param, query);
     updateAnonData();
     resetPauseTimer();
     startUpdateDevice();
@@ -1472,6 +1550,9 @@ onBeforeUnmount(stopPollers);
                     <h4>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.HEADING') }}</h4>
                     <p class="settings-muted">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.INTRO') }}</p>
                     <p class="settings-info-text central-rules-precedence">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PRECEDENCE') }}</p>
+                    <p v-if="centralPrefilledFromHttps" class="settings-info-text central-rules-prefill-note" role="note">
+                        {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREFILL_FROM_HTTPS') }}
+                    </p>
                     <div class="settings-field">
                         <label for="central-rule-domain" class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.DOMAIN.LABEL') }}</label>
                         <input id="central-rule-domain" v-model="centralDomain" class="settings-input" type="text"
@@ -1603,7 +1684,7 @@ onBeforeUnmount(stopPollers);
                     </p>
                     <p v-else-if="centralRules.length === 0" class="settings-muted central-rules-empty">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.EMPTY') }}</p>
                     <ul v-else class="central-rules-list">
-                        <li v-for="entry in centralRules" :key="String(entry.rule.id)" class="central-rules-item">
+                        <li v-for="entry in centralRules" :key="String(entry.rule.id)" class="central-rules-item" :class="{ 'ssl-rule-highlight': isCentralRuleHighlighted(entry) }">
                             <div class="central-rules-item-head">
                                 <strong class="central-rules-item-title">
                                     {{ i18n.t(entry.rule.action === 'ALLOW'

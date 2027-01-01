@@ -316,6 +316,14 @@ export class DialogService {
         return this.controller.open('trustedDomainAddEdit', { module });
     }
 
+    openSslTestOnce(props: Record<string, unknown>): Promise<any> {
+        return this.controller.open('sslTestOnce', { ...props });
+    }
+
+    openSslExact(props: Record<string, unknown>): Promise<any> {
+        return this.controller.open('sslExact', { ...props });
+    }
+
     openDnsServer(entry: unknown, update: boolean, transport: string = 'custom'): Promise<any> {
         return this.controller.open('dnsServer', { entry, update, transport });
     }

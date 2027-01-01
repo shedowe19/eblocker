@@ -145,7 +145,7 @@ describe('Settings routing - states, URLs and parameters', () => {
         expect(getSubStates('filterstate', 'PRO').map((state) => state.name))
             .toEqual(['filteroverview', 'advancedsettings', 'filteranalysis']);
         expect(getSubStates('sslstate', 'PRO').map((state) => state.name)).toEqual([
-            'sslstatus', 'sslcertificate', 'sslfails', 'trustedapps', 'trusteddomains', 'manualrecording', 'httpsShield'
+            'sslstatus', 'sslcertificate', 'sslfails', 'sslexceptions', 'trustedapps', 'trusteddomains', 'manualrecording', 'httpsShield'
         ]);
         expect(getFullUrlPattern(STATES.HTTPS_SHIELD)).toBe('/https/shield');
         expect(isStateUnder('trustedapps', 'app')).toBe(true);
@@ -215,6 +215,32 @@ describe('Settings routing - states, URLs and parameters', () => {
         expect(resolveHash('#!/').name).toBe(STATES.PARENT);
         expect(resolveHash('#!/unknown/path').name).toBe(STATES.AUTH);
         expect(resolveHash('#!/unknown/path').unknown).toBe(true);
+    });
+
+    it('forwards extra query parameters through goToState and buildHashForState', () => {
+        const hash = buildHashForState('devicedetails', {
+            query: { deviceId: 'device:1', tab: 'rules', domain: 'api.example-app.com', action: 'ALLOW', includeSubdomains: 'false' }
+        });
+        expect(hash).toBe('#!/devices/details?deviceId=device%3A1&tab=rules&domain=api.example-app.com&action=ALLOW&includeSubdomains=false');
+        const resolved = resolveHash(hash);
+        expect(resolved.name).toBe('devicedetails');
+        expect(resolved.params.query).toEqual({
+            deviceId: 'device:1', tab: 'rules', domain: 'api.example-app.com', action: 'ALLOW', includeSubdomains: 'false'
+        });
+        expect(resolved.query).toEqual(resolved.params.query);
+        const { router } = createRouter({ authenticated: true });
+        router.bootToShell();
+        router.goToState('devicedetails', {
+            entry: { id: 'device:1' },
+            initialTab: 'rules',
+            prefill: { domain: 'api.example-app.com', action: 'ALLOW', includeSubdomains: false },
+            query: { deviceId: 'device:1', tab: 'rules', domain: 'api.example-app.com', action: 'ALLOW', includeSubdomains: 'false' }
+        });
+        expect(router.current.value.name).toBe('devicedetails');
+        expect(router.current.value.query).toEqual({
+            deviceId: 'device:1', tab: 'rules', domain: 'api.example-app.com', action: 'ALLOW', includeSubdomains: 'false'
+        });
+        expect(router.current.value.params.query).toEqual(router.current.value.query);
     });
 
     it('builds query parameters for standby and encodes values', () => {

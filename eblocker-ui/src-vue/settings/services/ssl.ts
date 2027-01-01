@@ -21,6 +21,7 @@ import type { NotificationStore } from '../../shared/notifications/NotificationS
 import type { AdminApiClient } from './AdminApi';
 import type { DeviceService } from './devices';
 import { formatLocaleDate } from './utils';
+import { normalizeSuggestionDevices, normalizeSuggestionMetadata, toMillis } from './sslExceptions';
 import type { Logger } from '../logger';
 import type { SslSettings, TrustedAppModule } from '../types';
 
@@ -417,30 +418,62 @@ export class SslSuggestionsService {
                 const device = devicesById[String(id)];
                 return device ? device.displayName : String(id);
             };
+            const lookupDevice = (id: string): Record<string, any> | undefined => devicesById[String(id)];
             const domainsIps: Array<Record<string, any>> = [];
             if (data.domains) {
                 Object.keys(data.domains).forEach((domainIp) => {
-                    const entry = data.domains![domainIp];
+                    const entry = data.domains![domainIp] || {};
+                    const metadata = normalizeSuggestionMetadata(entry as Record<string, unknown>);
+                    const deviceList = normalizeSuggestionDevices(entry.devices, entry.deviceIds, lookupDevice);
+                    const host = typeof entry.domain === 'string' && entry.domain.length > 0 ? entry.domain : domainIp;
+                    const kind = entry.kind === 'IP' || entry.kind === 'HOST'
+                        ? entry.kind
+                        : (/^(\d{1,3}\.){3}\d{1,3}$/.test(host) || host.includes(':') ? 'IP' : 'HOST');
                     domainsIps.push({
                         domainIp,
+                        domain: host,
+                        kind,
                         devices: (entry.deviceIds || []).map(getDeviceNameById).join('\n'),
-                        lastOccurrence: entry.lastOccurrence * 1000
+                        deviceIds: Array.isArray(entry.deviceIds) ? entry.deviceIds.map((id: unknown) => String(id)) : [],
+                        deviceList,
+                        errors: metadata.errors,
+                        rawErrors: metadata.rawErrors,
+                        occurrenceCount: metadata.occurrenceCount,
+                        occurrences: metadata.occurrences,
+                        firstOccurrence: metadata.firstOccurrence,
+                        lastOccurrence: toMillis(entry.lastOccurrence),
+                        windowDays: metadata.windowDays,
+                        existingRules: metadata.existingRules,
+                        activeTest: metadata.activeTest,
+                        dismissed: metadata.dismissed
                     });
                 });
             }
             const modules: Array<Record<string, any>> = [];
             if (data.modules) {
                 Object.keys(data.modules).forEach((id) => {
-                    const entry = data.modules![id];
+                    const entry = data.modules![id] || {};
                     const module = modulesById[id];
                     if (module) {
+                        const metadata = normalizeSuggestionMetadata(entry as Record<string, unknown>);
+                        const deviceList = normalizeSuggestionDevices(entry.devices, entry.deviceIds, lookupDevice);
                         modules.push({
                             id,
                             name: module.name,
                             enabled: module.enabled,
                             devices: (entry.deviceIds || []).map(getDeviceNameById).join('\n'),
                             domainsIps: (entry.domains || []).join('\n'),
-                            lastOccurrence: entry.lastOccurrence * 1000
+                            deviceIds: Array.isArray(entry.deviceIds) ? entry.deviceIds.map((deviceId: unknown) => String(deviceId)) : [],
+                            deviceList,
+                            errors: metadata.errors,
+                            rawErrors: metadata.rawErrors,
+                            occurrenceCount: metadata.occurrenceCount,
+                            occurrences: metadata.occurrences,
+                            firstOccurrence: metadata.firstOccurrence,
+                            lastOccurrence: toMillis(entry.lastOccurrence),
+                            windowDays: metadata.windowDays,
+                            existingRules: metadata.existingRules,
+                            dismissed: metadata.dismissed
                         });
                     }
                 });
