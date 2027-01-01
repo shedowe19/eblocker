@@ -26,6 +26,23 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   honest unknown-target reason, and outdated PR3 residuals are removed from
   `docs/DEVELOPER_MODE.md`. No backend or configuration changes.
 
+- **Updater: preserve updater logs on service stop (issue #80, F1 follow-up):**
+  `eblocker-updater.service` now uses `StandardOutput=append:` /
+  `StandardError=append:` instead of `truncate:`. systemd re-opens the unit's
+  stdio files for `ExecStopPost=/bin/rm -f /run/eblocker-updater-running`, so
+  the old `truncate:` mode wiped both
+  `/var/log/eblocker/install-eblocker-updates*.log` files to 0 bytes on every
+  service stop (reported as finding F1 in #80 VM106 QA). The install script now
+  calls `truncate_updater_logs` once at startup before its first log line,
+  preserving per-run bounded logs and latest-attempt `updates-failed` error
+  detection; `ExecStopPost` marker cleanup and PID/cmdline/
+  owner/mode-validated stale-marker handling are unchanged. Added
+  `test-updater-logging.sh` (unit static assertions plus a systemd
+  truncate/append open-semantics simulation mirroring the QA repro, stop-time
+  marker cleanup and startup truncation), updated
+  `test-install-eblocker-updates.sh`/CI wiring and RUNBOOK log/marker notes.
+  No `configuration.properties` changes (reference stays 457); no UI changes.
+
 - **Updater: start reboot gate non-blocking from `updates-start` (issue #80, follow-up):**
   `updates-start` now starts `eblocker-reboot.service` with `systemctl
   --no-block` in the pending-reboot branch so `POST

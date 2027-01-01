@@ -68,7 +68,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for evidence and source paths.
 | `/var/log/eblocker/eblocker-system.log` | Main backend log (log4j2), `STATUS`/application messages. | RollingFile, 1 MB, max 5 (`icapserver-log4j2.xml`). |
 | `/var/log/eblocker/eblocker-audit.log` | `FILTER_LOG` audit entries (blocking events). | RollingFile, 1 MB, max 5. |
 | `/var/log/eblocker/icapserver-optimize.log` | `OPTIMIZE` logger (processor timing when enabled). | RollingFile, 1 MB, max 5. |
-| `/var/log/eblocker/install-eblocker-updates.log` / `.errors.log` | stdout/stderr of updater service (truncated each run). | systemd `StandardOutput=truncate:` / `StandardError=truncate:`. |
+| `/var/log/eblocker/install-eblocker-updates.log` / `.errors.log` | stdout/stderr of updater service (latest run; preserved after service stop). | systemd `StandardOutput=append:` / `StandardError=append:` (so `ExecStopPost` on stop does not truncate them); `install-eblocker-updates.sh` truncates both once at startup, keeping each log bounded to one run. |
 | `/var/log/eblocker/recover-eblocker-updates.log` / `.errors.log` | Update recovery run. | Truncated per recovery run. |
 | `/var/log/eblocker/lastreceived_dhcp_ip.log` | Last DHCP BOUND event on eth0. | Written by dhclient hook `updateIP`. |
 | `/var/log/certvalidator/certificate-validator.log` | Certificate validator log. | RollingFile, 1 MB, max 5. |
@@ -529,7 +529,14 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   `recover-eblocker-updates.sh` keeps its PID marker during
   `dpkg --configure -a` (override path `EBLOCKER_UPDATE_RUNNING_MARKER` for
   tests); `eblocker-updater.service` sets `EBLOCKER_UPDATER_RUNNING=1` and
-  has `ExecStopPost=/bin/rm -f /run/eblocker-updater-running`.
+  has `ExecStopPost=/bin/rm -f /run/eblocker-updater-running`. The unit opens
+  the updater logs with `StandardOutput=append:` / `StandardError=append:` so
+  that systemd re-opening them for `ExecStopPost` on service stop does not
+  truncate them; `install-eblocker-updates.sh` calls `truncate_updater_logs`
+  once before its first log line to preserve per-run logs (bounded to one
+  run) and latest-attempt error reporting (`updates-failed`). Stale markers
+  from SIGKILL/timeout are additionally ignored/cleaned by PID/cmdline
+  validation on the next start or maintainer-script run.
   `updates-start-automatic` writes its PID to
   `/run/eblocker-updater-automatic`. Maintainer scripts in
   `eblocker-icapserver`, `eblocker-baseconfig`,

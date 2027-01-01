@@ -10,5 +10,7 @@ EnvironmentFile=-/etc/default/eblocker-updater
 Environment=EBLOCKER_UPDATER_RUNNING=1
 ExecStart=/opt/eblocker-icap/bin/install-eblocker-updates.sh
 ExecStopPost=/bin/rm -f /run/eblocker-updater-running
-StandardOutput=truncate:/var/log/eblocker/install-eblocker-updates.log
-StandardError=truncate:/var/log/eblocker/install-eblocker-updates.errors.log
+# append: avoids systemd re-truncating the logs when ExecStopPost is spawned
+# on service stop; install-eblocker-updates.sh truncates them once per run.
+StandardOutput=append:/var/log/eblocker/install-eblocker-updates.log
+StandardError=append:/var/log/eblocker/install-eblocker-updates.errors.log

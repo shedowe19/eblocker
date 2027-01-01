@@ -44,7 +44,12 @@ convenience:
   no direct reboot-required touch), controlled restart drain/order/timeout
   fail-safe, reboot-need classification and coalescing, gated reboot quiet
   wait/announcement/manual override/timeout/failure/flags, and recovery
-  forced reboot with marker cleanup; `test-packaged-helpers.sh` extracts the
+  forced reboot with marker cleanup; `test-updater-logging.sh` asserts the
+  updater unit uses `append:` log outputs (no `truncate:`), simulates
+  systemd's `ExecStart`/`ExecStopPost` log-open semantics to prove logs survive
+  service stop while `ExecStopPost` still removes the running marker (including
+  a `truncate:` negative control mirroring the QA repro), and verifies startup
+  truncation keeps logs bounded to one run; `test-packaged-helpers.sh` extracts the
   built eblocker-icapserver deb and verifies packaged helpers are
   byte-identical to source (guards against Maven filtering corruption),
   contain no build-host paths, pass syntax checks and execute state-write,
