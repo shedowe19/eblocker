@@ -11,6 +11,40 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Updater: restart bundling, reboot gating and connection drain (issue #80, part 3):**
+  maintainer scripts of `eblocker-icapserver`, `eblocker-baseconfig`,
+  `eblocker-certificate-validator` and `eblocker-squid` now detect an active
+  updater run (`/run/eblocker-updater-running`, legacy automatic marker or
+  `EBLOCKER_UPDATER_RUNNING=1`) and stage canonical unit names in the
+  root-owned mode-0600 `/run/eblocker-updater-restart-needed` file instead of
+  restarting services mid-install (atomic/deduped, allow-listed tokens;
+  `daemon-reload`/enables and dpkg repairs unchanged). After installation,
+  `install-eblocker-updates.sh` classifies reboot need explicitly (Debian
+  `/run/reboot-required[.pkgs]` contract plus kernel/libc/systemd/base-OS
+  package classes) and no longer touches `/run/reboot-required` for pure
+  eBlocker package/UI/list updates; pending reboots are coalesced in
+  `/run/eblocker-updater-reboot-pending`. Without a pending reboot, a new
+  controlled phase (`updater-restart-services.sh`) performs a final bounded
+  quiet wait for automatic core restarts and drains connections before
+  restarting staged units once in fixed order (graceful Squid stop with
+  `shutdown_lifetime 10 seconds`, TLS/QUIC stop after Squid drain, icapserver
+  within its 30 s stop timeout, `EBLOCKER_UPDATE_DRAIN_SECONDS` bound 1..300
+  default 15, timeouts/failures logged and non-fatal). `eblocker-reboot.sh`
+  replaces the immediate `systemctl reboot` in `eblocker-reboot.service`: it
+  acquires a lock, coalesces reasons, announces/logs the pending reboot and
+  latest deadline, waits for a bounded quiet-traffic window (same heuristic
+  and manual override/preemption), drains connections, and clears
+  `/run/eblocker-updater-reboot-pending` and `/run/reboot-required[.pkgs]`
+  only after `systemctl reboot` succeeds; failures keep flags pending.
+  `recover-eblocker-updates.sh` keeps its forced safety reboot while marking
+  the updater active during `dpkg --configure -a`. Additive status API fields
+  `rebootPending`, `rebootScheduledAt`, `rebootReason` and `drainState`
+  (backend only; update-menu UI remains a separate frontend PR). Added
+  deterministic shell suites `test-restart-bundling.sh` and extended
+  static/quiet tests + Java `UpdaterRuntimeStateTest`/status tests; docs and
+  packaging checks updated. No `configuration.properties` key changes
+  (reference stays 457), no UI/CoreDNS file changes.
+
 - **Updater: download/install separation and configurable quiet deferral (issue #80, part 2):**
   `install-eblocker-updates.sh` now downloads package files with
   `apt-get -y --download-only dist-upgrade` after `apt-get update` and the

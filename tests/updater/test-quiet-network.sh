@@ -8,8 +8,8 @@ target=$root/eblocker-icapserver/src/main/package/bin/install-eblocker-updates.s
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
 cd "$temp"
-# Exclude setup that modifies permissions. Do not execute real package commands.
-sed -n '/^# Count aggregate receive traffic/,/^# Abort if the simulation/p' "$target" > guard
+# Shared helper library plus the real install section (starting at CHECK_CMD).
+cp "$root/eblocker-icapserver/src/main/package/bin/updater-common.sh" guard
 sed -n '/^CHECK_CMD=/,$p' "$target" > install
 grep -q '^network_rx_bytes()' guard
 grep -q '^wait_for_quiet_network()' guard
@@ -82,6 +82,7 @@ echo "PASS parser"
 cat > run-settings <<'EOF'
 set -eu
 source ./guard
+init_quiet_update_settings
 printf '%s|%s|%s|%s|%s\n' "$QUIET_UPDATE_ENABLED" "$QUIET_UPDATE_MAX_WAIT" "$QUIET_UPDATE_WINDOW" "$QUIET_UPDATE_INTERVAL" "$QUIET_UPDATE_THRESHOLD_KIB"
 EOF
 settings() {
@@ -124,15 +125,30 @@ head -c 5000 /dev/zero | tr '\0' '#' > managed-settings
 rm -f managed-settings real-settings
 echo "PASS managed settings"
 
+cat > fake-restart-script <<'EOF'
+#!/bin/bash
+cat "$EBLOCKER_UPDATER_RESTART_NEEDED" 2>/dev/null | tr '\n' ',' > restart-list
+printf 'restart\n' >> events
+rm -f "$EBLOCKER_UPDATER_RESTART_NEEDED" 2>/dev/null || true
+EOF
+chmod +x fake-restart-script
 cat > run <<'EOF'
 set -eu
 ERROR_TAG=test
 export EBLOCKER_UPDATE_AUTOMATIC_MARKER="$PWD/automatic-marker"
 export EBLOCKER_UPDATE_NOW_MARKER="$PWD/now-marker"
+export EBLOCKER_UPDATE_RUNNING_MARKER="$PWD/running-marker"
+export EBLOCKER_UPDATER_RESTART_NEEDED="$PWD/restart-needed"
+export EBLOCKER_UPDATER_REBOOT_PENDING_FILE="$PWD/reboot-pending"
+export EBLOCKER_REBOOT_FLAG="$PWD/reboot-required"
+export EBLOCKER_REBOOT_PKGS="$PWD/reboot-required.pkgs"
+export EBLOCKER_UPDATER_DRAIN_STATE_FILE="$PWD/drain-state"
+export EBLOCKER_UPDATER_RESTART_SCRIPT="$PWD/fake-restart-script"
 export EBLOCKER_UPDATE_SETTINGS_FILE="$PWD/managed-settings"
 fake_now=0
 : > events
 source ./guard
+init_quiet_update_settings
 now_seconds() { echo "$fake_now"; }
 record() { printf '%s %s\n' "$1" "$fake_now" >> events; }
 sleep() {
@@ -184,6 +200,9 @@ apt-get() {
     local args="$*"
     local rc=0
     : > apt.lock
+    if [[ -e "$EBLOCKER_UPDATE_RUNNING_MARKER" ]]; then
+        printf 'running-marker-present %s\n' "$fake_now" >> events
+    fi
     if [[ "$args" == "-y update" ]]; then
         record update
         if [[ "$scenario" == updatefail ]]; then rc=1; fi
@@ -197,6 +216,8 @@ apt-get() {
                 rc=1
             elif [[ "$scenario" == removed && $fake_now -gt 0 ]]; then
                 echo "Remv eblocker-ui"
+            elif [[ "$scenario" == kernel-reboot ]]; then
+                echo "Inst linux-image-amd64 (6.1)"
             elif [[ "$scenario" == planchange && $fake_now -gt 0 ]]; then
                 echo "Inst eblocker-icapserver (3)"
             elif [[ "$scenario" == lists ]]; then
@@ -216,6 +237,14 @@ apt-get() {
         *dist-upgrade*)
             record install
             echo "$fake_now" > installed
+            case "$scenario" in
+                staged-only|staged-disabled|staged-manual|kernel-reboot)
+                    printf 'icapserver\nsquid\n' > "$EBLOCKER_UPDATER_RESTART_NEEDED" ;;
+                package-flag)
+                    : > "$EBLOCKER_REBOOT_FLAG"
+                    printf 'libc6\n' > "$EBLOCKER_REBOOT_PKGS"
+                    printf 'icapserver\n' > "$EBLOCKER_UPDATER_RESTART_NEEDED" ;;
+            esac
             ;;
     esac
     rm -f apt.lock
@@ -260,10 +289,15 @@ cases=(
     "managed-invalid|10|1|EBLOCKER_QUIET_UPDATE_MAX_WAIT=10|yes|EBLOCKER_QUIET_UPDATE_MAX_WAIT=abc"
     "managed-overrides-env|20|1|EBLOCKER_QUIET_UPDATE_MAX_WAIT=10|yes|EBLOCKER_QUIET_UPDATE_MAX_WAIT=20"
     "managed-env-fallback|10|1|EBLOCKER_QUIET_UPDATE_MAX_WAIT=10|yes|"
+    "staged-only|30|1||yes|"
+    "staged-disabled|0|0||yes|"
+    "staged-manual|0|1||no|"
+    "kernel-reboot|30|1||yes|"
+    "package-flag|30|1||yes|"
 )
 for item in "${cases[@]}"; do
     IFS='|' read -r scenario expected enabled extra marker managed <<< "$item"
-    rm -f installed automatic-marker now-marker waited events managed-settings
+    rm -f installed automatic-marker now-marker running-marker waited events managed-settings restart-needed reboot-pending reboot-required reboot-required.pkgs drain-state
     if [[ $marker == yes ]]; then : > automatic-marker; fi
     if [[ -n $managed ]]; then printf '%s\n' "$managed" > managed-settings; fi
     env_args=()
@@ -282,6 +316,9 @@ for item in "${cases[@]}"; do
             echo "FAIL $scenario: expected=$expected rc=$rc installed=$(cat installed 2>/dev/null || echo missing)" >&2
             cat "output-$scenario.log" >&2
             exit 1
+        fi
+        if ! grep -q '^running-marker-present ' events; then
+            fail "$scenario: updater running marker was not present during apt operation"
         fi
         if [[ $expected != 0 && ! -e waited ]]; then
             fail "$scenario: expected quiet-network wait but no sleep happened"
@@ -318,6 +355,11 @@ for item in "${cases[@]}"; do
         fail "$scenario: manual-preemption marker left behind"
     fi
     cp events "events-$scenario"
+    for state_file in reboot-pending reboot-required reboot-required.pkgs restart-needed drain-state; do
+        if [[ -e $state_file ]]; then
+            cp "$state_file" "saved-$scenario-$state_file"
+        fi
+    done
     echo "PASS $scenario"
 done
 
@@ -335,4 +377,32 @@ grep -q 'Update: traffic counters unavailable, proceeding' output-unavailable.lo
 grep -q 'Update: traffic counters unavailable, proceeding' output-late-unavailable.log
 grep -q "Output of 'apt-get -y --just-print dist-upgrade':" output-removed.log
 grep -q 'Remv eblocker-ui' output-removed.log
+grep -q 'Update: no reboot required' output-staged-only.log
+[[ $(grep -c 'network quiet, proceeding after 30 seconds' output-staged-only.log) -eq 2 ]] \
+    || { echo "FAIL staged-only: expected initial and pre-restart quiet waits" >&2; cat output-staged-only.log >&2; exit 1; }
+grep -qx 'restart' events-staged-only
+grep -qx 'icapserver,squid,' restart-list
+[[ ! -e saved-staged-only-reboot-pending && ! -e saved-staged-only-reboot-required ]]
+grep -q 'Update: no reboot required' output-staged-disabled.log
+grep -qx 'restart' events-staged-disabled
+[[ ! -e saved-staged-disabled-reboot-pending && ! -e saved-staged-disabled-reboot-required ]]
+grep -q 'Update: manual update, skipping quiet-network deferral for service restart' output-staged-manual.log
+grep -qx 'restart' events-staged-manual
+[[ ! -e saved-staged-manual-reboot-pending && ! -e saved-staged-manual-reboot-required ]]
+grep -q 'Update: reboot pending: reason=linux-image-amd64 (automatic=1)' output-kernel-reboot.log
+grep -q 'Update: deferring staged service restarts until reboot' output-kernel-reboot.log
+grep -Fxq 'reason=linux-image-amd64' saved-kernel-reboot-reboot-pending
+[[ -e saved-kernel-reboot-reboot-required ]]
+if grep -qx 'restart' events-kernel-reboot; then
+    echo "FAIL kernel-reboot: restarted services despite pending reboot" >&2
+    exit 1
+fi
+grep -q 'Update: reboot pending: reason=libc6,package-requested (automatic=1)' output-package-flag.log
+grep -Fxq 'reason=libc6,package-requested' saved-package-flag-reboot-pending
+[[ -e saved-package-flag-reboot-required ]]
+if grep -qx 'restart' events-package-flag; then
+    echo "FAIL package-flag: restarted services despite pending reboot" >&2
+    exit 1
+fi
+echo "PASS post-install staging/reboot"
 echo "PASS log-checks"

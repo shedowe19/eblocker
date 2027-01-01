@@ -38,184 +38,11 @@ if id -u _apt > /dev/null 2>&1; then
     done
 fi
 
-# Count aggregate receive traffic of physical network interfaces, including
-# downloads forwarded to LAN clients. Loopback and common virtual interfaces
-# (bridges, containers, tunnels, VPNs) are excluded to avoid double counting.
-# No addresses, destinations or packet contents are stored.
-network_rx_bytes() {
-    local netdev="${EBLOCKER_UPDATE_NETDEV_FILE:-/proc/net/dev}"
-    awk '
-        function is_virtual(name) {
-            return name ~ /^(lo|veth|docker|br-|tun|tap|wg|tailscale|virbr|cni|flannel|kube|podman|dummy|zt)/
-        }
-        NR > 2 {
-            iface = $1
-            sub(/:$/, "", iface)
-            if (is_virtual(iface)) next
-            if ($2 ~ /^[0-9]+$/) {
-                sum += $2
-                found = 1
-            }
-        }
-        END {
-            if (!found) exit 1
-            printf "%.0f\n", sum
-        }
-    ' "$netdev"
-}
-
-# Parse a plain decimal integer in 1..86400. Leading zeros are stripped
-# before arithmetic so absurdly long values cannot wrap. Returns 1 on invalid.
-bounded_uint() {
-    local value=$1
-    if [[ ! "$value" =~ ^[0-9]+$ ]]; then
-        return 1
-    fi
-    value=${value#"${value%%[!0]*}"}
-    if [[ -z "$value" || ${#value} -gt 5 ]]; then
-        return 1
-    fi
-    value=$((10#$value))
-    if (( value < 1 || value > 86400 )); then
-        return 1
-    fi
-    echo "$value"
-}
-
-# Read a positive integer environment setting (1..86400), falling back to the
-# default on invalid, zero or oversized input.
-env_uint() {
-    local name=$1
-    local default=$2
-    local value=${!name:-$default}
-    local parsed
-    if parsed=$(bounded_uint "$value"); then
-        echo "$parsed"
-    else
-        echo "$default"
-    fi
-}
-
-# Monotonic seconds source; tests override this for deterministic timing.
-now_seconds() {
-    echo "$SECONDS"
-}
-
-# Quiet-network deferral configuration. Defaults come from environment
-# variables loaded by eblocker-updater.service from the dpkg conffile
-# /etc/default/eblocker-updater; a backend-written settings file may override
-# them at run time (see apply_managed_quiet_settings below). All numeric
-# values are bounded to 1..86400 and fall back to the defaults on invalid
-# input.
-SETTINGS_FILE="${EBLOCKER_UPDATE_SETTINGS_FILE:-/opt/eblocker-icap/updater/settings.conf}"
-QUIET_UPDATE_ENABLED="${EBLOCKER_QUIET_UPDATE:-1}"
-QUIET_UPDATE_MAX_WAIT=$(env_uint EBLOCKER_QUIET_UPDATE_MAX_WAIT 900)
-QUIET_UPDATE_WINDOW=$(env_uint EBLOCKER_QUIET_UPDATE_WINDOW 30)
-QUIET_UPDATE_INTERVAL=$(env_uint EBLOCKER_QUIET_UPDATE_INTERVAL 5)
-QUIET_UPDATE_THRESHOLD_KIB=$(env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8)
-QUIET_UPDATE_THRESHOLD_BYTES=$((QUIET_UPDATE_THRESHOLD_KIB * 1024))
-
-# Apply settings persisted by the admin console without sourcing or eval'ing
-# the file: only whitelisted keys with bounded integers are accepted, and the
-# file must be a small regular file (not a symlink). Malformed or unreadable
-# files are ignored so /etc/default values or built-in defaults stay active.
-apply_managed_quiet_settings() {
-    local file=$SETTINGS_FILE
-    local line key value parsed size
-    if [[ ! -f "$file" || -L "$file" || ! -r "$file" ]]; then
-        return 0
-    fi
-    size=$(wc -c < "$file" 2>/dev/null || echo 0)
-    if [[ ! "$size" =~ ^[0-9]+$ ]] || (( size > 4096 )); then
-        return 0
-    fi
-    while IFS= read -r line || [[ -n "$line" ]]; do
-        line=${line%$'\r'}
-        [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
-        [[ "$line" == *=* ]] || continue
-        key=${line%%=*}
-        value=${line#*=}
-        key=${key//[[:space:]]/}
-        value=${value//[[:space:]]/}
-        case "$key" in
-            EBLOCKER_QUIET_UPDATE)
-                if [[ "$value" == 0 || "$value" == 1 ]]; then
-                    QUIET_UPDATE_ENABLED=$value
-                fi
-                ;;
-            EBLOCKER_QUIET_UPDATE_MAX_WAIT)
-                if parsed=$(bounded_uint "$value"); then
-                    QUIET_UPDATE_MAX_WAIT=$parsed
-                fi
-                ;;
-            EBLOCKER_QUIET_UPDATE_WINDOW)
-                if parsed=$(bounded_uint "$value"); then
-                    QUIET_UPDATE_WINDOW=$parsed
-                fi
-                ;;
-            EBLOCKER_QUIET_UPDATE_INTERVAL)
-                if parsed=$(bounded_uint "$value"); then
-                    QUIET_UPDATE_INTERVAL=$parsed
-                fi
-                ;;
-            EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB)
-                if parsed=$(bounded_uint "$value"); then
-                    QUIET_UPDATE_THRESHOLD_KIB=$parsed
-                fi
-                ;;
-        esac
-    done < "$file"
-    QUIET_UPDATE_THRESHOLD_BYTES=$((QUIET_UPDATE_THRESHOLD_KIB * 1024))
-}
-apply_managed_quiet_settings
-
-# Arguments: maximum delay, required quiet period, sample period (seconds), bytes/s.
-wait_for_quiet_network() {
-    local limit=$1 quiet=$2 interval=$3 threshold=$4
-    local start last idle_since before after now delay elapsed busy=0
-    local now_marker="${EBLOCKER_UPDATE_NOW_MARKER:-/run/eblocker-updater-now}"
-    start=$(now_seconds)
-    last=$start
-    idle_since=$start
-    before=$(network_rx_bytes) || { echo "Update: traffic counters unavailable, proceeding"; return 0; }
-    while :; do
-        if [[ -e "$now_marker" ]]; then
-            rm -f "$now_marker"
-            now=$(now_seconds)
-            echo "Update: waiting for quiet network: manual update requested, proceeding after $((now - start)) seconds"
-            return 0
-        fi
-        now=$(now_seconds)
-        if (( now - start >= limit )); then break; fi
-        delay=$((limit - (now - start)))
-        if (( delay > interval )); then delay=$interval; fi
-        if (( delay <= 0 )); then break; fi
-        sleep "$delay" || return 1
-        now=$(now_seconds)
-        if [[ -e "$now_marker" ]]; then
-            rm -f "$now_marker"
-            echo "Update: waiting for quiet network: manual update requested, proceeding after $((now - start)) seconds"
-            return 0
-        fi
-        after=$(network_rx_bytes) || { echo "Update: traffic counters unavailable, proceeding"; return 0; }
-        elapsed=$((now - last))
-        if (( elapsed < 1 )); then elapsed=1; fi
-        if (( after < before || after - before >= threshold * elapsed )); then
-            idle_since=$now
-            if (( ! busy )); then
-                echo "Update: waiting for quiet network: active traffic, deferring automatic installation for up to $limit seconds"
-                busy=1
-            fi
-        elif (( now - idle_since >= quiet )); then
-            echo "Update: waiting for quiet network: network quiet, proceeding after $((now - start)) seconds"
-            return 0
-        fi
-        before=$after
-        last=$now
-    done
-    echo "Update: waiting for quiet network: deferral limit reached, proceeding after $((now - start)) seconds"
-    return 0
-}
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=updater-common.sh
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/updater-common.sh"
+init_quiet_update_settings
 
 # Abort if the simulation itself fails. Never install a plan removing core packages.
 CHECK_CMD='apt-get -y --just-print dist-upgrade'
@@ -245,6 +72,19 @@ fi
 # while an automatic wait is already running.
 IMMEDIATE_UPDATE_MARKER="${EBLOCKER_UPDATE_NOW_MARKER:-/run/eblocker-updater-now}"
 rm -f "$IMMEDIATE_UPDATE_MARKER"
+MANUAL_PREEMPTED=0
+
+# Mark the updater as active for maintainer scripts (postinst/prerm) so they
+# stage restarts instead of restarting services mid-installation.
+RUNNING_MARKER=$(running_marker_file)
+cleanup_running_marker() {
+    rm -f "$RUNNING_MARKER"
+}
+trap cleanup_running_marker EXIT
+rm -f "$RUNNING_MARKER"
+if ( umask 077; : > "$RUNNING_MARKER" ) 2>/dev/null; then
+    chmod 0644 "$RUNNING_MARKER" 2>/dev/null || true
+fi
 
 apt-get -y update || {
     echo "$ERROR_TAG: Could not run apt-get update" >&2
@@ -307,6 +147,53 @@ apt-get -y --no-download \
     echo "$ERROR_TAG: Could not run apt-get dist-upgrade" >&2
     exit 1
 }
+
+# Bundled post-install phase: classify reboot need, then either let the gated
+# reboot unit handle the (deferred) reboot or run one controlled drain and
+# restart of staged services.
+restart_file=$(restart_needed_file)
+reasons=$(classify_reboot_reasons "$plan" | sort -u | tr '\n' ',')
+reasons=${reasons%,}
+if [[ -n "$reasons" ]]; then
+    auto_flag=$AUTOMATIC_UPDATE
+    if (( MANUAL_PREEMPTED )); then
+        auto_flag=0
+    fi
+    merged_reasons=$(mark_reboot_pending "$reasons" "$auto_flag" 2>/dev/null) || merged_reasons=$reasons
+    flag_file=$(reboot_flag_file)
+    mkdir -p "$(dirname "$flag_file")" 2>/dev/null || true
+    touch "$flag_file" 2>/dev/null || true
+    write_drain_state idle none
+    echo "Update: reboot pending: reason=${merged_reasons:-package-requested} (automatic=$auto_flag)"
+    if [[ -s "$restart_file" ]]; then
+        echo "Update: deferring staged service restarts until reboot"
+    fi
+else
+    echo "Update: no reboot required"
+    if [[ -s "$restart_file" ]]; then
+        if has_core_staged_restart "$restart_file"; then
+            write_drain_state waiting restart
+            if [[ "$QUIET_UPDATE_ENABLED" != 1 ]]; then
+                echo "Update: quiet-network deferral disabled"
+            elif (( AUTOMATIC_UPDATE )) && (( ! MANUAL_PREEMPTED )); then
+                wait_for_quiet_network "$QUIET_UPDATE_MAX_WAIT" "$QUIET_UPDATE_WINDOW" "$QUIET_UPDATE_INTERVAL" "$QUIET_UPDATE_THRESHOLD_BYTES" "automatic service restart" || \
+                    echo "Update: quiet-network wait interrupted, proceeding with service restart"
+            elif (( MANUAL_PREEMPTED )); then
+                echo "Update: manual update requested, skipping quiet-network deferral for service restart"
+            else
+                echo "Update: manual update, skipping quiet-network deferral for service restart"
+            fi
+        fi
+        restart_script="${EBLOCKER_UPDATER_RESTART_SCRIPT:-/opt/eblocker-icap/bin/updater-restart-services.sh}"
+        if [[ -x "$restart_script" ]]; then
+            "$restart_script" || echo "Update: staged service restart script failed"
+        else
+            echo "Update: staged service restart script unavailable"
+        fi
+    else
+        echo "Update: no staged service restarts"
+    fi
+fi
 
 apt-get clean
 sync

@@ -24,6 +24,19 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 # We have no terminal
 export DEBIAN_FRONTEND=noninteractive
 
+# Mark the updater as active while dpkg reconfigures packages so maintainer
+# scripts stage restarts instead of interrupting services mid-repair. The
+# recovery path still forces the safety reboot immediately afterwards.
+RUNNING_MARKER=/run/eblocker-updater-running
+cleanup_running_marker() {
+    rm -f "$RUNNING_MARKER"
+}
+trap cleanup_running_marker EXIT
+rm -f "$RUNNING_MARKER"
+if ( umask 077; : > "$RUNNING_MARKER" ) 2>/dev/null; then
+    chmod 0644 "$RUNNING_MARKER" 2>/dev/null || true
+fi
+
 echo "Attempting update recovery"
 date
 
@@ -34,6 +47,7 @@ dpkg --force-confold --force-confdef --configure -a || {
 
 # Recovery seems to have been successful, remove update error log:
 rm -f /var/log/eblocker/install-eblocker-updates.errors.log
+rm -f "$RUNNING_MARKER"
 
 # A reboot ensures that all services (which might have been re-configured) are restarted:
 sync

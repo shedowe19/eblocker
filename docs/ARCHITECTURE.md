@@ -111,8 +111,8 @@ Units shipped by this repository **[verified]** (under
 | `eblocker-quic-proxy.path` | systemd | Watches both CA files with `PathChanged=` and starts `eblocker-quic-proxy.service` when they appear (`Unit=eblocker-quic-proxy.service`, `WantedBy=multi-user.target`); enabled/activated by `icapserver` `postinst`, stopped/disabled by `prerm`/`postrm`/`factory_reset`, so a fresh image without SSL/CA skips the proxy cleanly and `ssl-enable` starts it automatically. |
 | `certvalidator.service` | `certvalidatord` | Runs `/opt/eblocker-network/certificate-validator/bin/certificate-validator.sh` (`-Xmx250m`); target hardening sets `UMask=0027`, `TimeoutStartSec=5min`, `TimeoutStopSec=30s`. |
 | `eblocker-reset.service` | root | Oneshot: USB recovery/factory-reset/status logic via `eblocker-reset.sh`. |
-| `eblocker-updater.service` | root | Runs Debian update install script; `OnSuccess=eblocker-reboot.service`. |
-| `eblocker-reboot.service` | root | Reboots when `/run/reboot-required` exists. |
+| `eblocker-updater.service` | root | Runs Debian update install script (download/install separation, staged service restarts, drain phase); `OnSuccess=eblocker-reboot.service`. |
+| `eblocker-reboot.service` | root | Gated reboot script: coalesces `/run/eblocker-updater-reboot-pending` / `/run/reboot-required`, bounded quiet wait, drain, clears flags only after successful reboot. |
 | `eblocker-network-config-import.service` | `icapd` | Imports network configuration from USB backup before network target. |
 | `eblocker-usb-detect@.service`, `eblocker-usb-mount.service` | root | Triggered by udev rule for vfat/exfat USB partitions. |
 
@@ -1206,7 +1206,8 @@ sequenceDiagram
     SH->>SD: updates-start triggers systemd unit
     SD->>SD: install-eblocker-updates.sh: apt-get update + dist-upgrade
     SD-->>UI: status polled via updates-running-info / updates-running
-    SD->>SD: OnSuccess: eblocker-reboot.service (if /run/reboot-required)
+    SD->>SD: OnSuccess: eblocker-reboot.service (if reboot pending/required)
+    SD->>SD: quiet wait + drain + systemctl reboot
     Note over SD: Failure: recovery via dpkg --configure -a and reboot
 ```
 
@@ -1220,13 +1221,16 @@ sequenceDiagram
   `pin-eblocker-lists`, `unpin-eblocker-lists`. The wrapper command names are
   in `configuration.properties`.
 * **apt install**: `install-eblocker-updates.sh` uses
-  `apt-get -y update` and `apt-get -y dist-upgrade`, refuses updates that
-  would remove `eblocker-icapserver` or `eblocker-ui`, and (only if present)
-  chowns `/opt/eblocker-icap/keys/license.{cert,key}` to `_apt` for cloud
-  opt-in `https://apt.eblocker.org`. Default local mode needs no license
-  files; dev/test updates use the self-hosted signed APT repository
-  (`tools/apt-server/`, `http://10.0.2.2:18090/eblocker`). Success is followed
-  by `sync` and the `eblocker-reboot.service` trigger.
+  `apt-get -y update`, pre-downloads packages, refuses updates that would
+  remove `eblocker-icapserver` or `eblocker-ui`, and (only if present) chowns
+  `/opt/eblocker-icap/keys/license.{cert,key}` to `_apt` for cloud opt-in
+  `https://apt.eblocker.org`. Default local mode needs no license files;
+  dev/test updates use the self-hosted signed APT repository
+  (`tools/apt-server/`, `http://10.0.2.2:18090/eblocker`). During installation
+  maintainer scripts stage restarts; afterwards `install-eblocker-updates.sh`
+  classifies reboot need, drains/restarts staged services once or records a
+  coalesced pending reboot, followed by `sync` and the gated
+  `eblocker-reboot.service` trigger.
 * **Automatic updates**: `AutomaticUpdater` checks a configured time window
   (`update.automatic.config` default 02:30–04:30) and triggers update checks;
   in local license mode it allows automatic updates without the `AUP` feature

@@ -110,10 +110,65 @@ esac
 # configure/upgrade path when the secrets already exist; on fresh installs
 # icapserver generates the config and starts/reloads Squid via squid_reconfigure
 # (or systemd starts it on the next boot).
+# BEGIN updater restart staging helpers
+# While an updater run is active (run marker, automatic marker or explicit env
+# from eblocker-updater.service), maintainer scripts must not restart services
+# mid-installation. They append affected unit names to a root-owned, mode 0600
+# staging file instead; install-eblocker-updates.sh drains and restarts them
+# once in a controlled phase after package installation.
+updater_active() {
+    if [ "${EBLOCKER_UPDATER_RUNNING:-0}" = "1" ]; then return 0; fi
+    if [ -e "${EBLOCKER_UPDATER_RUNNING_MARKER:-/run/eblocker-updater-running}" ]; then return 0; fi
+    if [ -e "${EBLOCKER_UPDATER_AUTOMATIC_MARKER:-/run/eblocker-updater-automatic}" ]; then return 0; fi
+    return 1
+}
+
+stage_restart() {
+    unit=$1
+    case "$unit" in
+        squid.service) unit=squid ;;
+        icapserver.service) unit=icapserver ;;
+        certvalidator.service) unit=certvalidator ;;
+        eblocker-tls-forwarder.service) unit=eblocker-tls-forwarder ;;
+        eblocker-quic-proxy.service) unit=eblocker-quic-proxy ;;
+    esac
+    case "$unit" in
+        icapserver|certvalidator|eblocker-tls-forwarder|eblocker-quic-proxy|eblocker-quic-proxy.path|squid) ;;
+        *) return 0 ;;
+    esac
+    file=${EBLOCKER_UPDATER_RESTART_NEEDED:-/run/eblocker-updater-restart-needed}
+    if [ -f "$file" ] && grep -Fxq "$unit" "$file" 2>/dev/null; then
+        return 0
+    fi
+    old_umask=$(umask)
+    umask 077
+    tmp="${file}.tmp.$$"
+    {
+        if [ -f "$file" ]; then cat "$file"; fi
+        printf '%s\n' "$unit"
+    } > "$tmp" || { rm -f "$tmp"; umask "$old_umask"; return 0; }
+    chmod 600 "$tmp" 2>/dev/null || true
+    if [ "$(id -u)" = "0" ]; then
+        chown root:root "$tmp" 2>/dev/null || true
+    fi
+    if ! mv -f "$tmp" "$file"; then
+        rm -f "$tmp"
+        umask "$old_umask"
+        return 0
+    fi
+    umask "$old_umask"
+    return 0
+}
+# END updater restart staging helpers
+
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
 	systemctl daemon-reload >/dev/null 2>&1 || true
 	if [ -f /opt/eblocker-icap/keys/keystore-secrets.properties ]; then
-		deb-systemd-invoke restart squid.service >/dev/null 2>&1 || true
+		if updater_active; then
+			stage_restart squid
+		else
+			deb-systemd-invoke restart squid.service >/dev/null 2>&1 || true
+		fi
 	fi
 fi
 

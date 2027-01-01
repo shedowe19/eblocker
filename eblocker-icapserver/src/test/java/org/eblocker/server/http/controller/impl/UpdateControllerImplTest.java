@@ -1,5 +1,7 @@
 package org.eblocker.server.http.controller.impl;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eblocker.server.common.data.UpdatingStatus;
 import org.eblocker.server.common.scheduler.BlockerUpdateScheduler;
 import org.eblocker.server.common.update.AutomaticUpdater;
@@ -11,6 +13,7 @@ import org.eblocker.server.http.service.RegistrationService;
 import org.eblocker.server.http.service.SystemStatusService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
+import org.eblocker.server.http.web.serialization.JsonHttpSerializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -49,6 +52,10 @@ public class UpdateControllerImplTest {
     @Test
     public void getUpdatingStatusExposesQuietUpdateConfiguration() throws Exception {
         UpdatingStatus backendStatus = new UpdatingStatus();
+        backendStatus.setRebootPending(true);
+        backendStatus.setRebootScheduledAt("2026-12-31T23:59:00Z");
+        backendStatus.setRebootReason("package-requested");
+        backendStatus.setDrainState("draining");
         AutomaticUpdaterConfiguration config = new AutomaticUpdaterConfiguration();
         config.setBeginHour(2);
         config.setBeginMin(30);
@@ -71,6 +78,28 @@ public class UpdateControllerImplTest {
         assertEquals(45, status.getQuietUpdateWindow());
         assertEquals(6, status.getQuietUpdateInterval());
         assertEquals(12, status.getQuietUpdateThresholdKib());
+        assertTrue(status.isRebootPending());
+        assertEquals("2026-12-31T23:59:00Z", status.getRebootScheduledAt());
+        assertEquals("package-requested", status.getRebootReason());
+        assertEquals("draining", status.getDrainState());
+    }
+
+    @Test
+    public void serializesRebootAndDrainStatusAdditively() throws Exception {
+        UpdatingStatus status = new UpdatingStatus();
+        status.setRebootPending(true);
+        status.setRebootScheduledAt("2026-12-31T23:59:00Z");
+        status.setRebootReason("package-requested");
+        status.setDrainState("draining");
+
+        JsonNode json = new ObjectMapper().readTree(JsonHttpSerializer.standard().serialize(status));
+
+        assertTrue(json.get("rebootPending").asBoolean());
+        assertEquals("2026-12-31T23:59:00Z", json.get("rebootScheduledAt").asText());
+        assertEquals("package-requested", json.get("rebootReason").asText());
+        assertEquals("draining", json.get("drainState").asText());
+        assertTrue(json.has("quietUpdateMaxWait"));
+        assertTrue(json.has("automaticUpdatesActivated"));
     }
 
     @Test

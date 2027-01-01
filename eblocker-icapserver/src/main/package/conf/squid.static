@@ -99,8 +99,10 @@ reply_header_access X-Squid-Error deny all
 reply_header_access X-Cache deny all
 reply_header_access Cache-Status deny all
 
-# faster shutdown
-shutdown_lifetime 1 second
+# Bounded graceful drain on stop/restart/reboot: existing connections may finish
+# for up to 10 seconds before Squid closes them (controlled updater restarts and
+# the gated reboot also wait for a quiet-traffic window before draining).
+shutdown_lifetime 10 seconds
 
 #------------------------------------------------------------------------------
 # Logging

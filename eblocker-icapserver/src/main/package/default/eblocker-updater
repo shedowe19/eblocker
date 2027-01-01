@@ -16,3 +16,6 @@ EBLOCKER_QUIET_UPDATE_INTERVAL=5
 # Sustained receive rate in KiB/s that counts as active traffic. The default
 # 8 KiB/s (64 kbit/s) covers typical 128-192 kbit/s audio streams (16-24 KiB/s).
 EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=8
+# Maximum seconds to wait for Squid/frontends to drain connections before a
+# controlled service restart or reboot (bounded to 1..300; default 15).
+EBLOCKER_UPDATE_DRAIN_SECONDS=15

@@ -51,6 +51,10 @@ public class UpdatingStatus {
     private int quietUpdateWindow = AutomaticUpdaterConfiguration.DEFAULT_QUIET_UPDATE_WINDOW;
     private int quietUpdateInterval = AutomaticUpdaterConfiguration.DEFAULT_QUIET_UPDATE_INTERVAL;
     private int quietUpdateThresholdKib = AutomaticUpdaterConfiguration.DEFAULT_QUIET_UPDATE_THRESHOLD_KIB;
+    private boolean rebootPending = false;
+    private String rebootScheduledAt = "";
+    private String rebootReason = "";
+    private String drainState = "idle";
 
     @JsonProperty
     public boolean isUpdating() {
@@ -200,6 +204,42 @@ public class UpdatingStatus {
 
     public void setQuietUpdateThresholdKib(int quietUpdateThresholdKib) {
         this.quietUpdateThresholdKib = quietUpdateThresholdKib;
+    }
+
+    @JsonProperty
+    public boolean isRebootPending() {
+        return rebootPending;
+    }
+
+    public void setRebootPending(boolean rebootPending) {
+        this.rebootPending = rebootPending;
+    }
+
+    @JsonProperty
+    public String getRebootScheduledAt() {
+        return rebootScheduledAt;
+    }
+
+    public void setRebootScheduledAt(String rebootScheduledAt) {
+        this.rebootScheduledAt = rebootScheduledAt;
+    }
+
+    @JsonProperty
+    public String getRebootReason() {
+        return rebootReason;
+    }
+
+    public void setRebootReason(String rebootReason) {
+        this.rebootReason = rebootReason;
+    }
+
+    @JsonProperty
+    public String getDrainState() {
+        return drainState;
+    }
+
+    public void setDrainState(String drainState) {
+        this.drainState = drainState;
     }
 
     public void setLastAutomaticUpdate(String lastUpdate) {

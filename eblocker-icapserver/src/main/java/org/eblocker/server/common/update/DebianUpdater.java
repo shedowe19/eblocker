@@ -68,6 +68,7 @@ public class DebianUpdater implements SystemUpdater {
     private final String eBlockerListsPinningVersion;
     private boolean wasUpdating = false;
     private final UpdateStatusObserver updateStatusObserver;
+    private final UpdaterRuntimeState updateRuntimeState;
 
     @Inject
     public DebianUpdater(DeviceRegistrationProperties deviceRegistrationProperties,
@@ -88,7 +89,8 @@ public class DebianUpdater implements SystemUpdater {
                          @Named("unpin.eblocker-lists.command") String unpinEblockerListsCommand,
                          @Named("eblocker-lists.pinning.filename") String eBlockerListsPinningFilename,
                          @Named("eblocker-lists.pinning.version") String eBlockerListsPinningVersion,
-                         @Named("project.version") String projectVersion) {
+                         @Named("project.version") String projectVersion,
+                         UpdaterRuntimeState updateRuntimeState) {
 
         this.scriptRunner = scriptRunner;
         this.dataSource = dataSource;
@@ -110,6 +112,7 @@ public class DebianUpdater implements SystemUpdater {
         this.eBlockerListsPinningFilename = eBlockerListsPinningFilename;
         this.eBlockerListsPinningVersion = eBlockerListsPinningVersion;
         this.projectVersion = projectVersion;
+        this.updateRuntimeState = updateRuntimeState;
     }
 
     @Override
@@ -348,6 +351,14 @@ public class DebianUpdater implements SystemUpdater {
         status.setDisabled(invalidLicense());
 
         status.setLastUpdateAttemptFailed(lastUpdateAttemptFailed());
+
+        UpdaterRuntimeState.Snapshot runtimeState = updateRuntimeState != null
+                ? updateRuntimeState.read()
+                : UpdaterRuntimeState.Snapshot.empty();
+        status.setRebootPending(runtimeState.isRebootPending());
+        status.setRebootScheduledAt(runtimeState.getRebootScheduledAt());
+        status.setRebootReason(runtimeState.getRebootReason());
+        status.setDrainState(runtimeState.getDrainState());
 
         return status;
     }
