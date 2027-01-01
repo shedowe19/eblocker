@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 453
+**Keys:** 455
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -469,6 +469,8 @@ generation time.
 | `analysis.run.maxEventBytes` | `2097152` | Maximum serialized event bytes retained per diagnostic run (device event recorder; 2 MiB default, hard cap 64 MiB). |
 | `analysis.run.preRollMaxEvents` | `500` | Configured pre-roll event cap reported in the P4 device-analysis limitation metadata (not used: synchronous start has no preparing phase). |
 | `analysis.audit.maxEntries` | `200` | Maximum audit entries retained in Redis under analysis:audit (1..1000). |
+| `analysis.eventSink.socketPath` | `/run/eblocker-icap/device-events.sock` | Local Unix domain socket (0600, icapd only) where eblocker-tls-forwarder and eblocker-quic-proxy push metadata-only TLS_HANDSHAKE/QUIC events for active DEVICE_ANALYSIS runs. |
+| `analysis.eventSink.statePath` | `/run/eblocker-icap/device-analysis-active.json` | Active-run registration file (0600, device ids only, refreshed while a DEVICE_ANALYSIS run is active) read by the local Go services so they stay inert without capture. |
 | `analysis.audit.ttlSeconds` | `86400` | Lifetime in seconds of the bounded Redis diagnostic audit list (max 7 days). |
 
 ---

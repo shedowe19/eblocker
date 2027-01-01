@@ -78,7 +78,9 @@ import org.eblocker.server.common.diagnostics.DeviceAnalysisService;
 import org.eblocker.server.common.diagnostics.DiagnosticRunService;
 import org.eblocker.server.common.diagnostics.TemporaryExceptionService;
 import org.eblocker.server.common.diagnostics.DoctorToolRunnerRegistrar;
+import org.eblocker.server.common.recorder.DeviceEventInstrumentationRegistry;
 import org.eblocker.server.common.recorder.DeviceEventRecorder;
+import org.eblocker.server.common.recorder.DeviceEventSinkServer;
 import org.eblocker.server.common.network.TrafficAccounter;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
 import org.eblocker.server.common.network.unix.IpSetConfig;
@@ -302,6 +304,8 @@ public class EblockerModule extends BaseModule {
         bind(DoctorToolRunnerRegistrar.class);
         bind(RecordingService.class).in(com.google.inject.Singleton.class);
         bind(DeviceEventRecorder.class);
+        bind(DeviceEventInstrumentationRegistry.class);
+        bind(DeviceEventSinkServer.class);
         bind(DeveloperModeService.class);
         bind(DeviceService.class);
         bind(DhcpBindListener.class);

@@ -42,6 +42,12 @@ func main() {
 	flag.DurationVar(&cfg.TunnelIdleTimeout, "tunnel-idle-timeout", cfg.TunnelIdleTimeout, "idle timeout for WebSocket and WebTransport tunnels")
 	flag.Int64Var(&cfg.MaxTunnelStreams, "max-tunnel-streams", cfg.MaxTunnelStreams, "maximum concurrent relayed WebTransport streams per tunnel")
 	flag.IntVar(&cfg.MaxTunnelDatagramSize, "max-tunnel-datagram-size", cfg.MaxTunnelDatagramSize, "maximum relayed WebTransport datagram payload size in bytes")
+	deviceEventsSocket := flag.String("device-events-socket",
+		envDefault("EBLOCKER_DEVICE_EVENTS_SOCKET", defaultDeviceEventsSocket),
+		"local Unix socket for metadata-only DEVICE_ANALYSIS events (empty disables)")
+	deviceEventsState := flag.String("device-events-state",
+		envDefault("EBLOCKER_DEVICE_EVENTS_STATE", defaultDeviceEventsState),
+		"active-run registration file read before emitting device analysis events")
 	verbose := registerVerboseFlag(flag.CommandLine)
 	flag.Parse()
 	if flag.NArg() != 0 {
@@ -51,6 +57,9 @@ func main() {
 	cfg.Verbose = *verbose
 
 	cfg.Logger = log.New(os.Stderr, "eblocker-quic-proxy: ", log.LstdFlags|log.LUTC)
+	events := newDeviceEventSink("quic-proxy", *deviceEventsSocket, *deviceEventsState)
+	defer events.Close()
+	cfg.deviceEvents = events
 	proxy, err := NewProxy(cfg)
 	if err != nil {
 		cfg.Logger.Printf("startup failed: %v", err)

@@ -11,6 +11,57 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Device analysis P4.2 instrumentation (#99, local TLS/QUIC event sinks):**
+  `eblocker-tls-forwarder` and `eblocker-quic-proxy` now emit metadata-only
+  `TLS_HANDSHAKE` and `QUIC` events for active `DEVICE_ANALYSIS` runs to
+  icapserver over a local icapserver-owned Unix domain stream socket
+  (`analysis.eventSink.socketPath`, default
+  `/run/eblocker-icap/device-events.sock`, mode 0600 `icapd:icapd`, no TCP
+  port/HTTP route/token; strict trust-boundary validation of version/source/
+  stage/transport/decision/host/timestamps/size/rate with unknown or
+  content-like fields rejected and payload data never logged). TLS-forwarder
+  emits `TLS_HANDSHAKE` (`ok|failed|timeout|blocked`, host-only SNI,
+  port/transport/latencyMs, `source:"tls-forwarder"`) for upstream uTLS
+  handshake attempts, attributed via the local `X-eBlocker-Device-Id` header
+  set by `UpstreamTlsForwarderProcessor` and scrubbed before upstream
+  requests (client-spoofed header rejected); QUIC-proxy emits `QUIC`
+  (`allowed|blocked|fallback|error|unsupported`, host-only SNI, port 443,
+  transport `quic`, latencyMs) for HTTP/3 policy outcomes and inner
+  `TLS_HANDSHAKE` (`ok|failed|blocked`) for QUIC TLS handshake results
+  (`source:"quic-proxy"`), with client IP resolved to the device at ingest
+  and never persisted/logged/audited/Redis. Both sinks use a bounded
+  non-blocking 256-event queue with visible drop/failure counters and short
+  timeouts (fail-open in proxy hot paths), batch up to 16 events per
+  device/client, report sender-dropped counts, and stay inert without
+  capture via an atomic 0600 active-run registration file
+  (`analysis.eventSink.statePath`, default
+  `/run/eblocker-icap/device-analysis-active.json`, device ids only,
+  refreshed every 2 s/removed on run end/cancel/expire/remove/clear/Developer
+  Mode deactivation/shutdown) plus content-free heartbeats. Icapserver
+  validates/re-ingests only for the active run's device via a bounded queue
+  (1024) into the existing single-worker recorder; ingest/sender drops are
+  accounted in run `dropped` (progress/summary/SYSTEM marker), preserving
+  seq ordering/final snapshots/markers. Availability semantics: `measured`
+  with real events, `no_data` while the sink heartbeat is fresh (registered),
+  `not_instrumented` when no sink is registered (service down/not started);
+  `TLS_HANDSHAKE`/`QUIC` timeline groups now include `connections` entries
+  with `stage`/`decision`, summary counts/sources reflect conditional
+  availability, and comparison exposes measured `tls`/`quic` metrics when
+  instrumented or present (still missing/not_instrumented otherwise).
+  `DNS_CNAME` remains honestly `not_instrumented` (per-query CNAME/resolver
+  attribution is not observable in icapserver's resolver path without
+  packet capture; no resolver values fabricated); no content fields, URL
+  paths/queries, headers, cookies, bodies, payloads, keys/certificates or
+  stored client IPs; event schema v1 unchanged. Two new configuration keys
+  (config reference **455 keys**), no new Redis keys/ports; tests in both Go
+  modules (metadata-only, sanitization/no-content, gating/inert, heartbeat,
+  overflow/non-blocking, absent sink, shutdown, device/client attribution,
+  e2e QUIC/TLS events) and icapserver (strict validator, real Unix-socket
+  e2e ingest, gating, drop accounting, lifecycle, availability/timeline/
+  summary/comparison, device-header scrub); docs (`DEVELOPER_MODE`,
+  `RUNBOOK`, evidence contract) updated. Remaining deferrals: `DNS_CNAME`/
+  per-query resolver attribution, Vue Device Analysis UI, preparing-phase
+  pre-roll buffer, PF packet-filter exception override, opt-in report export.
 - **Tor-Doktor UI (#92, PR follow-up):** the Doctor's `Tor` view is now a real
   per-device read model view instead of a placeholder: device selector/context
   inherited from URL/statistics, `GET /api/adminconsole/doctor/tor/status?deviceId=…`
@@ -59,7 +110,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   decision with PF deferred, no persistence), before/after comparison with
   insufficient-data/missing markers, bounded authenticated JSON download,
   manual `DELETE /runs/{id}`, no-content/allowlist tests, docs/contract
-  updates; no new config/Redis keys (reference stays 453 including merged P3 Tor keys). Review round 1
+  updates; no new config/Redis keys (P4 adds none; reference was 453 including merged P3 Tor keys; P4.2 above adds two keys, now 455). Review round 1
   fixes: honest read-time rule resolution against real `FilterManager`
   (indexed ADS/TRACKER_BLOCKER/MALWARE lists are not falsely reported
   removed; disabled/deleted-rule/removed-list states distinguished), manual

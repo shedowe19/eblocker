@@ -75,14 +75,23 @@ public class DeviceEventRecorder {
             DeviceEventStage.SYSTEM));
 
     /**
-     * Stages that are not instrumented in v1/P4.1 (maintainer decision Q7:
-     * CNAME/QUIC/detailed TLS stages). EXCEPTION is instrumented by the P4
-     * run API and TOR is instrumented by the F4/#92 Tor-Doktor hook.
+     * Stages that are never instrumented (P4.2): per-query CNAME/resolver
+     * attribution is not observable without packet capture and is not
+     * fabricated. {@code TLS_HANDSHAKE} and {@code QUIC} are conditionally
+     * instrumented by local tls-forwarder/quic-proxy sinks: {@code measured}
+     * when events exist, {@code no_data} while a sink heartbeat is registered
+     * and {@code not_instrumented} when no sink is registered.
      */
     public static final Set<DeviceEventStage> NOT_INSTRUMENTED_STAGES = Collections.unmodifiableSet(EnumSet.of(
-            DeviceEventStage.DNS_CNAME,
+            DeviceEventStage.DNS_CNAME));
+
+    /** Stages whose instrumentation depends on a registered local sink. */
+    public static final Set<DeviceEventStage> CONDITIONAL_INSTRUMENTED_STAGES = Collections.unmodifiableSet(EnumSet.of(
             DeviceEventStage.TLS_HANDSHAKE,
             DeviceEventStage.QUIC));
+
+    private static final Set<String> TLS_DECISIONS = Set.of("ok", "failed", "timeout", "blocked");
+    private static final Set<String> QUIC_DECISIONS = Set.of("allowed", "blocked", "fallback", "error", "unsupported");
 
     private static final Logger log = LoggerFactory.getLogger(DeviceEventRecorder.class);
 
@@ -102,6 +111,8 @@ public class DeviceEventRecorder {
     private final AtomicLong persistenceQueueDropped = new AtomicLong();
     private final AtomicLong lastWarnAt = new AtomicLong();
     private final AtomicInteger suppressedWarnings = new AtomicInteger();
+    private volatile DeviceEventInstrumentationRegistry instrumentationRegistry;
+    private volatile Runnable captureStateListener;
     private long epoch;
     private int pendingPersistenceTasks;
 
@@ -167,6 +178,48 @@ public class DeviceEventRecorder {
                 executor.execute(new NamedRunnable("DeviceEventRecorder", this::runWorker));
             } catch (RuntimeException e) {
                 warnFailure("worker-start", e);
+            }
+        }
+    }
+
+    @Inject
+    public void setInstrumentationRegistry(DeviceEventInstrumentationRegistry instrumentationRegistry) {
+        this.instrumentationRegistry = instrumentationRegistry;
+    }
+
+    public void setCaptureStateListener(Runnable listener) {
+        this.captureStateListener = listener;
+    }
+
+    public void removeCaptureStateListener(Runnable listener) {
+        if (listener != null && captureStateListener == listener) {
+            captureStateListener = null;
+        }
+    }
+
+    public Set<String> getActiveDeviceIds() {
+        return Collections.unmodifiableSet(new java.util.HashSet<>(activeRunByDevice.keySet()));
+    }
+
+    public Set<DeviceEventStage> getInstrumentedStages() {
+        DeviceEventInstrumentationRegistry registry = instrumentationRegistry;
+        if (registry == null) {
+            return Collections.emptySet();
+        }
+        try {
+            return registry.instrumentedStages(Instant.now(clock));
+        } catch (RuntimeException e) {
+            return Collections.emptySet();
+        }
+    }
+
+    private void notifyCaptureStateChanged() {
+        Runnable listener = captureStateListener;
+        if (listener != null) {
+            try {
+                listener.run();
+            } catch (RuntimeException e) {
+                warnFailure("capture-state", e);
             }
         }
     }
@@ -244,6 +297,7 @@ public class DeviceEventRecorder {
                     || !DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
                 return;
             }
+            boolean changed = false;
             synchronized (lock) {
                 RunBuffer buffer = new RunBuffer(run.getId(), run.getDeviceId(), run.getExpiresAt());
                 RunBuffer previous = activeRuns.put(run.getId(), buffer);
@@ -251,6 +305,10 @@ public class DeviceEventRecorder {
                     previous.active = false;
                 }
                 activeRunByDevice.put(run.getDeviceId(), run.getId());
+                changed = true;
+            }
+            if (changed) {
+                notifyCaptureStateChanged();
             }
         } catch (RuntimeException e) {
             warnFailure("start", e);
@@ -268,6 +326,7 @@ public class DeviceEventRecorder {
             if (run == null || run.getId() == null) {
                 return;
             }
+            boolean changed = false;
             synchronized (lock) {
                 RunBuffer buffer = activeRuns.remove(run.getId());
                 if (buffer != null) {
@@ -288,7 +347,11 @@ public class DeviceEventRecorder {
                         enqueuePersistenceLocked(PersistRequest.finalSnapshot(buffer.runId, epoch,
                                 Collections.unmodifiableList(snapshot), snapshot.size(), expiresAt));
                     }
+                    changed = true;
                 }
+            }
+            if (changed) {
+                notifyCaptureStateChanged();
             }
         } catch (RuntimeException e) {
             warnFailure("finish", e);
@@ -305,6 +368,7 @@ public class DeviceEventRecorder {
             if (runId == null) {
                 return;
             }
+            boolean changed = false;
             synchronized (writeLock) {
                 synchronized (lock) {
                     RunBuffer buffer = activeRuns.remove(runId);
@@ -313,9 +377,13 @@ public class DeviceEventRecorder {
                         activeRunByDevice.remove(buffer.deviceId, runId);
                         buffer.events.clear();
                         buffer.bytes = 0;
+                        changed = true;
                     }
                     finishedRuns.remove(runId);
                 }
+            }
+            if (changed) {
+                notifyCaptureStateChanged();
             }
         } catch (RuntimeException e) {
             warnFailure("remove", e);
@@ -329,11 +397,13 @@ public class DeviceEventRecorder {
      */
     public void clearAll() {
         try {
+            boolean hadActive;
             synchronized (writeLock) {
                 synchronized (lock) {
                     epoch++;
                     queue.clear();
                     pendingPersistenceTasks = 0;
+                    hadActive = !activeRuns.isEmpty();
                     for (RunBuffer buffer : activeRuns.values()) {
                         buffer.active = false;
                         buffer.events.clear();
@@ -344,6 +414,9 @@ public class DeviceEventRecorder {
                     finishedRuns.clear();
                     lock.notifyAll();
                 }
+            }
+            if (hadActive) {
+                notifyCaptureStateChanged();
             }
         } catch (RuntimeException e) {
             warnFailure("clear", e);
@@ -802,7 +875,14 @@ public class DeviceEventRecorder {
 
     public static List<DeviceEventStageAvailability> availabilityFor(int dropped,
                                                                      Set<DeviceEventStage> presentStages) {
+        return availabilityFor(dropped, presentStages, Collections.emptySet());
+    }
+
+    public static List<DeviceEventStageAvailability> availabilityFor(int dropped,
+                                                                     Set<DeviceEventStage> presentStages,
+                                                                     Set<DeviceEventStage> instrumentedStages) {
         Set<DeviceEventStage> present = presentStages != null ? presentStages : Collections.emptySet();
+        Set<DeviceEventStage> instrumented = instrumentedStages != null ? instrumentedStages : Collections.emptySet();
         List<DeviceEventStageAvailability> result = new ArrayList<>(EXPECTED_STAGES.size());
         for (DeviceEventStage stage : EXPECTED_STAGES) {
             if (NOT_INSTRUMENTED_STAGES.contains(stage)) {
@@ -811,6 +891,9 @@ public class DeviceEventRecorder {
                 result.add(new DeviceEventStageAvailability(stage, DeviceEventAvailability.DROPPED, dropped));
             } else if (present.contains(stage)) {
                 result.add(new DeviceEventStageAvailability(stage, DeviceEventAvailability.MEASURED));
+            } else if (CONDITIONAL_INSTRUMENTED_STAGES.contains(stage)
+                    && !instrumented.contains(stage)) {
+                result.add(new DeviceEventStageAvailability(stage, DeviceEventAvailability.NOT_INSTRUMENTED));
             } else {
                 result.add(new DeviceEventStageAvailability(stage, DeviceEventAvailability.NO_DATA));
             }
@@ -819,7 +902,72 @@ public class DeviceEventRecorder {
     }
 
     private List<DeviceEventStageAvailability> availability(int dropped, Set<DeviceEventStage> presentStages) {
-        return availabilityFor(dropped, presentStages);
+        return availabilityFor(dropped, presentStages, getInstrumentedStages());
+    }
+
+    /**
+     * Records a strictly validated metadata-only event from a local event sink
+     * (tls-forwarder or quic-proxy). Only TLS_HANDSHAKE and QUIC stages with
+     * allowlisted decisions are accepted; recording is inert without an active
+     * DEVICE_ANALYSIS run for the device.
+     */
+    public void recordExternalEvent(String deviceId, DeviceEventStage stage, String domain, Integer port,
+                                    String transport, Long latencyMs, String decision, String source,
+                                    Instant ts) {
+        try {
+            if (deviceId == null || stage == null) {
+                return;
+            }
+            if (!isCapturingDevice(deviceId)) {
+                return;
+            }
+            String normalizedDecision = decision != null ? decision.trim().toLowerCase(java.util.Locale.ROOT) : null;
+            if (stage == DeviceEventStage.TLS_HANDSHAKE) {
+                if (!TLS_DECISIONS.contains(normalizedDecision)) {
+                    return;
+                }
+            } else if (stage == DeviceEventStage.QUIC) {
+                if (!QUIC_DECISIONS.contains(normalizedDecision)) {
+                    return;
+                }
+            } else {
+                return;
+            }
+            EventFields fields = new EventFields();
+            fields.stage = stage;
+            fields.domain = domain;
+            fields.port = port;
+            fields.transport = transport;
+            fields.latencyMs = latencyMs;
+            fields.decision = normalizedDecision;
+            fields.source = source;
+            fields.tsOverride = ts;
+            record(deviceId, fields);
+        } catch (RuntimeException e) {
+            warnFailure("external", e);
+        }
+    }
+
+    /**
+     * Accounts events dropped by a local sink (bounded queue overflow) in the
+     * active run's dropped counter so it is visible in progress and summary.
+     */
+    public void recordDroppedEvents(String deviceId, int count, String source) {
+        try {
+            if (deviceId == null || count <= 0 || !isCapturingDevice(deviceId)) {
+                return;
+            }
+            int safeCount = Math.min(count, 100000);
+            synchronized (lock) {
+                RunBuffer buffer = activeRuns.get(activeRunByDevice.get(deviceId));
+                if (buffer != null && buffer.active && deviceId.equals(buffer.deviceId)) {
+                    long updated = (long) buffer.dropped + safeCount;
+                    buffer.dropped = updated > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) updated;
+                }
+            }
+        } catch (RuntimeException e) {
+            warnFailure("dropped", e);
+        }
     }
 
     private void record(String deviceId, EventFields fields) {

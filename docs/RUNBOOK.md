@@ -859,9 +859,13 @@ statistics and filter caches and are never touched by unrelated cleanup.
   not enter sensitive marker text. `GET /api/adminconsole/diagnostic-tools/runs/{id}/events`
   (paged `afterSeq`, filter `stage`/`domain`, `limit` 1..500; duplicate query
   keys and signed values rejected) returns events plus per-stage
-  `availability` (`DNS_CNAME`, `QUIC`, `TLS_HANDSHAKE` and `EXCEPTION` are
-  `not_instrumented` per Q7/P4; `TOR` is `no_data` until a P3 TOR_PROBE
-  summary is recorded, then `measured`) and `dropped` counts.
+  `availability` (`DNS_CNAME` is always `not_instrumented` — per-query
+  CNAME/resolver attribution is not observable in icapserver without packet
+  capture; `TLS_HANDSHAKE`/`QUIC` are `measured` with P4.2 sink events,
+  `no_data` while the local sink heartbeat is registered and
+  `not_instrumented` when no sink is registered; `EXCEPTION` is instrumented
+  by the P4 run API; `TOR` is `no_data` until a P3 TOR_PROBE summary is
+  recorded, then `measured`) and `dropped` counts.
 * **Recorder caps/ops (F2/#97):** only active `DEVICE_ANALYSIS` runs capture
   events; non-analysis runs ignore markers and return empty event pages;
   hooks (`RequestHandler`, `PatternBlockerUtils`, `TransactionHandler`) are
@@ -871,8 +875,15 @@ statistics and filter caches and are never touched by unrelated cleanup.
   tls-forwarder responses) and `ABORT` when an abort was applied or explicitly
   decided (block/redirect/no-content markers on the transaction or explicit
   `BLOCK`/`REDIRECT`/`ASK` decisions, processor exceptions; ignored
-  `NO_CONTENT` on allowed requests is not an abort); `TLS_HANDSHAKE` is always
-  `not_instrumented` in v1. Active-run markers are recorded under the run
+  `NO_CONTENT` on allowed requests is not an abort); `TLS_HANDSHAKE` and
+  `QUIC` are delivered by the P4.2 local sinks in `eblocker-tls-forwarder`
+  and `eblocker-quic-proxy` over the local 0600 Unix socket
+  `/run/eblocker-icap/device-events.sock` (`analysis.eventSink.socketPath`),
+  gated by the active-run file `/run/eblocker-icap/device-analysis-active.json`
+  (`analysis.eventSink.statePath`) and fresh sink heartbeats (10 s TTL),
+  which drive `measured`/`no_data`/`not_instrumented`; the sink is inert
+  without an active `DEVICE_ANALYSIS` run and fail-open in proxy hot paths.
+  Active-run markers are recorded under the run
   service lock; finished-run markers are ordered behind pending final
   snapshots.
   Active runs keep an in-memory ring bounded by `analysis.run.maxEvents`
@@ -1041,10 +1052,24 @@ removed.
 * **Events/capture honesty:** hooks in the Squid ACL helper
   (`RequestHandler`), pattern blocker and ICAP transaction handler feed
   `DNS_QUERY`, `FILTER_DECISION`, `ABORT`, `CONNECT_TCP` and run-API
-  `PLAYBACK_MARKER`/`EXCEPTION` events. `DNS_CNAME`, `TLS_HANDSHAKE` and
-  `QUIC` are not instrumented in P4.1 (`status:"missing",
-  reason:"not_instrumented"`; TLS-forwarder/QUIC-proxy sinks follow in
-  P4.2). `TOR` is `measured` when the merged P3 Tor-Doktor hook emits
+  `PLAYBACK_MARKER`/`EXCEPTION` events. P4.2 local Unix-socket sinks in
+  `eblocker-tls-forwarder` (`TLS_HANDSHAKE`: ok/failed/timeout/blocked,
+  device attributed via the scrubbed local `X-eBlocker-Device-Id` header)
+  and `eblocker-quic-proxy` (`QUIC`: allowed/blocked/fallback/error/
+  unsupported and inner `TLS_HANDSHAKE`: ok/failed/blocked; client IP is
+  resolved to the device at ingest and never stored) deliver metadata-only
+  events (`source` `tls-forwarder`/`quic-proxy`). Availability: `measured`
+  with events, `no_data` while the corresponding source heartbeat is fresh
+  (registered), `not_instrumented` when no sink is registered (service down/
+  not started; check `systemctl status eblocker-tls-forwarder
+  eblocker-quic-proxy`, socket `/run/eblocker-icap/device-events.sock` mode
+  0600 `icapd:icapd`, and the active-run file
+  `/run/eblocker-icap/device-analysis-active.json` which only exists while a
+  `DEVICE_ANALYSIS` run is active and contains device ids only, refreshed
+  every 2 s; never capture packets or inspect payloads). `DNS_CNAME` remains
+  honestly `not_instrumented` (no per-query CNAME/resolver source in
+  icapserver without packet capture; no fabricated resolver attribution).
+  `TOR` is `measured` when the merged P3 Tor-Doktor hook emits
   `TOR` summary events (e.g. `TOR_PROBE`), otherwise reported missing as
   `device_not_routed` when the device is not Tor-routed or
   `not_instrumented` when it is; `DNS_ANSWER` has no hook (`no_data`). Empty runs report
@@ -1091,15 +1116,25 @@ removed.
   scheduler), run end/cancel/expire/interrupt (restart →
   `endReason:"restart"`), Developer Mode deactivation and factory reset.
   **PF packet-filter override is deferred** (no runtime in-process hook
-  without firewall reconfiguration); TLS-forwarder/QUIC paths remain
-  uninstrumented until P4.2. Creation/expiry/end are audited content-free
-  (`EXCEPTION`, `EXCEPTION_END`, `EXCEPTION_EXPIRE`).
+  without firewall reconfiguration); P4.2 TLS-forwarder/QUIC metadata
+  events do not add an override layer (packet payloads remain outside the
+  DNS/pattern/HTTPS decision layers). Creation/expiry/end are audited
+  content-free (`EXCEPTION`, `EXCEPTION_END`, `EXCEPTION_EXPIRE`).
 * **Operations/troubleshooting:** `GET /api/adminconsole/diagnostic-tools/audit?limit=200`
   shows content-free actions (`START, END, CANCEL, MARKER, MARKER_RENAME,
   MARKER_REMOVE, MARKER_REFERENCE, EXCEPTION, EXCEPTION_END, EXCEPTION_EXPIRE,
-  FAILED, EXPIRE, INTERRUPT, RETURN, DELETE`). No new config keys (reference
-  remains 453 keys including the merged P3 Tor keys) or Redis keys; only `analysis:*` keys are touched and are
-  removed by Developer Mode deactivation / manual delete / TTL cleanup.
+  FAILED, EXPIRE, INTERRUPT, RETURN, DELETE`). Two new config keys
+  (`analysis.eventSink.socketPath`, `analysis.eventSink.statePath`; reference
+  is now **455 keys**) and no new Redis keys; only `analysis:*` keys are
+  touched and are removed by Developer Mode deactivation / manual delete /
+  TTL cleanup. For TLS/QUIC source checks use `systemctl status
+  eblocker-tls-forwarder eblocker-quic-proxy`, `ls -l
+  /run/eblocker-icap/device-events.sock
+  /run/eblocker-icap/device-analysis-active.json` (socket `srw-------`
+  icapd:icapd; state file only while capture is active, device ids only,
+  removed on run end/cancel/expire/remove/clear/Developer Mode deactivation/
+  shutdown) and `journalctl -u icapserver` for the rate-limited sink
+  availability warning; never log payloads or enable packet capture.
   After an icapserver restart active runs become `INTERRUPTED`, persisted
   exception metadata is marked `ENDED` with `endReason:"restart"` and the
   in-memory override is gone (verify with `GET …/runs/{id}/exceptions`).
@@ -1206,7 +1241,7 @@ separately.
   output or cookies are stored. When a `DEVICE_ANALYSIS` capture is active
   for the device, a content-free `TOR` summary event is appended
   (`recordTorSummary`), making the `TOR` stage `measured`.
-* **Config keys:** four new keys (config reference now **453** keys):
+* **Config keys:** four new keys at P3 (config reference then **453** keys; P4.2 later adds two, now **455**):
   `tor.status.cache.seconds=3` (1..60), `tor.geoip.v4.file`,
   `tor.geoip.v6.file`, `tor.probe.timeout.millis=2000` (250..10000).
   Fail-closed strict-mode routing enforcement and the Doctor Tor UI remain

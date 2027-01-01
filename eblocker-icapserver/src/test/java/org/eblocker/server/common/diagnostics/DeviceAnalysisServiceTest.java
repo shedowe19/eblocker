@@ -820,6 +820,95 @@ class DeviceAnalysisServiceTest {
     }
 
     @Test
+    void p42TlsAndQuicSinkEventsFlowIntoSummaryTimelineAndComparison() throws Exception {
+        org.eblocker.server.common.recorder.DeviceEventInstrumentationRegistry sinkRegistry =
+                new org.eblocker.server.common.recorder.DeviceEventInstrumentationRegistry(clock);
+        recorder.setInstrumentationRegistry(sinkRegistry);
+        DiagnosticRun run = startDefaultAnalysis();
+        DeviceAnalysisSummary unregistered = service.getSummary(run.getId());
+        assertEquals("missing", sourceOf(unregistered, DeviceEventStage.TLS_HANDSHAKE).getStatus());
+        assertEquals("not_instrumented", sourceOf(unregistered, DeviceEventStage.TLS_HANDSHAKE).getReason());
+        assertEquals("not_instrumented", sourceOf(unregistered, DeviceEventStage.QUIC).getReason());
+        assertEquals("not_instrumented", sourceOf(unregistered, DeviceEventStage.DNS_CNAME).getReason());
+
+        sinkRegistry.recordHeartbeat(org.eblocker.server.common.recorder.DeviceEventInstrumentationRegistry.SOURCE_TLS_FORWARDER,
+                clock.millis());
+        sinkRegistry.recordHeartbeat(org.eblocker.server.common.recorder.DeviceEventInstrumentationRegistry.SOURCE_QUIC_PROXY,
+                clock.millis());
+        DeviceAnalysisSummary registered = service.getSummary(run.getId());
+        assertEquals("missing", sourceOf(registered, DeviceEventStage.TLS_HANDSHAKE).getStatus());
+        assertEquals("no_data", sourceOf(registered, DeviceEventStage.TLS_HANDSHAKE).getReason());
+        assertEquals("no_data", sourceOf(registered, DeviceEventStage.QUIC).getReason());
+        assertEquals("not_instrumented", sourceOf(registered, DeviceEventStage.DNS_CNAME).getReason());
+
+        clock.advanceSeconds(5);
+        for (int i = 0; i < 3; i++) {
+            recorder.recordExternalEvent("device-1", DeviceEventStage.TLS_HANDSHAKE, "music.example",
+                    443, "tcp", 20L + i, "ok", "tls-forwarder", clock.instant());
+            recorder.recordExternalEvent("device-1", DeviceEventStage.QUIC, "music.example",
+                    443, "quic", 10L + i, "allowed", "quic-proxy", clock.instant());
+            clock.advanceSeconds(1);
+        }
+        runService.addMarker(run.getId(), new DiagnosticMarkerRequest(null, "Start"),
+                DiagnosticActor.adminconsole());
+        for (int i = 0; i < 3; i++) {
+            recorder.recordExternalEvent("device-1", DeviceEventStage.TLS_HANDSHAKE, "music.example",
+                    443, "tcp", 30L + i, i == 0 ? "timeout" : "ok", "tls-forwarder", clock.instant());
+            recorder.recordExternalEvent("device-1", DeviceEventStage.QUIC, "music.example",
+                    443, "quic", 12L + i, "error", "quic-proxy", clock.instant());
+            clock.advanceSeconds(1);
+        }
+
+        DeviceAnalysisSummary summary = service.getSummary(run.getId());
+        assertEquals(6, summary.getCountsByStage().get("TLS_HANDSHAKE"));
+        assertEquals(6, summary.getCountsByStage().get("QUIC"));
+        assertEquals("measured", sourceOf(summary, DeviceEventStage.TLS_HANDSHAKE).getStatus());
+        assertEquals(6, sourceOf(summary, DeviceEventStage.TLS_HANDSHAKE).getCount());
+        assertEquals("measured", sourceOf(summary, DeviceEventStage.QUIC).getStatus());
+        assertEquals(6, sourceOf(summary, DeviceEventStage.QUIC).getCount());
+        assertNotNull(summary.getFirstErrorAfterMarker());
+        assertEquals("TLS_HANDSHAKE", summary.getFirstErrorAfterMarker().get("stage"));
+
+        DeviceAnalysisTimelineResponse timeline = service.getTimeline(run.getId(), 10000L);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> group = timeline.getGroups().stream()
+                .map(entry -> (Map<String, Object>) entry)
+                .filter(entry -> "music.example".equals(entry.get("domain")))
+                .findFirst().orElseThrow();
+        @SuppressWarnings("unchecked")
+        Map<String, Integer> stageCounts = (Map<String, Integer>) group.get("stageCounts");
+        assertEquals(6, stageCounts.get("TLS_HANDSHAKE"));
+        assertEquals(6, stageCounts.get("QUIC"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> connections = (List<Map<String, Object>>) group.get("connections");
+        assertEquals(12, connections.size());
+        assertTrue(connections.stream().anyMatch(c -> "TLS_HANDSHAKE".equals(c.get("stage"))
+                && "tcp".equals(c.get("transport")) && Integer.valueOf(443).equals(c.get("port"))));
+        assertTrue(connections.stream().anyMatch(c -> "QUIC".equals(c.get("stage"))
+                && "quic".equals(c.get("transport")) && "error".equals(c.get("decision"))));
+
+        DeviceAnalysisComparisonResponse comparison = service.getComparison(run.getId(), "auto", 60);
+        assertTrue(comparison.isAvailable());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> tls = (Map<String, Object>) comparison.getMetrics().get("tls");
+        assertEquals("measured", tls.get("status"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> tlsBefore = (Map<String, Object>) tls.get("before");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> tlsDuring = (Map<String, Object>) tls.get("during");
+        assertEquals(3, ((Number) tlsBefore.get("handshakes")).intValue());
+        assertEquals(3, ((Number) tlsDuring.get("handshakes")).intValue());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> quic = (Map<String, Object>) comparison.getMetrics().get("quic");
+        assertEquals("measured", quic.get("status"));
+        assertTrue(comparison.getMissing().stream().noneMatch(m -> "QUIC".equals(m.get("stage"))));
+        assertTrue(comparison.getMissing().stream().noneMatch(m -> "TLS_HANDSHAKE".equals(m.get("stage"))));
+        String json = mapper.writeValueAsString(timeline);
+        assertFalse(json.contains("203.0.113.5"));
+        assertFalse(json.contains("SECRET"));
+    }
+
+    @Test
     void comparisonReportsBeforeDuringDeltasInsufficientAndMissing() {
         DiagnosticRun run = startDefaultAnalysis();
         clock.advanceSeconds(30);

@@ -40,6 +40,10 @@ type Config struct {
 	Verbose               bool
 	Logger                *log.Logger
 
+	// deviceEvents is an optional metadata-only local event sink for
+	// DEVICE_ANALYSIS capture (P4.2). Nil keeps the sink inert.
+	deviceEvents *deviceEventSink
+
 	// UpstreamDialContext is an optional test/deployment hook. When nil, the
 	// standard net.Dialer is used (normal DNS resolution).
 	UpstreamDialContext func(ctx context.Context, network, addr string) (net.Conn, error)
@@ -80,6 +84,7 @@ type Proxy struct {
 	echKeys   *echKeyCache
 	rejectLog *rateLimitedLog
 	quicDial  func(ctx context.Context, addr string, tlsCfg *tls.Config, quicCfg *quic.Config) (*quic.Conn, error)
+	events    *deviceEventSink
 
 	mu   sync.Mutex
 	conn net.PacketConn
@@ -179,6 +184,7 @@ func NewProxy(cfg Config) (*Proxy, error) {
 		logger:   logger,
 		echKeys:  newECHKeyCache(256, echDefaultCacheTTL),
 		quicDial: quicDial,
+		events:   cfg.deviceEvents,
 	}
 	p.rejectLog = newRateLimitedLog(30*time.Second, p.logf)
 	// http3.Server + ConfigureTLSConfig + webtransport.Server pattern
@@ -192,6 +198,7 @@ func NewProxy(cfg Config) (*Proxy, error) {
 	// webtransport.Server wrapper.
 	p.server = &http3.Server{
 		Handler:         p,
+		ConnContext:     p.connContext,
 		MaxHeaderBytes:  64 << 10,
 		IdleTimeout:     60 * time.Second,
 		EnableDatagrams: true,
@@ -225,6 +232,51 @@ func NewProxy(cfg Config) (*Proxy, error) {
 	return p, nil
 }
 
+func (p *Proxy) connContext(ctx context.Context, conn *quic.Conn) context.Context {
+	if p.events == nil || conn == nil {
+		return ctx
+	}
+	go p.recordQuicTLSHandshake(conn)
+	return ctx
+}
+
+func (p *Proxy) recordQuicTLSHandshake(conn *quic.Conn) {
+	clientIP, err := clientIPFromRemoteAddr(conn.RemoteAddr().String())
+	if err != nil {
+		return
+	}
+	select {
+	case <-conn.HandshakeComplete():
+		p.emitTLSHandshake(clientIP, conn.ConnectionState().TLS.ServerName, "quic", "ok", nil)
+	case <-conn.Context().Done():
+		select {
+		case <-conn.HandshakeComplete():
+			p.emitTLSHandshake(clientIP, conn.ConnectionState().TLS.ServerName, "quic", "ok", nil)
+		default:
+			p.emitTLSHandshake(clientIP, "", "quic", "failed", nil)
+		}
+	}
+}
+
+func (p *Proxy) emitTLSHandshake(clientIP, domain, transport, decision string, latencyMs *int64) {
+	if p == nil || p.events == nil || clientIP == "" {
+		return
+	}
+	p.events.RecordEvent(clientIP, "TLS_HANDSHAKE", domain, 443, transport, latencyMs, decision)
+}
+
+func (p *Proxy) emitQuic(clientIP, domain, decision string, latencyMs *int64) {
+	if p == nil || p.events == nil || clientIP == "" {
+		return
+	}
+	p.events.RecordEvent(clientIP, "QUIC", domain, 443, "quic", latencyMs, decision)
+}
+
+func latencySince(started time.Time) *int64 {
+	ms := time.Since(started).Milliseconds()
+	return &ms
+}
+
 func (p *Proxy) getEncryptedClientHelloKeys(ch *tls.ClientHelloInfo) ([]tls.EncryptedClientHelloKey, error) {
 	if ch == nil {
 		return []tls.EncryptedClientHelloKey{}, nil
@@ -250,11 +302,15 @@ func (p *Proxy) getConfigForClient(ch *tls.ClientHelloInfo) (*tls.Config, error)
 			category = "legacy_ech"
 		}
 		p.rejectLog.logReject(category, detail)
+		clientIP, rawHost := clientHelloAttribution(ch)
+		p.emitTLSHandshake(clientIP, rawHost, "quic", "blocked", nil)
 		return nil, fmt.Errorf("rejecting QUIC connection: %w", err)
 	}
 	cert, err := p.auth.LeafForSNI(sni)
 	if err != nil {
 		p.rejectLog.logReject("certificate", "cannot issue leaf certificate for requested SNI")
+		clientIP, _ := clientHelloAttribution(ch)
+		p.emitTLSHandshake(clientIP, sni, "quic", "failed", nil)
 		return nil, fmt.Errorf("issuing certificate for SNI: %w", err)
 	}
 	p.verbosef("connection sni=%s", sni)
@@ -264,6 +320,21 @@ func (p *Proxy) getConfigForClient(ch *tls.ClientHelloInfo) (*tls.Config, error)
 		NextProtos:                  []string{"h3"},
 		GetEncryptedClientHelloKeys: p.getEncryptedClientHelloKeys,
 	}, nil
+}
+
+func clientHelloAttribution(ch *tls.ClientHelloInfo) (string, string) {
+	if ch == nil {
+		return "", ""
+	}
+	host := sanitizeSinkHost(ch.ServerName)
+	if ch.Conn == nil {
+		return "", host
+	}
+	clientIP, err := clientIPFromRemoteAddr(ch.Conn.RemoteAddr().String())
+	if err != nil {
+		return "", host
+	}
+	return clientIP, host
 }
 
 // Listen binds the configured UDP address (dual-stack for wildcard :3140 on
