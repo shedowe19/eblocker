@@ -407,9 +407,14 @@ sets `/run/eblocker-updater-automatic` before starting
 `eblocker-updater.service`. `install-eblocker-updates.sh` consumes the marker
 before `apt-get update`/the plan simulation (so an `apt-get update` failure,
 plan-simulation failure or removal refusal never leaves it behind; if
-`systemctl start` fails, the start script removes it as well) and, if the
-simulated plan installs/removes anything other than list-only packages, waits
-for a quiet receive period before installing:
+`systemctl start` fails, the start script removes it as well). Download and
+installation are separated: after `apt-get update` and the plan simulation
+(including the removal guard), package files are downloaded with
+`apt-get -y --download-only dist-upgrade` (download traffic is not deferred;
+a download failure aborts without installing), and only then, if the simulated
+plan installs/removes anything other than list-only packages, does an
+automatic run wait for a quiet receive period before installing from the
+cached packages with `apt-get -y --no-download ... dist-upgrade`:
 
 * Sampling every **5 s** over the aggregate receive bytes of non-virtual
   interfaces (`/proc/net/dev`, `lo` and `veth*`, `docker*`, `br-*`, `tun*`,
@@ -430,8 +435,12 @@ for a quiet receive period before installing:
   marker before and after each sample (at most one `EBLOCKER_QUIET_UPDATE_INTERVAL`
   later, default 5 s), clears it and proceeds immediately with the log line
   `Update: waiting for quiet network: manual update requested, proceeding ...`.
-  The UI still prevents a second concurrent update through `updates-running`;
-  the preemption marker is for direct script/API intervention.
+  `POST /api/adminconsole/updates/status` with `{"updating":true}` while
+  `getUpdateStatus()` is `UPDATING` now calls `requestImmediateUpdate()`, which
+  invokes `updates-start` so an explicit immediate installation also preempts a
+  waiting automatic run at the next sample; the current UI still disables the
+  update button while an update is running (the update menu follow-up exposes
+  the immediate-install action based on the waiting status).
   `EBLOCKER_QUIET_UPDATE=0` disables the wait for automatic updates as well.
 * **Log/UI:** the install log (`/var/log/eblocker/install-eblocker-updates.log`)
   contains `Update: waiting for quiet network: active traffic, deferring
@@ -462,20 +471,37 @@ for a quiet receive period before installing:
   dpkg **conffile** of `eblocker-icapserver`, so local edits (e.g.
   `EBLOCKER_QUIET_UPDATE=0` or a different threshold) are preserved across
   package upgrades instead of being overwritten by the packaged defaults.
+  Settings changed through the admin update API
+  (`GET /api/adminconsole/updates/status` / `autoupdate`,
+  `POST /api/adminconsole/updates/automaticUpdatesConfig`, optional fields
+  `quietUpdateEnabled`, `quietUpdateMaxWait`, `quietUpdateWindow`,
+  `quietUpdateInterval`, `quietUpdateThresholdKib`) are persisted in Redis and
+  written atomically to `/opt/eblocker-icap/updater/settings.conf`
+  (`0644 icapd:icapd`, directory `0750 icapd:icapd`, outside package-managed
+  conffiles). The root updater reads this file at run time with a strict
+  whitelist parser (regular file, max 4 KiB, only known keys and integers in
+  `1..86400`, never sourced as shell code; symlinks/malformed values are
+  ignored). **Precedence:** built-in defaults < `/etc/default/eblocker-updater`
+  < admin-console settings file (present only after quiet settings were
+  explicitly saved via the API; time-window-only requests preserve existing
+  quiet settings). Factory reset removes the managed file. No dpkg conffile is
+  modified by the API.
 * **Limits/TOCTOU:** the heuristic cannot distinguish a video/audio stream
   from other traffic: foreign/LAN-client downloads also count (conservative,
   more false deferrals, never less safe). Interface exclusion is name-based;
   unknown virtual interfaces may still count. Only list-only or empty plans
   skip the wait; missing/unreadable counters proceed immediately; no packet
   contents, addresses or destinations are stored. The apt plan is simulated
-  before and re-checked after the wait (removal of `eblocker-icapserver`/UI is
-  refused with the full plan logged), but a TOCTOU window remains between the
-  final re-check and the real `dist-upgrade` (same as before this feature);
-  no apt lock is held during the wait and `updates-running` still prevents a
-  second updater. Manual preemption takes effect at the next wait-loop check
-  (at most one sample interval, default 5 s), not synchronously. Deferral can
-  delay `OnSuccess=eblocker-reboot.service` along with the installation by up
-  to ~15 minutes.
+  before downloading and re-checked after the wait (removal of
+  `eblocker-icapserver`/UI is refused with the full plan logged); if the plan
+  changed while waiting, updated packages are downloaded again and the plan is
+  re-checked before installation. A TOCTOU window remains between the final
+  re-check and the real `dist-upgrade` (same as before this feature); no apt
+  lock is held during the wait (the download-only apt process has exited) and
+  `updates-running` still prevents a second updater. Manual preemption takes
+  effect at the next wait-loop check (at most one sample interval, default
+  5 s), not synchronously. Deferral can delay `OnSuccess=eblocker-reboot.service`
+  along with the installation by up to ~15 minutes.
 
 ### Diagnose a failed update
 

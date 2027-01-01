@@ -65,6 +65,39 @@ case "$upgrade_cmd" in
 esac
 pass "dist-upgrade invocation sets --force-confdef and --force-confold"
 
+case "$upgrade_cmd" in
+    *"--no-download"*) ;;
+    *) fail "install dist-upgrade must use --no-download after pre-downloading: $upgrade_cmd" ;;
+esac
+pass "install dist-upgrade uses --no-download"
+
+grep -Fq 'apt-get -y --download-only dist-upgrade' "$TARGET" \
+    || fail "updater does not pre-download packages before waiting"
+grep -Fq 'Could not download packages for dist-upgrade' "$TARGET" \
+    || fail "download failure does not abort with error tag"
+grep -Fq 'package plan changed while waiting, downloading updated packages' "$TARGET" \
+    || fail "plan change after wait is not re-downloaded"
+download_line="$(grep -nF 'apt-get -y --download-only dist-upgrade' "$TARGET" | head -n1 | cut -d: -f1)"
+wait_line="$(awk '/^[[:space:]]*wait_for_quiet_network[[:space:]]+"/ { print NR; exit }' "$TARGET")"
+install_line="$(awk '
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*apt-get[[:space:]]/ {
+        if ($0 ~ /--just-print/ || $0 ~ /--download-only/) next
+        start = NR
+        line = $0
+        while (line ~ /\\[[:space:]]*$/) {
+            sub(/\\[[:space:]]*$/, "", line)
+            if (getline nextline <= 0) break
+            line = line " " nextline
+        }
+        if (line ~ /dist-upgrade/) { print start; exit }
+    }
+' "$TARGET")"
+[[ -n "$download_line" && -n "$wait_line" && -n "$install_line" ]] || fail "could not locate download/wait/install lines"
+[[ "$download_line" -lt "$wait_line" ]] || fail "download must happen before the quiet-network wait"
+[[ "$wait_line" -lt "$install_line" ]] || fail "installation must happen after the quiet-network wait"
+pass "download precedes wait and installation follows wait"
+
 check_line="$(grep -nF "grep -E '^Remv\\s+(eblocker-icapserver|eblocker-ui)'" "$TARGET" | head -n1 | cut -d: -f1)"
 upgrade_line="$(awk '
     /^[[:space:]]*#/ { next }
@@ -117,6 +150,24 @@ grep -Fq 'updates.start.automatic.command = updates-start-automatic' "$CONFIG" \
     || fail "configuration.properties lacks updates.start.automatic.command"
 pass "automatic updater command is configured"
 
+SETTINGS_PATH="/opt/eblocker-icap/updater/settings.conf"
+grep -Fq "$SETTINGS_PATH" "$TARGET" \
+    || fail "install script does not read backend-managed settings file"
+grep -Fq 'apply_managed_quiet_settings' "$TARGET" \
+    || fail "install script lacks managed settings parser"
+if grep -Eq '(source|\.)[[:space:]]+.*SETTINGS_FILE' "$TARGET"; then
+    fail "managed settings file must not be sourced as shell code"
+fi
+JAVA_STORE="$REPO_ROOT/eblocker-icapserver/src/main/java/org/eblocker/server/common/update/QuietUpdateSettingsStore.java"
+grep -Fq '"/opt/eblocker-icap/updater"' "$JAVA_STORE" \
+    || fail "QuietUpdateSettingsStore does not use the packaged updater directory"
+grep -Fq 'settings.conf' "$JAVA_STORE" \
+    || fail "QuietUpdateSettingsStore does not write settings.conf"
+FACTORY_RESET="$REPO_ROOT/eblocker-icapserver/src/main/package/scripts/factory_reset"
+grep -Fq 'rm -f /opt/eblocker-icap/updater/settings.conf' "$FACTORY_RESET" \
+    || fail "factory reset does not remove managed updater settings"
+pass "managed updater settings file path and parser are wired"
+
 python3 - "$REPO_ROOT/eblocker-icapserver/pom.xml" <<'PY' || fail "eblocker-updater is not packaged as a dpkg conffile"
 import sys
 import xml.etree.ElementTree as ET
@@ -143,7 +194,27 @@ if not updater_conffile:
     sys.exit('missing dedicated jdeb data entry with conffile=true for /etc/default/eblocker-updater')
 if not directory_excludes_updater:
     sys.exit('package/default directory entry must exclude eblocker-updater to avoid duplicate install')
+updater_dir = False
+for plugin in root.findall('.//m:plugin', ns):
+    artifact = plugin.findtext('m:artifactId', namespaces=ns)
+    if artifact != 'jdeb':
+        continue
+    for data in plugin.findall('.//m:data', ns):
+        if data.findtext('m:type', namespaces=ns) != 'template':
+            continue
+        paths = [(x.text or '').strip() for x in data.findall('m:paths/m:path', ns)]
+        if '/opt/eblocker-icap/updater' not in paths:
+            continue
+        if data.findtext('m:mapper/m:user', namespaces=ns) != 'icapd':
+            continue
+        if data.findtext('m:mapper/m:group', namespaces=ns) != 'icapd':
+            continue
+        if data.findtext('m:mapper/m:dirmode', namespaces=ns) != '750':
+            continue
+        updater_dir = True
+if not updater_dir:
+    sys.exit('missing jdeb template entry for /opt/eblocker-icap/updater (icapd:icapd 0750)')
 PY
-pass "eblocker-updater is packaged as a dpkg conffile"
+pass "eblocker-updater is packaged as a dpkg conffile and managed settings dir is packaged"
 
 printf 'all updater install-script tests passed\n'

@@ -156,6 +156,26 @@ public class DebianUpdaterTest {
     }
 
     @Test
+    public void testRequestImmediateUpdateWhileUpdatingRunsManualStartScript() throws IOException, InterruptedException {
+        prepareScriptRunner(true, false, false);
+
+        DebianUpdater debianUpdate = createDebianUpdate();
+        debianUpdate.requestImmediateUpdate();
+
+        Mockito.verify(scriptRunner).runScript(updatesStartCommand);
+    }
+
+    @Test
+    public void testRequestImmediateUpdateWhileIdleDoesNothing() throws IOException, InterruptedException {
+        prepareScriptRunner(false, false, false);
+
+        DebianUpdater debianUpdate = createDebianUpdate();
+        debianUpdate.requestImmediateUpdate();
+
+        Mockito.verify(scriptRunner, Mockito.never()).runScript(updatesStartCommand);
+    }
+
+    @Test
     public void testStartUpdateUsesManualCommand() throws IOException, InterruptedException {
         Mockito.when(deviceRegistrationProperties.isLocalMode()).thenReturn(true);
         Mockito.when(deviceRegistrationProperties.getRegistrationState()).thenReturn(RegistrationState.OK_UNREGISTERED);

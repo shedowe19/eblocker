@@ -11,6 +11,37 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Updater: download/install separation and configurable quiet deferral (issue #80, part 2):**
+  `install-eblocker-updates.sh` now downloads package files with
+  `apt-get -y --download-only dist-upgrade` after `apt-get update` and the
+  plan/removal guard, before waiting for a quiet installation window; download
+  traffic is not deferred and a download failure aborts without installing.
+  Automatic updates then wait as before (no apt lock held), re-check the plan
+  and re-download if it changed, and install from cached packages with
+  `--no-download` plus `--force-confdef/--force-confold`. Empty and list-only
+  plans never wait; manual updates still install immediately. Quiet-update
+  settings (`quietUpdateEnabled`, `quietUpdateMaxWait`, `quietUpdateWindow`,
+  `quietUpdateInterval`, `quietUpdateThresholdKib`, defaults 1/900/30/5/8
+  matching the script) are now part of `AutomaticUpdaterConfiguration`,
+  persisted in Redis, exposed additively via the update status/config API
+  (missing fields preserve existing values) and written atomically to
+  `/opt/eblocker-icap/updater/settings.conf` (`0644`, packaged `0750 icapd:icapd`
+  directory) by `QuietUpdateSettingsStore`. The root updater reads the file
+  with a strict whitelist parser (regular files only, max 4 KiB, bounded
+  integers, no shell sourcing); precedence is built-in defaults <
+  `/etc/default/eblocker-updater` (unchanged dpkg conffile) < managed file
+  (present only after explicit API configuration). Explicit immediate
+  installation while an automatic run is waiting is supported end-to-end:
+  `POST /api/adminconsole/updates/status {"updating":true}` in state
+  `UPDATING` calls the new `SystemUpdater.requestImmediateUpdate()`, which
+  runs `updates-start` to touch `/run/eblocker-updater-now` and preempts the
+  wait at the next sample. Extended deterministic updater tests (download
+  ordering/lock/plan-change/download-failure, managed-settings parser and
+  runtime override) and Java tests for configuration, storage, controller and
+  preemption; docs updated. No configuration.properties keys change
+  (reference stays 457); no UI changes (follow-up PRs cover update-menu UI and
+  restart bundling).
+
 - **History archive, protected cleanup and USB-verified factory reset (#109 / PR #134):**
   device history is preserved outside Redis under `/var/lib/eblocker-history`
   (firewall bins, HTTPS failures, events, filter counters, resolver overflow
