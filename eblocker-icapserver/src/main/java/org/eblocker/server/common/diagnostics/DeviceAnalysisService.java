@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executor;
 
 /**
  * P4 (#99) temporary device analysis backend: read-time timeline/summary/
@@ -49,7 +50,7 @@ import java.util.Set;
  */
 @Singleton
 @SubSystemService(value = SubSystem.EVENT_LISTENER, initPriority = 25, allowUninitializedCalls = true)
-public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysisHook {
+public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysisHook, PreparableDiagnosticToolRunner {
 
     public static final long DEFAULT_PROXIMITY_MS = 2000L;
     public static final long MIN_PROXIMITY_MS = 1L;
@@ -62,7 +63,6 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
     public static final long MAX_EXCEPTION_DURATION_SECONDS = 1800L;
     public static final Set<Long> ALLOWED_EXCEPTION_DURATIONS = Set.of(60L, 300L, 600L, 900L, 1800L);
     public static final long MAX_EXPORT_BYTES = 4L * 1024L * 1024L;
-    public static final String PRE_ROLL_REASON = "sync_start_no_preparing_phase";
 
     public static final String KEY_LIST_REMOVED = "adminconsole.diagnostics.deviceAnalysis.listRemoved";
     public static final String KEY_RULE_REMOVED = "adminconsole.diagnostics.deviceAnalysis.ruleRemoved";
@@ -92,6 +92,7 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
     private final Clock clock;
     private final ObjectMapper objectMapper;
     private final int preRollMaxEvents;
+    private final Executor preparationExecutor;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Inject
@@ -106,7 +107,8 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
                                  DiagnosticAuditStore auditStore,
                                  Clock clock,
                                  ObjectMapper objectMapper,
-                                 @Named("analysis.run.preRollMaxEvents") int preRollMaxEvents) {
+                                 @Named("analysis.run.preRollMaxEvents") int preRollMaxEvents,
+                                 @Named("unlimitedCachePoolExecutor") Executor preparationExecutor) {
         this.runService = runService;
         this.store = store;
         this.eventRecorder = eventRecorder;
@@ -119,7 +121,34 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
         this.clock = clock;
         this.objectMapper = objectMapper;
         this.preRollMaxEvents = preRollMaxEvents > 0 ? preRollMaxEvents : 500;
+        this.preparationExecutor = preparationExecutor;
         registerHooks();
+    }
+
+    /**
+     * Direct-construction constructor (tests/back-compat): preparation runs
+     * on the calling thread. Production uses the injected async executor for
+     * the short capture-arming handoff (typically only milliseconds; there is
+     * no artificial delay). The preparing phase/pre-roll ring is bounded by
+     * {@code analysis.run.preRollSeconds}/{@code preRollMaxEvents}; it bounds
+     * events actually captured while PENDING rather than guaranteeing a
+     * two-minute capture window before RUNNING.
+     */
+    public DeviceAnalysisService(DiagnosticRunService runService,
+                                 DiagnosticRunStore store,
+                                 DeviceEventRecorder eventRecorder,
+                                 TemporaryExceptionService temporaryExceptionService,
+                                 DeviceService deviceService,
+                                 FilterManager filterManager,
+                                 DomainBlacklistService domainBlacklistService,
+                                 DiagnosticRunAuditLog auditLog,
+                                 DiagnosticAuditStore auditStore,
+                                 Clock clock,
+                                 ObjectMapper objectMapper,
+                                 int preRollMaxEvents) {
+        this(runService, store, eventRecorder, temporaryExceptionService, deviceService, filterManager,
+                domainBlacklistService, auditLog, auditStore, clock, objectMapper, preRollMaxEvents,
+                Runnable::run);
     }
 
     @SubSystemInit
@@ -130,6 +159,7 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
     private void registerHooks() {
         if (runService != null) {
             runService.setDeviceAnalysisHook(this);
+            runService.registerRunner(DiagnosticToolRegistry.DEVICE_ANALYSIS, this);
         }
         if (temporaryExceptionService != null) {
             temporaryExceptionService.setExpiryListener(active -> {
@@ -502,6 +532,12 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
         }
 
         Instant runStart = run.getStartedAt();
+        if (runStart != null && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+            long preRoll = runService.getPreRollSeconds();
+            if (preRoll > 0) {
+                runStart = runStart.minusSeconds(preRoll);
+            }
+        }
         Instant runEnd = run.getFinishedAt();
         if (runEnd == null) {
             runEnd = run.getEndsAt() != null && run.getEndsAt().isBefore(now) ? run.getEndsAt() : now;
@@ -950,10 +986,15 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
         summary.setException(run.getException());
         summary.setNoMeasurement(events.isEmpty() && dropped == 0);
         summary.setNoMeasurementKey(events.isEmpty() && dropped == 0 ? KEY_NO_MEASUREMENT : null);
-        summary.setPreRollSupported(false);
-        summary.setPreRollReason(PRE_ROLL_REASON);
+        DeviceEventRecorder.PreRollStats preRollStats = eventRecorder != null
+                ? eventRecorder.getPreRollStats(run.getId())
+                : new DeviceEventRecorder.PreRollStats(0, 0);
+        summary.setPreRollSupported(true);
+        summary.setPreRollReason(null);
         summary.setPreRollSeconds(runService.getPreRollSeconds());
         summary.setPreRollMaxEvents(preRollMaxEvents);
+        summary.setPreRollEventCount(preRollStats.getEvents());
+        summary.setPreRollDropped(preRollStats.getDropped());
         summary.setGeneratedAt(clock.instant());
         summary.setExpiresAt(run.getExpiresAt());
 
@@ -1389,6 +1430,45 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
     }
 
     // ---------------------------------------------------------------------
+    // Two-phase tool preparation (called with the run service lock held):
+    // async capture-arming handoff, typically milliseconds in production;
+    // tests/runners can hold it to exercise pre-roll capture deterministically.
+    // ---------------------------------------------------------------------
+
+    @Override
+    public void onPrepare(DiagnosticRun run, Map<String, Object> params, PreparationControl preparation) {
+        if (run == null || run.getId() == null || preparation == null) {
+            return;
+        }
+        final String runId = run.getId();
+        final String deviceId = run.getDeviceId();
+        Runnable task = () -> {
+            try {
+                if (eventRecorder == null || eventRecorder.isPreparingRun(runId, deviceId)) {
+                    preparation.complete();
+                } else {
+                    preparation.fail(DiagnosticRunService.ERROR_FAILED);
+                }
+            } catch (RuntimeException e) {
+                log.warn("Device analysis preparation failed for run {} ({})", runId,
+                        e.getClass().getSimpleName());
+                preparation.fail(DiagnosticRunService.ERROR_FAILED);
+            }
+        };
+        if (preparationExecutor == null) {
+            task.run();
+            return;
+        }
+        try {
+            preparationExecutor.execute(task);
+        } catch (RuntimeException e) {
+            log.warn("Device analysis preparation could not be scheduled for run {} ({})", runId,
+                    e.getClass().getSimpleName());
+            preparation.fail(DiagnosticRunService.ERROR_FAILED);
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // Lifecycle hooks (called with the run service lock held)
     // ---------------------------------------------------------------------
 
@@ -1425,13 +1505,23 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("kind", "deviceAnalysis");
         DiagnosticRunProgress progress = eventRecorder != null ? eventRecorder.getProgress(run.getId()) : null;
-        result.put("eventCount", progress != null ? progress.getEvents() : run.getProgress() != null
-                ? run.getProgress().getEvents() : 0);
+        boolean started = run.getStartedAt() != null;
+        result.put("eventCount", started
+                ? (progress != null ? progress.getEvents() : run.getProgress() != null
+                ? run.getProgress().getEvents() : 0)
+                : 0);
         result.put("dropped", progress != null ? progress.getDropped() : run.getProgress() != null
                 ? run.getProgress().getDropped() : 0);
         result.put("markerCount", store != null && run.getId() != null ? store.markerCount(run.getId()) : 0);
-        result.put("preRollSupported", false);
-        result.put("preRollReason", PRE_ROLL_REASON);
+        DeviceEventRecorder.PreRollStats preRollStats = eventRecorder != null
+                ? eventRecorder.getPreRollStats(run.getId())
+                : new DeviceEventRecorder.PreRollStats(0, 0);
+        result.put("preRollSupported", true);
+        result.put("preRollReason", null);
+        result.put("preRollSeconds", runService.getPreRollSeconds());
+        result.put("preRollMaxEvents", preRollMaxEvents);
+        result.put("preRollEventCount", started ? preRollStats.getEvents() : 0);
+        result.put("preRollDropped", preRollStats.getDropped());
         result.put("exceptionActive", false);
         run.setResult(mergeResult(run.getResult(), result));
         run.setResultAvailable(true);

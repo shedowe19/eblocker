@@ -94,6 +94,90 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   set; Redis `tor:strict:state` is informational only. New config keys
   `tor.strict.poll.seconds=2` and `tor.strict.recovery.stable-polls=3`
   (reference now 457 keys). Full strict-mode device toggle/redesigned UI remains slice C; minimal DE/EN token-compat i18n was added in the review-fix commit.
+- **Device analysis pre-roll review follow-ups (#99, PR #172 review):**
+  `endRun` now accepts a `PENDING`/preparing `DEVICE_ANALYSIS` run
+  (`POST /runs/{id}/end` → `COMPLETED` with honest empty/truncated result:
+  `startedAt:null`, `eventCount:0`, `preRollEventCount:0`, honest
+  `preRollDropped`; pre-roll capture released, preparing handoff cleared,
+  runner `onEnd` invoked, audit `END`; late async preparation completion is a
+  no-op; `cancelRun` remains `CANCELLED`). Wording/docs/contract corrected to
+  state honestly that preparing is the short async capture-arming handoff
+  (typically milliseconds in production; deterministic tests can hold it), the
+  2 min/500-event ring is a bounded retention window over events actually
+  captured while `PENDING` (not a guaranteed 2-minute pre-start capture), and
+  retroactive markers reach back up to `preRollSeconds` only over captured
+  events. `analysis.run.preRollSeconds <= 0` now uses the 120 s default
+  (consistent with other clamps; config reference stays 455 keys) instead of
+  producing a 1 s preparing timeout with `preRollSupported:true`. Tests:
+  service/HTTP end-during-PENDING and cancel-during-PENDING with late
+  preparation, preRollSeconds=0 clamp assertions.
+
+- **Device analysis PF exception closure (#99):** the temporary exception
+  contract now declares the PF (Personal Firewall) layer as covered:
+  `DEVICE_ANALYSIS` descriptor `exceptionLayers` is
+  `["dns","pattern","https","pf"]` and `exceptionDeferredLayers` is `[]`; no
+  runtime/firewall change is needed because eBlocker PF domain blocking and
+  recording is served by the already-covered `DomainBlockingService.isBlocked`
+  (CoreDNS `domainfilter`, Squid external ACL helper, access-denied handler)
+  and `TemporaryExceptionProcessor` (pattern, SSL-bumped HTTPS and
+  QUIC-via-ICAP), with PF recording showing allowed during the exception.
+  Exact normalized target on the run's device only (no subdomains/CNAME
+  expansion/IP allowlist); no kernel per-domain packet rule, firewall
+  rules/ipsets, lists, profiles or whitelists change. Documented caveats:
+  Squid external ACL helper cache (`ttl=10 negative_ttl=10`) and blocked DNS
+  TTL 10 s can add up to ~10 s activation/expiry latency; malware
+  URL/pattern, BPJM, parental-control access restrictions, HTTPS Shield
+  content/download protection, provider QUIC block, Tor/private routing and
+  strict Tor outage rules (#92) are not overridden. Added regression tests
+  for real `DomainBlockingService`/domain filter, Squid ACL `RequestHandler`
+  (DNS/HTTP/SNI), access-denied path/access restrictions, pattern/HTTP/HTTPS/
+  QUIC-via-ICAP `TemporaryExceptionProcessor` + PF recording, malware/BPJM/
+  HTTPS-Shield negative paths, processor ordering, and descriptor HTTP/
+  contract fields; existing exception/banner/expiry response fields and
+  config/Redis key counts (455) unchanged; no UI diff.
+
+- **Device analysis preparing phase and 2 min / 500-event pre-roll buffer
+  (#99, P4.1 gap):** `DEVICE_ANALYSIS` now starts two-phase when its runner
+  supports preparation (production `DeviceAnalysisService`): the run is
+  created `PENDING` with additive `createdAt` and `startedAt:null`, device
+  capture/pre-roll is armed, and the run transitions to `RUNNING` (setting
+  `startedAt`) only when async capture preparation completes via
+  `PreparableDiagnosticToolRunner.PreparationControl.complete()`. Requested
+  durations (`300|600|900|1800` s) and 409 conflict semantics are unchanged;
+  preparing counts against the requested duration (`endsAt = createdAt +
+  duration`, total active time ≤30 min) and is bounded by
+  `min(duration, analysis.run.preRollSeconds)`, failing the run with
+  `error.timeout` on expiry or the supplied error key on preparation
+  failure. While `PENDING`, hooks/local sinks for the device (and markers
+  added during preparing) append metadata-only candidates into a bounded
+  in-memory per-device pre-roll ring (`analysis.run.preRollSeconds` default
+  120 s; values <=0 use default 120; `analysis.run.preRollMaxEvents` default
+  500, event byte cap; oldest evicted, time-window/oversize/sink drops counted
+  honestly in `preRollDropped`, never persisted before merge). The preparing
+  phase is the short async capture-arming handoff (typically milliseconds in
+  production; tests can hold it); the ring is a bounded retention window over
+  actually captured events, not a guaranteed 2-minute pre-start capture. On `PENDING → RUNNING`
+  retained candidates merge into the run event sequence with monotonic
+  `seq`/`runId` and preserved timestamps (`ts < startedAt` allowed inside
+  the pre-roll window), then obey the normal 5,000-event/2 MiB ring and
+  async Redis persistence caps; schema v1/no-content allowlist unchanged.
+  Timeline/summary/comparison/export include merged pre-roll events;
+  retroactive markers inside `startedAt - preRollSeconds` align with them
+  (comparison windows use the pre-roll floor) while outside markers still
+  return 400 `invalidMarker`. Descriptor/summary/result expose
+  `preRollSupported:true`, `preRollReason:null`; summary/result add
+  `preRollEventCount`/`preRollDropped` (summary/result also expose seconds/
+  max) and progress reports buffered candidates while preparing. Pre-roll
+  state is discarded on cancel, fail, timeout, delete, Developer Mode
+  deactivation and restart recovery (`INTERRUPTED`) without persisting
+  candidates for runs that never reached `RUNNING`. No new config keys
+  (reference stays 455; pre-roll comments updated) or Redis keys. Tests:
+  recorder ring/cap/2-min window/per-device isolation/cleanup, service-level
+  PENDING→RUNNING merge with pre-roll events and markers, timeouts/failures/
+  cancel/delete/deactivation/restart, marker alignment in timeline/summary/
+  comparison, HTTP PENDING pre-roll flow, descriptor/summary/result fields.
+
+
 - **Windowed DNS cache statistics UI (#96):** the Developer-Mode Statistics
   hub DNS subtab now renders the additive `cache.windowCounters` model:
   window and comparison hits/misses/lookups/hit rate with deltas only when
@@ -223,8 +307,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   e2e ingest, gating, drop accounting, lifecycle, availability/timeline/
   summary/comparison, device-header scrub); docs (`DEVELOPER_MODE`,
   `RUNBOOK`, evidence contract) updated. Remaining deferrals: `DNS_CNAME`/
-  per-query resolver attribution, Vue Device Analysis UI, preparing-phase
-  pre-roll buffer, PF packet-filter exception override, opt-in report export.
+  per-query resolver attribution, Vue Device Analysis UI, opt-in report export.
 - **P4.2 review round 1 fixes (PR #167):** F1 provision the default runtime
   directory in production using systemd `RuntimeDirectory=eblocker-icap` +
   `RuntimeDirectoryMode=0700` on `icapserver.service` (packaging test asserts
@@ -320,7 +403,8 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   rename/remove/reference (content-free), bounded single-target temporary
   exception (1/5/10/15/30 min, default 5, clamped to run end, lazy +
   scheduler + lifecycle expiry, DNS/pattern/HTTPS override before normal
-  decision with PF deferred, no persistence), before/after comparison with
+  decision covering DNS/pattern/PF/HTTPS via the existing hooks, no
+  persistence), before/after comparison with
   insufficient-data/missing markers, bounded authenticated JSON download,
   manual `DELETE /runs/{id}`, no-content/allowlist tests, docs/contract
   updates; no new config/Redis keys (P4 adds none; reference was 453 including merged P3 Tor keys; P4.2 above adds two keys, now 455). Review round 1

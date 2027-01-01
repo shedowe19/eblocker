@@ -840,10 +840,10 @@ statistics and filter caches and are never touched by unrelated cleanup.
 
 | Key | Content | TTL / cap | Cleanup |
 | --- | --- | --- | --- |
-| `analysis:run:{id}` | Run metadata JSON (`id`, `tool`, `state`, `deviceId`, `startedAt`, `endsAt`, `maxDuration`, `finishedAt`, `progress`, `context`, `origin`, `expiresAt`, `error`, `result`) | `expiresAt` = end + `analysis.run.ttlSeconds` (default 3600 s; finished-run TTL clamped to max 86400 s); active runs bounded by tool max duration | TTL, maintenance, run removal, Developer Mode deactivation |
+| `analysis:run:{id}` | Run metadata JSON (`id`, `tool`, `state`, `deviceId`, `createdAt`, `startedAt`, `endsAt`, `maxDuration`, `finishedAt`, `progress`, `context`, `origin`, `expiresAt`, `error`, `result`) | `expiresAt` = end + `analysis.run.ttlSeconds` (default 3600 s; finished-run TTL clamped to max 86400 s); active runs bounded by tool max duration | TTL, maintenance, run removal, Developer Mode deactivation |
 | `analysis:runs` | Set index of run ids | pruned by maintenance/cleanup | deleted with `analysis:run:*` cleanup |
 | `analysis:run:{id}:markers` | JSON list of playback markers (`id`, `at`, `label`, `createdAt`) | ≤ `analysis.run.maxMarkers` (default 20, cap 100); expires with run | deleted with run, Developer Mode deactivation, factory reset |
-| `analysis:run:{id}:events` | Ordered metadata-only event list (schema v1: `v, seq, ts, runId, deviceId, stage, domain, qtype, cname, resolver, ipVersion, answers, port, transport, latencyMs, decision, rule, source, availability`; no URL paths/queries, headers, cookies, payloads; `v` must be 1) | capped in-memory ring and Redis list by `analysis.run.maxEvents` (default 5000, cap 20000) and `analysis.run.maxEventBytes` (default 2097152, cap 64 MiB); overflow drops oldest and records `dropped` count; bounded coalesced persistence queue (default 256, cap 4096) with drop counter; pre-roll buffer reserved for P4 (`preRollSeconds`/`preRollMaxEvents` only marker/P4 keys in P0.5); expires with run `expiresAt` | deleted with run (TTL/removal/maintenance), Developer Mode deactivation, startup orphan purge, factory reset |
+| `analysis:run:{id}:events` | Ordered metadata-only event list (schema v1: `v, seq, ts, runId, deviceId, stage, domain, qtype, cname, resolver, ipVersion, answers, port, transport, latencyMs, decision, rule, source, availability`; no URL paths/queries, headers, cookies, payloads; `v` must be 1) | capped in-memory ring and Redis list by `analysis.run.maxEvents` (default 5000, cap 20000) and `analysis.run.maxEventBytes` (default 2097152, cap 64 MiB); overflow drops oldest and records `dropped` count; bounded coalesced persistence queue (default 256, cap 4096) with drop counter; in-memory pre-roll ring only while a `DEVICE_ANALYSIS` run is preparing (`analysis.run.preRollSeconds` default 120 s / `analysis.run.preRollMaxEvents` default 500, oldest evicted with separate `preRollDropped` accounting; merged into the run on `RUNNING`, not persisted before merge); expires with run `expiresAt` | deleted with run (TTL/removal/maintenance), Developer Mode deactivation, startup orphan purge, factory reset |
 | `analysis:audit` | Bounded JSON audit list (`at`, `action`, `runId`, `tool`, `deviceId`, `adminUser`, `adminSession`; no params/content/URLs/domains/client IP) | ≤ `analysis.audit.maxEntries` (default 200, cap 1000); TTL `analysis.audit.ttlSeconds` (default 86400 s, max 7 days); entries older than TTL filtered on read | trimmed on push, TTL, Developer Mode deactivation, factory reset |
 
 **Operations / cleanup**
@@ -902,10 +902,16 @@ statistics and filter caches and are never touched by unrelated cleanup.
   events are not persisted. Service-level `flush()` runs outside the run
   service lock (bounded 5 s); end/cancel and finished-run list-events wait
   outside the lock; active-run event polls read memory without flushing Redis.
-  The 2-min/500
-  event pre-roll buffer is reserved for the P4 preparing phase (no dead
-  pre-roll buffer in P0.5; retroactive markers still validate against
-  `preRollSeconds`). End/cancel/expire/interrupt release in-memory
+  While a `DEVICE_ANALYSIS` run is `PENDING`/preparing, hooks and local
+  sinks feed a bounded in-memory per-device pre-roll ring
+  (`analysis.run.preRollSeconds` default 120 s, `analysis.run.preRollMaxEvents`
+  default 500; oldest/time-window evictions counted in `preRollDropped`,
+  oversized events dropped, nothing persisted before merge); on `RUNNING`
+  retained candidates merge with monotonic `seq`/runId and preserved
+  timestamps (`ts < startedAt` inside the pre-roll window allowed) and enter
+  the normal ring/persistence path. Pre-roll state is released on cancel,
+  fail, preparing timeout, delete, deactivation and restart recovery.
+  End/cancel/expire/interrupt release in-memory
   buffers/queued writes while keeping persisted events readable until run TTL
   removal (404); startup recovery marks active runs `INTERRUPTED` and deletes
   orphan `analysis:run:{id}:*` sub-keys; Developer Mode deactivation clears
@@ -1083,12 +1089,40 @@ removed.
   `device_not_routed` when the device is not Tor-routed or
   `not_instrumented` when it is; `DNS_ANSWER` has no hook (`no_data`). Empty runs report
   `noMeasurement:true` ("keine Messung im Zeitraum"), not an error.
-* **Pre-roll limitation:** starts are synchronous with no preparing phase,
-  so the 2 min / 500 event pre-roll buffer is **not implemented**. Markers
-  can still be placed up to `analysis.run.preRollSeconds` (120 s) before
-  `startedAt`; descriptor/summary expose `preRollSupported:false`,
-  `preRollReason:"sync_start_no_preparing_phase"`, `preRollSeconds:120`,
-  `preRollMaxEvents:500`.
+* **Preparing phase / pre-roll / timing:** `DEVICE_ANALYSIS` start is
+  two-phase: `POST /runs` creates the run `PENDING` with `createdAt` and
+  `startedAt:null`, arms per-device pre-roll capture, and runs the short
+  async capture-arming handoff; the run becomes `RUNNING` with
+  `startedAt = transition time` only when preparation completes. In
+  production this handoff is typically only milliseconds (deterministic
+  tests/runners can hold it); there is no artificial waiting period. The
+  requested duration is unchanged (`300|600|900|1800` s) and preparing counts
+  against it (`endsAt = createdAt + requested duration`, total active time
+  ≤30 min); preparing is bounded by `min(requested duration, preRollSeconds)`
+  and fails the run (`FAILED`, `error.timeout`) if preparation does not
+  complete, while explicit preparation failures mark `FAILED`. `POST
+  …/runs/{id}/end` on a `PENDING` run returns `COMPLETED` with an honest
+  empty/truncated result (`startedAt:null`, `eventCount:0`,
+  `preRollEventCount:0`, honest `preRollDropped`), stops pre-roll capture and
+  ignores late preparation; `…/cancel` returns `CANCELLED`. Events (including
+  markers) actually emitted while `PENDING` enter a bounded in-memory
+  per-device pre-roll ring (`analysis.run.preRollSeconds` default 120 s;
+  values <= 0 use default 120; `analysis.run.preRollMaxEvents` default 500;
+  oldest evicted, drops counted in `preRollDropped` honestly) and are merged
+  into the run sequence on `PENDING → RUNNING` with monotonic `seq`, runId
+  and preserved timestamps (`ts < startedAt` inside the window allowed);
+  timeline/summary/comparison include them. The ring is a bounded retention
+  window over captured events, not a guaranteed 2-minute pre-start capture
+  period. Retroactive markers are accepted from `startedAt - preRollSeconds`
+  to now/finish over whatever captured events exist; outside the window
+  returns 400 `invalidMarker`. Descriptor exposes `preRollSupported:true`,
+  `preRollReason:null`, `preRollSeconds:120`, `preRollMaxEvents:500`;
+  summary/result expose `preRollEventCount` and `preRollDropped` (plus
+  seconds/max in summary/result). Comparison windows use the pre-roll floor
+  `startedAt - preRollSeconds` so pre-roll events are included. Pre-roll
+  state is discarded on end/cancel/fail/timeout/delete/Developer Mode
+  deactivation/restart without persisting candidates for a run that never
+  reached `RUNNING`.
 * **Read APIs:** `GET …/runs/{id}/events` (existing), `GET …/runs/{id}/timeline`
   (grouped "Vorgänge" by device+domain+2 s proximity, facts only, read-time
   list/rule resolution: indexed ADS/TRACKER_BLOCKER/MALWARE lists report
@@ -1124,9 +1158,22 @@ removed.
   persistent change and is cleared on expiry (lazy decision-path check +
   scheduler), run end/cancel/expire/interrupt (restart →
   `endReason:"restart"`), Developer Mode deactivation and factory reset.
-  **PF packet-filter override is deferred** (no runtime in-process hook
-  without firewall reconfiguration); P4.2 TLS-forwarder/QUIC metadata
-  events do not add an override layer (packet payloads remain outside the
+  **PF (Personal Firewall) is covered by the same hooks** (descriptor
+  `exceptionLayers:["dns","pattern","https","pf"]`,
+  `exceptionDeferredLayers:[]`): there is no kernel per-domain packet-filter
+  rule; PF domain blocking/recording is served by
+  `DomainBlockingService.isBlocked` (CoreDNS `domainfilter`, Squid external
+  ACL helper, access-denied handler) and `TemporaryExceptionProcessor`
+  (pattern, SSL-bumped HTTPS, QUIC-via-ICAP), with PF recording showing
+  allowed during the exception. Scope is the exact normalized target on the
+  run's device only (no subdomains/CNAME expansion/IP allowlist); no firewall
+  rules, ipsets, lists, profiles or whitelists change. The Squid external ACL
+  helper cache (`ttl=10 negative_ttl=10`) and blocked DNS TTL (10 s) can add
+  up to ~10 s activation/expiry latency. Malware URL/pattern, BPJM,
+  parental-control access restrictions, HTTPS Shield content/download
+  protection, provider QUIC block, Tor/private routing and strict Tor outage
+  rules (#92) are not overridden. P4.2 TLS-forwarder/QUIC metadata events do
+  not add an override layer (packet payloads remain outside the
   DNS/pattern/HTTPS decision layers). Creation/expiry/end are audited
   content-free (`EXCEPTION`, `EXCEPTION_END`, `EXCEPTION_EXPIRE`).
 * **Operations/troubleshooting:** `GET /api/adminconsole/diagnostic-tools/audit?limit=200`

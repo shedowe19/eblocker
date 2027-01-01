@@ -11,6 +11,8 @@ import org.eblocker.server.common.blacklist.DomainBlockingService;
 import org.eblocker.server.common.blacklist.RequestHandler;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.IpAddress;
+import org.eblocker.server.common.recorder.DeviceEventAvailability;
+import org.eblocker.server.common.recorder.DeviceEventQueryResult;
 import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.recorder.DeviceEventStage;
 import org.eblocker.server.http.service.DeveloperModeService;
@@ -37,6 +39,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +88,7 @@ class DeviceAnalysisServiceTest {
     private DomainBlacklistService domainBlacklistService;
     private DiagnosticRunService runService;
     private DeviceAnalysisService service;
+    private ControllableExecutor preparationExecutor;
 
     @BeforeAll
     static void startRedis() {
@@ -144,9 +148,10 @@ class DeviceAnalysisServiceTest {
         domainBlacklistService = mock(DomainBlacklistService.class);
         runService = new DiagnosticRunService(registry, store, analysisWindow, deviceService, modeService,
                 new DiagnosticRunAuditLog(), auditStore, recorder, clock, TTL, 2, 30L, 20, 120L, scheduler);
+        preparationExecutor = new ControllableExecutor();
         service = new DeviceAnalysisService(runService, store, recorder, temporaryExceptionService, deviceService,
                 filterManager, domainBlacklistService, new DiagnosticRunAuditLog(), auditStore, clock,
-                mapper, 500);
+                mapper, 500, preparationExecutor);
     }
 
     @AfterEach
@@ -188,13 +193,13 @@ class DeviceAnalysisServiceTest {
         assertNotNull(descriptor.getRetentionNoteKey());
         assertEquals(120L, descriptor.getPreRollSeconds());
         assertEquals(500, descriptor.getPreRollMaxEvents());
-        assertFalse(descriptor.getPreRollSupported());
-        assertEquals(DeviceAnalysisService.PRE_ROLL_REASON, descriptor.getPreRollReason());
+        assertTrue(descriptor.getPreRollSupported());
+        assertNull(descriptor.getPreRollReason());
         assertTrue(descriptor.getExceptionSupported());
         assertEquals(300L, descriptor.getExceptionDefaultDurationSeconds());
         assertEquals(1800L, descriptor.getExceptionMaxDurationSeconds());
-        assertEquals(List.of("dns", "pattern", "https"), descriptor.getExceptionLayers());
-        assertEquals(List.of("pf"), descriptor.getExceptionDeferredLayers());
+        assertEquals(List.of("dns", "pattern", "https", "pf"), descriptor.getExceptionLayers());
+        assertTrue(descriptor.getExceptionDeferredLayers().isEmpty());
     }
 
     @Test
@@ -345,10 +350,12 @@ class DeviceAnalysisServiceTest {
         assertEquals("not_instrumented", sourceOf(empty, DeviceEventStage.TLS_HANDSHAKE).getReason());
         assertEquals("not_instrumented", sourceOf(empty, DeviceEventStage.DNS_CNAME).getReason());
         assertEquals("no_data", sourceOf(empty, DeviceEventStage.DNS_QUERY).getReason());
-        assertFalse(empty.isPreRollSupported());
-        assertEquals(DeviceAnalysisService.PRE_ROLL_REASON, empty.getPreRollReason());
+        assertTrue(empty.isPreRollSupported());
+        assertNull(empty.getPreRollReason());
         assertEquals(120L, empty.getPreRollSeconds());
         assertEquals(500, empty.getPreRollMaxEvents());
+        assertEquals(0, empty.getPreRollEventCount());
+        assertEquals(0, empty.getPreRollDropped());
         runService.endRun(emptyRun.getId(), DiagnosticActor.adminconsole());
 
         DiagnosticRun run = startAnalysis("device-2", null);
@@ -549,11 +556,403 @@ class DeviceAnalysisServiceTest {
         assertTrue(audit.contains("DELETE"));
     }
 
+    private DiagnosticRun startHeldAnalysis(String deviceId, Long durationSeconds) {
+        preparationExecutor.hold(true);
+        return startAnalysis(deviceId, durationSeconds);
+    }
+
+    private void finishPreparation() {
+        preparationExecutor.runAll();
+    }
+
+    @Test
+    void preparingPhaseCapturesPreRollEventsPerDeviceMergesMonotonicallyAndReportsPreRollMetadata() {
+        preparationExecutor.hold(true);
+        DiagnosticRun pending = startAnalysis("device-1", null);
+        Instant requestedAt = pending.getCreatedAt();
+        assertEquals(DiagnosticRunState.PENDING, pending.getState());
+        assertNull(pending.getStartedAt());
+        assertEquals(requestedAt.plusSeconds(600), pending.getEndsAt());
+        assertEquals(1800L, pending.getMaxDuration());
+        assertTrue(recorder.isCapturingDevice("device-1"));
+        assertFalse(recorder.isCapturingDevice("device-2"));
+        assertTrue(recorder.isPreparingRun(pending.getId(), "device-1"));
+        assertEquals(1, preparationExecutor.queuedCount());
+
+        clock.advanceSeconds(2);
+        recorder.recordDnsQuery("device-1", "pre-one.example", "A", "request-handler");
+        clock.advanceSeconds(1);
+        recorder.recordFilterDecision("device-1", "pre-two.example", "blocked", "pattern",
+                "||pre-two.example^", 7, "Ads", 3, null, "pattern");
+        recorder.recordDnsQuery("device-2", "other-device.example", "A", "request-handler");
+        assertEquals(2, recorder.getProgress(pending.getId()).getEvents());
+        assertEquals(0, recorder.getProgress(pending.getId()).getDropped());
+
+        Instant markerAt = clock.instant();
+        DiagnosticMarkersResponse markerResponse = runService.addMarker(pending.getId(),
+                new DiagnosticMarkerRequest(markerAt.toString(), "Wiedergabestart"),
+                DiagnosticActor.adminconsole());
+        assertEquals(1, markerResponse.getMarkers().size());
+        assertEquals(markerAt, markerResponse.getMarkers().get(0).getAt());
+        assertEquals(3, recorder.getProgress(pending.getId()).getEvents());
+
+        // while PENDING the materialized pre-roll page exposes the buffered candidates
+        DiagnosticEventsResponse pendingEvents = runService.listEvents(pending.getId(),
+                new DiagnosticEventQuery(0, null, null, 100));
+        assertEquals(3, pendingEvents.getEvents().size());
+        assertTrue(pendingEvents.getEvents().stream().allMatch(e -> pending.getId().equals(e.getRunId())));
+        assertTrue(pendingEvents.getEvents().stream().allMatch(e -> "device-1".equals(e.getDeviceId())));
+        assertTrue(pendingEvents.getEvents().stream().anyMatch(e -> e.getTs().isBefore(clock.instant())
+                || e.getTs().equals(clock.instant())));
+
+        // conflicts and concurrency include the PENDING/preparing run
+        DiagnosticRunConflictException deviceConflict = assertThrows(DiagnosticRunConflictException.class,
+                () -> startAnalysis("device-1", 300L));
+        assertEquals("device", deviceConflict.getReason());
+        DiagnosticRun second = startAnalysis("device-2", 300L);
+        assertEquals(DiagnosticRunState.PENDING, second.getState());
+        DiagnosticRunConflictException limitConflict = assertThrows(DiagnosticRunConflictException.class,
+                () -> runService.startRun(new DiagnosticRunRequest("SYSTEM_INFO", null, null, null),
+                        DiagnosticActor.adminconsole()));
+        assertEquals("maxConcurrent", limitConflict.getReason());
+        // finish preparation for both queued runs in order
+        clock.advanceSeconds(2);
+        Instant expectedStartedAt = clock.instant();
+        finishPreparation();
+
+        DiagnosticRun running = runService.getRun(pending.getId());
+        assertEquals(DiagnosticRunState.RUNNING, running.getState());
+        assertEquals(expectedStartedAt, running.getStartedAt());
+        // preparing counts against the requested duration (total active time <= 10 min)
+        assertEquals(requestedAt.plusSeconds(600), running.getEndsAt());
+        assertEquals(600L, Duration.between(requestedAt, running.getEndsAt()).getSeconds());
+        assertTrue(Duration.between(running.getStartedAt(), running.getEndsAt()).getSeconds() <= 600L);
+        assertFalse(recorder.isPreparingRun(pending.getId(), "device-1"));
+        assertTrue(recorder.getProgress(pending.getId()).getEvents() == 3);
+        assertEquals(DiagnosticRunState.RUNNING, runService.getRun(second.getId()).getState());
+
+        DiagnosticEventsResponse merged = runService.listEvents(pending.getId(),
+                new DiagnosticEventQuery(0, null, null, 100));
+        List<org.eblocker.server.common.recorder.DeviceEvent> events = merged.getEvents();
+        assertEquals(3, events.size());
+        assertEquals(List.of(1L, 2L, 3L), events.stream().map(e -> e.getSeq()).toList());
+        assertTrue(events.stream().allMatch(e -> pending.getId().equals(e.getRunId())));
+        assertTrue(events.stream().allMatch(e -> e.getTs().isBefore(running.getStartedAt())));
+        assertEquals("pre-one.example", events.get(0).getDomain());
+        assertEquals("pre-two.example", events.get(1).getDomain());
+        assertEquals(DeviceEventStage.PLAYBACK_MARKER, events.get(2).getStage());
+        assertEquals(markerAt, events.get(2).getTs());
+        assertTrue(events.get(0).getTs().isBefore(events.get(1).getTs()));
+        assertEquals(0, merged.getDropped());
+
+        DeviceAnalysisSummary summary = service.getSummary(pending.getId());
+        assertTrue(summary.isPreRollSupported());
+        assertNull(summary.getPreRollReason());
+        assertEquals(120L, summary.getPreRollSeconds());
+        assertEquals(500, summary.getPreRollMaxEvents());
+        assertEquals(3, summary.getPreRollEventCount());
+        assertEquals(0, summary.getPreRollDropped());
+        assertEquals(3, summary.getEventCount());
+        assertEquals(1, summary.getCountsByStage().get("DNS_QUERY"));
+        assertEquals(1, summary.getCountsByStage().get("FILTER_DECISION"));
+        assertEquals(1, summary.getCountsByStage().get("PLAYBACK_MARKER"));
+
+        DiagnosticRun ended = runService.endRun(pending.getId(), DiagnosticActor.adminconsole());
+        assertEquals(DiagnosticRunState.COMPLETED, ended.getState());
+        assertEquals(Boolean.TRUE, ended.getResult().get("preRollSupported"));
+        assertTrue(ended.getResult().containsKey("preRollReason"));
+        assertNull(ended.getResult().get("preRollReason"));
+        assertEquals(120L, ((Number) ended.getResult().get("preRollSeconds")).longValue());
+        assertEquals(500, ((Number) ended.getResult().get("preRollMaxEvents")).intValue());
+        assertEquals(3, ((Number) ended.getResult().get("preRollEventCount")).intValue());
+        assertEquals(0, ((Number) ended.getResult().get("preRollDropped")).intValue());
+        assertEquals(3, ((Number) ended.getResult().get("eventCount")).intValue());
+        runService.cancelRun(second.getId(), DiagnosticActor.adminconsole());
+    }
+
+    @Test
+    void preRollCapsAtFiveHundredEventsAndTwoMinutesWithHonestDropAccounting() {
+        DiagnosticRun pending = startHeldAnalysis("device-1", null);
+        Instant preparedAt = pending.getCreatedAt();
+        for (int i = 0; i < 505; i++) {
+            recorder.recordDnsQuery("device-1", "ev" + i + ".example", "A", "request-handler");
+        }
+        assertEquals(500, recorder.getProgress(pending.getId()).getEvents());
+        assertEquals(5, recorder.getProgress(pending.getId()).getDropped());
+        DeviceEventRecorder.PreRollStats buffered = recorder.getPreRollStats(pending.getId());
+        assertEquals(500, buffered.getEvents());
+        assertEquals(5, buffered.getDropped());
+
+        // events older than the 2-minute pre-roll window (delayed sink timestamp) are dropped
+        Instant tooOld = clock.instant().minusSeconds(121);
+        recorder.recordExternalEvent("device-1", DeviceEventStage.TLS_HANDSHAKE, "old.example",
+                443, "tcp", 10L, "ok", "tls-forwarder", tooOld);
+        assertEquals(500, recorder.getProgress(pending.getId()).getEvents());
+        assertEquals(6, recorder.getProgress(pending.getId()).getDropped());
+
+        DeviceEventQueryResult preRollPage = recorder.queryEvents(pending, 0, null, null, 1000);
+        assertEquals(500, preRollPage.getEvents().size());
+        assertEquals(1L, preRollPage.getEvents().get(0).getSeq());
+        assertEquals("ev5.example", preRollPage.getEvents().get(0).getDomain());
+        assertEquals(500L, preRollPage.getEvents().get(499).getSeq());
+        assertEquals("ev504.example", preRollPage.getEvents().get(499).getDomain());
+        assertEquals(6, preRollPage.getDropped());
+
+        clock.advanceSeconds(10);
+        Instant startedAt = clock.instant();
+        finishPreparation();
+        DiagnosticRun running = runService.getRun(pending.getId());
+        assertEquals(DiagnosticRunState.RUNNING, running.getState());
+        assertEquals(startedAt, running.getStartedAt());
+        assertEquals(preparedAt.plusSeconds(600), running.getEndsAt());
+
+        DiagnosticEventsResponse result = runService.listEvents(pending.getId(),
+                new DiagnosticEventQuery(0, null, null, 500));
+        assertEquals(500, result.getEvents().size());
+        assertEquals(1L, result.getEvents().get(0).getSeq());
+        assertEquals(500L, result.getEvents().get(499).getSeq());
+        assertEquals("ev5.example", result.getEvents().get(0).getDomain());
+        assertTrue(result.getEvents().stream().allMatch(e -> e.getTs().isBefore(running.getStartedAt())));
+        assertEquals(6, result.getDropped());
+        assertTrue(result.getAvailability().stream().anyMatch(a ->
+                a.getStage() == DeviceEventStage.SYSTEM
+                        && a.getAvailability() == DeviceEventAvailability.DROPPED
+                        && Integer.valueOf(6).equals(a.getCount())));
+
+        DeviceAnalysisSummary summary = service.getSummary(pending.getId());
+        assertEquals(500, summary.getEventCount());
+        assertEquals(6, summary.getDropped());
+        assertEquals(500, summary.getPreRollEventCount());
+        assertEquals(6, summary.getPreRollDropped());
+        assertEquals(500, summary.getCountsByStage().get("DNS_QUERY"));
+
+        DiagnosticRun ended = runService.endRun(pending.getId(), DiagnosticActor.adminconsole());
+        assertEquals(500, ((Number) ended.getResult().get("eventCount")).intValue());
+        assertEquals(6, ((Number) ended.getResult().get("dropped")).intValue());
+        assertEquals(500, ((Number) ended.getResult().get("preRollEventCount")).intValue());
+        assertEquals(6, ((Number) ended.getResult().get("preRollDropped")).intValue());
+    }
+
+    @Test
+    void preRollIsPerDeviceAndMarkerInsidePreRollAlignsInTimelineSummaryAndComparison() {
+        preparationExecutor.hold(true);
+        DiagnosticRun run = startAnalysis("device-1", null);
+        DiagnosticRun other = startAnalysis("device-2", null);
+        clock.advanceSeconds(5);
+        recorder.recordFilterDecision("device-1", "a.example", "blocked", "pattern",
+                "||a.example^", 7, "Ads", 3, null, "pattern");
+        clock.advanceSeconds(5);
+        recorder.recordFilterDecision("device-1", "b.example", "blocked", "pattern",
+                "||b.example^", 7, "Ads", 3, null, "pattern");
+        recorder.recordFilterDecision("device-2", "other.example", "allowed", "pattern",
+                "||other.example^", 7, "Ads", 3, null, "pattern");
+        clock.advanceSeconds(5);
+        recorder.recordFilterDecision("device-1", "c.example", "blocked", "pattern",
+                "||c.example^", 7, "Ads", 3, null, "pattern");
+        clock.advanceSeconds(5);
+        Instant startedAt = clock.instant();
+        finishPreparation();
+        DiagnosticRun running = runService.getRun(run.getId());
+        DiagnosticRun runningOther = runService.getRun(other.getId());
+        assertEquals(DiagnosticRunState.RUNNING, running.getState());
+        assertEquals(startedAt, running.getStartedAt());
+        assertEquals(startedAt, runningOther.getStartedAt());
+        assertEquals(3, recorder.getProgress(run.getId()).getEvents());
+        assertEquals(1, recorder.getProgress(other.getId()).getEvents());
+        assertTrue(recorder.listAllEvents(running).stream().allMatch(e -> "device-1".equals(e.getDeviceId())));
+        assertTrue(recorder.listAllEvents(runningOther).stream().allMatch(e -> "device-2".equals(e.getDeviceId())));
+
+        Instant markerAt = running.getStartedAt().minusSeconds(8); // inside 2-min pre-roll, between b and c
+        DiagnosticMarkersResponse marker = runService.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(markerAt.toString(), "Wiedergabestart"),
+                DiagnosticActor.adminconsole());
+        assertEquals(markerAt, marker.getMarkers().get(0).getAt());
+        assertThrows(BadRequestException.class, () -> runService.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(running.getStartedAt().minusSeconds(121).toString(), "outside"),
+                DiagnosticActor.adminconsole()));
+
+        DeviceAnalysisTimelineResponse timeline = service.getTimeline(run.getId(), 2000L);
+        assertEquals(3, timeline.getGroups().size());
+        assertTrue(timeline.getTimeline().stream().anyMatch(entry -> {
+            Object event = ((Map<?, ?>) entry).get("event");
+            return event instanceof DeviceAnalysisEventView
+                    && ((DeviceAnalysisEventView) event).getStage() == DeviceEventStage.PLAYBACK_MARKER;
+        }));
+        DeviceAnalysisSummary summary = service.getSummary(run.getId());
+        assertEquals(4, summary.getEventCount());
+        assertEquals(3, summary.getCountsByStage().get("FILTER_DECISION"));
+        assertEquals(1, summary.getCountsByStage().get("PLAYBACK_MARKER"));
+        assertNotNull(summary.getFirstBlockAfterMarker());
+        assertEquals("c.example", summary.getFirstBlockAfterMarker().get("domain"));
+
+        DeviceAnalysisComparisonResponse comparison = service.getComparison(run.getId(), "marker", 60);
+        assertTrue(comparison.isAvailable());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> decisions = (Map<String, Object>) comparison.getMetrics().get("decisions");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> before = (Map<String, Object>) decisions.get("before");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> during = (Map<String, Object>) decisions.get("during");
+        assertEquals(2, ((Number) before.get("blocked")).intValue());
+        assertEquals(1, ((Number) during.get("blocked")).intValue());
+        assertEquals(2, ((Number) before.get("total")).intValue());
+        assertEquals(1, ((Number) during.get("total")).intValue());
+        assertEquals(markerAt.minusSeconds(60),
+                Instant.parse((String) comparison.getBefore().get("from")));
+        assertEquals(markerAt, Instant.parse((String) comparison.getBefore().get("to")));
+        assertEquals(markerAt, Instant.parse((String) comparison.getDuring().get("from")));
+        runService.endRun(run.getId(), DiagnosticActor.adminconsole());
+        runService.endRun(other.getId(), DiagnosticActor.adminconsole());
+    }
+
+    @Test
+    void preparingCleanupOnCancelDeleteAndDeveloperModeDeactivation() throws Exception {
+        // cancel PENDING/preparing
+        DiagnosticRun prepareCancel = startHeldAnalysis("device-1", null);
+        recorder.recordDnsQuery("device-1", "cancel.example", "A", "request-handler");
+        DiagnosticRun cancelled = runService.cancelRun(prepareCancel.getId(), DiagnosticActor.adminconsole());
+        assertEquals(DiagnosticRunState.CANCELLED, cancelled.getState());
+        assertEquals(0, ((Number) cancelled.getResult().get("eventCount")).intValue());
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        assertTrue(recorder.listAllEvents(cancelled).isEmpty());
+        assertTrue(store.listEventJson(cancelled.getId()).isEmpty());
+        finishPreparation(); // late preparation completion is a no-op
+        assertEquals(DiagnosticRunState.CANCELLED, runService.getRun(prepareCancel.getId()).getState());
+        assertFalse(recorder.isCapturingDevice("device-1"));
+
+        // delete active PENDING/preparing
+        DiagnosticRun prepareDelete = startHeldAnalysis("device-1", null);
+        recorder.recordDnsQuery("device-1", "delete.example", "A", "request-handler");
+        runService.deleteRun(prepareDelete.getId(), DiagnosticActor.adminconsole());
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        assertThrows(NotFoundException.class, () -> runService.getRun(prepareDelete.getId()));
+        assertTrue(store.listEventJson(prepareDelete.getId()).isEmpty());
+        finishPreparation();
+        assertFalse(recorder.isCapturingDevice("device-1"));
+
+        // bootstrap again (previous prep task ran after delete); reset executor queue
+        preparationExecutor.clear();
+        DiagnosticRun prepareDeactivate = startHeldAnalysis("device-1", null);
+        recorder.recordDnsQuery("device-1", "deactivate.example", "A", "request-handler");
+        developerModeActive.set(false);
+        teardownListener.get().run();
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        assertThrows(NotFoundException.class, () -> runService.getRun(prepareDeactivate.getId()));
+        try (Jedis jedis = pool.getResource()) {
+            assertTrue(jedis.keys("analysis:*").isEmpty());
+        }
+        finishPreparation(); // late completion cannot recreate run or pre-roll
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        try (Jedis jedis = pool.getResource()) {
+            assertTrue(jedis.keys("analysis:*").isEmpty());
+        }
+    }
+
+    @Test
+    void endDuringPreparingCompletesHonestlyReleasesPreRollAndBlocksLatePreparation() {
+        DiagnosticRun pending = startHeldAnalysis("device-1", null);
+        recorder.recordDnsQuery("device-1", "end.example", "A", "request-handler");
+        recorder.recordExternalEvent("device-1", DeviceEventStage.TLS_HANDSHAKE, "old.example",
+                443, "tcp", 10L, "ok", "tls-forwarder", clock.instant().minusSeconds(121));
+        assertEquals(1, recorder.getProgress(pending.getId()).getEvents());
+        assertEquals(1, recorder.getProgress(pending.getId()).getDropped());
+
+        DiagnosticRun ended = runService.endRun(pending.getId(), DiagnosticActor.adminconsole());
+        assertEquals(DiagnosticRunState.COMPLETED, ended.getState());
+        assertNull(ended.getStartedAt());
+        assertNotNull(ended.getFinishedAt());
+        assertEquals(Boolean.TRUE, ended.getResult().get("preRollSupported"));
+        assertEquals(0, ((Number) ended.getResult().get("eventCount")).intValue());
+        assertEquals(0, ((Number) ended.getResult().get("preRollEventCount")).intValue());
+        assertEquals(1, ((Number) ended.getResult().get("preRollDropped")).intValue());
+        assertEquals(1, ((Number) ended.getResult().get("dropped")).intValue());
+        assertEquals(Boolean.TRUE, ended.getResultAvailable());
+        assertEquals(0, ended.getProgress().getEvents());
+        assertEquals(1, ended.getProgress().getDropped());
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        assertTrue(store.listEventJson(ended.getId()).isEmpty());
+        assertTrue(auditStore.list(200).stream().anyMatch(e -> "END".equals(e.getAction())));
+
+        DeviceAnalysisSummary summary = service.getSummary(ended.getId());
+        assertEquals(0, summary.getEventCount());
+        assertEquals(1, summary.getDropped());
+        assertEquals(0, summary.getPreRollEventCount());
+        assertEquals(1, summary.getPreRollDropped());
+
+        // late async preparation completion must not resurrect or transition the ended run
+        finishPreparation();
+        DiagnosticRun reloaded = runService.getRun(ended.getId());
+        assertEquals(DiagnosticRunState.COMPLETED, reloaded.getState());
+        assertNull(reloaded.getStartedAt());
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        assertTrue(store.listEventJson(ended.getId()).isEmpty());
+        assertTrue(runService.listEvents(ended.getId(),
+                new DiagnosticEventQuery(0, null, null, 100)).getEvents().isEmpty());
+    }
+
+    @Test
+    void preparingTimeoutPreparationFailureAndRecoveryCleanUpPreRoll() {
+        // timeout during preparing
+        DiagnosticRun timedOut = startHeldAnalysis("device-1", null);
+        recorder.recordDnsQuery("device-1", "timeout.example", "A", "request-handler");
+        clock.advanceSeconds(121);
+        runService.runMaintenance();
+        DiagnosticRun failed = runService.getRun(timedOut.getId());
+        assertEquals(DiagnosticRunState.FAILED, failed.getState());
+        assertEquals(DiagnosticRunService.ERROR_TIMEOUT, failed.getError());
+        assertEquals(0, ((Number) failed.getResult().get("eventCount")).intValue());
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        assertTrue(store.listEventJson(timedOut.getId()).isEmpty());
+        finishPreparation();
+        assertEquals(DiagnosticRunState.FAILED, runService.getRun(timedOut.getId()).getState());
+
+        // explicit preparation failure via a preparable runner
+        preparationExecutor.clear();
+        preparationExecutor.hold(true);
+        java.util.concurrent.atomic.AtomicReference<PreparableDiagnosticToolRunner.PreparationControl> controlRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        runService.registerRunner(DiagnosticToolRegistry.DEVICE_ANALYSIS,
+                new PreparableDiagnosticToolRunner() {
+                    @Override
+                    public void onPrepare(DiagnosticRun run, Map<String, Object> params,
+                                          PreparationControl preparation) {
+                        controlRef.set(preparation);
+                    }
+                });
+        DiagnosticRun failing = runService.startRun(
+                new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", null, null),
+                DiagnosticActor.adminconsole());
+        assertEquals(DiagnosticRunState.PENDING, failing.getState());
+        assertTrue(recorder.isCapturingDevice("device-1"));
+        recorder.recordDnsQuery("device-1", "fail.example", "A", "request-handler");
+        controlRef.get().fail(DiagnosticRunService.ERROR_FAILED);
+        DiagnosticRun afterFail = runService.getRun(failing.getId());
+        assertEquals(DiagnosticRunState.FAILED, afterFail.getState());
+        assertEquals(DiagnosticRunService.ERROR_FAILED, afterFail.getError());
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        assertTrue(recorder.listAllEvents(afterFail).isEmpty());
+        runService.registerRunner(DiagnosticToolRegistry.DEVICE_ANALYSIS, service);
+
+        // restart recovery interrupts PENDING/preparing and clears pre-roll
+        preparationExecutor.clear();
+        DiagnosticRun preparing = startHeldAnalysis("device-1", null);
+        recorder.recordDnsQuery("device-1", "restart.example", "A", "request-handler");
+        runService.recoverInterruptedRuns();
+        DiagnosticRun interrupted = runService.getRun(preparing.getId());
+        assertEquals(DiagnosticRunState.INTERRUPTED, interrupted.getState());
+        assertEquals(DiagnosticRunService.ERROR_INTERRUPTED, interrupted.getError());
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        assertTrue(store.listEventJson(preparing.getId()).isEmpty());
+        finishPreparation();
+        assertEquals(DiagnosticRunState.INTERRUPTED, runService.getRun(preparing.getId()).getState());
+    }
+
     @Test
     void comparisonWindowsAreClampedForPreStartAndRetainedFinishedMarkers() {
         DiagnosticRun run = startDefaultAnalysis();
         clock.advanceSeconds(10);
-        // retroactive marker within pre-roll, before run start
+        // retroactive marker within pre-roll, before run start: before/during
+        // windows now use the configured pre-roll floor instead of run start
         Instant preStart = run.getStartedAt().minusSeconds(60);
         DiagnosticMarkersResponse markerResponse = runService.addMarker(run.getId(),
                 new DiagnosticMarkerRequest(preStart.toString(), "vor-start"), DiagnosticActor.adminconsole());
@@ -564,10 +963,11 @@ class DeviceAnalysisServiceTest {
         Instant beforeTo = Instant.parse((String) pre.getBefore().get("to"));
         Instant duringFrom = Instant.parse((String) pre.getDuring().get("from"));
         Instant duringTo = Instant.parse((String) pre.getDuring().get("to"));
-        assertEquals(run.getStartedAt(), beforeFrom);
-        assertEquals(run.getStartedAt(), beforeTo);
+        assertEquals(run.getStartedAt().minusSeconds(120), beforeFrom);
+        assertEquals(preStart, beforeTo);
         assertFalse(beforeFrom.isAfter(beforeTo));
-        assertEquals(run.getStartedAt(), duringFrom);
+        assertEquals(preStart, duringFrom);
+        assertEquals(run.getStartedAt(), duringTo);
         assertFalse(duringFrom.isAfter(duringTo));
         assertFalse(duringTo.isAfter(run.getEndsAt()));
 
@@ -1068,6 +1468,39 @@ class DeviceAnalysisServiceTest {
         clock.advanceSeconds(TTL + 61);
         assertThrows(NotFoundException.class, () -> service.getSummary(run.getId()));
         assertFalse(store.find(run.getId()).isPresent());
+    }
+
+    private static final class ControllableExecutor implements java.util.concurrent.Executor {
+        private boolean hold;
+        private final List<Runnable> queue = new ArrayList<>();
+
+        void hold(boolean hold) {
+            this.hold = hold;
+        }
+
+        int queuedCount() {
+            return queue.size();
+        }
+
+        void runAll() {
+            while (!queue.isEmpty()) {
+                Runnable task = queue.remove(0);
+                task.run();
+            }
+        }
+
+        void clear() {
+            queue.clear();
+        }
+
+        @Override
+        public void execute(Runnable command) {
+            if (hold) {
+                queue.add(command);
+            } else {
+                command.run();
+            }
+        }
     }
 
     private static final class MutableClock extends Clock {
