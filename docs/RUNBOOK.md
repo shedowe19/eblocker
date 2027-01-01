@@ -867,19 +867,28 @@ statistics and filter caches and are never touched by unrelated cleanup.
   fail-open and inert when no run exists for the device, and never record
   content or a fabricated TLS outcome. `TransactionHandler` records
   `CONNECT_TCP` for allowed/forwarded requests (including default-enabled
-  tls-forwarder responses) and `ABORT` only for explicit abort decisions or
-  processor exceptions; `TLS_HANDSHAKE` is always `not_instrumented` in v1.
+  tls-forwarder responses) and `ABORT` when an abort was applied or explicitly
+  decided (block/redirect/no-content markers on the transaction or explicit
+  `BLOCK`/`REDIRECT`/`ASK` decisions, processor exceptions; ignored
+  `NO_CONTENT` on allowed requests is not an abort); `TLS_HANDSHAKE` is always
+  `not_instrumented` in v1. Active-run markers are recorded under the run
+  service lock; finished-run markers are ordered behind pending final
+  snapshots.
   Active runs keep an in-memory ring bounded by `analysis.run.maxEvents`
   (5000, cap 20000) and `analysis.run.maxEventBytes` (2097152, cap 64 MiB)
   and persist asynchronously with coalesced per-run batches on one worker via
   pipelined Redis `RPUSH`/`LTRIM`/`PEXPIREAT` to `analysis:run:{id}:events`
   (TTL synced to run `expiresAt`); the persistence queue is bounded (default
-  256, cap 4096) with a visible drop counter and final snapshots use pipelined
-  `DEL`/`RPUSH`/`PEXPIREAT`. Overflow drops oldest events and exposes explicit
-  `dropped` counts in `progress`/events response and a `SYSTEM` availability
-  marker (`availability: dropped`, `count`); oversized individual events are
-  not persisted. Service-level `flush()` runs outside the run service lock
-  (bounded 5 s); end/cancel/list-events wait outside the lock. The 2-min/500
+  256, cap 4096) with a visible drop counter; active-run requests are dropped
+  first on overflow, and dropped final snapshots/markers are counted into that
+  run's `dropped` progress/API counters (never silent). Final snapshots use
+  pipelined `DEL`/`RPUSH`/`PEXPIREAT`. Overflow drops oldest events and exposes
+  explicit `dropped` counts in `progress`/events response and a `SYSTEM`
+  availability marker (`availability: dropped`, `count`); oversized individual
+  events are not persisted. Service-level `flush()` runs outside the run
+  service lock (bounded 5 s); end/cancel and finished-run list-events wait
+  outside the lock; active-run event polls read memory without flushing Redis.
+  The 2-min/500
   event pre-roll buffer is reserved for the P4 preparing phase (no dead
   pre-roll buffer in P0.5; retroactive markers still validate against
   `preRollSeconds`). End/cancel/expire/interrupt release in-memory

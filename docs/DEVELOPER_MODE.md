@@ -560,16 +560,26 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   `rule.type=pattern`, `ruleId` = matched filter definition, `listId`/`source`
   id, resolved list name when available, profile id from the device user's
   profile) and `ABORT` for blocked decisions (metadata lookups only when the
-  device is actively captured). The ICAP transaction path (`TransactionHandler`)
-  emits `CONNECT_TCP` for allowed/forwarded requests (including HTTPS
-  responses produced by the default `eblocker-tls-forwarder`) and `ABORT`
-  only for explicit abort decisions (`BLOCK`, `REDIRECT`, `ASK`,
-  `NO_CONTENT`) or processor exceptions; it never fabricates a measured TLS
+  device is actively captured; capture-check exceptions are fail-open). The
+  ICAP transaction path (`TransactionHandler`) emits `CONNECT_TCP` for
+  allowed/forwarded requests (including HTTPS responses produced by the
+  default `eblocker-tls-forwarder`) and `ABORT` when an abort was actually
+  applied or explicitly decided: `AbstractTransaction.block()` /
+  `redirect()` / `noContent()` mark the applied abort reason (covers
+  HTTPS-shield requests/media-adblock/download-protection,
+  forward-decision block, EBlocker/policy redirects and connection-check
+  no-content), malware/BPJM/policy redirect processors mark `Decision.BLOCK`
+  before redirecting, and explicit `BLOCK`/`REDIRECT`/`ASK` decisions plus
+  processor exceptions map to `ABORT`. An ignored `NO_CONTENT` decision on an
+  allowed request is not an abort (only an applied `noContent()` marks
+  `no_content`); the transaction path never fabricates a measured TLS
   outcome. `POST /runs/{id}/markers` appends `PLAYBACK_MARKER` events for
-  `DEVICE_ANALYSIS` runs only. `EXCEPTION` is reserved for P4 and `TOR` for
-  P3. Events bind only to the active run of the same device; events for
-  unrelated devices are ignored. Hooks are inert when no run exists for the
-  device.
+  `DEVICE_ANALYSIS` runs only; active markers are appended while holding the
+  run service lock (concurrent end/expiry cannot drop them) and finished-run
+  markers are queued after any pending final snapshot so they cannot be
+  overwritten. `EXCEPTION` is reserved for P4 and `TOR` for P3. Events bind
+  only to the active run of the same device; events for unrelated devices are
+  ignored. Hooks are inert when no run exists for the device.
 * **TLS/CNAME/QUIC missing stages (Q7):** v1 has no TLS/TLS-forwarder/QUIC
   event sinks. `TLS_HANDSHAKE`, `DNS_CNAME` and `QUIC` are always reported as
   `not_instrumented` (the former "coarse TLS ok" event was removed in review
@@ -584,10 +594,14 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   round trip, TTL synced to `run.expiresAt`, ordered oldest→newest). Writes
   are coalesced per run and queued on a bounded queue (default 256, hard cap
   4096); overflow drops the oldest request and increments a bounded visible
-  queue-drop counter (no unbounded memory). Final snapshots on run finish use
-  one pipelined `DEL`/`RPUSH`/`PEXPIREAT`; `flush()` runs outside the run
-  service lock (bounded 5 s wait) and end/cancel/list-events synchronize
-  outside the lock. Overflow of the event ring/byte caps drops the oldest
+  queue-drop counter (no unbounded memory); queue overflow drops coalescible
+  active-run requests first, and if a queued final snapshot/marker must be
+  dropped its loss is recorded in that run's `dropped` count (exposed in
+  progress and the events API, never silent). Final snapshots on run finish
+  use one pipelined `DEL`/`RPUSH`/`PEXPIREAT`; `flush()` runs outside the run
+  service lock (bounded 5 s wait) and end/cancel and finished-run list-events
+  synchronize outside the lock; active runs are served from the in-memory
+  ring without forcing a Redis flush on every poll. Overflow of the event ring/byte caps drops the oldest
   events; never silent: `progress {events,dropped}` is updated, the events
   response carries `dropped` and the `SYSTEM` availability marker reports
   `availability: dropped` with `count`. Oversized individual events are

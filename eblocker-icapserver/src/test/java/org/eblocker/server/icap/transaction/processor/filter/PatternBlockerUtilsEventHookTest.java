@@ -217,4 +217,15 @@ class PatternBlockerUtilsEventHookTest {
         verify(inactive, never()).recordFilterDecision(anyString(), anyString(), anyString(), anyString(),
                 any(), any(), any(), any(), any(), anyString());
     }
+
+    @Test
+    void capturingCheckFailureIsFailOpen() {
+        DeviceEventRecorder failing = mock(DeviceEventRecorder.class);
+        when(failing.isCapturingDevice(DEVICE_ID)).thenThrow(new RuntimeException("SECRET_CAPTURE_FAILURE"));
+        when(transaction.getUrl()).thenReturn("https://www.good.com/index.html");
+        PatternBlockerUtils utils = new PatternBlockerUtils(true, deviceService, blockedDomainLog,
+                filterStatisticsService, domainRecordingService, filterManager, userService, failing);
+        utils.countPassedDomain(session, transaction);
+        verify(domainRecordingService).log(device, "www.good.com", false, true);
+    }
 }

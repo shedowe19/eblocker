@@ -225,6 +225,16 @@ public class DeviceEventRecorder {
         return activeRunByDevice.containsKey(deviceId);
     }
 
+    public boolean isRunActive(String runId) {
+        if (runId == null) {
+            return false;
+        }
+        synchronized (lock) {
+            RunBuffer buffer = activeRuns.get(runId);
+            return buffer != null && buffer.active;
+        }
+    }
+
     /**
      * Activates capture for a DEVICE_ANALYSIS run. Pre-roll buffering is
      * reserved for P4.1's preparing phase.
@@ -276,7 +286,7 @@ public class DeviceEventRecorder {
                     buffer.events.clear();
                     buffer.bytes = 0;
                     if (hadData) {
-                        enqueuePersistenceLocked(new PersistRequest(buffer.runId, epoch,
+                        enqueuePersistenceLocked(PersistRequest.finalSnapshot(buffer.runId, epoch,
                                 Collections.unmodifiableList(snapshot), snapshot.size(), expiresAt));
                     }
                 }
@@ -462,9 +472,43 @@ public class DeviceEventRecorder {
     }
 
     /**
+     * Appends a PLAYBACK_MARKER event while the caller holds the diagnostic
+     * run service lock. Returns false when the run is not actively captured
+     * (terminal, expired or recorder restarted) so the caller can use the
+     * ordered inactive marker path after releasing the lock.
+     */
+    public boolean recordPlaybackMarkerForActiveRun(DiagnosticRun run, DiagnosticRunMarker marker) {
+        try {
+            if (run == null || run.getId() == null || marker == null
+                    || !DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+                return false;
+            }
+            Instant ts = marker.getAt() != null ? marker.getAt().truncatedTo(ChronoUnit.MILLIS) : now();
+            synchronized (lock) {
+                RunBuffer buffer = activeRuns.get(run.getId());
+                if (buffer == null || !buffer.active) {
+                    return false;
+                }
+                long seq = buffer.nextSeq;
+                DeviceEvent event = buildEvent(buffer.runId, run.getDeviceId(), seq, ts, markerFields());
+                String json = serialize(event);
+                if (!appendToRun(buffer, event, json)) {
+                    return true;
+                }
+                scheduleActivePersistLocked(buffer);
+                return true;
+            }
+        } catch (RuntimeException e) {
+            warnFailure("marker", e);
+            return true;
+        }
+    }
+
+    /**
      * Records a PLAYBACK_MARKER event for a DEVICE_ANALYSIS run. Active runs
-     * append through the in-memory ring; finished runs append to the retained
-     * persisted list after pending final writes drain. Other tools are ignored.
+     * append through the in-memory ring; finished runs enqueue an ordered
+     * marker persistence request behind any pending final snapshot. Other
+     * tools are ignored.
      */
     public void recordPlaybackMarker(DiagnosticRun run, DiagnosticRunMarker marker) {
         try {
@@ -472,47 +516,48 @@ public class DeviceEventRecorder {
                     || !DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
                 return;
             }
-            boolean active;
-            synchronized (lock) {
-                active = activeRuns.containsKey(run.getId());
-            }
-            if (active) {
-                EventFields fields = new EventFields();
-                fields.stage = DeviceEventStage.PLAYBACK_MARKER;
-                fields.tsOverride = marker.getAt();
-                fields.source = "run-api";
-                record(run.getDeviceId(), fields);
+            if (recordPlaybackMarkerForActiveRun(run, marker)) {
                 return;
             }
-            flush();
-            appendMarkerForInactiveRun(run, marker);
+            Instant ts = marker.getAt() != null ? marker.getAt().truncatedTo(ChronoUnit.MILLIS) : now();
+            FinishedMeta meta;
+            synchronized (lock) {
+                meta = finishedRuns.get(run.getId());
+                if (meta != null) {
+                    long seq = meta.nextSeq;
+                    DeviceEvent event = buildEvent(run.getId(), run.getDeviceId(), seq, ts, markerFields());
+                    String json = serialize(event);
+                    int newCount = meta.events + 1;
+                    int retained = Math.min(newCount, maxEvents);
+                    int dropped = meta.dropped + Math.max(0, newCount - maxEvents);
+                    meta.nextSeq = Math.max(meta.nextSeq, seq + 1);
+                    meta.events = retained;
+                    meta.dropped = dropped;
+                    if (!enqueuePersistenceLocked(PersistRequest.marker(run.getId(), epoch, json,
+                            retained, run.getExpiresAt()))) {
+                        meta.dropped++;
+                    }
+                    return;
+                }
+            }
+            appendMarkerForRestartRun(run, marker, ts);
         } catch (RuntimeException e) {
             warnFailure("marker", e);
         }
     }
 
-    private void appendMarkerForInactiveRun(DiagnosticRun run, DiagnosticRunMarker marker) {
-        Instant ts = marker.getAt() != null ? marker.getAt().truncatedTo(ChronoUnit.MILLIS) : now();
+    private void appendMarkerForRestartRun(DiagnosticRun run, DiagnosticRunMarker marker, Instant ts) {
         synchronized (writeLock) {
             try {
-                FinishedMeta meta;
-                synchronized (lock) {
-                    meta = finishedRuns.get(run.getId());
-                }
-                if (meta == null && store.find(run.getId()).isEmpty()) {
+                if (store.find(run.getId()).isEmpty()) {
                     return;
                 }
                 FlushedState existing = loadPersistedState(run.getId());
                 long seq = existing.maxSeq + 1;
-                if (meta != null) {
-                    seq = meta.nextSeq;
-                }
-                DeviceEvent event = buildEvent(run.getId(), run.getDeviceId(), seq, ts,
-                        markerFields());
+                DeviceEvent event = buildEvent(run.getId(), run.getDeviceId(), seq, ts, markerFields());
                 String json = serialize(event);
                 int retained = existing.count + 1;
-                int dropped = meta != null ? meta.dropped
-                        : run.getProgress() != null ? run.getProgress().getDropped() : 0;
+                int dropped = run.getProgress() != null ? run.getProgress().getDropped() : 0;
                 if (retained > maxEvents) {
                     int overflow = retained - maxEvents;
                     retained = maxEvents;
@@ -520,10 +565,7 @@ public class DeviceEventRecorder {
                 }
                 store.appendEvents(run.getId(), List.of(json), retained, run.getExpiresAt());
                 synchronized (lock) {
-                    FinishedMeta updated = meta != null ? meta : new FinishedMeta(seq + 1, retained, dropped);
-                    updated.nextSeq = Math.max(updated.nextSeq, seq + 1);
-                    updated.events = retained;
-                    updated.dropped = dropped;
+                    FinishedMeta updated = new FinishedMeta(seq + 1, retained, dropped);
                     finishedRuns.put(run.getId(), updated);
                 }
             } catch (RuntimeException e) {
@@ -713,53 +755,100 @@ public class DeviceEventRecorder {
             return;
         }
         buffer.persistScheduled = true;
-        if (!enqueuePersistenceLocked(new PersistRequest(buffer.runId, epoch, null, 0, null))) {
+        if (!enqueuePersistenceLocked(PersistRequest.active(buffer.runId, epoch))) {
             buffer.persistScheduled = false;
         }
     }
 
     private boolean enqueuePersistenceLocked(PersistRequest request) {
+        if (queue.offer(request)) {
+            pendingPersistenceTasks++;
+            return true;
+        }
+        PersistRequest dropped = null;
+        java.util.Iterator<PersistRequest> iterator = queue.iterator();
+        while (iterator.hasNext()) {
+            PersistRequest queued = iterator.next();
+            if (queued.kind == PersistRequest.KIND_ACTIVE) {
+                iterator.remove();
+                dropped = queued;
+                break;
+            }
+        }
+        if (dropped == null && request.kind == PersistRequest.KIND_ACTIVE) {
+            // Active writes are coalescible: drop the incoming request instead of
+            // evicting a final snapshot; the next event or final snapshot retries.
+            persistenceQueueDropped.incrementAndGet();
+            warnFailure("queue-full", null);
+            return false;
+        }
+        if (dropped == null) {
+            dropped = queue.poll();
+        }
+        if (dropped != null) {
+            persistenceQueueDropped.incrementAndGet();
+            if (pendingPersistenceTasks > 0) {
+                pendingPersistenceTasks--;
+            }
+            accountDroppedRequestLocked(dropped);
+            warnFailure("queue-full", null);
+        }
         if (!queue.offer(request)) {
-            PersistRequest dropped = queue.poll();
-            if (dropped != null) {
-                persistenceQueueDropped.incrementAndGet();
-                if (pendingPersistenceTasks > 0) {
-                    pendingPersistenceTasks--;
-                }
-                if (dropped.snapshotJson == null) {
-                    RunBuffer droppedBuffer = activeRuns.get(dropped.runId);
-                    if (droppedBuffer != null) {
-                        droppedBuffer.persistScheduled = false;
-                    }
-                }
-                warnFailure("queue-full", null);
+            persistenceQueueDropped.incrementAndGet();
+            if (request.kind != PersistRequest.KIND_ACTIVE) {
+                accountDroppedRequestLocked(request);
             }
-            if (!queue.offer(request)) {
-                persistenceQueueDropped.incrementAndGet();
-                return false;
-            }
+            return false;
         }
         pendingPersistenceTasks++;
         return true;
     }
 
+    private void accountDroppedRequestLocked(PersistRequest dropped) {
+        if (dropped.kind == PersistRequest.KIND_ACTIVE) {
+            RunBuffer droppedBuffer = activeRuns.get(dropped.runId);
+            if (droppedBuffer != null) {
+                droppedBuffer.persistScheduled = false;
+            }
+            return;
+        }
+        FinishedMeta meta = finishedRuns.get(dropped.runId);
+        if (meta != null) {
+            if (dropped.kind == PersistRequest.KIND_FINAL_SNAPSHOT) {
+                meta.events = 0;
+                meta.dropped += dropped.retainCount;
+            } else if (dropped.kind == PersistRequest.KIND_MARKER) {
+                meta.events = Math.max(0, meta.events - 1);
+                meta.dropped++;
+            }
+        }
+    }
+
     private void processPersistRequest(PersistRequest request) {
         synchronized (writeLock) {
-            boolean finalSnapshot = request.snapshotJson != null;
+            int kind = request.kind;
             List<String> batch;
+            String markerJson = null;
             int retainCount;
             Instant expiresAt;
             long batchMaxSeq = 0;
             String runId = request.runId;
+            boolean hasFinishedMeta;
             synchronized (lock) {
                 if (request.epoch != epoch) {
                     return;
                 }
-                if (finalSnapshot) {
-                    if (!finishedRuns.containsKey(runId)) {
+                hasFinishedMeta = finishedRuns.containsKey(runId);
+                if (kind == PersistRequest.KIND_FINAL_SNAPSHOT) {
+                    if (!hasFinishedMeta) {
                         return;
                     }
                     batch = request.snapshotJson;
+                    retainCount = request.retainCount;
+                    expiresAt = request.expiresAt;
+                } else if (kind == PersistRequest.KIND_MARKER) {
+                    batch = null;
+                    markerJson = request.json;
                     retainCount = request.retainCount;
                     expiresAt = request.expiresAt;
                 } else {
@@ -784,8 +873,14 @@ public class DeviceEventRecorder {
                 }
             }
             try {
-                if (finalSnapshot) {
+                if (kind == PersistRequest.KIND_MARKER && !hasFinishedMeta
+                        && store.find(runId).isEmpty()) {
+                    return;
+                }
+                if (kind == PersistRequest.KIND_FINAL_SNAPSHOT) {
                     store.replaceEvents(runId, batch, expiresAt);
+                } else if (kind == PersistRequest.KIND_MARKER) {
+                    store.appendEvents(runId, List.of(markerJson), retainCount, expiresAt);
                 } else {
                     store.appendEvents(runId, batch, retainCount, expiresAt);
                     synchronized (lock) {
@@ -919,19 +1014,42 @@ public class DeviceEventRecorder {
     }
 
     private static final class PersistRequest {
+        static final int KIND_ACTIVE = 0;
+        static final int KIND_FINAL_SNAPSHOT = 1;
+        static final int KIND_MARKER = 2;
+
+        final int kind;
         final String runId;
         final long epoch;
         final List<String> snapshotJson;
+        final String json;
         final int retainCount;
         final Instant expiresAt;
 
-        PersistRequest(String runId, long epoch, List<String> snapshotJson,
-                       int retainCount, Instant expiresAt) {
+        private PersistRequest(int kind, String runId, long epoch, List<String> snapshotJson,
+                               String json, int retainCount, Instant expiresAt) {
+            this.kind = kind;
             this.runId = runId;
             this.epoch = epoch;
             this.snapshotJson = snapshotJson;
+            this.json = json;
             this.retainCount = retainCount;
             this.expiresAt = expiresAt;
+        }
+
+        static PersistRequest active(String runId, long epoch) {
+            return new PersistRequest(KIND_ACTIVE, runId, epoch, null, null, 0, null);
+        }
+
+        static PersistRequest finalSnapshot(String runId, long epoch, List<String> snapshotJson,
+                                            int retainCount, Instant expiresAt) {
+            return new PersistRequest(KIND_FINAL_SNAPSHOT, runId, epoch, snapshotJson, null,
+                    retainCount, expiresAt);
+        }
+
+        static PersistRequest marker(String runId, long epoch, String json,
+                                     int retainCount, Instant expiresAt) {
+            return new PersistRequest(KIND_MARKER, runId, epoch, null, json, retainCount, expiresAt);
         }
     }
 

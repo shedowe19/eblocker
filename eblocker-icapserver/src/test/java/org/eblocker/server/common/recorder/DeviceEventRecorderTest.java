@@ -333,6 +333,7 @@ class DeviceEventRecorderTest {
 
         DiagnosticRunMarker marker = new DiagnosticRunMarker("marker-1", clock.instant(), null, clock.instant());
         recorder.recordPlaybackMarker(run, marker);
+        assertTrue(recorder.flush());
         List<String> withMarker = store.listEventJson(run.getId());
         assertEquals(11, withMarker.size());
         assertEquals(11L, seqOf(withMarker.get(10)));
@@ -518,6 +519,101 @@ class DeviceEventRecorderTest {
         assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED, availability.stream()
                 .filter(a -> a.getStage() == DeviceEventStage.TLS_HANDSHAKE)
                 .findFirst().orElseThrow().getAvailability());
+    }
+
+    @Test
+    void markerAfterEndIsOrderedBehindBlockedFinalSnapshotAndNotOverwritten() throws Exception {
+        DiagnosticRunStore spyStore = org.mockito.Mockito.spy(store);
+        CountDownLatch replaceEntered = new CountDownLatch(1);
+        CountDownLatch releaseReplace = new CountDownLatch(1);
+        doAnswer(inv -> {
+            replaceEntered.countDown();
+            if (!releaseReplace.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("replace not released");
+            }
+            return inv.callRealMethod();
+        }).when(spyStore).replaceEvents(anyString(), any(), any());
+        recorder.shutdown();
+        executor.shutdownNow();
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "device-event-recorder-marker-order-test");
+            t.setDaemon(true);
+            return t;
+        });
+        recorder = new DeviceEventRecorder(spyStore, mapper, clock, executor, 500, 2097152L, 500, 120L);
+        DiagnosticRun run = run("run-000000000000000000000015", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        recorder.recordDnsQuery("device-1", "one.example", "A", "test");
+        recorder.recordDnsQuery("device-1", "two.example", "A", "test");
+        recorder.onRunFinished(run);
+        assertTrue(replaceEntered.await(5, TimeUnit.SECONDS));
+        DiagnosticRunMarker marker = new DiagnosticRunMarker("marker-1", clock.instant(), null, clock.instant());
+        recorder.recordPlaybackMarker(run, marker);
+        assertEquals(3, recorder.getProgress(run.getId()).getEvents());
+        releaseReplace.countDown();
+        assertTrue(recorder.flush());
+        List<String> raw = store.listEventJson(run.getId());
+        assertEquals(3, raw.size());
+        DeviceEventQueryResult result = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(3, result.getEvents().size());
+        assertEquals(DeviceEventStage.PLAYBACK_MARKER, result.getEvents().get(2).getStage());
+        assertEquals(3L, result.getEvents().get(2).getSeq());
+    }
+
+    @Test
+    void finalSnapshotQueueDropIsVisibleInRunProgressAndEventsResponse() throws Exception {
+        DiagnosticRunStore blockingStore = mock(DiagnosticRunStore.class);
+        CountDownLatch replaceEntered = new CountDownLatch(1);
+        CountDownLatch releaseReplace = new CountDownLatch(1);
+        List<String> replacedRuns = new java.util.concurrent.CopyOnWriteArrayList<>();
+        doAnswer(inv -> {
+            String runId = inv.getArgument(0);
+            replacedRuns.add(runId);
+            if ("run-000000000000000000000016".equals(runId)) {
+                replaceEntered.countDown();
+                if (!releaseReplace.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("replace not released");
+                }
+            }
+            return null;
+        }).when(blockingStore).replaceEvents(anyString(), any(), any());
+        recorder.shutdown();
+        executor.shutdownNow();
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "device-event-recorder-final-drop-test");
+            t.setDaemon(true);
+            return t;
+        });
+        recorder = new DeviceEventRecorder(blockingStore, mapper, clock, executor,
+                100, 2097152L, 500, 120L, 1);
+        DiagnosticRun first = run("run-000000000000000000000016", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        DiagnosticRun second = run("run-000000000000000000000017", "device-2", DiagnosticRunState.RUNNING, clock.instant());
+        DiagnosticRun third = run("run-000000000000000000000018", "device-3", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(first);
+        recorder.recordDnsQuery("device-1", "first.example", "A", "test");
+        recorder.onRunFinished(first);
+        assertTrue(replaceEntered.await(5, TimeUnit.SECONDS));
+
+        recorder.onRunStarted(second);
+        recorder.recordDnsQuery("device-2", "second.example", "A", "test");
+        recorder.onRunFinished(second);
+        recorder.onRunStarted(third);
+        recorder.recordDnsQuery("device-3", "third.example", "A", "test");
+        recorder.onRunFinished(third);
+
+        assertTrue(recorder.getPersistenceQueueDroppedCount() >= 1);
+        DiagnosticRunProgress secondProgress = recorder.getProgress(second.getId());
+        assertEquals(0, secondProgress.getEvents());
+        assertEquals(1, secondProgress.getDropped());
+        DeviceEventQueryResult secondEvents = recorder.queryEvents(second, 0, null, null, 100);
+        assertEquals(0, secondEvents.getEvents().size());
+        assertEquals(1, secondEvents.getDropped());
+
+        releaseReplace.countDown();
+        assertTrue(recorder.flush());
+        assertTrue(replacedRuns.contains(first.getId()), "replaced=" + replacedRuns);
+        assertTrue(replacedRuns.contains(third.getId()), "replaced=" + replacedRuns);
+        assertFalse(replacedRuns.contains(second.getId()), "replaced=" + replacedRuns);
     }
 
     private DeviceEventAvailability availabilityOf(DeviceEventQueryResult result, DeviceEventStage stage) {

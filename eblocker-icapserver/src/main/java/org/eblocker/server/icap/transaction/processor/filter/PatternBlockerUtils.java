@@ -111,10 +111,13 @@ public class PatternBlockerUtils {
 
     private void recordDecision(Device device, String domain, String decision, FilterResult filterResult,
                                 boolean blocked) {
-        if (eventRecorder == null || device == null || !eventRecorder.isCapturingDevice(device.getId())) {
+        if (eventRecorder == null || device == null) {
             return;
         }
         try {
+            if (!eventRecorder.isCapturingDevice(device.getId())) {
+                return;
+            }
             Filter decider = filterResult != null ? filterResult.getDecider() : null;
             String ruleId = decider != null ? decider.getDefinition() : null;
             Integer listId = null;

@@ -89,6 +89,7 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
         try {
             boolean outbound;
             boolean requestTransaction = transaction.isRequest();
+            boolean responsePipelineRan = false;
             if (transaction.isRequest()) {
                 log.debug("Handling REQMOD Transaction for {}", transaction.getUrl());
                 outbound = true;
@@ -97,6 +98,7 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
                     log.debug("Running RESPMOD pipeline for upstream-forwarded response {}", transaction.getUrl());
                     outbound = false;
                     processResponse(transaction);
+                    responsePipelineRan = true;
                 }
             } else {//isResponse
                 log.debug("Handling RESPMOD Transaction for {}, ContentType={}{}", transaction.getUrl(), transaction.getContentType(), (transaction.isPreview() ? " [PREVIEW]" : ""));
@@ -105,7 +107,7 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
             }
 
             if (requestTransaction) {
-                recordRequestOutcome(transaction);
+                recordRequestOutcome(transaction, responsePipelineRan);
             }
             transactionRecorder.addTransaction(transaction, outbound);
         } catch (Error e) {
@@ -152,7 +154,7 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
         }
     }
 
-    private void recordRequestOutcome(Transaction transaction) {
+    private void recordRequestOutcome(Transaction transaction, boolean responsePipelineRan) {
         if (eventRecorder == null || transaction == null) {
             return;
         }
@@ -171,10 +173,9 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
                 return;
             }
             int port = portOf(url);
-            Decision abortDecision = explicitAbortDecision(transaction);
-            if (abortDecision != null) {
-                eventRecorder.recordAbort(deviceId, domain,
-                        abortDecision.name().toLowerCase(Locale.ROOT), "icap");
+            String abortReason = abortReason(transaction, responsePipelineRan);
+            if (abortReason != null) {
+                eventRecorder.recordAbort(deviceId, domain, abortReason, "icap");
                 return;
             }
             // Allowed/forwarded requests (including HTTPS responses produced by
@@ -188,7 +189,32 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
         }
     }
 
+    private static String abortReason(Transaction transaction, boolean responsePipelineRan) {
+        String marked = transaction.getAbortReason();
+        if (marked != null && !marked.isBlank()) {
+            return marked.toLowerCase(Locale.ROOT);
+        }
+        Decision decision = explicitAbortDecision(transaction);
+        if (decision != null) {
+            return decision.name().toLowerCase(Locale.ROOT);
+        }
+        // Legacy/mocked processors may convert the request to an immediate
+        // synthetic response without setting decision/filterResult. Real
+        // transactions mark abortReason in block()/redirect()/noContent(); this
+        // fallback only catches unreported immediate block-like responses and
+        // never classifies already-forwarded responses (response object or
+        // RESPMOD pipeline present) as aborts.
+        if (!responsePipelineRan && transaction.isResponse() && transaction.isComplete()
+                && transaction.getResponse() == null) {
+            return "block";
+        }
+        return null;
+    }
+
     private static Decision explicitAbortDecision(Transaction transaction) {
+        // NO_CONTENT is intentionally not an abort here: EBlockerFilterProcessor
+        // leaves NO_CONTENT on allowed requests when it ignores the decision;
+        // only an actually applied noContent() call marks abortReason.
         if (transaction.getFilterResult() != null
                 && isAbortDecision(transaction.getFilterResult().getDecision())) {
             return transaction.getFilterResult().getDecision();
@@ -202,8 +228,7 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
     private static boolean isAbortDecision(Decision decision) {
         return decision == Decision.BLOCK
                 || decision == Decision.REDIRECT
-                || decision == Decision.ASK
-                || decision == Decision.NO_CONTENT;
+                || decision == Decision.ASK;
     }
 
     private void recordTransactionAbort(Transaction transaction, String reason) {

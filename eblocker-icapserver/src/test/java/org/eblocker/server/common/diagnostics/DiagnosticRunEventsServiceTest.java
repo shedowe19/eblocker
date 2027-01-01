@@ -362,6 +362,117 @@ class DiagnosticRunEventsServiceTest {
         }
     }
 
+    @Test
+    void concurrentEndWaitsForActiveMarkerRecordingInsideServiceLock() throws Exception {
+        recorder.shutdown();
+        recorderExecutor.shutdownNow();
+        recorderExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "diagnostic-events-marker-race-test");
+            t.setDaemon(true);
+            return t;
+        });
+        CountDownLatch markerEntered = new CountDownLatch(1);
+        CountDownLatch releaseMarker = new CountDownLatch(1);
+        DeviceEventRecorder markerRecorder = new BlockingMarkerRecorder(store, mapper, clock,
+                recorderExecutor, markerEntered, releaseMarker);
+        recorder = markerRecorder;
+        service = new DiagnosticRunService(registry, store, analysisWindow, deviceService, modeService,
+                new DiagnosticRunAuditLog(), auditStore, markerRecorder, clock, TTL, 2, 30L, 20, 120L, scheduler);
+        DiagnosticRun run = service.startRun(new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", null, null),
+                DiagnosticActor.adminconsole());
+        recorder.recordDnsQuery("device-1", "one.example", "A", "test");
+        ExecutorService callers = Executors.newFixedThreadPool(2);
+        try {
+            Future<DiagnosticMarkersResponse> markerFuture = callers.submit(() -> service.addMarker(run.getId(),
+                    new DiagnosticMarkerRequest(clock.instant().toString(), null), DiagnosticActor.adminconsole()));
+            assertTrue(markerEntered.await(5, TimeUnit.SECONDS));
+            Future<DiagnosticRun> endFuture = callers.submit(
+                    () -> service.endRun(run.getId(), DiagnosticActor.adminconsole()));
+            Thread.sleep(100);
+            assertFalse(endFuture.isDone(), "end must wait for marker recording inside service lock");
+            releaseMarker.countDown();
+            DiagnosticMarkersResponse markerResponse = markerFuture.get(5, TimeUnit.SECONDS);
+            assertEquals(1, markerResponse.getMarkers().size());
+            DiagnosticRun ended = endFuture.get(5, TimeUnit.SECONDS);
+            assertEquals(DiagnosticRunState.COMPLETED, ended.getState());
+            assertEquals(2, ended.getProgress().getEvents());
+            DiagnosticEventsResponse events = service.listEvents(run.getId(),
+                    new DiagnosticEventQuery(0, null, null, 100));
+            assertEquals(2, events.getEvents().size());
+            assertEquals(DeviceEventStage.PLAYBACK_MARKER, events.getEvents().get(1).getStage());
+        } finally {
+            releaseMarker.countDown();
+            callers.shutdownNow();
+        }
+    }
+
+    @Test
+    void activeRunEventsPollDoesNotBlockOnRedisPersistence() throws Exception {
+        recorder.shutdown();
+        recorderExecutor.shutdownNow();
+        recorderExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "diagnostic-events-active-poll-test");
+            t.setDaemon(true);
+            return t;
+        });
+        DiagnosticRunStore spyStore = spy(store);
+        CountDownLatch appendEntered = new CountDownLatch(1);
+        CountDownLatch releaseAppend = new CountDownLatch(1);
+        doAnswer(inv -> {
+            appendEntered.countDown();
+            if (!releaseAppend.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("append not released");
+            }
+            return inv.callRealMethod();
+        }).when(spyStore).appendEvents(anyString(), anyList(), anyInt(), any());
+        recorder = new DeviceEventRecorder(spyStore, mapper, clock, recorderExecutor,
+                5000, 2097152L, 500, 120L);
+        service = new DiagnosticRunService(registry, spyStore, analysisWindow, deviceService, modeService,
+                new DiagnosticRunAuditLog(), auditStore, recorder, clock, TTL, 2, 30L, 20, 120L, scheduler);
+        DiagnosticRun run = service.startRun(new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", null, null),
+                DiagnosticActor.adminconsole());
+        recorder.recordDnsQuery("device-1", "one.example", "A", "test");
+        assertTrue(appendEntered.await(5, TimeUnit.SECONDS));
+        ExecutorService callers = Executors.newSingleThreadExecutor();
+        try {
+            Future<DiagnosticEventsResponse> poll = callers.submit(() -> service.listEvents(run.getId(),
+                    new DiagnosticEventQuery(0, null, null, 100)));
+            DiagnosticEventsResponse response = poll.get(1, TimeUnit.SECONDS);
+            assertEquals(1, response.getEvents().size());
+            assertEquals("one.example", response.getEvents().get(0).getDomain());
+        } finally {
+            releaseAppend.countDown();
+            callers.shutdownNow();
+        }
+        assertTrue(recorder.flush());
+    }
+
+    private static final class BlockingMarkerRecorder extends DeviceEventRecorder {
+        private final CountDownLatch entered;
+        private final CountDownLatch release;
+
+        BlockingMarkerRecorder(DiagnosticRunStore store, ObjectMapper mapper, Clock clock,
+                               ExecutorService executor, CountDownLatch entered, CountDownLatch release) {
+            super(store, mapper, clock, executor, 5000, 2097152L, 500, 120L);
+            this.entered = entered;
+            this.release = release;
+        }
+
+        @Override
+        public boolean recordPlaybackMarkerForActiveRun(DiagnosticRun run, DiagnosticRunMarker marker) {
+            entered.countDown();
+            try {
+                if (!release.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("marker not released");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+            return super.recordPlaybackMarkerForActiveRun(run, marker);
+        }
+    }
+
     private String stageOf(String json) {
         try {
             return mapper.readTree(json).get("stage").asText();

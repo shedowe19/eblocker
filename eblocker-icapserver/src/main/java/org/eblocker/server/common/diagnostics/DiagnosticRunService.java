@@ -505,6 +505,7 @@ public class DiagnosticRunService {
         DiagnosticRun run;
         DiagnosticRunMarker marker;
         List<DiagnosticRunMarker> markers;
+        boolean activeMarkerRecorded = false;
         synchronized (lock) {
             Instant now = clock.instant();
             run = loadForAccessLocked(id, now);
@@ -540,11 +541,17 @@ public class DiagnosticRunService {
             }
             marker = new DiagnosticRunMarker(newMarkerId(), at, label, now);
             store.addMarker(run.getId(), marker, maxMarkers, run.getExpiresAt());
+            if (eventRecorder != null && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+                // Record the marker while holding the service lock so concurrent
+                // end/expiry cannot snapshot the event ring before the marker is appended.
+                activeMarkerRecorded = eventRecorder.recordPlaybackMarkerForActiveRun(run, marker);
+            }
             auditLog.marker(run, auditActor);
             recordAudit("MARKER", run, auditActor);
             markers = store.listMarkers(run.getId());
         }
-        if (eventRecorder != null && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+        if (!activeMarkerRecorded && eventRecorder != null
+                && DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
             eventRecorder.recordPlaybackMarker(run, marker);
         }
         synchronized (lock) {
@@ -564,30 +571,54 @@ public class DiagnosticRunService {
 
     public DiagnosticEventsResponse listEvents(String id, DiagnosticEventQuery query) {
         DiagnosticRun run;
+        boolean activeCapture;
         synchronized (lock) {
             run = loadForAccessLocked(id, clock.instant());
             syncProgressLocked(run);
+            activeCapture = eventRecorder != null && eventRecorder.isRunActive(run.getId());
         }
-        flushEventsOutsideLock();
+        if (!activeCapture) {
+            // Active runs are served from the in-memory ring; only finished or
+            // expired runs need to wait for persisted event writes.
+            flushEventsOutsideLock();
+        }
+        boolean finishedDuringRead = false;
         synchronized (lock) {
             run = loadForAccessLocked(id, clock.instant());
             syncProgressLocked(run);
-            DiagnosticEventQuery effective = query != null
-                    ? query : new DiagnosticEventQuery(0L, null, null, DiagnosticEventQuery.DEFAULT_LIMIT);
-            DeviceEventQueryResult result;
-            if (eventRecorder != null) {
-                result = eventRecorder.queryEvents(run, effective.getAfterSeq(), effective.getStage(),
-                        effective.getDomain(), effective.getLimit());
+            if (activeCapture && eventRecorder != null && !eventRecorder.isRunActive(run.getId())) {
+                finishedDuringRead = true;
             } else {
-                boolean deviceAnalysis = DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool());
-                result = new DeviceEventQueryResult(Collections.emptyList(),
-                        deviceAnalysis
-                                ? DeviceEventRecorder.availabilityFor(0, Collections.emptySet())
-                                : Collections.emptyList(),
-                        null, false, 0);
+                return buildEventsResponse(run, query);
             }
-            return new DiagnosticEventsResponse(run.getId(), run.getContext(), result);
         }
+        if (finishedDuringRead) {
+            flushEventsOutsideLock();
+            synchronized (lock) {
+                run = loadForAccessLocked(id, clock.instant());
+                syncProgressLocked(run);
+                return buildEventsResponse(run, query);
+            }
+        }
+        return buildEventsResponse(run, query);
+    }
+
+    private DiagnosticEventsResponse buildEventsResponse(DiagnosticRun run, DiagnosticEventQuery query) {
+        DiagnosticEventQuery effective = query != null
+                ? query : new DiagnosticEventQuery(0L, null, null, DiagnosticEventQuery.DEFAULT_LIMIT);
+        DeviceEventQueryResult result;
+        if (eventRecorder != null) {
+            result = eventRecorder.queryEvents(run, effective.getAfterSeq(), effective.getStage(),
+                    effective.getDomain(), effective.getLimit());
+        } else {
+            boolean deviceAnalysis = DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool());
+            result = new DeviceEventQueryResult(Collections.emptyList(),
+                    deviceAnalysis
+                            ? DeviceEventRecorder.availabilityFor(0, Collections.emptySet())
+                            : Collections.emptyList(),
+                    null, false, 0);
+        }
+        return new DiagnosticEventsResponse(run.getId(), run.getContext(), result);
     }
 
     private void flushEventsOutsideLock() {
