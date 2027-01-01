@@ -1204,9 +1204,12 @@ latest in-memory ring ≤200 events).
   separately labelled and are not mixed with decision counts. Device
   details does not fetch decisions while the recording toggle is off. PR3
   adds fixed-route rule jumps (`filteroverview`/`filterdetails` deep links
-  with listId/highlight/search, device Rules-tab highlight, HTTPS exceptions
-  `host` highlight, Doctor device-analysis tool/run view with run
-  availability check, disabled states with reasons) and the
+  resolving `/api/blockers/` list ids with listId/highlight/search, static
+  category row highlight and direct custom/other category deep links with
+  `type`/`category`/`listId` query that survive hash refresh, device
+  Rules-tab highlight, HTTPS exceptions `host` highlight, Doctor
+  device-analysis tool/run view with run availability check, disabled states
+  with reasons) and the
   “In zentrale Liste übernehmen” handoff into the existing Rules-tab
   prefill/preview with explicit DEVICE/USER scope and the confirm button
   naming the concrete device/user; no direct apply endpoint and no new

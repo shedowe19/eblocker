@@ -7211,7 +7211,8 @@ dd.pf-decisions-actions .pf-decisions-action {
     }
 
     .pf-decisions-actions .pf-decisions-action,
-    .pf-decisions-device-link {
+    .pf-decisions-device-link,
+    .settings-filter-deeplink .eb-button {
         min-height: 44px;
     }
 }

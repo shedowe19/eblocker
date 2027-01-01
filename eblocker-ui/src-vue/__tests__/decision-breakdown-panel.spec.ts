@@ -795,6 +795,12 @@ describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
                 jump: { kind: 'filterList', listId: 7, highlight: 'mix.example' }
             }),
             actionItem({
+                id: 'device:1:f0', target: 'zero.example', layer: 'DNS', decision: 'blocked',
+                rule: { type: 'list', ruleId: null, listId: 0, listName: 'Built-in list', ruleDefinition: null, profileId: 3, scope: null },
+                ruleState: 'active',
+                jump: { kind: 'filterList', listId: 0, highlight: 'zero.example' }
+            }),
+            actionItem({
                 id: 'device:1:f2', target: 'removed.example', layer: 'DNS', decision: 'blocked',
                 rule: { type: 'list', ruleId: null, listId: 7, listName: 'Stored list', ruleDefinition: null, profileId: 3, scope: null },
                 ruleState: 'list_removed', jump: { kind: 'none' }
@@ -864,6 +870,15 @@ describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
         await f1Jump.trigger('click');
         expect(calls).toHaveBeenLastCalledWith('filteroverview', {
             query: { listId: '7', highlight: 'mix.example', q: 'mix.example' }
+        });
+        // Blocker API pseudo ids start at 0: jump.listId 0 stays enabled and routes with listId=0.
+        const f0Jump = actions('device:1:f0').get('[data-action="jump"]');
+        expect(f0Jump.text()).toBe('Jump to rule');
+        expect(f0Jump.attributes('disabled')).toBeUndefined();
+        expect(f0Jump.attributes('aria-describedby')).toBeUndefined();
+        await f0Jump.trigger('click');
+        expect(calls).toHaveBeenLastCalledWith('filteroverview', {
+            query: { listId: '0', highlight: 'zero.example', q: 'zero.example' }
         });
         // Device cell links to the device's personal firewall tab.
         expect(row('device:1:f1').get('.pf-decisions-device-link').text()).toBe('Living Room');
@@ -952,7 +967,7 @@ describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
             highlightDomain: 'central.example',
             query: { deviceId: 'device:1', tab: 'rules', highlight: 'central.example' }
         });
-        const centralHandoff = buildDecisionHandoffNavigationForTest(items[5] as any);
+        const centralHandoff = buildDecisionHandoffNavigationForTest(items.find((item) => item.id === 'device:1:c1') as any);
         expect(centralHandoff).toMatchObject({
             state: 'devicedetails',
             params: { query: { action: 'BLOCK', domain: 'central.example' } }
@@ -1035,11 +1050,28 @@ describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
     it('maps filter list queries and unknown jump kinds honestly in the shared helper', () => {
         expect(filterListJumpQuery({ listId: 7, highlight: 'mix.example' }))
             .toEqual({ listId: '7', highlight: 'mix.example', q: 'mix.example' });
+        expect(filterListJumpQuery({ listId: 13, highlight: '||telemetry.001-studio.com^' }))
+            .toEqual({ listId: '13', highlight: '||telemetry.001-studio.com^', q: '||telemetry.001-studio.com^' });
+        expect(filterListJumpQuery({ listId: 3, highlight: 'list-alpha.example', type: 'DOMAIN', category: 'CUSTOM' }))
+            .toEqual({
+                listId: '3', highlight: 'list-alpha.example', q: 'list-alpha.example',
+                type: 'DOMAIN', category: 'CUSTOM'
+            });
+        expect(filterListJumpQuery({ listId: 3, type: 'DOMAIN;evil', category: 'custom' }))
+            .toEqual({ listId: '3' });
+        expect(filterListJumpQuery({ listId: 0 })).toEqual({ listId: '0' });
+        expect(filterListJumpQuery({ listId: '0' })).toEqual({ listId: '0' });
+        expect(filterListJumpQuery({ listId: 0, highlight: 'zero.example' }))
+            .toEqual({ listId: '0', highlight: 'zero.example', q: 'zero.example' });
         expect(filterListJumpQuery({ listId: '4' })).toEqual({ listId: '4' });
         expect(filterListJumpQuery({ listId: 7, highlight: 'rule-1', q: 'rule-1' }))
             .toEqual({ listId: '7', highlight: 'rule-1', q: 'rule-1' });
         expect(filterListJumpQuery({ listId: 'bad' })).toBeNull();
-        expect(filterListJumpQuery({ listId: 0 })).toBeNull();
+        expect(filterListJumpQuery({ listId: -1 })).toBeNull();
+        expect(filterListJumpQuery({ listId: '-1' })).toBeNull();
+        expect(filterListJumpQuery({ listId: '' })).toBeNull();
+        expect(filterListJumpQuery({ listId: '00' })).toBeNull();
+        expect(filterListJumpQuery({ listId: 1.5 })).toBeNull();
         expect(normalizeJumpKind('bogus')).toBeNull();
         expect(normalizeJumpKind('')).toBe('none');
         const base = decisionItem({
@@ -1056,6 +1088,17 @@ describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
             enabled: true,
             kind: 'filterList',
             listQuery: { listId: '7', highlight: 'r', q: 'r' }
+        });
+        const zeroList = {
+            ...base,
+            ruleState: 'active',
+            rule: { ...base.rule, listId: 0 },
+            jump: { kind: 'filterList', listId: 0, ruleId: '||ads.example^', highlight: '||ads.example^' }
+        };
+        expect(decisionJumpAvailability(zeroList)).toMatchObject({
+            enabled: true,
+            kind: 'filterList',
+            listQuery: { listId: '0', highlight: '||ads.example^', q: '||ads.example^' }
         });
         expect(decisionJumpAvailability({ ...base, jump: { kind: 'bogus' } })).toMatchObject({
             enabled: false,
@@ -1075,6 +1118,24 @@ describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
         expect(decisionJumpAvailability(normalizedUnknown.items[0])).toMatchObject({
             enabled: false,
             reasonKey: 'ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.JUMP_REASON_UNKNOWN'
+        });
+        const normalizedZero = normalizeDecisionResponse({
+            context: {},
+            coverage: { sources: [], layers: [] },
+            summary: {},
+            items: [{
+                id: 'device:1:u0', target: 'zero.example', decision: 'blocked',
+                ruleState: 'active',
+                jump: { kind: 'filterList', listId: 0, ruleId: '||zero.example^', highlight: '||zero.example^' }
+            }],
+            page: {}
+        });
+        expect(normalizedZero.items[0].jump).toMatchObject({
+            kind: 'filterList', listId: 0, ruleId: '||zero.example^', highlight: '||zero.example^'
+        });
+        expect(decisionJumpAvailability(normalizedZero.items[0])).toMatchObject({
+            enabled: true,
+            listQuery: { listId: '0', highlight: '||zero.example^', q: '||zero.example^' }
         });
         expect(suggestedCentralRuleAction({ ...base, decision: 'blocked' } as any)).toBe('ALLOW');
         expect(suggestedCentralRuleAction({ ...base, decision: 'allowed' } as any)).toBe('BLOCK');

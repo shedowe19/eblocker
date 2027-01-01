@@ -27,6 +27,8 @@ export interface FilterListJumpInput {
     listId?: number | string | null;
     highlight?: string | null;
     q?: string | null;
+    type?: string | null;
+    category?: string | null;
 }
 
 export interface DecisionJumpState {
@@ -64,17 +66,66 @@ export function readRouteQuery(routerLike: unknown): Record<string, string> {
     return query;
 }
 
+function filterToken(value: unknown, maxLength: number): string {
+    if (typeof value !== 'string') {
+        return '';
+    }
+    const token = value.trim();
+    return /^[A-Z][A-Z0-9_]*$/.test(token) && token.length <= maxLength ? token : '';
+}
+
+export function normalizeFilterType(value: unknown): string {
+    const token = filterToken(value, 16);
+    return token === 'DOMAIN' || token === 'PATTERN' ? token : '';
+}
+
+export function normalizeFilterCategory(value: unknown): string {
+    return filterToken(value, 32);
+}
+
+export function filterCategoryQuery(type: unknown, category: unknown): Record<string, string> | null {
+    const normalizedType = normalizeFilterType(type);
+    const normalizedCategory = normalizeFilterCategory(category);
+    if (!normalizedType || !normalizedCategory) {
+        return null;
+    }
+    return { type: normalizedType, category: normalizedCategory };
+}
+
+export function filterCategoryTranslationKey(type: unknown, category: unknown): string | null {
+    const context = filterCategoryQuery(type, category);
+    if (!context) {
+        return null;
+    }
+    const suffixByContext: Record<string, string> = {
+        'DOMAIN:ADS': 'DOMAIN_ADS',
+        'DOMAIN:TRACKER': 'DOMAIN_TRACKERS',
+        'DOMAIN:MALWARE': 'DOMAIN_MALWARE',
+        'PATTERN:ADS': 'PATTERN_ADS',
+        'PATTERN:TRACKER': 'PATTERN_TRACKERS',
+        'PATTERN:MALWARE': 'PATTERN_MALWARE',
+        'PATTERN:CONTENT': 'PATTERN_CONTENT'
+    };
+    const suffix = suffixByContext[context.type + ':' + context.category];
+    return suffix ? 'ADMINCONSOLE.FILTER_OVERVIEW.FILTER.' + suffix : null;
+}
+
+export function normalizeBlockerListId(value: unknown): string {
+    let raw = '';
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        raw = String(value);
+    } else if (typeof value === 'string') {
+        raw = value.trim();
+    }
+    return /^(0|[1-9][0-9]*)$/.test(raw) ? raw : '';
+}
+
 export function filterListJumpQuery(input?: FilterListJumpInput | null): Record<string, string> | null {
     if (!input) {
         return null;
     }
-    let id = '';
-    if (typeof input.listId === 'number' && Number.isFinite(input.listId)) {
-        id = String(input.listId);
-    } else if (typeof input.listId === 'string') {
-        id = input.listId.trim();
-    }
-    if (!id || !/^[0-9]+$/.test(id) || Number(id) <= 0) {
+    const id = normalizeBlockerListId(input.listId);
+    if (!id) {
         return null;
     }
     const query: Record<string, string> = { listId: id };
@@ -84,6 +135,14 @@ export function filterListJumpQuery(input?: FilterListJumpInput | null): Record<
     if (term) {
         query.highlight = term;
         query.q = q || term;
+    }
+    const type = normalizeFilterType(input.type);
+    const category = normalizeFilterCategory(input.category);
+    if (type) {
+        query.type = type;
+    }
+    if (category) {
+        query.category = category;
     }
     return query;
 }

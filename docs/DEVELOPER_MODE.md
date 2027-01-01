@@ -848,10 +848,21 @@ full-recording `partiallyBlocked` counter are untouched.
   never mixed. PR2 rendered the list read-only.
 * **UI (PR3, navigation and scope-confirmed handoff):** decision rows map the
   server `jump` descriptor to fixed UI routes: `filterList` →
-  `filteroverview?listId=…&highlight=…&q=…` (deep link highlights/scrolls the
-  matching category row; opening `filterdetails` prefills search, highlights
-  the list by id, shows matching content entries or an honest
-  no-content-match/missing-list notice); `centralRule` → device Rules tab
+  `filteroverview?listId=…&highlight=…&q=…` where `listId` is the
+  non-negative `/api/blockers/` Blocker API id (pseudo ids start at 0, so
+  `listId=0` is valid). The deep link resolves the list by id:
+  lists matching a static overview category row (domain ADS/TRACKER/MALWARE,
+  pattern ADS/TRACKER/MALWARE/CONTENT) highlight/scroll that row and open
+  `filterdetails` with type/category plus search/list prefill; lists without
+  a static overview row (e.g. `DOMAIN`/`CUSTOM`, `DOMAIN`/`PARENTAL_CONTROL`)
+  show a matched notice and open `filterdetails` directly with a synthesized
+  category entry and `type`/`category`/`listId`/`q`/`highlight` query. On a
+  direct or hash-refreshed `filterdetails` URL without the in-memory `entry`
+  param, the page rebuilds the type/category context from the query, loads
+  `GET /api/blockers/?type=…&category=…`, finds/highlights the list by id,
+  prefills search and shows matching content entries or an honest
+  no-content-match/missing-list/load-error notice; targets/search terms are
+  echoed as provided. `centralRule` → device Rules tab
   with highlight; `httpsException` → HTTPS exceptions page with `host`;
   `deviceAnalysis` → Doctor device-analysis tool view for the device (or run
   view for `runId` descriptors after verifying run availability), with

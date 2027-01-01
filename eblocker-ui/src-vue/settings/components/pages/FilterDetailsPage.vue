@@ -5,7 +5,15 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { settingsContextKey } from '../../context';
-import { readRouteQuery } from '../../services/ruleJump';
+import {
+    filterCategoryQuery,
+    filterCategoryTranslationKey,
+    filterListJumpQuery,
+    normalizeBlockerListId,
+    normalizeFilterCategory,
+    normalizeFilterType,
+    readRouteQuery
+} from '../../services/ruleJump';
 import { formatLocaleDate } from '../../services/utils';
 import type { BlockerData, DeviceData } from '../../types';
 
@@ -23,6 +31,7 @@ const elementHidingLoading = ref(false);
 const elementHidingError = ref(false);
 const isContentCategory = computed(() => blocker.category === 'CONTENT');
 let listUpdateInterval: ReturnType<typeof setInterval> | undefined;
+let synthesizedNameFallback = false;
 
 interface DetailsDeepLink {
     active: boolean;
@@ -132,7 +141,7 @@ const deepLinkContentMatches = computed<string[]>(() => {
 });
 
 function scrollToDeepLinkList(): void {
-    if (typeof document === 'undefined' || !deepLink.listId) {
+    if (typeof document === 'undefined' || deepLink.listId === '') {
         return;
     }
     const rows = Array.from(document.querySelectorAll('[data-filter-list-id]'));
@@ -207,8 +216,24 @@ function editElementHidingRules(): void {
 
 function goBack(): void {
     const param = ctx.router.current.value.params.param as Record<string, any> | undefined;
-    ctx.router.goToState('filteroverview', param && typeof param.getTableData === 'function'
-        ? { getTableData: param.getTableData } : undefined);
+    if (param && typeof param.getTableData === 'function') {
+        ctx.router.goToState('filteroverview', { getTableData: param.getTableData });
+        return;
+    }
+    if (deepLink.active) {
+        const jumpQuery = filterListJumpQuery({
+            listId: deepLink.listId,
+            q: deepLink.q,
+            highlight: deepLink.highlight,
+            type: blocker.type,
+            category: blocker.category
+        });
+        if (jumpQuery) {
+            ctx.router.goToState('filteroverview', { query: jumpQuery });
+            return;
+        }
+    }
+    ctx.router.goToState('filteroverview', undefined);
 }
 
 function goToDevice(device: DeviceData): void {
@@ -246,6 +271,13 @@ function updateDisplayData(entry: Record<string, any>, reload: boolean): void {
         data.forEach((entry) => {
             entrySearchText(entry);
         });
+        if (synthesizedNameFallback && deepLink.active) {
+            const referenced = data.find((entry) => String(entry.id ?? '') === deepLink.listId);
+            if (referenced && referenced.localizedName) {
+                blocker.name = referenced.localizedName;
+                synthesizedNameFallback = false;
+            }
+        }
         lists.value = data;
         filteredTableData.value = data;
         status.imagePath = '/img/icons/eblocker-blocked-24px-2.svg';
@@ -372,8 +404,10 @@ function isUpdating(entry: BlockerData): boolean {
 
 onMounted(() => {
     const query = readRouteQuery(ctx.router);
-    const listId = (query.listId || '').trim();
-    if (listId) {
+    const listId = normalizeBlockerListId(query.listId);
+    const queryType = normalizeFilterType(query.type);
+    const queryCategory = normalizeFilterCategory(query.category);
+    if (listId !== '') {
         deepLink.active = true;
         deepLink.listId = listId;
         deepLink.q = (query.q || '').trim();
@@ -382,11 +416,46 @@ onMounted(() => {
         searchTerm.value = deepLink.q || deepLink.highlight || '';
     }
     const param = ctx.router.current.value.params.param as Record<string, any> | undefined;
-    if (!param || !param.entry || typeof param.entry !== 'object') {
+    const paramEntry = param && param.entry && typeof param.entry === 'object'
+        ? param.entry as Record<string, any>
+        : null;
+    let entry: Record<string, any> | null = null;
+    if (paramEntry) {
+        entry = { ...paramEntry };
+        if (!entry.type && queryType) {
+            entry.type = queryType;
+        }
+        if (!entry.category && queryCategory) {
+            entry.category = queryCategory;
+        }
+    } else {
+        const context = filterCategoryQuery(queryType, queryCategory);
+        if (context) {
+            const nameKey = filterCategoryTranslationKey(context.type, context.category);
+            synthesizedNameFallback = !nameKey;
+            entry = {
+                type: context.type,
+                category: context.category,
+                name: nameKey || i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.NAME_FALLBACK', { id: listId })
+            };
+        }
+    }
+    if (!entry) {
+        if (deepLink.active) {
+            const jumpQuery = filterListJumpQuery({
+                listId: deepLink.listId,
+                q: deepLink.q,
+                highlight: deepLink.highlight
+            });
+            if (jumpQuery) {
+                ctx.router.goToState('filteroverview', { query: jumpQuery });
+                return;
+            }
+        }
         goBack();
         return;
     }
-    updateDisplayData(param.entry, true);
+    updateDisplayData(entry, true);
     listUpdateInterval = setInterval(updateBlockerStatuses, 5000);
 });
 

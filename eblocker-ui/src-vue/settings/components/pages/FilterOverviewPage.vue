@@ -6,7 +6,15 @@
 import { computed, inject, nextTick, onMounted, reactive, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import { BLOCKER_CATEGORY, BLOCKER_TYPE } from '../../services/filters';
-import { filterListJumpQuery, readRouteQuery } from '../../services/ruleJump';
+import {
+    filterCategoryQuery,
+    filterCategoryTranslationKey,
+    filterListJumpQuery,
+    normalizeBlockerListId,
+    normalizeFilterCategory,
+    normalizeFilterType,
+    readRouteQuery
+} from '../../services/ruleJump';
 import type { BlockerData, DeviceData } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
 
@@ -88,6 +96,19 @@ function isDeepLinkRow(row: Record<string, any>): boolean {
         && row.type === deepLink.row.type && row.category === deepLink.row.category;
 }
 
+function activeDeepLinkQuery(list: BlockerData | null | undefined): Record<string, string> | null {
+    if (!deepLink.active || !list) {
+        return null;
+    }
+    return filterListJumpQuery({
+        listId: deepLink.listId,
+        highlight: deepLink.highlight || deepLink.term,
+        q: deepLink.q || deepLink.term,
+        type: list.type,
+        category: list.category
+    });
+}
+
 function deepLinkQueryForRow(row: Record<string, any> | null | undefined): Record<string, string> | null {
     if (!deepLink.active || !row || !deepLink.row) {
         return null;
@@ -95,11 +116,15 @@ function deepLinkQueryForRow(row: Record<string, any> | null | undefined): Recor
     if (row.type !== deepLink.row.type || row.category !== deepLink.row.category) {
         return null;
     }
-    return filterListJumpQuery({
-        listId: deepLink.listId,
-        highlight: deepLink.highlight || deepLink.term,
-        q: deepLink.q || deepLink.term
-    });
+    return activeDeepLinkQuery(deepLink.matched);
+}
+
+function synthesizedEntryForList(list: BlockerData): Record<string, any> {
+    return {
+        type: normalizeFilterType(list.type),
+        category: normalizeFilterCategory(list.category),
+        name: filterCategoryTranslationKey(list.type, list.category) || blockerDisplayName(list)
+    };
 }
 
 function scrollToDeepLinkRow(row: Record<string, any>): void {
@@ -114,8 +139,8 @@ function scrollToDeepLinkRow(row: Record<string, any>): void {
 
 async function resolveDeepLink(): Promise<void> {
     const query = readRouteQuery(ctx.router);
-    const listId = (query.listId || '').trim();
-    if (!listId) {
+    const listId = normalizeBlockerListId(query.listId);
+    if (listId === '') {
         return;
     }
     deepLink.active = true;
@@ -136,17 +161,19 @@ async function resolveDeepLink(): Promise<void> {
             deepLink.missing = true;
             return;
         }
-        const row = [...domainTableData.value, ...patternTableData.value]
-            .find((entry) => String(entry.type) === String(list.type)
-                && String(entry.category) === String(list.category));
-        if (!row) {
+        if (!filterCategoryQuery(list.type, list.category)) {
             deepLink.missing = true;
             return;
         }
+        const row = [...domainTableData.value, ...patternTableData.value]
+            .find((entry) => String(entry.type) === String(list.type)
+                && String(entry.category) === String(list.category)) || null;
         deepLink.matched = list;
         deepLink.row = row;
-        await nextTick();
-        scrollToDeepLinkRow(row);
+        if (row) {
+            await nextTick();
+            scrollToDeepLinkRow(row);
+        }
     } catch (error) {
         deepLink.error = true;
     } finally {
@@ -155,9 +182,21 @@ async function resolveDeepLink(): Promise<void> {
 }
 
 function openDeepLinkDetails(): void {
+    if (!deepLink.active || !deepLink.matched) {
+        return;
+    }
     if (deepLink.row) {
         openBlocker(deepLink.row);
+        return;
     }
+    const query = activeDeepLinkQuery(deepLink.matched);
+    if (!query) {
+        return;
+    }
+    ctx.router.goToState('filterdetails', {
+        entry: synthesizedEntryForList(deepLink.matched),
+        query
+    });
 }
 
 function getDnsStatistics(): void {
@@ -398,7 +437,7 @@ function openBlocker(row: Record<string, any>): void {
         entry: row,
         getTableData: () => row.type === BLOCKER_TYPE.PATTERN ? patternTableData.value : domainTableData.value
     };
-    const query = deepLinkQueryForRow(row);
+    const query = deepLinkQueryForRow(row) || filterCategoryQuery(row.type, row.category);
     if (query) {
         params.query = query;
     }
@@ -432,7 +471,7 @@ onMounted(async () => {
         <section
             v-if="deepLink.active"
             class="settings-filter-deeplink"
-            :data-filter-deeplink="deepLink.loading ? 'loading' : (deepLink.error ? 'error' : (deepLink.missing ? 'missing' : 'matched'))"
+            :data-filter-deeplink="deepLink.loading ? 'loading' : (deepLink.error ? 'error' : (deepLink.missing ? 'missing' : (deepLink.matched && !deepLink.row ? 'direct' : 'matched')))"
             aria-labelledby="filter-overview-deeplink-title"
         >
             <h4 id="filter-overview-deeplink-title">{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.TITLE') }}</h4>
@@ -453,12 +492,16 @@ onMounted(async () => {
                 <p v-if="deepLink.term" class="settings-muted" data-filter-deeplink-term>
                     {{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.SEARCH_HINT', { term: deepLink.term }) }}
                 </p>
+                <p v-if="!deepLink.row" class="settings-muted" data-filter-deeplink-direct>
+                    {{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.DIRECT_HINT') }}
+                </p>
                 <button
                     type="button"
                     class="eb-button eb-button-primary settings-filter-deeplink-open"
                     data-filter-deeplink-open
+                    :data-filter-deeplink-mode="deepLink.row ? 'overview' : 'direct'"
                     @click="openDeepLinkDetails"
-                >{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.OPEN_DETAILS') }}</button>
+                >{{ i18n.t(deepLink.row ? 'ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.OPEN_DETAILS' : 'ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.OPEN_LIST') }}</button>
             </template>
         </section>
         <template v-if="visibleDomainRows.length > 0">

@@ -11,6 +11,25 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Personal firewall decision filter-list jump: custom/other list deep links (#97, VM106 QA follow-up):**
+  `filterList` decision jumps resolve the non-negative `/api/blockers/`
+  Blocker API list id (including id `0` for the first built-in blocker; ids
+  are parsed/serialized as non-negative integers, rejecting negative,
+  non-numeric and malformed values while treating empty/missing as absent)
+  and, for lists without a static overview row (e.g. `DOMAIN`/`CUSTOM`,
+  `DOMAIN`/`PARENTAL_CONTROL`), show a matched notice with an "Open list"
+  action instead of a false missing notice and open `filterdetails` directly
+  with a synthesized type/category/localized-name entry and
+  `type`/`category`/`listId`/`q`/`highlight` query. `FilterDetailsPage` is
+  self-sufficient when opened from a direct or hash-refreshed deep link
+  without the in-memory `entry` param: it rebuilds the type/category context
+  from the query, loads `GET /api/blockers/?type=…&category=…`, finds and
+  highlights the list by id, prefills search, shows content matches and keeps
+  honest missing-list/load-error notices; static category jumps still
+  highlight the overview row and open details with prefilled search. Targets
+  and search terms are echoed as provided without leading-dot rewriting; new
+  DE/EN strings live under `ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.*`. No
+  backend/Java or configuration changes (reference stays 457).
 - **PF decisions: resolve filter-list jump ids to Blocker API ids and normalize leading-dot targets (#97, VM106 QA findings 1–2):**
   `DecisionQueryService` now resolves `jump.listId` for `filterList` jumps to
   the Blocker API id exposed by `/api/blockers/`, computed at read time via
