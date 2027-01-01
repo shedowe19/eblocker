@@ -11,6 +11,23 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **QUIC event decision accuracy fix (#99, F-Q1, VM106 live QA):**
+  `eblocker-quic-proxy` no longer labels every ICAP REQMOD prepared/modified
+  response as `blocked`. A normal allowed HTTP/3 GET fulfilled by
+  `UpstreamTlsForwarderProcessor` (ICAP prepared 200 origin response in
+  default config `tls.forwarder.enabled=true`) now emits `QUIC` decision
+  `allowed`, while genuine eBlocker block/redirect/no-content substitutes
+  (307 to `about:blank`, 303 block/redirect without Content-Type, 204
+  no-content with `Access-Control-Allow-Origin: *`, empty blocked
+  iframe/stylesheet substitutes, and the eBlocker one-pixel block SVG) still
+  emit `blocked`; ICAP 204 streaming fallback stays `allowed` and ICAP/upstream
+  failures stay `error`. Classification is instrumentation-only (client
+  response bytes/headers/status unchanged), inspects status/headers/body only
+  in memory and never copies paths/headers/body/certs into events or logs;
+  allowlist unchanged, no new config keys (reference stays 455), no Java/UI
+  changes. Tests: classifier unit table plus fake-ICAP e2e prepared-200 allow
+  vs prepared-200 block vs 204 stream with exactly one QUIC event per request
+  and no content leaks; Go suite + `-race` clean.
 - **Device analysis UI source labels (VM106 QA F-UI1, #99):** map the P4.2
   event-sink sources `tls-forwarder` and `quic-proxy` to localized source
   labels (`TLS_FORWARDER`: "TLS forwarder"/"TLS-Forwarder",

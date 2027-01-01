@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -247,6 +248,132 @@ func TestQuicProxyEventSinkE2EAllowsAndEmitsQuicAndTlsMetadataOnly(t *testing.T)
 			if strings.Contains(env.raw, forbidden) {
 				t.Fatalf("event envelope leaked %q: %s", forbidden, env.raw)
 			}
+		}
+	}
+}
+
+func TestQuicProxyEventSinkE2EPreparedAllowBlockAndStreamDecisions(t *testing.T) {
+	ca := newTestCA(t, time.Now().Add(90*24*time.Hour), "E2E sink decisions CA")
+	sinkSrv := startQFakeEventSink(t)
+	statePath := filepath.Join(t.TempDir(), "active.json")
+	writeQGateFile(t, statePath, []string{"device-1"}, time.Now())
+	sink := newDeviceEventSink("quic-proxy", sinkSrv.path, statePath)
+	t.Cleanup(sink.Close)
+
+	var upstreamHits atomic.Int32
+	upstreamHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ORIGIN OK"))
+	})
+	_, upstreamAddr := startUpstreamHTTP2(t, ca, upstreamHandler)
+
+	blockBody := []byte(`<svg id="qa" xmlns="http://www.w3.org/2000/svg" width="1px" height="1px" onload="redirect();" visibility="hidden"><script>function redirect() { document.location = 'http://eblocker/redirect/prepare?url=https%3A%2F%2Fwww.example.test%2F'; }</script></svg>`)
+	allowHead := "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 9\r\n\r\n"
+	allowReply := makeICAPResResponse(allowHead, []byte("ORIGIN OK"))
+	blockHead := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: image/svg+xml\r\nContent-Length: %d\r\n\r\n", len(blockBody))
+	blockReply := makeICAPResResponse(blockHead, blockBody)
+	icap := newFakeICAP(t, func(c capturedICAP) []byte {
+		switch {
+		case strings.Contains(c.RequestTarget, "/qa-path-allow"):
+			return allowReply
+		case strings.Contains(c.RequestTarget, "/qa-path-block"):
+			return blockReply
+		default:
+			return icap204Response()
+		}
+	})
+	_, proxyAddr := startProxy(t, ca, icap.addr, upstreamAddr, func(cfg *Config) {
+		cfg.deviceEvents = sink
+	})
+	client := newH3Client(t, ca, proxyAddr)
+
+	get := func(path string, headers map[string]string) (*http.Response, []byte) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, "https://www.example.test"+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		return resp, readAllResponse(t, resp)
+	}
+
+	// 1. Normal allowed GET fulfilled as ICAP prepared 200 origin response.
+	resp, body := get("/qa-path-allow?token=allow-secret", map[string]string{
+		"Cookie":        "sid=allow-cookie-secret",
+		"Authorization": "Bearer allow-bearer-secret",
+	})
+	if resp.StatusCode != http.StatusOK || string(body) != "ORIGIN OK" {
+		t.Fatalf("prepared allow response: status=%d body=%q", resp.StatusCode, string(body))
+	}
+	if upstreamHits.Load() != 0 {
+		t.Fatalf("prepared allow response must not contact upstream, hits=%d", upstreamHits.Load())
+	}
+
+	// 2. Filter block returned as ICAP prepared 200 eBlocker block SVG.
+	resp, body = get("/qa-path-block?token=block-secret", map[string]string{
+		"Cookie": "sid=block-cookie-secret",
+	})
+	if resp.StatusCode != http.StatusOK || string(body) != string(blockBody) {
+		t.Fatalf("prepared block response: status=%d body=%q", resp.StatusCode, string(body))
+	}
+	if upstreamHits.Load() != 0 {
+		t.Fatalf("prepared block response must not contact upstream, hits=%d", upstreamHits.Load())
+	}
+
+	// 3. Streaming fallback (ICAP 204) forwarded upstream.
+	resp, body = get("/qa-path-stream", nil)
+	if resp.StatusCode != http.StatusOK || string(body) != "ORIGIN OK" {
+		t.Fatalf("stream fallback response: status=%d body=%q", resp.StatusCode, string(body))
+	}
+	if upstreamHits.Load() != 1 {
+		t.Fatalf("stream fallback upstream hits=%d, want 1", upstreamHits.Load())
+	}
+
+	envelopes := collectQEvents(t, sinkSrv, 5*time.Second, func(envs []qReceivedEnvelope) bool {
+		quicCount := 0
+		for _, ev := range allEventPayloads(envs) {
+			if ev.Stage == "QUIC" {
+				quicCount++
+			}
+		}
+		return quicCount >= 3
+	})
+	envelopes = append(envelopes, drainQEventsFor(t, sinkSrv, 250*time.Millisecond)...)
+	var decisions []string
+	quicCount := 0
+	for _, env := range envelopes {
+		if env.env.Source != "quic-proxy" || env.env.ClientIP != "127.0.0.1" {
+			t.Fatalf("unexpected envelope source/clientIp: %s", env.raw)
+		}
+		for _, ev := range env.env.Events {
+			if ev.Stage == "QUIC" {
+				quicCount++
+				decisions = append(decisions, ev.Decision)
+				if ev.Domain != "www.example.test" || ev.Port != 443 || ev.Transport != "quic" || ev.LatencyMs == nil {
+					t.Fatalf("unexpected QUIC event: %+v", ev)
+				}
+			}
+		}
+		for _, forbidden := range []string{"qa-path", "secret", "token", "Cookie", "Authorization", "ORIGIN OK", "redirect/prepare", "<svg"} {
+			if strings.Contains(env.raw, forbidden) {
+				t.Fatalf("event envelope leaked %q: %s", forbidden, env.raw)
+			}
+		}
+	}
+	if quicCount != 3 {
+		t.Fatalf("expected exactly 3 QUIC events (one per request), got %d (%v)", quicCount, decisions)
+	}
+	want := []string{"allowed", "blocked", "allowed"}
+	for i := range want {
+		if decisions[i] != want[i] {
+			t.Fatalf("QUIC decisions = %v, want %v", decisions, want)
 		}
 	}
 }

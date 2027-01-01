@@ -1057,8 +1057,11 @@ removed.
   `PLAYBACK_MARKER`/`EXCEPTION` events. P4.2 local Unix-socket sinks in
   `eblocker-tls-forwarder` (`TLS_HANDSHAKE`: ok/failed/timeout/blocked,
   device attributed via the scrubbed local `X-eBlocker-Device-Id` header)
-  and `eblocker-quic-proxy` (`QUIC`: allowed/blocked/error/unsupported and
-  inner `TLS_HANDSHAKE`: ok/failed/blocked, exactly one event per handshake;
+  and `eblocker-quic-proxy` (`QUIC`: allowed/blocked/error/unsupported —
+  prepared ICAP origin responses from the TLS forwarder and ICAP 204 fallback
+  are `allowed`, eBlocker block/redirect/no-content substitutes are
+  `blocked` — and inner `TLS_HANDSHAKE`: ok/failed/blocked, exactly one event
+  per handshake;
   client IP is resolved to the device at ingest and never stored) deliver
   metadata-only events (`source` `tls-forwarder`/`quic-proxy`).
   Availability: `measured` with events, `no_data` while the corresponding

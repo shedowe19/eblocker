@@ -979,7 +979,14 @@ metadata-only `TLS_HANDSHAKE` / `QUIC` events to `icapserver` for active
   `failed` when the connection closes before completion, `blocked`/`failed`
   for invalid SNI/legacy ECH/certificate rejection; exactly one event per
   handshake — ClientHello rejections are deduplicated from the connection
-  close path); client attribution uses
+  close path). ICAP REQMOD prepared/modified responses are classified by
+  real outcome (instrumentation only): origin 200 responses delivered by the
+  TLS forwarder are `allowed` (as is ICAP 204 fallback), while eBlocker
+  block/redirect/no-content substitutes (`307 about:blank`, `303` redirect
+  without Content-Type, `204` no-content with `Access-Control-Allow-Origin:
+  *`, empty blocked HTML/CSS substitutes, eBlocker one-pixel block SVG) are
+  `blocked`; classification inspects response metadata only in memory and
+  never copies content into events/logs; client attribution uses
   the client IP only inside the local envelope, is resolved to the device id
   at ingest and is never stored, logged, audited or put into Redis. No URL
   paths/queries, headers, cookies, bodies, payloads, keys/certificates or

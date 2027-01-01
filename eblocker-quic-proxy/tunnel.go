@@ -89,7 +89,7 @@ func (p *Proxy) serveConnect(w http.ResponseWriter, r *http.Request, sni string)
 		return
 	}
 	if prepared != nil {
-		p.emitQuic(clientIP, sni, "blocked", latencySince(started))
+		p.emitQuic(clientIP, sni, classifyPreparedResponseDecision(prepared), latencySince(started))
 		p.writePreparedOrAbort(w, http.MethodConnect, authorityHost, prepared)
 		return
 	}
