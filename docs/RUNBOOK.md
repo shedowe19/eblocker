@@ -1039,9 +1039,14 @@ separately.
   `tor.telnet.control.port` (9051) and `tor.control.cookie.path` (32-byte
   cookie read fresh on reconnect; never logged). It speaks control-spec
   framing (`250-`/`250+`/`250 `, data replies ending in `.`, asynchronous
-  `650` events), serialises requests, enforces socket timeouts, reconnects
-  once with the rotated cookie and keeps a persistent
-  `SETEVENTS STATUS_CLIENT NOTICE WARN ERR` connection. Check manually:
+  `650` events), parses real v3 `ns/id` router-status lines (IPv4 token
+  after digest/date/time, validated) and `circuit-status` key=value tokens,
+  reads lines through a bounded byte reader (over-long lines rejected while
+  reading), serialises requests, enforces socket timeouts, reconnects once
+  with the rotated cookie and keeps a persistent
+  `SETEVENTS STATUS_CLIENT NOTICE WARN ERR` connection; probe runs cap
+  connect/read/retry timeouts to the remaining non-extendable run deadline.
+  Check manually:
   `nc -U` is not used; inspect the read model `control` block and
   `journalctl -u icapserver` for `control_unavailable`/`auth_failed`/`timeout`
   (no cookie values are logged). The existing `TorController` new-identity/
@@ -1076,11 +1081,18 @@ separately.
   a finally guard (`RESETCONF`/`SETCONF DisableNetwork=<previous>`, verified
   by `GETCONF` with one retry; on cancel/end/expire/timeout/exception too).
   It never changes torrc, Redis exit countries or device routing. Saved
-  settings stay untouched; a crash during the check leaves a 120 s Redis
-  guard `tor:status:abort-guard` that `TorDisturbanceMonitor.init` uses to
-  restore the previous `DisableNetwork` on startup (check
-  `redis-cli exists tor:status:abort-guard`; after a normal verified restore
-  it is deleted). Single concurrency slot only (second start → 409
+  settings stay untouched; restore is attempted after every SETCONF attempt
+  (including OK-then-verification-failure or lost reply) and only reported
+  restored/verified after `GETCONF` confirms. A crash or failed restore
+  leaves the Redis guard `tor:status:abort-guard` (TTL 24 h, refreshed while
+  retrying) that a periodic bounded-backoff recovery loop
+  (`TorAbortGuardRecovery`) retries on startup and while running, stopping
+  on shutdown/Developer Mode deactivation (check
+  `redis-cli exists tor:status:abort-guard`; recovered restores emit a
+  content-free AUDIT line `event=tor_abort_guard_recovered`; after a normal
+  verified restore the key is deleted). Strict abort interrupts Tor globally
+  and reports `strictAbort.interruptScope:"global"`/note
+  `strict_abort_interrupts_tor_globally`. Single concurrency slot only (second start → 409
   `conflictActiveTorProbe`, reason `torProbe`); Developer Mode only.
   Because per-device fail-closed routing enforcement is deferred (no Tor
   routing changes in P3), the result honestly reports

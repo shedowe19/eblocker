@@ -29,7 +29,7 @@ class TorPathProbeServiceTest {
 
     @Test
     void classifiesOverTorDirectBlockedUnsupportedAndFailedRows() {
-        TorPathProbeService.DnsProbe dns = (name, type) -> {
+        TorPathProbeService.DnsProbe dns = (name, type, timeout) -> {
             if ("ipv4.eblocker.org".equals(name) && "A".equals(type)) {
                 return "ipv4.eblocker.org. 60 IN A 192.0.2.10\n";
             }
@@ -74,7 +74,7 @@ class TorPathProbeServiceTest {
 
     @Test
     void reportsIpv6UnsupportedWhenUnavailableAndDnsFailures() {
-        TorPathProbeService service = service((name, type) -> "error: unreachable",
+        TorPathProbeService service = service((name, type, timeout) -> "error: unreachable",
                 (target, port, family, timeout) -> new TorPathProbeService.TcpProbeResult(false, "unsupported", "no_address"),
                 false);
         List<TorProbeRow> rows = service.probeFamilies("path", false, control());
@@ -90,7 +90,7 @@ class TorPathProbeServiceTest {
 
     @Test
     void strictAbortTreatsAnyTorDnsAnswerAsUnexpectedDirectAnswerAndErrorsAsBlocked() {
-        TorPathProbeService.DnsProbe answering = (name, type) -> "2001:db8::1 60 IN AAAA 2001:db8::1\n";
+        TorPathProbeService.DnsProbe answering = (name, type, timeout) -> "2001:db8::1 60 IN AAAA 2001:db8::1\n";
         TorPathProbeService service = service(answering,
                 (target, port, family, timeout) -> new TorPathProbeService.TcpProbeResult(true, "direct", null),
                 true);
@@ -101,7 +101,7 @@ class TorPathProbeServiceTest {
         assertTrue(ipv6Tor.directAnswer);
         assertEquals("unexpected_answer", ipv6Tor.reason);
 
-        TorPathProbeService blocked = service((name, type) -> "error: timeout",
+        TorPathProbeService blocked = service((name, type, timeout) -> "error: timeout",
                 (target, port, family, timeout) -> new TorPathProbeService.TcpProbeResult(false, "blocked", "timeout"),
                 true);
         List<TorProbeRow> blockedRows = blocked.probeFamilies("strict_abort", true, control());
@@ -115,13 +115,30 @@ class TorPathProbeServiceTest {
         AtomicBoolean aborted = new AtomicBoolean(false);
         ProbeControl control = new ProbeControl(CLOCK, CLOCK.millis() + 30_000);
         control.requestAbort("cancel");
-        TorPathProbeService service = service((name, type) -> "1.0.0.0 60 IN A 192.0.2.1\n",
+        TorPathProbeService service = service((name, type, timeout) -> "1.0.0.0 60 IN A 192.0.2.1\n",
                 (target, port, family, timeout) -> new TorPathProbeService.TcpProbeResult(true, "direct", null),
                 true);
         List<TorProbeRow> rows = service.probeFamilies("path", false, control);
         assertEquals(1, rows.size());
         assertEquals("failed", rows.get(0).outcome);
         assertEquals("aborted", rows.get(0).reason);
+    }
+
+    @Test
+    void passesRemainingProbeBudgetToDnsAndTcpProbes() {
+        int[] dnsTimeout = new int[1];
+        int[] tcpTimeout = new int[1];
+        TorPathProbeService service = new TorPathProbeService((name, type, timeout) -> {
+            dnsTimeout[0] = timeout;
+            return "error: timeout";
+        }, (target, port, family, timeout) -> {
+            tcpTimeout[0] = timeout;
+            return new TorPathProbeService.TcpProbeResult(false, "blocked", "timeout");
+        }, () -> true, 2000, CLOCK, "ipv4.eblocker.org", "ipv6.eblocker.org");
+        ProbeControl control = new ProbeControl(CLOCK, CLOCK.millis() + 300);
+        service.probeFamilies("path", false, control);
+        assertTrue(dnsTimeout[0] >= 50 && dnsTimeout[0] <= 300, "dns timeout=" + dnsTimeout[0]);
+        assertTrue(tcpTimeout[0] >= 50 && tcpTimeout[0] <= 300, "tcp timeout=" + tcpTimeout[0]);
     }
 
     @Test

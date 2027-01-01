@@ -76,6 +76,24 @@ class TorAbortGuardStoreTest {
     }
 
     @Test
+    void refreshTtlExtendsPendingGuardAndRejectsOtherRun() {
+        assertTrue(store.begin("run-ttl", "device-1", new TorControlClient.ConfResult(true, false, null)));
+        try (Jedis jedis = pool.getResource()) {
+            jedis.expire(TorAbortGuardStore.KEY, 4);
+            assertTrue(jedis.ttl(TorAbortGuardStore.KEY) <= 4);
+        }
+        assertFalse(store.refreshTtl("other-run"));
+        try (Jedis jedis = pool.getResource()) {
+            assertTrue(jedis.ttl(TorAbortGuardStore.KEY) <= 4);
+        }
+        assertTrue(store.refreshTtl("run-ttl"));
+        try (Jedis jedis = pool.getResource()) {
+            long ttl = jedis.ttl(TorAbortGuardStore.KEY);
+            assertTrue(ttl > 4 && ttl <= TorAbortGuardStore.TTL_SECONDS, "ttl=" + ttl);
+        }
+    }
+
+    @Test
     void recoversPreviousZeroValueAndClearOnlyDeletesMatchingRun() {
         assertTrue(store.begin("run-2", "device-1", new TorControlClient.ConfResult(true, true, "0")));
         store.clear("other-run");

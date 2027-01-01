@@ -6,10 +6,10 @@ import com.google.inject.name.Named;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.io.OutputStreamWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -70,6 +70,8 @@ public class TorControlClient {
     private static final int DEFAULT_MAX_LINE_LENGTH = 64 * 1024;
     private static final int MAX_COMMAND_LENGTH = 2048;
     private static final int MAX_EVENT_LINES = 64;
+    private static final int MAX_DATA_BLOCK_BYTES = 4 * 1024 * 1024;
+    private static final ThreadLocal<Long> DEADLINE_NANOS = new ThreadLocal<>();
     private static final long DEFAULT_RECONNECT_DELAY_MILLIS = 1000L;
     private static final long MAX_RECONNECT_DELAY_MILLIS = 5000L;
 
@@ -146,30 +148,94 @@ public class TorControlClient {
      * is sent synchronised and a transport failure is retried once after
      * reconnecting. A server error reply (5xx) is returned as-is.
      */
-    public TorControlReply execute(String command) {
-        validateCommand(command);
-        synchronized (requestLock) {
-            TorControlReply reply = tryExecuteLocked(command);
-            if (reply.getCode() != TorControlReply.TRANSPORT_FAILURE) {
-                return reply;
+    /**
+     * Runs an action with a hard monotonic control-command deadline. Nested
+     * {@link #execute(String)} calls on this thread cap connect/read timeouts
+     * and retries to the remaining budget (non-extendable total).
+     */
+    public static <T> T withDeadlineNanos(long deadlineNanos, java.util.function.Supplier<T> action) {
+        Long previous = DEADLINE_NANOS.get();
+        DEADLINE_NANOS.set(deadlineNanos);
+        try {
+            return action.get();
+        } finally {
+            if (previous == null) {
+                DEADLINE_NANOS.remove();
+            } else {
+                DEADLINE_NANOS.set(previous);
             }
-            closeRequestConnectionLocked();
-            return tryExecuteLocked(command);
         }
     }
 
-    private TorControlReply tryExecuteLocked(String command) {
+    /**
+     * Runs an action without the probe deadline (used for the bounded
+     * strict-abort restore guard, which must still run after a probe timeout).
+     */
+    public static void runWithoutDeadline(Runnable action) {
+        Long previous = DEADLINE_NANOS.get();
+        DEADLINE_NANOS.remove();
+        try {
+            action.run();
+        } finally {
+            if (previous != null) {
+                DEADLINE_NANOS.set(previous);
+            }
+        }
+    }
+
+    private static long remainingDeadlineMillis() {
+        Long deadline = DEADLINE_NANOS.get();
+        if (deadline == null) {
+            return -1L;
+        }
+        long remainingNanos = deadline - System.nanoTime();
+        return remainingNanos <= 0 ? 0L : Math.max(1L, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remainingNanos));
+    }
+
+    public TorControlReply execute(String command) {
+        validateCommand(command);
+        synchronized (requestLock) {
+            long remaining = remainingDeadlineMillis();
+            if (remaining == 0L) {
+                Instant now = clock.instant();
+                lastError = ERROR_TIMEOUT;
+                lastErrorAt = now;
+                recordReconnectFailure(ERROR_TIMEOUT, now);
+                return TorControlReply.failure(ERROR_TIMEOUT);
+            }
+            TorControlReply reply = remaining > 0L
+                    ? tryExecuteLocked(command, remaining)
+                    : tryExecuteLocked(command, null);
+            if (reply.getCode() != TorControlReply.TRANSPORT_FAILURE) {
+                return reply;
+            }
+            long retryRemaining = remainingDeadlineMillis();
+            if (retryRemaining == 0L) {
+                return TorControlReply.failure(ERROR_TIMEOUT);
+            }
+            closeRequestConnectionLocked();
+            return retryRemaining > 0L
+                    ? tryExecuteLocked(command, retryRemaining)
+                    : tryExecuteLocked(command, null);
+        }
+    }
+
+    private TorControlReply tryExecuteLocked(String command, Long budgetMillis) {
         Instant now = clock.instant();
         lastAttemptAt = now;
         try {
             if (requestConnection == null || !requestConnection.isUsable()) {
                 closeRequestConnectionLocked();
-                requestConnection = openAuthenticatedConnection();
+                requestConnection = openAuthenticatedConnection(budgetMillis);
                 requestConnected = true;
                 lastConnectedAt = now;
                 lastError = null;
             }
-            TorControlReply reply = requestConnection.request(command);
+            int readTimeout = readTimeoutMillis;
+            if (budgetMillis != null) {
+                readTimeout = (int) Math.max(1L, Math.min((long) readTimeoutMillis, budgetMillis));
+            }
+            TorControlReply reply = requestConnection.request(command, readTimeout);
             requestConnected = true;
             lastError = null;
             return reply;
@@ -184,13 +250,18 @@ public class TorControlClient {
         }
     }
 
-    private Connection openAuthenticatedConnection() throws IOException {
+    private Connection openAuthenticatedConnection(Long budgetMillis) throws IOException {
+        int connectBudget = connectTimeoutMillis;
+        int readBudget = readTimeoutMillis;
+        if (budgetMillis != null) {
+            connectBudget = (int) Math.max(1L, Math.min((long) connectTimeoutMillis, budgetMillis));
+            readBudget = (int) Math.max(1L, Math.min((long) readTimeoutMillis, budgetMillis));
+        }
         byte[] cookie = readCookie();
-        Connection connection = new Connection(host, port, connectTimeoutMillis,
-                readTimeoutMillis, maxLineLength);
+        Connection connection = new Connection(host, port, connectBudget, readBudget, maxLineLength);
         try {
             connection.connect();
-            TorControlReply authReply = connection.authenticate(cookie);
+            TorControlReply authReply = connection.authenticate(cookie, readBudget);
             if (authReply.getCode() != 250) {
                 throw new TorControlException(ERROR_AUTH_FAILED);
             }
@@ -280,14 +351,14 @@ public class TorControlClient {
                         readTimeoutMillis, maxLineLength);
                 try {
                     connection.connect();
-                    TorControlReply authReply = connection.authenticate(cookie);
+                    TorControlReply authReply = connection.authenticate(cookie, readTimeoutMillis);
                     if (authReply.getCode() != 250) {
                         throw new TorControlException(ERROR_AUTH_FAILED);
                     }
                 } finally {
                     java.util.Arrays.fill(cookie, (byte) 0);
                 }
-                TorControlReply setEvents = connection.request(EVENT_COMMAND);
+                TorControlReply setEvents = connection.request(EVENT_COMMAND, readTimeoutMillis);
                 if (!setEvents.isOk()) {
                     throw new TorControlException(ERROR_SETEVENTS_FAILED);
                 }
@@ -561,14 +632,13 @@ public class TorControlClient {
         if (value != null) {
             return Optional.of(value);
         }
-        if (!reply.getLines().isEmpty()) {
-            String first = reply.getLines().get(0);
-            int equals = first.indexOf('=');
-            if (equals >= 0 && first.substring(0, equals).equalsIgnoreCase(key)) {
-                return Optional.of(first.substring(equals + 1));
+        for (String line : reply.getLines()) {
+            if (line == null) {
+                continue;
             }
-            if (reply.getLines().size() == 1) {
-                return Optional.of(first);
+            int equals = line.indexOf('=');
+            if (equals > 0 && line.substring(0, equals).equalsIgnoreCase(key)) {
+                return Optional.of(line.substring(equals + 1));
             }
         }
         return Optional.empty();
@@ -631,15 +701,7 @@ public class TorControlClient {
                     purpose = sanitizeToken(token.substring(token.indexOf('=') + 1));
                 }
             }
-            if (purpose == null) {
-                for (int i = 3; i < tokens.length; i++) {
-                    String token = tokens[i];
-                    if (!token.contains("=") && token.matches("[A-Z_]{3,32}")) {
-                        purpose = sanitizeToken(token);
-                        break;
-                    }
-                }
-            }
+            // Real Tor always emits PURPOSE=<PURPOSE> as a key=value token.
             circuits.add(new TorCircuitInfo(sanitizeToken(id), sanitizeToken(status), sanitizeToken(path),
                     exitFingerprint, exitNickname, purpose));
         }
@@ -862,19 +924,17 @@ public class TorControlClient {
             address = sanitizeToken(valueAddress);
         }
         for (String line : reply.getLines()) {
-            String trimmed = line.trim();
-            if (trimmed.startsWith("r ")) {
+            String trimmed = line == null ? "" : line.trim();
+            if (trimmed.startsWith("r ") || trimmed.startsWith("r\t")) {
                 String[] tokens = trimmed.split("\\s+");
-                if (tokens.length >= 4) {
-                    if (nickname == null) {
-                        nickname = sanitizeToken(tokens[1]);
-                    }
-                    if (address == null) {
-                        address = sanitizeToken(tokens[3]);
-                    }
+                if (tokens.length >= 2 && nickname == null) {
+                    nickname = sanitizeToken(tokens[1]);
+                }
+                if (address == null) {
+                    address = extractRelayAddress(tokens);
                 }
             } else if (trimmed.startsWith("a ")) {
-                // IPv6 OR address; not needed for country lookup.
+                // IPv6 OR address; not needed for country lookup (IPv4 r-line IP is used).
             }
         }
         if (fp == null) {
@@ -884,6 +944,41 @@ public class TorControlClient {
             return Optional.empty();
         }
         return Optional.of(new TorRelayInfo(nickname, fp, address));
+    }
+
+    /**
+     * Real dir-spec v3 router-status line:
+     * {@code r <nickname> <identity> <digest> <YYYY-MM-DD> <HH:MM:SS> <IP> <ORPort> <DirPort>}.
+     * Token 6 is the IPv4 address; older/short variants may omit the digest,
+     * so fall back to the first valid IP literal while never treating the
+     * date/time or digest as an address.
+     */
+    static String extractRelayAddress(String[] tokens) {
+        if (tokens == null) {
+            return null;
+        }
+        if (tokens.length > 6 && isIpLiteral(tokens[6])) {
+            return sanitizeToken(tokens[6]);
+        }
+        for (int i = 2; i < tokens.length; i++) {
+            if (isIpLiteral(tokens[i])) {
+                return sanitizeToken(tokens[i]);
+            }
+        }
+        return null;
+    }
+
+    private static boolean isIpLiteral(String value) {
+        if (value == null || value.isEmpty()) {
+            return false;
+        }
+        if (value.indexOf('.') >= 0) {
+            return TorGeoIpDatabase.parseIpv4(value) != null;
+        }
+        if (value.indexOf(':') >= 0) {
+            return TorGeoIpDatabase.parseIpv6(value) != null;
+        }
+        return false;
     }
 
     private static String sanitizeToken(String value) {
@@ -946,6 +1041,7 @@ public class TorControlClient {
     private List<String> readDataBlock(Connection connection) throws IOException {
         List<String> data = new ArrayList<>();
         int guard = 0;
+        long totalBytes = 0L;
         while (true) {
             String line = connection.readLine();
             if (line == null) {
@@ -957,11 +1053,74 @@ public class TorControlClient {
             if (guard++ > 10000) {
                 throw new TorControlException(ERROR_PROTOCOL);
             }
+            totalBytes += line.length() + 1L;
+            if (totalBytes > MAX_DATA_BLOCK_BYTES) {
+                throw new TorControlException(ERROR_PROTOCOL);
+            }
             // Unescape a leading dot per control-spec CmdData.
             if (line.startsWith("..")) {
                 line = line.substring(1);
             }
             data.add(line);
+        }
+    }
+
+    /**
+     * Bounded byte-oriented line reader: enforces the maximum line length
+     * while reading (before materializing the line) so a misbehaving control
+     * server cannot force unbounded allocation.
+     */
+    private static final class LineReader {
+        private final InputStream in;
+        private final int maxLineBytes;
+        private final byte[] buffer = new byte[8192];
+        private int position;
+        private int limit;
+
+        private LineReader(InputStream in, int maxLineBytes) {
+            this.in = in;
+            this.maxLineBytes = Math.max(1, maxLineBytes);
+        }
+
+        private String readLine() throws IOException {
+            ByteArrayOutputStream line = new ByteArrayOutputStream(128);
+            int count = 0;
+            while (true) {
+                int b = readByte();
+                if (b == -1) {
+                    if (count == 0) {
+                        return null;
+                    }
+                    break;
+                }
+                if (b == '\n') {
+                    break;
+                }
+                if (b != '\r') {
+                    if (count >= maxLineBytes) {
+                        throw new TorControlException(ERROR_PROTOCOL);
+                    }
+                    line.write(b);
+                    count++;
+                }
+            }
+            byte[] bytes = line.toByteArray();
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
+
+        private void close() throws IOException {
+            in.close();
+        }
+
+        private int readByte() throws IOException {
+            if (position >= limit) {
+                limit = in.read(buffer);
+                position = 0;
+                if (limit <= 0) {
+                    return -1;
+                }
+            }
+            return buffer[position++] & 0xff;
         }
     }
 
@@ -1011,7 +1170,7 @@ public class TorControlClient {
         private final int connectTimeout;
         private final int readTimeout;
         private Socket socket;
-        private BufferedReader reader;
+        private LineReader reader;
         private BufferedWriter writer;
 
         private Connection(String host, int port, int connectTimeout, int readTimeout, int maxLineLength) {
@@ -1029,7 +1188,7 @@ public class TorControlClient {
                 s.setKeepAlive(true);
                 s.setTcpNoDelay(true);
                 socket = s;
-                reader = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
+                reader = new LineReader(s.getInputStream(), maxLineLength);
                 writer = new BufferedWriter(new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
             } catch (IOException e) {
                 try {
@@ -1051,21 +1210,22 @@ public class TorControlClient {
                     && reader != null && writer != null;
         }
 
-        private TorControlReply authenticate(byte[] cookie) throws IOException {
+        private TorControlReply authenticate(byte[] cookie, int timeoutMillis) throws IOException {
             String hex = java.util.HexFormat.of().formatHex(cookie);
             String command = "AUTHENTICATE " + hex;
-            return requestRaw(command, "AUTHENTICATE <redacted>");
+            return requestRaw(command, "AUTHENTICATE <redacted>", timeoutMillis);
         }
 
-        private TorControlReply request(String command) throws IOException {
-            return requestRaw(command, command);
+        private TorControlReply request(String command, int timeoutMillis) throws IOException {
+            return requestRaw(command, command, timeoutMillis);
         }
 
-        private TorControlReply requestRaw(String command, String loggableCommand) throws IOException {
+        private TorControlReply requestRaw(String command, String loggableCommand, int timeoutMillis) throws IOException {
             if (writer == null || reader == null || socket == null) {
                 throw new TorControlException(ERROR_CONTROL_UNAVAILABLE);
             }
             try {
+                socket.setSoTimeout(Math.max(1, timeoutMillis));
                 writer.write(command);
                 writer.write("\r\n");
                 writer.flush();
@@ -1106,6 +1266,8 @@ public class TorControlClient {
         private String readLine() throws IOException {
             try {
                 return reader.readLine();
+            } catch (TorControlException e) {
+                throw e;
             } catch (SocketTimeoutException e) {
                 throw new TorControlException(ERROR_TIMEOUT);
             } catch (IOException e) {

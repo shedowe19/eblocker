@@ -56,7 +56,7 @@ public class TorPathProbeService {
     public static final long MAX_TIMEOUT_MILLIS = 10000L;
 
     public interface DnsProbe {
-        String query(String name, String type);
+        String query(String name, String type, int timeoutMillis);
     }
 
     public interface TcpProbe {
@@ -85,7 +85,7 @@ public class TorPathProbeService {
     public TorPathProbeService(@Named("tor.probe.timeout.millis") long timeoutMillis,
                                @Named("tor.dns.port") int torDnsPort,
                                NetworkServices networkServices) {
-        this(dnsProbeFor(new DeveloperDnsQueryService("127.0.0.1", torDnsPort, (int) clampTimeout(timeoutMillis))),
+        this(new DefaultDnsProbe(torDnsPort),
                 new DefaultTcpProbe((int) clampTimeout(timeoutMillis)),
                 () -> {
                     try {
@@ -119,10 +119,6 @@ public class TorPathProbeService {
     }
 
     private final String[] targetOverrides;
-
-    private static DnsProbe dnsProbeFor(DeveloperDnsQueryService service) {
-        return service::query;
-    }
 
     public static long clampTimeout(long value) {
         if (value <= 0) {
@@ -158,6 +154,15 @@ public class TorPathProbeService {
 
     private boolean stop(ProbeControl control) {
         return control != null && control.shouldStop();
+    }
+
+    private int boundedTimeout(ProbeControl control) {
+        long budget = timeoutMillis;
+        if (control != null) {
+            budget = Math.min(budget, Math.max(1L, control.remainingMillis()));
+            budget = Math.min(budget, Math.max(1L, control.remainingHardMillis()));
+        }
+        return (int) Math.max(50L, Math.min(Integer.MAX_VALUE, budget));
     }
 
     private TorProbeRow unsupportedRow(String phase, String family, String target, String method,
@@ -200,10 +205,11 @@ public class TorPathProbeService {
         }
         TorProbeRow row = baseRow(phase, family, target, METHOD_TOR_DNS, SCOPE_TOR_PATH, strictAbort);
         String type = "ipv4".equals(family) ? "A" : "AAAA";
+        int queryTimeout = boundedTimeout(control);
         long startNanos = System.nanoTime();
         String output;
         try {
-            output = dnsProbe.query(target, type);
+            output = dnsProbe.query(target, type, queryTimeout);
         } catch (RuntimeException e) {
             output = "error: unreachable";
         }
@@ -307,8 +313,7 @@ public class TorPathProbeService {
         }
         TorProbeRow row = baseRow(phase, family, target, METHOD_DIRECT_HOST, SCOPE_HOST, strictAbort);
         long startNanos = System.nanoTime();
-        int timeout = (int) Math.max(100L, Math.min(timeoutMillis,
-                control != null ? Math.max(250L, control.remainingMillis()) : timeoutMillis));
+        int timeout = boundedTimeout(control);
         TcpProbeResult result;
         try {
             result = tcpProbe.connect(target, PROBE_TCP_PORT, family, timeout);
@@ -331,6 +336,25 @@ public class TorPathProbeService {
                 ? "adminconsole.doctor.tor.probe.detail." + result.reason : null;
         row.directAnswer = OUTCOME_DIRECT.equals(result.outcome);
         return row;
+    }
+
+    /**
+     * Real DNS probe against Tor's local DNSPort with a per-call bounded
+     * timeout (remaining probe budget).
+     */
+    public static class DefaultDnsProbe implements DnsProbe {
+        private final int port;
+
+        public DefaultDnsProbe(int port) {
+            this.port = port;
+        }
+
+        @Override
+        public String query(String name, String type, int timeoutMillis) {
+            DeveloperDnsQueryService service = new DeveloperDnsQueryService(
+                    "127.0.0.1", port, Math.max(50, timeoutMillis));
+            return service.query(name, type);
+        }
     }
 
     /**

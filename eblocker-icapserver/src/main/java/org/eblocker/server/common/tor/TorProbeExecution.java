@@ -24,6 +24,8 @@ public class TorProbeExecution {
     public List<String> notes = new ArrayList<>();
     public TorStatusResponse.Capabilities capabilities = new TorStatusResponse.Capabilities();
     public String torEventDecision;
+    public Boolean deviceUsesTor;
+    public String deviceState;
     public Long torEventLatencyMs;
     public String error;
 
@@ -34,6 +36,7 @@ public class TorProbeExecution {
         public boolean restoreVerified;
         public String previousDisableNetwork;
         public String interruptMethod;
+        public String interruptScope;
         public Boolean ipv4NoDirectAnswer;
         public Boolean ipv6NoDirectAnswer;
         public Boolean directAnswerDetected;

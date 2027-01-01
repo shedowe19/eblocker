@@ -970,25 +970,6 @@ public class EblockerDnsServer {
         return config != null ? config.getDefaultResolver() : null;
     }
 
-    public synchronized String getEffectiveResolver(String deviceId) {
-        String assigned = getAssignedResolver(deviceId);
-        return assigned != null ? assigned : getDefaultResolver();
-    }
-
-    public synchronized List<String> getResolverNameServers(String resolver) {
-        if (resolver == null) {
-            return Collections.emptyList();
-        }
-        DnsServerConfig config = getConfig();
-        if (config == null || config.getResolverConfigs() == null) {
-            return Collections.emptyList();
-        }
-        ResolverConfig resolverConfig = config.getResolverConfigs().get(resolver);
-        if (resolverConfig == null) {
-            resolverConfig = config.getResolverConfigs().get(resolver.toLowerCase(java.util.Locale.ROOT));
-        }
-        return resolverConfig != null ? mapNameServers(resolverConfig) : Collections.emptyList();
-    }
 
     private synchronized void updateDhcpNameServers() {
         List<String> nameServers = new ArrayList<>(dhcpLeaseNameServers);

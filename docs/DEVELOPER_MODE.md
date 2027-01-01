@@ -756,11 +756,18 @@ Tor UI follows separately.
   and AUTHENTICATE line never logged) with control-spec framing (`250-`/
   `250+`/`250 `, data replies terminated by `.`, `650` async events skipped
   while awaiting replies), serialised requests on the shared connection,
-  socket timeouts and one reconnect retry. Implements `GETINFO
-  status/bootstrap-phase`, `status/circuit-established`, `circuit-status`,
-  `stream-status`, `traffic/read`, `traffic/written`, `GETCONF ExitNodes
-  StrictNodes`, `GETINFO ns/id/<fingerprint>` plus validated
-  `SETCONF`/`RESETCONF`/`SIGNAL`/`CLOSECIRCUIT`. A separate persistent
+  socket timeouts and one reconnect retry. Reads lines through a bounded
+  byte reader (over-long lines rejected while reading; 4 MiB data-reply cap),
+  tightens `getInfoValue` to matching `key=value` lines, and supports a
+  non-extendable monotonic deadline (`withDeadlineNanos`) capping
+  connect/read/retry budgets for probe runs. Implements `GETINFO
+  status/bootstrap-phase`, `status/circuit-established`, `circuit-status`
+  (real `BUILD_FLAGS=`/`PURPOSE=`/`TIME_CREATED=` tokens), `stream-status`,
+  `traffic/read`, `traffic/written`, `GETCONF ExitNodes StrictNodes`,
+  `GETINFO ns/id/<fingerprint>` (real dir-spec v3 router-status `r nick
+  identity digest YYYY-MM-DD HH:MM:SS IP ORPort DirPort` parsing with
+  validated IPv4 token; digest/date are never treated as an address) plus
+  validated `SETCONF`/`RESETCONF`/`SIGNAL`/`CLOSECIRCUIT`. A separate persistent
   `SETEVENTS STATUS_CLIENT NOTICE WARN ERR` connection reconnects with
   bounded backoff, forwards events to the bounded Redis disturbance ring and
   records the last reconnect failure. Secret-free error keys:
@@ -796,7 +803,9 @@ Tor UI follows separately.
   "keine Störung seit <Start>"), `dnsPath` (per-device resolver chain
   `device → eblocker_dns → resolver → tor_dns_port 9053 → tor_exit` with
   `dns_not_over_tor`/`dns_tor_without_tor_routing` mismatch warnings and
-  `strictFlags.strictNodes`), and `strictMode`/`capabilities`/`notes` with
+  `strictFlags.strictNodes`; only the effective resolver counts, so an
+  explicit non-Tor device override stays non-Tor even when the default
+  resolver is `tor`), and `strictMode`/`capabilities`/`notes` with
   honest capability markers. The full field/error contract is in
   `evidence/impl-tor-doctor/api-contract.md`.
 * **`TOR_PROBE` (developerMode, 30 s max/default):** real runner replacing
@@ -809,8 +818,10 @@ Tor UI follows separately.
   no faked device-bound results); rows carry outcome
   `over_tor|direct|blocked|unsupported|failed`, target, timestamp, latency
   and method; IPv6 unavailable is `unsupported`; TLS/QUIC bypass note
-  `tlsQuicBypassNoteKey`. The first IPv4 `tor_dns` measurement updates the
-  in-memory last-probe latency. `mode:"strict-abort"` requires
+  `tlsQuicBypassNoteKey`; result includes `device{id,usesTor,state}` context
+  (path probes use global Tor DNSPort even for non-Tor devices, plus
+  `device_not_using_tor` note) and the first IPv4 `tor_dns` measurement
+  updates the in-memory last-probe latency. `mode:"strict-abort"` requires
   `confirm:true` (boolean; otherwise 400 `invalidParams`), single concurrency
   slot (409 `conflictActiveTorProbe`/`reason:"torProbe"`), interrupts the
   Tor path at runtime via `SETCONF DisableNetwork=1` (never editing saved Tor
@@ -818,9 +829,20 @@ Tor UI follows separately.
   (any Tor-path DNS answer is an unexpected `direct` answer; errors are
   `blocked`), and **always restores the exact previous runtime value in a
   finally guard** (`RESETCONF`/`SETCONF DisableNetwork=<previous>`, verified
-  by `GETCONF` with one retry) including on timeout/cancel/end/expire/
-  exception; a short-lived Redis guard `tor:status:abort-guard` (TTL 120 s)
-  restores a stale runtime value after an icapserver crash. Because
+  by `GETCONF` with one retry), always attempted after every SETCONF
+  attempt (including OK-then-GETCONF-failure or reply-lost-but-applied) and
+  including timeout/cancel/end/expire/exception; `restored`/`restoreVerified`
+  are true only after GETCONF confirms, and the Redis guard
+  `tor:status:abort-guard` (TTL 24 h, refreshed while retrying) is cleared
+  only then. A periodic bounded-backoff recovery loop
+  (`TorAbortGuardRecovery`, 2 s..60 s, stops on shutdown/Developer Mode
+  deactivation) retries pending restores and emits a content-free AUDIT line
+  (`event=tor_abort_guard_recovered`) on success. Strict abort interrupts Tor
+  globally (`DisableNetwork=1`) and reports `strictAbort.interruptScope:"global"`
+  plus note `strict_abort_interrupts_tor_globally`. Probe/restore total is
+  bounded by a hard monotonic deadline with remaining-budget control calls
+  and probe timeouts, and restore completes before the strict slot is
+  released. Because
   fail-closed strict-mode routing is deferred, the result honestly reports
   `strictModeEnforced:false`, `passed:false`,
   `result:"strict_mode_not_enforced"` (or `failed` on direct answer, `timeout`,

@@ -33,7 +33,7 @@ class TorStrictAbortVerifierTest {
     }
 
     private TorPathProbeService blockedProbeService(Clock clock) {
-        return pathProbeService((name, type) -> "error: timeout",
+        return pathProbeService((name, type, timeout) -> "error: timeout",
                 (target, port, family, timeout) -> new TorPathProbeService.TcpProbeResult(false, "blocked", "timeout"),
                 clock);
     }
@@ -91,7 +91,7 @@ class TorStrictAbortVerifierTest {
     void restoresAfterTimeoutAbortAndProbeFailure() {
         MutableClock clock = new MutableClock(Instant.parse("2027-01-01T10:00:00Z"));
         FakeControl timeoutControl = new FakeControl(clock);
-        TorPathProbeService slowDns = pathProbeService((name, type) -> {
+        TorPathProbeService slowDns = pathProbeService((name, type, timeout) -> {
             clock.advanceMillis(5000);
             return "error: timeout";
         }, (target, port, family, timeout) -> new TorPathProbeService.TcpProbeResult(false, "blocked", "timeout"), clock);
@@ -108,7 +108,7 @@ class TorStrictAbortVerifierTest {
 
         FakeControl abortControl = new FakeControl(CLOCK);
         AtomicReference<ProbeControl> abortRef = new AtomicReference<>();
-        TorPathProbeService abortDns = pathProbeService((name, type) -> {
+        TorPathProbeService abortDns = pathProbeService((name, type, timeout) -> {
             abortRef.get().requestAbort("cancel");
             return "error: timeout";
         }, (target, port, family, timeout) -> new TorPathProbeService.TcpProbeResult(false, "blocked", "timeout"), CLOCK);
@@ -204,7 +204,7 @@ class TorStrictAbortVerifierTest {
         assertTrue(interruptedFail.restored);
 
         FakeControl directControl = new FakeControl(CLOCK);
-        TorPathProbeService directAnswer = pathProbeService((name, type) -> "1.0.0.0 60 IN A 192.0.2.1\n",
+        TorPathProbeService directAnswer = pathProbeService((name, type, timeout) -> "1.0.0.0 60 IN A 192.0.2.1\n",
                 (target, port, family, timeout) -> new TorPathProbeService.TcpProbeResult(true, "direct", null), CLOCK);
         TorProbeExecution.StrictAbortOutcome leaked = new TorStrictAbortVerifier(directControl, directAnswer, null)
                 .verify("run-x", "device-1", control(CLOCK), true);
@@ -222,7 +222,7 @@ class TorStrictAbortVerifierTest {
     }
 
     @Test
-    void abortsBeforeInterruptWithoutTouchingTorAndClearsGuard() {
+    void abortsBeforeInterruptWithoutTouchingTorOrCreatingGuard() {
         FakeControl control = new FakeControl(CLOCK);
         TorAbortGuardStore guard = mock(TorAbortGuardStore.class);
         ProbeControl probe = control(CLOCK);
@@ -234,7 +234,62 @@ class TorStrictAbortVerifierTest {
         assertEquals("aborted", aborted.result);
         assertEquals("cancel", aborted.abortReason);
         assertEquals(List.of("GETCONF DisableNetwork"), control.commands);
-        verify(guard).clear("run-b");
+        verify(guard, never()).begin(anyString(), anyString(), any());
+        verify(guard, never()).clear(anyString());
+    }
+
+    @Test
+    void setOkButVerificationFailureStillRestoresAndVerifiesBeforeClearingGuard() {
+        FakeControl control = new FakeControl(CLOCK);
+        control.failVerificationAfterSet = true;
+        TorAbortGuardStore guard = mock(TorAbortGuardStore.class);
+        TorProbeExecution.StrictAbortOutcome outcome = new TorStrictAbortVerifier(control, blockedProbeService(CLOCK), guard)
+                .verify("run-vf", "device-1", control(CLOCK), true);
+        assertTrue(outcome.executed);
+        assertFalse(outcome.interrupted);
+        assertEquals("failed", outcome.result);
+        assertEquals("interrupt_failed", outcome.reason);
+        assertTrue(outcome.restored, "restore must be performed after SETCONF even when verification fails");
+        assertTrue(outcome.restoreVerified);
+        assertNull(outcome.restoreError);
+        assertFalse(control.present, "DisableNetwork must not remain enabled");
+        assertTrue(control.commands.contains("RESETCONF DisableNetwork"));
+        verify(guard).begin(eq("run-vf"), eq("device-1"), any());
+        verify(guard).clear("run-vf");
+    }
+
+    @Test
+    void lostSetConfReplyThatAppliedStillRestoresBeforeClearingGuard() {
+        FakeControl control = new FakeControl(CLOCK);
+        control.loseSetReplyButApply = true;
+        TorAbortGuardStore guard = mock(TorAbortGuardStore.class);
+        TorProbeExecution.StrictAbortOutcome outcome = new TorStrictAbortVerifier(control, blockedProbeService(CLOCK), guard)
+                .verify("run-lost", "device-1", control(CLOCK), true);
+        assertTrue(outcome.executed);
+        assertFalse(outcome.interrupted);
+        assertEquals("failed", outcome.result);
+        assertEquals("interrupt_failed", outcome.reason);
+        assertTrue(outcome.restored);
+        assertTrue(outcome.restoreVerified);
+        assertFalse(control.present, "reply-lost SETCONF may have applied and must be restored");
+        assertTrue(control.commands.contains("RESETCONF DisableNetwork"));
+        verify(guard).clear("run-lost");
+    }
+
+    @Test
+    void restoreFailureAfterAmbiguousSetKeepsGuardAndNeverReportsRestored() {
+        FakeControl control = new FakeControl(CLOCK);
+        control.failVerificationAfterSet = true;
+        control.failRestore = true;
+        TorAbortGuardStore guard = mock(TorAbortGuardStore.class);
+        TorProbeExecution.StrictAbortOutcome outcome = new TorStrictAbortVerifier(control, blockedProbeService(CLOCK), guard)
+                .verify("run-amb", "device-1", control(CLOCK), true);
+        assertFalse(outcome.restored);
+        assertFalse(outcome.restoreVerified);
+        assertEquals("restore_failed", outcome.restoreError);
+        assertEquals("restore_failed", outcome.result);
+        assertFalse(outcome.passed);
+        verify(guard, never()).clear(anyString());
     }
 
     static final class FakeControl extends TorControlClient {
@@ -243,6 +298,9 @@ class TorStrictAbortVerifierTest {
         boolean failAll;
         boolean failRestore;
         boolean rejectSet;
+        boolean failVerificationAfterSet;
+        boolean loseSetReplyButApply;
+        int failNextGetConf;
         final List<String> commands = new ArrayList<>();
 
         FakeControl(Clock clock) {
@@ -253,6 +311,10 @@ class TorStrictAbortVerifierTest {
         public ConfResult getConf(String key) {
             commands.add("GETCONF " + key);
             if (failAll) {
+                return new ConfResult(false, false, null);
+            }
+            if (failNextGetConf > 0) {
+                failNextGetConf--;
                 return new ConfResult(false, false, null);
             }
             return new ConfResult(true, present, value);
@@ -269,6 +331,14 @@ class TorStrictAbortVerifierTest {
             }
             this.present = true;
             this.value = value;
+            if ("DisableNetwork".equals(key) && "1".equals(value)) {
+                if (failVerificationAfterSet) {
+                    failNextGetConf = 1;
+                }
+                if (loseSetReplyButApply) {
+                    return false;
+                }
+            }
             return true;
         }
 

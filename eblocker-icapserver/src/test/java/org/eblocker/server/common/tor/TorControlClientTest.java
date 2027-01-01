@@ -268,6 +268,43 @@ class TorControlClientTest {
     }
 
     @Test
+    void rejectsOversizedLineWhileReadingWithoutWaitingForNewline() {
+        client = newClient(2000, 1024);
+        long start = System.nanoTime();
+        TorControlReply reply = client.execute("GETINFO huge");
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertEquals(TorControlReply.TRANSPORT_FAILURE, reply.getCode());
+        assertEquals(TorControlClient.ERROR_PROTOCOL, reply.getErrorKey());
+        assertTrue(elapsedMillis < 1500, "bounded reader must abort without waiting for CRLF: " + elapsedMillis);
+    }
+
+    @Test
+    void deadlineCapsConnectAndReadBudgetWithoutExtendingOnRetry() {
+        server.commandDelayMillis = 500L;
+        client = newClient(2000, 65536);
+        long start = System.nanoTime();
+        TorControlReply reply = TorControlClient.withDeadlineNanos(
+                System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(180), () -> client.execute("GETINFO slow"));
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertEquals(TorControlReply.TRANSPORT_FAILURE, reply.getCode());
+        assertEquals(TorControlClient.ERROR_TIMEOUT, reply.getErrorKey());
+        assertTrue(elapsedMillis < 700, "deadline must cap total attempt+retry: " + elapsedMillis);
+    }
+
+    @Test
+    void extractsRealV3RouterStatusAddressAndNeverUsesDigestOrDate() {
+        String a = String.join(" ", "r", "exit1", "identityB64", "digestB64",
+                "2027-01-01", "00:00:00", "203.0.113.10", "9001", "0");
+        assertEquals("203.0.113.10", TorControlClient.extractRelayAddress(a.split("\\s+")));
+        String spaced = "r  exit1   identityB64   digestB64   2027-01-01   00:00:00   198.51.100.7   9001   0";
+        assertEquals("198.51.100.7", TorControlClient.extractRelayAddress(spaced.trim().split("\\s+")));
+        assertEquals(null, TorControlClient.extractRelayAddress(
+                "r exit1 identityB64 digestB64 2027-01-01 00:00:00 not-an-ip 9001 0".split("\\s+")));
+        assertEquals("203.0.113.9", TorControlClient.extractRelayAddress(
+                "r exit1 AAAA 203.0.113.9 9001 0".split("\\s+")));
+    }
+
+    @Test
     void bootstrapPhaseParsingHandlesWarningsAndUnknown() {
         TorBootstrapPhase phase = TorControlClient.parseBootstrapPhase(
                 "NOTICE BOOTSTRAP PROGRESS=45 TAG=requesting_descriptors SUMMARY=\"Requesting relay descriptors\" WARNING=\"slow\"").orElseThrow();
@@ -413,7 +450,7 @@ class TorControlClientTest {
                         return true;
                     case "circuit-status":
                         write(writer, "250+circuit-status=");
-                        write(writer, "12 BUILT $ABCDEF0123456789ABCDEF0123456789ABCDEF01~exit1, 1700000000 PURPOSE=GENERAL");
+                        write(writer, "12 BUILT $1111111111111111111111111111111111111111~guard,$ABCDEF0123456789ABCDEF0123456789ABCDEF01~exit1 BUILD_FLAGS=NEED_CAPACITY PURPOSE=GENERAL TIME_CREATED=2027-01-01T00:00:00.000000");
                         write(writer, ".");
                         return true;
                     case "stream-status":
@@ -429,10 +466,26 @@ class TorControlClientTest {
                     default:
                         if (key.startsWith("ns/id/")) {
                             String fp = key.substring("ns/id/".length());
-                            write(writer, "250-r exit1 AAAA " + ("ABCDEF0123456789ABCDEF0123456789ABCDEF01".equals(fp)
-                                    ? "203.0.113.10" : "203.0.113.11") + " 9001 0");
-                            write(writer, "250-s Fast Guard Exit");
-                            write(writer, "250 OK");
+                            String ip = "ABCDEF0123456789ABCDEF0123456789ABCDEF01".equals(fp)
+                                    ? "203.0.113.10" : "203.0.113.11";
+                            write(writer, "250+ns/id/" + fp + "=");
+                            write(writer, "r exit1 AAAAidentity AAAAidentitydigest 2027-01-01 00:00:00 " + ip + " 9001 0");
+                            write(writer, "a [2001:db8::1]:9001");
+                            write(writer, "s Fast Guard Exit");
+                            write(writer, "v 0.4.9.18");
+                            write(writer, "w Bandwidth=1000");
+                            write(writer, "p accept 1-65535");
+                            write(writer, "id ed25519 AAAA");
+                            write(writer, ".");
+                            return true;
+                        }
+                        if ("huge".equals(key)) {
+                            writer.write("250 huge=" + "a".repeat(200_000));
+                            writer.flush();
+                            try {
+                                Thread.sleep(1500);
+                            } catch (InterruptedException ignored) {
+                            }
                             return true;
                         }
                         if (key.startsWith("key")) {

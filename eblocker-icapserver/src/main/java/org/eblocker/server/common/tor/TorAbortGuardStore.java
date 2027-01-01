@@ -26,7 +26,9 @@ public class TorAbortGuardStore {
     private static final Logger log = LoggerFactory.getLogger(TorAbortGuardStore.class);
 
     public static final String KEY = "tor:status:abort-guard";
-    public static final int TTL_SECONDS = 120;
+    public static final int TTL_SECONDS = 24 * 60 * 60;
+
+    private static final Logger AUDIT = LoggerFactory.getLogger("AUDIT");
 
     private final JedisPool jedisPool;
     private final ObjectMapper objectMapper;
@@ -84,6 +86,33 @@ public class TorAbortGuardStore {
         }
     }
 
+    /**
+     * Extends the guard TTL while recovery retries are still pending so a
+     * long Tor control outage cannot silently expire the only marker.
+     */
+    public boolean refreshTtl(String runId) {
+        if (jedisPool == null) {
+            return false;
+        }
+        try (Jedis jedis = jedisPool.getResource()) {
+            String raw = jedis.get(KEY);
+            if (raw == null) {
+                return false;
+            }
+            if (runId != null) {
+                GuardEntry entry = objectMapper.readValue(raw, GuardEntry.class);
+                if (entry != null && entry.runId != null && !runId.equals(entry.runId)) {
+                    return false;
+                }
+            }
+            jedis.expire(KEY, TTL_SECONDS);
+            return true;
+        } catch (Exception e) {
+            log.warn("Could not refresh Tor abort guard TTL: {}", e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
     public boolean hasPendingGuard() {
         if (jedisPool == null) {
             return false;
@@ -120,10 +149,26 @@ public class TorAbortGuardStore {
         boolean restored = restore(controlClient, entry.previousPresent, entry.previousValue);
         if (restored) {
             clear(entry.runId);
+            AUDIT.info("event=tor_abort_guard_recovered runId={} deviceId={}",
+                    cleanToken(entry.runId), cleanToken(entry.deviceId));
         } else {
             log.warn("Stale Tor abort guard restore failed");
         }
         return restored;
+    }
+
+    private static String cleanToken(String value) {
+        if (value == null) {
+            return "-";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < value.length() && sb.length() < 64; i++) {
+            char c = value.charAt(i);
+            boolean allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+            sb.append(allowed ? c : '_');
+        }
+        return sb.length() == 0 ? "-" : sb.toString();
     }
 
     static boolean restore(TorControlClient control, boolean previousPresent, String previousValue) {

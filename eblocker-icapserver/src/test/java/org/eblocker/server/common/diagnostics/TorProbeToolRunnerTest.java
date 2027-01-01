@@ -175,7 +175,7 @@ class TorProbeToolRunnerTest {
 
     private TorPathProbeService pathProbe(String ipv4Answer, String ipv6Answer,
                                           TorPathProbeService.TcpProbe tcp, boolean ipv6Available) {
-        return new TorPathProbeService((name, type) -> "A".equals(type) ? ipv4Answer : ipv6Answer,
+        return new TorPathProbeService((name, type, timeout) -> "A".equals(type) ? ipv4Answer : ipv6Answer,
                 tcp, () -> ipv6Available, 500, clock, "ipv4.eblocker.org", "ipv6.eblocker.org");
     }
 
@@ -233,6 +233,10 @@ class TorProbeToolRunnerTest {
         assertFalse((Boolean) finished.getResult().get("aborted"));
         assertFalse((Boolean) finished.getResult().get("timedOut"));
         assertEquals("adminconsole.doctor.tor.note.tlsQuicBypass", finished.getResult().get("tlsQuicBypassNoteKey"));
+        Map<String, Object> deviceInfo = (Map<String, Object>) finished.getResult().get("device");
+        assertEquals("device-1", deviceInfo.get("id"));
+        assertEquals(Boolean.TRUE, deviceInfo.get("usesTor"));
+        assertEquals("routed", deviceInfo.get("state"));
         List<Map<String, Object>> rows = (List<Map<String, Object>>) finished.getResult().get("rows");
         assertEquals(4, rows.size());
         assertEquals("over_tor", rows.get(0).get("outcome"));
@@ -271,7 +275,7 @@ class TorProbeToolRunnerTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         FakeControl control = new FakeControl(clock);
-        TorPathProbeService blocking = new TorPathProbeService((name, type) -> {
+        TorPathProbeService blocking = new TorPathProbeService((name, type, timeout) -> {
             entered.countDown();
             try {
                 release.await(3, TimeUnit.SECONDS);
@@ -318,6 +322,8 @@ class TorProbeToolRunnerTest {
         assertEquals(Boolean.TRUE, strictAbort.get("interrupted"));
         assertEquals(Boolean.TRUE, strictAbort.get("restored"));
         assertEquals(Boolean.TRUE, strictAbort.get("restoreVerified"));
+        assertEquals("global", strictAbort.get("interruptScope"));
+        assertTrue(((List<?>) withResult.getResult().get("notes")).contains("strict_abort_interrupts_tor_globally"));
         assertFalse(control.present, "DisableNetwork must be restored");
         for (String command : control.commands) {
             assertTrue(command.contains("DisableNetwork") || command.startsWith("GETCONF DisableNetwork"),
@@ -330,7 +336,7 @@ class TorProbeToolRunnerTest {
     @Test
     void timeoutFailsRunWithTimeoutErrorAndPartialResult() throws Exception {
         AtomicLong deltaApplied = new AtomicLong();
-        TorPathProbeService slow = new TorPathProbeService((name, type) -> {
+        TorPathProbeService slow = new TorPathProbeService((name, type, timeout) -> {
             if (deltaApplied.compareAndSet(0, 1)) {
                 clock.advanceMillis(5000);
             }
@@ -370,7 +376,7 @@ class TorProbeToolRunnerTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         FakeControl control = new FakeControl(clock);
-        TorPathProbeService blocking = new TorPathProbeService((name, type) -> {
+        TorPathProbeService blocking = new TorPathProbeService((name, type, timeout) -> {
             entered.countDown();
             try {
                 release.await(3, TimeUnit.SECONDS);
@@ -394,6 +400,47 @@ class TorProbeToolRunnerTest {
         assertEquals(Boolean.TRUE, done.getResult().get("aborted"));
         assertEquals("end", done.getResult().get("abortReason"));
         assertFalse(control.present);
+    }
+
+    @Test
+    void strictAbortHardDeadlineRestoresBeforeReleasingSlot() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        FakeControl control = new FakeControl(clock);
+        TorPathProbeService slowOnce = new TorPathProbeService((name, type, timeout) -> {
+            if (calls.getAndIncrement() == 0) {
+                try {
+                    Thread.sleep(1500);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return "error: timeout";
+        }, (target, port, family, timeout) -> new TorPathProbeService.TcpProbeResult(false, "blocked", "timeout"),
+                () -> true, 2000, clock, "ipv4.eblocker.org", "ipv6.eblocker.org");
+        TorStrictAbortVerifier verifier = new TorStrictAbortVerifier(control, slowOnce, null);
+        registerService(slowOnce, verifier);
+
+        long start = System.nanoTime();
+        DiagnosticRun first = runService.startRun(new DiagnosticRunRequest("TOR_PROBE", "device-1",
+                Map.of("mode", "strict-abort", "confirm", true, "durationSeconds", 1), null),
+                DiagnosticActor.adminconsole());
+        DiagnosticRun failed = awaitState(first.getId(), "FAILED", 4000);
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertEquals("FAILED", failed.getState().name(), String.valueOf(failed.getResult()));
+        assertEquals(DiagnosticRunService.ERROR_TIMEOUT, failed.getError());
+        assertNotNull(failed.getResult());
+        assertEquals(Boolean.TRUE, failed.getResult().get("timedOut"));
+        Map<String, Object> strictAbort = (Map<String, Object>) failed.getResult().get("strictAbort");
+        assertEquals(Boolean.TRUE, strictAbort.get("restored"));
+        assertEquals(Boolean.TRUE, strictAbort.get("restoreVerified"));
+        assertFalse(control.present, "restore must complete before the strict slot is released");
+        assertTrue(elapsedMillis < 3500, "hard deadline must bound probe/restore total: " + elapsedMillis);
+        Thread.sleep(100);
+
+        DiagnosticRun second = runService.startRun(new DiagnosticRunRequest("TOR_PROBE", "device-2",
+                Map.of("mode", "strict-abort", "confirm", true), null), DiagnosticActor.adminconsole());
+        DiagnosticRun secondDone = awaitState(second.getId(), "COMPLETED", 3000);
+        assertEquals("COMPLETED", secondDone.getState().name(), String.valueOf(secondDone.getResult()));
     }
 
     static final class FakeControl extends TorControlClient {

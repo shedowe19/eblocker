@@ -2,6 +2,7 @@ package org.eblocker.server.common.diagnostics;
 
 import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.tor.ProbeControl;
+import org.eblocker.server.common.tor.TorControlClient;
 import org.eblocker.server.common.tor.TorProbeExecution;
 import org.eblocker.server.common.tor.TorProbeService;
 import org.eblocker.server.http.web.exception.BadRequestException;
@@ -118,7 +119,12 @@ class TorProbeToolRunner implements DiagnosticToolRunnerV2 {
         session.workerThread.set(Thread.currentThread());
         TorProbeExecution execution = null;
         try {
-            execution = probeService.run(session.runId, session.deviceId, session.mode, session.control);
+            TorProbeExecution[] holder = new TorProbeExecution[1];
+            TorControlClient.withDeadlineNanos(session.control.getHardDeadlineNanos(), () -> {
+                holder[0] = probeService.run(session.runId, session.deviceId, session.mode, session.control);
+                return null;
+            });
+            execution = holder[0];
             Map<String, Object> result = probeService.toResultMap(execution);
             applyAbortFields(session, execution, result);
             recordTorEvent(session, execution);

@@ -540,8 +540,10 @@ public class TorStatusService {
         path.defaultResolver = defaultResolver;
         path.resolver = effective != null ? effective : "unknown";
         path.resolverSource = assigned != null && !assigned.trim().isEmpty() ? "device_override" : "default";
-        boolean resolverTor = "tor".equalsIgnoreCase(effective)
-                || "tor".equalsIgnoreCase(defaultResolver);
+        // Only the effective per-device resolver decides the path; an explicit
+        // non-Tor device override must not be labelled Tor just because the
+        // default resolver is tor.
+        boolean resolverTor = "tor".equalsIgnoreCase(effective);
         boolean deviceTor = usesTor;
         path.usesTorResolver = resolverTor;
         path.deviceRoutedThroughTor = deviceTor;

@@ -279,6 +279,26 @@ class TorStatusServiceTest {
     }
 
     @Test
+    void explicitNonTorDeviceOverrideStaysNonTorWhenDefaultResolverIsTor() {
+        when(dnsServer.getAssignedResolver("device-1")).thenReturn("custom");
+        when(dnsServer.getDefaultResolver()).thenReturn("tor");
+        TorStatusResponse status = service.getStatus("device-1");
+        assertEquals("custom", status.dnsPath.resolver);
+        assertEquals("tor", status.dnsPath.defaultResolver);
+        assertEquals("device_override", status.dnsPath.resolverSource);
+        assertFalse(status.dnsPath.usesTorResolver,
+                "explicit non-Tor device override must not be labelled Tor just because default resolver is tor");
+        assertTrue(status.dnsPath.deviceRoutedThroughTor);
+        assertFalse(status.dnsPath.overTor);
+        assertTrue(status.dnsPath.mismatch);
+        assertTrue(status.dnsPath.warnings.contains("dns_not_over_tor"));
+        assertEquals("upstream", status.dnsPath.steps.get(2).status);
+        assertEquals("custom", status.dnsPath.steps.get(2).resolver);
+        assertEquals("not_used", status.dnsPath.steps.get(3).status);
+        assertEquals("not_used", status.dnsPath.steps.get(4).status);
+    }
+
+    @Test
     void mapsDisturbanceRingScopeAndReconnectFailureAndLastProbe() {
         Instant start = Instant.parse("2027-01-01T09:00:00Z");
         TorDisturbanceEvent newest = new TorDisturbanceEvent(Instant.parse("2027-01-01T09:55:00Z"),

@@ -102,6 +102,10 @@ public class TorProbeService {
             execution.strictMode = status.strictMode;
             execution.capabilities = status.capabilities;
             execution.latency = status.latency != null ? status.latency : new TorStatusResponse.Latency();
+            if (status.device != null) {
+                execution.deviceUsesTor = status.device.usesTor;
+                execution.deviceState = status.device.state;
+            }
             if (status.notes != null && !status.notes.isEmpty()) {
                 execution.notes = new ArrayList<>(status.notes);
             }
@@ -113,6 +117,17 @@ public class TorProbeService {
             execution.capabilities.deviceBoundLeakProbe = false;
             execution.capabilities.torTcpEgressProbe = false;
             execution.capabilities.strictModeEnforcement = false;
+        }
+        if (device != null) {
+            boolean usesTor = device.isEnabled() && device.isUseAnonymizationService() && device.isRoutedThroughTor();
+            execution.deviceUsesTor = usesTor;
+            execution.deviceState = !device.isEnabled() ? "device_disabled"
+                    : !device.isUseAnonymizationService() ? "tor_disabled"
+                    : !device.isRoutedThroughTor() ? "not_routed" : "routed";
+        }
+        if (device != null && Boolean.FALSE.equals(execution.deviceUsesTor)
+                && !execution.notes.contains("device_not_using_tor")) {
+            execution.notes.add("device_not_using_tor");
         }
         if (device == null) {
             execution.error = "device_unavailable";
@@ -126,6 +141,9 @@ public class TorProbeService {
         }
 
         if (MODE_STRICT_ABORT.equals(effectiveMode)) {
+            if (!execution.notes.contains("strict_abort_interrupts_tor_globally")) {
+                execution.notes.add("strict_abort_interrupts_tor_globally");
+            }
             boolean enforced = strictModeEnforcedOverride != null
                     ? strictModeEnforcedOverride
                     : execution.strictMode != null && execution.strictMode.enforced && execution.strictMode.supported;
@@ -247,6 +265,13 @@ public class TorProbeService {
         result.put("timedOut", execution.timedOut);
         put(result, "error", execution.error);
         result.put("tlsQuicBypassNoteKey", "adminconsole.doctor.tor.note.tlsQuicBypass");
+        Map<String, Object> deviceInfo = new LinkedHashMap<>();
+        put(deviceInfo, "id", execution.deviceId);
+        if (execution.deviceUsesTor != null) {
+            deviceInfo.put("usesTor", execution.deviceUsesTor);
+        }
+        put(deviceInfo, "state", execution.deviceState);
+        result.put("device", deviceInfo);
         if (execution.notes != null) {
             result.put("notes", new ArrayList<>(execution.notes));
         }
@@ -340,6 +365,7 @@ public class TorProbeService {
         map.put("restoreVerified", outcome.restoreVerified);
         put(map, "previousDisableNetwork", outcome.previousDisableNetwork);
         put(map, "interruptMethod", outcome.interruptMethod);
+        put(map, "interruptScope", outcome.interruptScope);
         if (outcome.ipv4NoDirectAnswer != null) {
             map.put("ipv4NoDirectAnswer", outcome.ipv4NoDirectAnswer);
         }

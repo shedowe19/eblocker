@@ -197,7 +197,7 @@ class TorDoctorHttpTest {
                 ring, new TorProbeHistory(), clock, 3L, 9053);
 
         TorPathProbeService pathProbe = new TorPathProbeService(
-                (name, type) -> "error: timeout",
+                (name, type, timeout) -> "error: timeout",
                 (target, p, family, timeout) -> "ipv4".equals(family)
                         ? new TorPathProbeService.TcpProbeResult(true, "direct", null)
                         : new TorPathProbeService.TcpProbeResult(false, "blocked", "refused"),
@@ -412,6 +412,9 @@ class TorDoctorHttpTest {
         assertEquals("TOR", finished.get("result").get("torEvent").get("stage").asText());
         assertTrue(finished.get("result").get("latency").get("measured").asBoolean());
         assertTrue(finished.get("resultLinks").get("tor").asText().contains("deviceId=device-1"));
+        assertEquals("device-1", finished.get("result").get("device").get("id").asText());
+        assertTrue(finished.get("result").get("device").get("usesTor").asBoolean());
+        assertEquals("routed", finished.get("result").get("device").get("state").asText());
 
         HttpResult strict = send("POST", PROBE_ALIAS,
                 "{\"deviceId\":\"device-1\",\"params\":{\"mode\":\"strict-abort\",\"confirm\":true}}", TOKEN);
@@ -425,6 +428,14 @@ class TorDoctorHttpTest {
         assertFalse(strictAbort.get("strictModeEnforced").asBoolean());
         assertFalse(strictAbort.get("passed").asBoolean());
         assertEquals("strict_mode_not_enforced", strictAbort.get("result").asText());
+        assertEquals("global", strictAbort.get("interruptScope").asText());
+        boolean hasGlobalNote = false;
+        for (JsonNode note : strictDone.get("result").get("notes")) {
+            if ("strict_abort_interrupts_tor_globally".equals(note.asText())) {
+                hasGlobalNote = true;
+            }
+        }
+        assertTrue(hasGlobalNote);
 
         String oversized = "{\"deviceId\":\"" + "a".repeat(70 * 1024) + "\"}";
         HttpResult tooLarge = send("POST", PROBE_ALIAS, oversized, TOKEN);

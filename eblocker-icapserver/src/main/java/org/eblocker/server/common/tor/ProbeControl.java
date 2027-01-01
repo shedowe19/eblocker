@@ -12,6 +12,7 @@ public final class ProbeControl {
 
     private final Clock clock;
     private final long deadlineEpochMillis;
+    private final long hardDeadlineNanos;
     private final AtomicBoolean aborted = new AtomicBoolean(false);
     private final AtomicBoolean timedOut = new AtomicBoolean(false);
     private volatile String abortReason;
@@ -19,6 +20,25 @@ public final class ProbeControl {
     public ProbeControl(Clock clock, long deadlineEpochMillis) {
         this.clock = clock;
         this.deadlineEpochMillis = deadlineEpochMillis;
+        long remainingMillis = Math.max(0L, deadlineEpochMillis - clock.millis());
+        this.hardDeadlineNanos = System.nanoTime()
+                + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Math.min(remainingMillis, 120_000L));
+    }
+
+    public long getHardDeadlineNanos() {
+        return hardDeadlineNanos;
+    }
+
+    public boolean isHardExpired() {
+        return System.nanoTime() >= hardDeadlineNanos;
+    }
+
+    public long remainingHardMillis() {
+        long nanos = hardDeadlineNanos - System.nanoTime();
+        if (nanos <= 0) {
+            return 0L;
+        }
+        return Math.max(1L, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(nanos));
     }
 
     public void requestAbort(String reason) {
@@ -40,7 +60,7 @@ public final class ProbeControl {
         if (timedOut.get()) {
             return true;
         }
-        if (clock.millis() >= deadlineEpochMillis) {
+        if (clock.millis() >= deadlineEpochMillis || isHardExpired()) {
             timedOut.set(true);
             return true;
         }
@@ -67,6 +87,6 @@ public final class ProbeControl {
 
     public long remainingMillis() {
         long remaining = deadlineEpochMillis - clock.millis();
-        return Math.max(0L, remaining);
+        return Math.max(0L, Math.min(remaining, remainingHardMillis()));
     }
 }

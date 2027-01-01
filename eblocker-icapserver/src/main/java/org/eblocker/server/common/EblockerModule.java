@@ -62,6 +62,7 @@ import org.eblocker.server.common.network.NetworkStateMachine;
 import org.eblocker.server.common.network.TelnetConnection;
 import org.eblocker.server.common.network.TelnetConnectionImpl;
 import org.eblocker.server.common.network.TorController;
+import org.eblocker.server.common.tor.TorAbortGuardRecovery;
 import org.eblocker.server.common.tor.TorAbortGuardStore;
 import org.eblocker.server.common.tor.TorControlClient;
 import org.eblocker.server.common.tor.TorDisturbanceMonitor;
@@ -338,6 +339,7 @@ public class EblockerModule extends BaseModule {
         bind(TorDisturbanceRing.class);
         bind(TorDisturbanceMonitor.class);
         bind(TorAbortGuardStore.class);
+        bind(TorAbortGuardRecovery.class);
         bind(TorProbeHistory.class);
         bind(TorPathProbeService.class);
         bind(TorStrictAbortVerifier.class);

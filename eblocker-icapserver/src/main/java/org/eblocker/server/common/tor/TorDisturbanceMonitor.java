@@ -5,6 +5,7 @@ import com.google.inject.Singleton;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
+import org.eblocker.server.http.service.DeveloperModeService;
 
 /**
  * Starts the persistent Tor control event subscription and feeds received
@@ -17,14 +18,21 @@ public class TorDisturbanceMonitor {
     private final TorControlClient controlClient;
     private final TorDisturbanceRing ring;
     private final TorAbortGuardStore abortGuardStore;
+    private final TorAbortGuardRecovery abortGuardRecovery;
     private boolean initialized;
 
     @Inject
     public TorDisturbanceMonitor(TorControlClient controlClient, TorDisturbanceRing ring,
-                                 TorAbortGuardStore abortGuardStore) {
+                                 TorAbortGuardStore abortGuardStore,
+                                 TorAbortGuardRecovery abortGuardRecovery,
+                                 DeveloperModeService developerModeService) {
         this.controlClient = controlClient;
         this.ring = ring;
         this.abortGuardStore = abortGuardStore;
+        this.abortGuardRecovery = abortGuardRecovery;
+        if (developerModeService != null) {
+            developerModeService.addTeardownListener(this::onDeveloperModeDeactivated);
+        }
     }
 
     @SubSystemInit
@@ -37,11 +45,31 @@ public class TorDisturbanceMonitor {
             try {
                 abortGuardStore.recoverStale(controlClient);
             } catch (RuntimeException e) {
-                // Recovery is best effort; the guard key keeps its TTL.
+                // Recovery is best effort; the periodic recovery loop retries.
             }
+        }
+        if (abortGuardRecovery != null) {
+            abortGuardRecovery.start();
         }
         if (controlClient != null && ring != null) {
             controlClient.startEventMonitor(ring::record);
+        }
+    }
+
+    private void onDeveloperModeDeactivated() {
+        // Cancelled runs perform their own finally-guarded restore; stop the
+        // background retry loop so no extra control traffic races them.
+        if (abortGuardRecovery != null) {
+            abortGuardRecovery.stop();
+        }
+    }
+
+    public void shutdown() {
+        if (abortGuardRecovery != null) {
+            abortGuardRecovery.stop();
+        }
+        if (controlClient != null) {
+            controlClient.shutdown();
         }
     }
 
