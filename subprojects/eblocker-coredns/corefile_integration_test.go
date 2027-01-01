@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -416,5 +417,157 @@ func TestCoreDNSDirectiveOrderKeepsDomainfilterBeforeTemplateAndForward(t *testi
 	if !(domainfilterIndex < templateIndex && templateIndex < cacheIndex && cacheIndex < forwardIndex) {
 		t.Fatalf("unexpected directive order: domainfilter=%d template=%d cache=%d forward=%d",
 			domainfilterIndex, templateIndex, cacheIndex, forwardIndex)
+	}
+}
+
+func startStrictMockUpstream(t *testing.T) (string, *atomic.Int64) {
+	t.Helper()
+	packetConn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("could not listen for mock upstream: %v", err)
+	}
+	var hits atomic.Int64
+	server := &dns.Server{
+		PacketConn: packetConn,
+		Handler: dns.HandlerFunc(func(writer dns.ResponseWriter, request *dns.Msg) {
+			hits.Add(1)
+			response := new(dns.Msg)
+			response.SetReply(request)
+			response.Authoritative = true
+			if len(request.Question) > 0 {
+				q := request.Question[0]
+				if q.Qtype == dns.TypeA {
+					response.Answer = append(response.Answer, &dns.A{
+						Hdr: dns.RR_Header{Name: q.Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+						A:   net.ParseIP("1.2.3.4").To4(),
+					})
+				}
+			}
+			_ = writer.WriteMsg(response)
+		}),
+	}
+	started := make(chan struct{})
+	server.NotifyStartedFunc = func() { close(started) }
+	go func() { _ = server.ActivateAndServe() }()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		_ = packetConn.Close()
+		t.Fatalf("mock upstream DNS did not start")
+	}
+	t.Cleanup(func() {
+		_ = server.Shutdown()
+		_ = packetConn.Close()
+	})
+	return packetConn.LocalAddr().String(), &hits
+}
+
+func startStrictCoreDNS(t *testing.T, cfg DnsServerConfig) (string, string, *caddy.Instance) {
+	t.Helper()
+	dir := t.TempDir()
+	hostsFile := filepath.Join(dir, "hosts")
+	if err := writeHostsFile(hostsFile, cfg.LocalDnsRecords); err != nil {
+		t.Fatalf("could not write hosts file: %v", err)
+	}
+	corefilePath := filepath.Join(dir, "Corefile")
+	if err := writeCorefile(corefilePath, hostsFile, cfg); err != nil {
+		t.Fatalf("could not write Corefile: %v", err)
+	}
+	contentBytes, err := os.ReadFile(corefilePath)
+	if err != nil {
+		t.Fatalf("could not read Corefile: %v", err)
+	}
+	port := freeUDPPort(t)
+	content := strings.ReplaceAll(string(contentBytes), ".:5300", fmt.Sprintf(".:%d", port))
+	instance, server, _ := startCoreDNSContents(t, []byte(content))
+	return string(contentBytes), server, instance
+}
+
+func TestStrictTorBlockedClientGetsRefusedWithoutUpstreamAndLocalNamesAnswer(t *testing.T) {
+	upstream, hits := startStrictMockUpstream(t)
+	host, portString, err := net.SplitHostPort(upstream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portString)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := startControlledResolver(t, func(w dns.ResponseWriter, r *dns.Msg) {
+		resp := new(dns.Msg)
+		resp.SetReply(r)
+		resp.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: r.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 30}, A: net.ParseIP("192.168.1.150").To4()}}
+		_ = w.WriteMsg(resp)
+	}, nil)
+	ips := parseIP(host)
+	cfg := DnsServerConfig{
+		DefaultResolver: "test",
+		ResolverConfigs: map[string]ResolverConfig{
+			"test": {NameServers: []NameServer{{Protocol: "UDP", Address: ips, Port: uint16(port)}}},
+			"tor":  {NameServers: []NameServer{{Protocol: "UDP", Address: parseIP("127.0.0.1"), Port: 9053}}},
+		},
+		ResolverConfigNameByIp: map[string]string{"127.0.0.1": "tor"},
+		StrictTorBlockedIps:    []string{"127.0.0.1"},
+		LocalDnsRecords: []LocalDnsRecord{{
+			Name:      "local.strict.test",
+			IpAddress: netip.MustParseAddr("192.168.1.9"),
+		}},
+		LocalDnsZones: []LocalDnsZone{{
+			Enabled:       true,
+			Zone:          "strictzone.test",
+			TargetAddress: "127.0.0.1",
+			Port:          localPortOf(t, local.addr),
+			AllowTor:      true,
+		}},
+	}
+	_, server, instance := startStrictCoreDNS(t, cfg)
+	resp := queryTestDNS(t, server, "example.com.", dns.TypeA, dns.ClassINET)
+	if resp.Rcode != dns.RcodeRefused {
+		t.Fatalf("expected REFUSED for external name from strict blocked client, got %s answers=%v", dns.RcodeToString[resp.Rcode], resp.Answer)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("strict blocked client reached upstream: %d", hits.Load())
+	}
+	localResp := queryTestDNS(t, server, "local.strict.test.", dns.TypeA, dns.ClassINET)
+	if localResp.Rcode != dns.RcodeSuccess || len(localResp.Answer) != 1 || localResp.Answer[0].(*dns.A).A.String() != "192.168.1.9" {
+		t.Fatalf("local name not answered for strict blocked client: rcode=%s answers=%v", dns.RcodeToString[localResp.Rcode], localResp.Answer)
+	}
+	zoneResp := queryTestDNS(t, server, "device.strictzone.test.", dns.TypeA, dns.ClassINET)
+	if zoneResp.Rcode != dns.RcodeSuccess || len(zoneResp.Answer) != 1 || zoneResp.Answer[0].(*dns.A).A.String() != "192.168.1.150" {
+		t.Fatalf("local zone not answered for strict blocked client: rcode=%s answers=%v", dns.RcodeToString[zoneResp.Rcode], zoneResp.Answer)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("local answers contacted upstream: %d", hits.Load())
+	}
+	_ = instance.Stop()
+
+	// ACTIVE strict mode: blocked list cleared, client uses resolver_tor.
+	cfg.StrictTorBlockedIps = nil
+	cfg.ResolverConfigNameByIp = map[string]string{"127.0.0.1": "tor"}
+	cfg.ResolverConfigs["tor"] = ResolverConfig{NameServers: []NameServer{{Protocol: "UDP", Address: ips, Port: uint16(port)}}}
+	content, activeServer, _ := startStrictCoreDNS(t, cfg)
+	if !strings.Contains(content, "import resolver_tor") || strings.Contains(content, "tor_strict_blocked") {
+		t.Fatalf("active config missing resolver_tor or has blocked view:\n%s", content)
+	}
+	activeResp := queryTestDNS(t, activeServer, "example.com.", dns.TypeA, dns.ClassINET)
+	if activeResp.Rcode != dns.RcodeSuccess || len(activeResp.Answer) != 1 || activeResp.Answer[0].(*dns.A).A.String() != "1.2.3.4" {
+		t.Fatalf("active strict client did not resolve over resolver_tor: rcode=%s answers=%v", dns.RcodeToString[activeResp.Rcode], activeResp.Answer)
+	}
+
+	// Non-strict client unaffected by blocked list for a different IP.
+	cfgDefault := DnsServerConfig{
+		DefaultResolver: "test",
+		ResolverConfigs: map[string]ResolverConfig{
+			"test": {NameServers: []NameServer{{Protocol: "UDP", Address: ips, Port: uint16(port)}}},
+		},
+		StrictTorBlockedIps: []string{"192.0.2.99"},
+	}
+	_, defaultServer, _ := startStrictCoreDNS(t, cfgDefault)
+	defResp := queryTestDNS(t, defaultServer, "example.com.", dns.TypeA, dns.ClassINET)
+	if defResp.Rcode != dns.RcodeSuccess || len(defResp.Answer) != 1 || defResp.Answer[0].(*dns.A).A.String() != "1.2.3.4" {
+		t.Fatalf("non-strict client resolution changed: rcode=%s answers=%v", dns.RcodeToString[defResp.Rcode], defResp.Answer)
+	}
+	if hits.Load() == 0 {
+		t.Fatalf("non-strict client did not reach upstream")
 	}
 }

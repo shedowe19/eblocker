@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 455
+**Keys:** 457
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -346,6 +346,8 @@ generation time.
 | `tor.geoip.v4.file` | `/usr/share/tor/geoip` | Local Tor GeoIP databases used for exit-country mapping (no external lookups). |
 | `tor.geoip.v6.file` | `/usr/share/tor/geoip6` |  |
 | `tor.probe.timeout.millis` | `2000` | Tor path probe per-operation timeout in milliseconds (clamped 250..10000, default 2000). |
+| `tor.strict.poll.seconds` | `2` | Strict Tor mode health poll interval in seconds (clamped 1..10, 0 uses default 2). |
+| `tor.strict.recovery.stable-polls` | `3` | Consecutive healthy poll results required before strict mode leaves OUTAGE (clamped 1..10, 0 uses default 3). |
 | `arp.spoof.healing.packets` | `5` |  |
 | `arp.spoof.online.threshold` | `60` |  |
 | `arp.spoof.suspend.period` | `30` |  |

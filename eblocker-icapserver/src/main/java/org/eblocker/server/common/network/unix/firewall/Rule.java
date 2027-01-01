@@ -376,7 +376,11 @@ public class Rule {
     }
 
     public enum Icmp6Type implements IcmpType {
-        REDIRECT("redirect");
+        REDIRECT("redirect"),
+        ROUTER_SOLICITATION("133"),
+        ROUTER_ADVERTISEMENT("134"),
+        NEIGHBOR_SOLICITATION("135"),
+        NEIGHBOR_ADVERTISEMENT("136");
 
         private final String typeName;
 

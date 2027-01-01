@@ -431,3 +431,78 @@ func TestProviderResolversRenderDualStackViews(t *testing.T) {
 		}
 	}
 }
+
+func TestStrictTorBlockedIpsRenderRefusedViewWithoutForward(t *testing.T) {
+	cfg := DnsServerConfig{
+		DefaultResolver: "custom",
+		ResolverConfigs: map[string]ResolverConfig{
+			"custom": {NameServers: []NameServer{{Address: netip.MustParseAddr("192.0.2.53"), Port: 53}}},
+			"tor":    {NameServers: []NameServer{{Address: netip.MustParseAddr("127.0.0.1"), Port: 9053}}},
+		},
+		ResolverConfigNameByIp: map[string]string{
+			"192.168.0.50": "tor",
+			"192.168.0.51": "custom",
+			"192.168.0.52": "tor",
+		},
+		StrictTorBlockedIps: []string{"192.168.0.50", "2001:db8::50"},
+	}
+	out, err := generateCorefile("hosts-strict", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolverStart := strings.Index(out, "(resolver_tor_strict_blocked) {")
+	if resolverStart < 0 {
+		t.Fatalf("missing strict blocked resolver block:\n%s", out)
+	}
+	resolverEnd := strings.Index(out[resolverStart:], "\n}\n")
+	if resolverEnd < 0 {
+		t.Fatalf("unterminated strict blocked resolver block:\n%s", out)
+	}
+	resolverBlock := out[resolverStart : resolverStart+resolverEnd+3]
+	for _, want := range []string{"strictrefuse", "rcode REFUSED"} {
+		if !strings.Contains(resolverBlock, want) {
+			t.Fatalf("strict resolver block missing %q:\n%s", want, resolverBlock)
+		}
+	}
+	if strings.Contains(resolverBlock, "forward") {
+		t.Fatalf("strict resolver block must not forward:\n%s", resolverBlock)
+	}
+	view := blockContaining(out, "view tor_strict_blocked_pass")
+	if view == "" {
+		t.Fatalf("missing tor_strict_blocked view:\n%s", out)
+	}
+	for _, want := range []string{"192.168.0.50", "2001:db8::50", "import resolver_tor_strict_blocked"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("blocked view missing %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "forward") {
+		t.Fatalf("blocked view must not contain forward:\n%s", view)
+	}
+	// The blocked IP overrides its normal resolver mapping.
+	torView := blockContaining(out, "view tor_pass")
+	if strings.Contains(torView, "192.168.0.50") {
+		t.Fatalf("blocked IP must not remain in regular tor view:\n%s", torView)
+	}
+	if !strings.Contains(torView, "192.168.0.52") || !strings.Contains(torView, "import resolver_tor") {
+		t.Fatalf("regular tor view missing non-blocked IP or resolver_tor:\n%s", torView)
+	}
+}
+
+func TestNoStrictBlockedIpsRendersNoBlockedView(t *testing.T) {
+	raw, err := os.ReadFile("testdata/DnsServerConfig.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg DnsServerConfig
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	out, err := generateCorefile("hosts-none", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "tor_strict_blocked") {
+		t.Fatalf("unexpected strict blocked view without blocked IPs:\n%s", out)
+	}
+}

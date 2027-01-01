@@ -431,7 +431,13 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
 
         final Rule jumpToVpnChain = new Rule().jumpToChain(vpnRoutingChain.getName());
         output.rule(jumpToVpnChain);
-        mangleTable.chain("PREROUTING").rule(jumpToVpnChain);
+        Chain preRouting = mangleTable.chain("PREROUTING");
+        if (torStrictState != null && torStrictState.hasStrictDevices()) {
+            Chain torStrict = mangleTable.chain("TOR-STRICT");
+            preRouting.rule(new Rule().jumpToChain(torStrict.getName()));
+            addTorStrictRules(torStrict);
+        }
+        preRouting.rule(jumpToVpnChain);
 
         if (providerMarksActive()) {
             Rule providerMark = new Rule().setMark(wireGuardProviderState.getRoute());
@@ -459,6 +465,41 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
             }
         }
         return mangleTable;
+    }
+
+
+    private void addTorStrictRules(Chain torStrict) {
+        List<String> eblockerIps = new ArrayList<>(torStrictState.getEblockerIp6());
+        if (eblockerIps.isEmpty() && ownIpAddress != null && !ownIpAddress.trim().isEmpty()) {
+            eblockerIps.add(ownIpAddress);
+        }
+        Rule.Icmp6Type[] ndTypes = new Rule.Icmp6Type[]{
+                Rule.Icmp6Type.ROUTER_SOLICITATION,
+                Rule.Icmp6Type.ROUTER_ADVERTISEMENT,
+                Rule.Icmp6Type.NEIGHBOR_SOLICITATION,
+                Rule.Icmp6Type.NEIGHBOR_ADVERTISEMENT
+        };
+        for (String mac : torStrictState.getMacAddresses()) {
+            for (String eblockerIp : eblockerIps) {
+                torStrict.rule(new Rule().macSource(mac).dns().destinationIp(eblockerIp).returnFromChain());
+                torStrict.rule(new Rule().macSource(mac).dnsTcp().destinationIp(eblockerIp).returnFromChain());
+            }
+            for (Rule.Icmp6Type type : ndTypes) {
+                torStrict.rule(new Rule().macSource(mac).icmpv6().icmpType(type).returnFromChain());
+            }
+            torStrict.rule(new Rule().macSource(mac).drop());
+        }
+        for (String ip : torStrictState.getIp6Addresses()) {
+            for (String eblockerIp : eblockerIps) {
+                torStrict.rule(new Rule().sourceIp(ip).dns().destinationIp(eblockerIp).returnFromChain());
+                torStrict.rule(new Rule().sourceIp(ip).dnsTcp().destinationIp(eblockerIp).returnFromChain());
+            }
+            for (Rule.Icmp6Type type : ndTypes) {
+                torStrict.rule(new Rule().sourceIp(ip).icmpv6().icmpType(type).returnFromChain());
+            }
+            torStrict.rule(new Rule().sourceIp(ip).drop());
+        }
+        torStrict.rule(new Rule().returnFromChain());
     }
 
     public void setPrefixes(Set<String> prefixes) {

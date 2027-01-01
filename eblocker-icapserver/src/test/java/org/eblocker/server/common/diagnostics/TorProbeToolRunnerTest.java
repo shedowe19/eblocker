@@ -168,7 +168,7 @@ class TorProbeToolRunnerTest {
     }
 
     private void registerService(TorPathProbeService pathProbe, TorStrictAbortVerifier verifier) {
-        probeService = new TorProbeService(statusService, pathProbe, verifier, history, deviceService, clock, true);
+        probeService = new TorProbeService(statusService, pathProbe, verifier, history, deviceService, clock);
         runner = new TorProbeToolRunner(runService, probeService, eventRecorder, clock, executor);
         runService.registerRunner(DiagnosticToolRegistry.TOR_PROBE, runner);
     }

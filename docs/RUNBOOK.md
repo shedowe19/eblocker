@@ -1234,16 +1234,23 @@ separately.
   and reports `strictAbort.interruptScope:"global"`/note
   `strict_abort_interrupts_tor_globally`. Single concurrency slot only (second start → 409
   `conflictActiveTorProbe`, reason `torProbe`); Developer Mode only.
-  Because per-device fail-closed routing enforcement is deferred (no Tor
-  routing changes in P3), the result honestly reports
-  `strictMode.strictModeEnforced=false`, `passed=false`,
-  `result:"strict_mode_not_enforced"` (and `strictMode` read-model fields
-  `supported/enforced=false`), while still reporting whether IPv4/IPv6
-  Tor-path probes had no direct answer (`ipv4NoDirectAnswer`/
-  `ipv6NoDirectAnswer`) and host-scope direct egress separately
-  (`hostDirectEgressDetected`). If restore cannot be verified the result is
-  `restore_failed` and the guard key is kept for retry/startup recovery;
-  investigate `tor:status:abort-guard` and Tor's runtime `DisableNetwork`
+  Strict mode enforcement is now available as a normal per-device opt-in
+  (`PUT /api/adminconsole/tor/strict/{deviceId}` with `{enabled,confirm}` or
+  the device settings UI in a later slice; `GET /api/adminconsole/doctor/tor/status`
+  reports real `strictMode.state/enforced/failClosed/generation/blocks`).
+  `strictModeEnforced` in the abort result comes from the real
+  `TorStrictModeService`: only when strict mode is enabled and enforced for
+  the device do the existing no-direct-answer criteria apply and yield
+  `passed`; otherwise the result honestly reports
+  `strictModeEnforced:false`, `passed:false`,
+  `result:"strict_mode_not_enforced"`. Device-bound leak probes and the
+  local `tor_transport` probe remain deferred
+  (`capabilities.deviceBoundLeakProbe=false`, `torTcpEgressProbe=false`).
+  If restore cannot be verified the result is `restore_failed` and the guard
+  key is kept for retry/startup recovery; if Tor config restores but strict
+  state cannot be confirmed active within the bounded ≤10 s wait inside the
+  15 s restore budget the result is `restore_unverified`; investigate
+  `tor:status:abort-guard` and Tor's runtime `DisableNetwork`
   (`GETCONF DisableNetwork` via control port) before restarting Tor.
 * **Result/event/audit:** result is stored in the existing
   `analysis:run:{id}` metadata under the run TTL (`kind:"tor-probe"`, rows,
@@ -1252,11 +1259,44 @@ separately.
   output or cookies are stored. When a `DEVICE_ANALYSIS` capture is active
   for the device, a content-free `TOR` summary event is appended
   (`recordTorSummary`), making the `TOR` stage `measured`.
-* **Config keys:** four new keys at P3 (config reference then **453** keys; P4.2 later adds two, now **455**):
-  `tor.status.cache.seconds=3` (1..60), `tor.geoip.v4.file`,
+* **Strict Tor mode (per-device fail-closed enforcement):** enable only via
+  `PUT /api/adminconsole/tor/strict/{deviceId}` with
+  `{"enabled":true,"confirm":true}` (admin JWT; disable does not require
+  confirmation). Enabling requires the device to be enabled and Tor-routed
+  and normalises its DNS resolver to `tor`. State machine: `UNKNOWN` at
+  boot is fail-closed; first failed health check → `OUTAGE`; recovery only
+  after `tor.strict.recovery.stable-polls` (default 3) consecutive healthy
+  polls (`tor.strict.poll.seconds`, default 2 s). While ACTIVE strict
+  devices keep the Tor path and block IPv6 (except DNS to eBlocker and
+  ICMPv6 ND/RS/NA) and QUIC UDP/443 always; LAN/private IPv4 stays reachable.
+  During `OUTAGE`/`UNKNOWN` all IPv4/IPv6 traffic of strict devices is
+  dropped except DNS to eBlocker, and DNS answers `REFUSED` for external
+  names while local names/local zones still answer (`strictrefuse` CoreDNS
+  view). QUIC proxy and TLS forwarder additionally reject strict clients via
+  `/opt/eblocker-icap/network/tor-strict.state` (firewall remains primary).
+  **Lockout warning (accepted per Q1):** during an outage a strict device
+  loses access to eBlocker admin/control bar and all LAN hosts (except DNS
+  to eBlocker); there is no admin exception. Recover by using another LAN
+  device/console, restoring Tor, or disabling strict/Tor:
+  `curl -X PUT` the strict endpoint from another device, or edit the device
+  in the admin console; turning Tor/VPN off clears strict. Local console/tty
+  and `systemctl restart` of Tor are available; the state file is
+  `/opt/eblocker-icap/network/tor-strict.state`, operational state reports in
+  `GET /api/adminconsole/doctor/tor/status` (`strictMode.reason`:
+  `strict_disabled|device_not_using_tor|device_disabled|enforcement_pending|
+  enforcement_failed`) and informational Redis key `tor:strict:state`
+  (never trusted for fail-open). After a failed apply the last safe rules
+  are kept and retried with 1 s..5 s backoff; firewall rules and the state
+  file survive icapserver shutdown/restart (boot re-applies UNKNOWN
+  fail-closed before health is proven). Check rules with
+  `iptables -t mangle -S TOR-STRICT` / `ip6tables -t mangle -S TOR-STRICT`.
+* **Config keys:** four new keys at P3 (total **453** then; P4.2 adds two,
+  strict mode adds `tor.strict.poll.seconds=2` (1..10, 0 → default) and
+  `tor.strict.recovery.stable-polls=3` (1..10, 0 → default), reference now
+  **457**): `tor.status.cache.seconds=3` (1..60), `tor.geoip.v4.file`,
   `tor.geoip.v6.file`, `tor.probe.timeout.millis=2000` (250..10000).
-  Fail-closed strict-mode routing enforcement and the Doctor Tor UI remain
-  deferred.
+  Doctor Tor UI toggle (device settings) and device-bound leak probes /
+  `tor_transport` remain deferred to later slices.
 
 ### Developer statistics hub backend (P1, issue #95)
 

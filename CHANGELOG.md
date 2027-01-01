@@ -11,6 +11,41 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Tor strict mode enforcement (#92 remainder, slice A):** per-device opt-in
+  fail-closed strict Tor mode (`Device.torStrictMode`, default false, Redis
+  persistence, v7/legacy backup and redaction allowlist, generic device PUT
+  preserves value; cleared by `AnonymousService.disableTor`/`enableVpn`,
+  provider assignment and Tor/VPN switches; device disable keeps flag
+  inactive). New confirm-gated admin endpoint
+  `PUT /api/adminconsole/tor/strict/{deviceId}` (strict JSON
+  `{enabled,confirm}`; stable 400 tokens `confirmationRequired`/`notRouted`/
+  `deviceDisabled`, 404 unknown device, content-free AUDIT; enable
+  normalises resolver to `tor`). `TorStrictModeService` health state machine
+  (`UNKNOWN` boot fail-closed, first failure → `OUTAGE`, recovery after
+  `tor.strict.recovery.stable-polls` healthy polls, `tor.strict.poll.seconds`
+  poll, event triggers, explicit evaluate) applies mangle `TOR-STRICT` chain
+  first in IPv4/IPv6 `PREROUTING` (ACTIVE drops UDP/443 only; OUTAGE/UNKNOWN
+  allows DNS to eBlocker then drops all incl. LAN/admin; IPv6 always blocks
+  except DNS to eBlocker and ICMPv6 ND/RS/NA), synchronous DNS blocked
+  `REFUSED` view (`DnsServerConfig.strictTorBlockedIps`, CoreDNS
+  `strictrefuse` keeping hosts/local zones), Squid ACL sync/reload, atomic
+  `0644` Go state file `/opt/eblocker-icap/network/tor-strict.state`, then
+  enforced/generation; failures retain safe rules + bounded retry and
+  content-free AUDIT. QUIC proxy rejects strict client IPs at handshake and
+  TLS forwarder rejects strict device headers via state file (firewall
+  primary, ~1 s mtime cache, missing/invalid warn only), Java TLS-forwarder
+  excludes strict devices. Status `strictMode` fills real
+  supported/available/enabled/enforced/failClosed/state/reason/outageSince/
+  lastTransitionAt/appliedAt/generation/blocks, `plannedBlocks=[]`,
+  `capabilities.strictModeEnforcement=true`; `TOR_PROBE strict-abort` takes
+  `strictModeEnforced` from the real service and adds additive
+  `strictState`/`strictRestoreVerified`/`deviceBoundLeakProbe:false` plus
+  `restore_unverified` when strict recovery cannot be confirmed within the
+  bounded ≤10 s restore wait; `deviceBoundLeakProbe`/`torTcpEgressProbe`
+  remain false. Device delete/reset and backup restore reconcile the strict
+  set; Redis `tor:strict:state` is informational only. New config keys
+  `tor.strict.poll.seconds=2` and `tor.strict.recovery.stable-polls=3`
+  (reference now 457 keys). No UI changes in this slice.
 - **QUIC event decision accuracy fix (#99, F-Q1, VM106 live QA):**
   `eblocker-quic-proxy` no longer labels every ICAP REQMOD prepared/modified
   response as `blocked`. A normal allowed HTTP/3 GET fulfilled by

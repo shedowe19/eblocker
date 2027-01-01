@@ -29,6 +29,7 @@ import org.eblocker.server.common.network.NetworkServices;
 import org.eblocker.server.common.network.unix.firewall.IpAddressFilter;
 import org.eblocker.server.common.network.unix.firewall.TableGeneratorIp4;
 import org.eblocker.server.common.network.unix.firewall.TableGeneratorBase;
+import org.eblocker.server.common.network.unix.firewall.TorStrictFirewallSnapshot;
 import org.eblocker.server.http.service.ParentalControlAccessRestrictionsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,6 +52,7 @@ public class FirewallConfigurationIp4 extends FirewallConfigurationBase {
     private final NetworkServices networkServices;
     private final ParentalControlAccessRestrictionsService restrictionsService;
     private WireGuardProviderRuntimeState wireGuardProviderState;
+    private TorStrictFirewallSnapshot torStrictState = TorStrictFirewallSnapshot.empty();
 
 
     @Inject
@@ -91,6 +93,7 @@ public class FirewallConfigurationIp4 extends FirewallConfigurationBase {
         tableGenerator.setWireGuardServerEnabled(enableWireGuardServer);
         tableGenerator.setWireGuardPeers(wireGuardPeers);
         tableGenerator.setWireGuardProviderState(wireGuardProviderState);
+        tableGenerator.setTorStrictState(torStrictState);
         return super.enable(allDevices, anonVpnClients, masquerade, enableSSL, enableEblockerDns,
                 enableOpenVpnServer, enableMalwareSet, applyFirewallRules);
     }
@@ -102,6 +105,10 @@ public class FirewallConfigurationIp4 extends FirewallConfigurationBase {
      */
     public void setWireGuardProviderState(WireGuardProviderRuntimeState wireGuardProviderState) {
         this.wireGuardProviderState = wireGuardProviderState;
+    }
+
+    public void setTorStrictState(TorStrictFirewallSnapshot torStrictState) {
+        this.torStrictState = torStrictState != null ? torStrictState : TorStrictFirewallSnapshot.empty();
     }
 
     @Override

@@ -24,7 +24,7 @@ import java.util.Set;
 final class StructuredRedactor {
     private static final Set<String> DEVICE_NON_PII_FIELDS = new HashSet<>(Arrays.asList(
             "enabled", "paused", "isOnline", "online", "isActive", "isGateway", "isEblocker",
-            "isCurrentDevice", "useAnonymizationService", "routeThroughTor", "routedThroughTor",
+            "isCurrentDevice", "useAnonymizationService", "routeThroughTor", "routedThroughTor", "torStrictMode", "torstrictmode",
             "useVPNProfileID", "filterMode", "filterAdsEnabled", "filterTrackersEnabled",
             "malwareFilterEnabled", "sslEnabled", "sslRecordErrorsEnabled", "domainRecordingEnabled",
             "hasDownloadedRootCA", "iconMode", "iconPosition", "ipAddressFixed", "isVpnClient",

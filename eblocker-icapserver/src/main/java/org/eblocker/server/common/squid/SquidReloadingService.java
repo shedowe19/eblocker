@@ -63,6 +63,33 @@ public class SquidReloadingService {
     }
 
     /**
+     * True when a reload is scheduled but has not completed yet.
+     */
+    public synchronized boolean hasPendingReload() {
+        return reloadFuture != null && !reloadFuture.isDone();
+    }
+
+    /**
+     * Runs the Squid reconfigure script synchronously and reports whether it
+     * succeeded. Any pending delayed reload is cancelled to avoid redundant
+     * reloads after a synchronous one.
+     */
+    public synchronized boolean reloadNow() {
+        if (reloadFuture != null) {
+            reloadFuture.cancel(false);
+            reloadFuture = null;
+        }
+        try {
+            scriptRunner.runScript(squidReconfigureScript);
+            lastReload = clock.millis();
+            return true;
+        } catch (Exception e) {
+            log.error("Problem while running the squid reload script", e);
+            return false;
+        }
+    }
+
+    /**
      * Tell squid that its configuration has been updated, so please reconfigure
      */
     public synchronized void tellSquidToReloadConfig() {

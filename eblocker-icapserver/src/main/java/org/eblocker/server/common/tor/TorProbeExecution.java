@@ -42,6 +42,9 @@ public class TorProbeExecution {
         public Boolean directAnswerDetected;
         public Boolean hostDirectEgressDetected;
         public boolean strictModeEnforced;
+        public String strictState;
+        public Boolean strictRestoreVerified;
+        public Boolean ipv6Unsupported;
         public boolean passed;
         public String result;
         public String reason;

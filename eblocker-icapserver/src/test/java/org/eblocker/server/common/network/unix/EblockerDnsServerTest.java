@@ -1468,6 +1468,32 @@ public class EblockerDnsServerTest {
     }
 
     @Test
+    public void testStrictTorBlockedIpsUpdatePublishAndClear() {
+        setupDnsServer();
+        DnsServerConfig config = new DnsServerConfig();
+        config.setResolverConfigNameByIp(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(config);
+
+        eblockerDnsServer.setStrictTorBlockedIps(List.of("2001:db8::1", "192.168.3.3", " "));
+        Mockito.verify(dataSource).save(config);
+        Mockito.verify(pubSubService).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+        Assertions.assertEquals(List.of("192.168.3.3", "2001:db8::1"), config.getStrictTorBlockedIps());
+        Assertions.assertEquals(List.of("192.168.3.3", "2001:db8::1"), eblockerDnsServer.getStrictTorBlockedIps());
+
+        // Re-applying the same blocked IPs does not publish again.
+        Mockito.clearInvocations(dataSource, pubSubService);
+        eblockerDnsServer.setStrictTorBlockedIps(List.of("192.168.3.3", "2001:db8::1"));
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(DnsServerConfig.class));
+        Mockito.verify(pubSubService, Mockito.never()).publish(Mockito.anyString(), Mockito.anyString());
+
+        // Clearing the list publishes an empty list for ACTIVE state.
+        eblockerDnsServer.setStrictTorBlockedIps(Collections.emptyList());
+        Mockito.verify(dataSource).save(config);
+        Mockito.verify(pubSubService).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+        Assertions.assertTrue(config.getStrictTorBlockedIps().isEmpty());
+    }
+
+    @Test
     public void testUseDefaultResolver() {
         setupDnsServer();
 

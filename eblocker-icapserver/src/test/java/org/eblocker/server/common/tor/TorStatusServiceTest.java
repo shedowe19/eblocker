@@ -162,6 +162,100 @@ class TorStatusServiceTest {
     }
 
     @Test
+    void strictModeFieldsReflectRealServiceStatesAndCapabilities() {
+        TorStrictModeService strict = mock(TorStrictModeService.class);
+        when(strict.isReady()).thenReturn(true);
+        when(strict.getState()).thenReturn(TorPathState.ACTIVE);
+        when(strict.getAppliedState()).thenReturn(TorPathState.ACTIVE);
+        when(strict.getGeneration()).thenReturn(7L);
+        when(strict.getOutageSince()).thenReturn(null);
+        when(strict.getLastTransitionAt()).thenReturn(clock.instant());
+        when(strict.getAppliedAt()).thenReturn(clock.instant());
+        when(strict.isEnforcedFor("device-1")).thenReturn(false);
+        TorStatusService withStrict = new TorStatusService(control, torController, geoIp, deviceService,
+                dnsServer, ring, history, clock, 3L, 9053, strict);
+
+        TorStatusResponse disabled = withStrict.getStatus("device-1");
+        assertTrue(disabled.strictMode.supported);
+        assertTrue(disabled.strictMode.available);
+        assertFalse(disabled.strictMode.enabled);
+        assertFalse(disabled.strictMode.enforced);
+        assertFalse(disabled.strictMode.failClosed);
+        assertEquals("disabled", disabled.strictMode.state);
+        assertEquals("strict_disabled", disabled.strictMode.reason);
+        assertTrue(disabled.strictMode.plannedBlocks.isEmpty());
+        assertEquals(7L, disabled.strictMode.generation);
+        assertTrue(disabled.capabilities.strictModeEnforcement);
+        assertTrue(disabled.notes.contains("strict_mode_enforced"));
+        assertFalse(disabled.notes.contains("strict_mode_enforcement_deferred"));
+
+        device.setTorStrictMode(true);
+        when(strict.isEnforcedFor("device-1")).thenReturn(false);
+        withStrict.invalidate("device-1");
+        TorStatusResponse pending = withStrict.getStatus("device-1");
+        assertTrue(pending.strictMode.enabled);
+        assertFalse(pending.strictMode.enforced);
+        assertFalse(pending.strictMode.failClosed);
+        assertEquals("active", pending.strictMode.state);
+        assertEquals("enforcement_pending", pending.strictMode.reason);
+        assertFalse(pending.strictMode.blocks.ipv4);
+        assertFalse(pending.strictMode.blocks.ipv6);
+        assertFalse(pending.strictMode.blocks.quic);
+        assertFalse(pending.strictMode.blocks.lan);
+
+        when(strict.isEnforcedFor("device-1")).thenReturn(true);
+        withStrict.invalidate("device-1");
+        TorStatusResponse active = withStrict.getStatus("device-1");
+        assertTrue(active.strictMode.enforced);
+        assertTrue(active.strictMode.failClosed);
+        assertNull(active.strictMode.reason);
+        assertFalse(active.strictMode.blocks.ipv4);
+        assertTrue(active.strictMode.blocks.ipv6);
+        assertTrue(active.strictMode.blocks.quic);
+        assertFalse(active.strictMode.blocks.lan);
+
+        when(strict.getState()).thenReturn(TorPathState.OUTAGE);
+        when(strict.getAppliedState()).thenReturn(TorPathState.OUTAGE);
+        when(strict.getOutageSince()).thenReturn(clock.instant().minusSeconds(2));
+        withStrict.invalidate("device-1");
+        TorStatusResponse outage = withStrict.getStatus("device-1");
+        assertTrue(outage.strictMode.enforced);
+        assertTrue(outage.strictMode.failClosed);
+        assertNull(outage.strictMode.reason);
+        assertEquals("outage", outage.strictMode.state);
+        assertNotNull(outage.strictMode.outageSince);
+        assertTrue(outage.strictMode.blocks.ipv4);
+        assertTrue(outage.strictMode.blocks.ipv6);
+        assertTrue(outage.strictMode.blocks.quic);
+        assertTrue(outage.strictMode.blocks.lan);
+
+        when(strict.getState()).thenReturn(TorPathState.OUTAGE);
+        when(strict.isEnforcedFor("device-1")).thenReturn(false);
+        when(strict.isApplyFailed()).thenReturn(true);
+        withStrict.invalidate("device-1");
+        TorStatusResponse failed = withStrict.getStatus("device-1");
+        assertFalse(failed.strictMode.enforced);
+        assertEquals("enforcement_failed", failed.strictMode.reason);
+        assertFalse(failed.strictMode.failClosed);
+
+        when(strict.isApplyFailed()).thenReturn(false);
+        device.setEnabled(false);
+        withStrict.invalidate("device-1");
+        TorStatusResponse deviceDisabled = withStrict.getStatus("device-1");
+        assertFalse(deviceDisabled.strictMode.enabled);
+        assertEquals("disabled", deviceDisabled.strictMode.state);
+        assertEquals("device_disabled", deviceDisabled.strictMode.reason);
+        assertFalse(deviceDisabled.strictMode.available);
+
+        device.setEnabled(true);
+        device.setUseAnonymizationService(false);
+        withStrict.invalidate("device-1");
+        TorStatusResponse notRouted = withStrict.getStatus("device-1");
+        assertFalse(notRouted.strictMode.enabled);
+        assertEquals("device_not_using_tor", notRouted.strictMode.reason);
+    }
+
+    @Test
     void flagsExitCountryMismatchAndUnknownCountry() {
         when(torController.getCurrentExitNodeCountries()).thenReturn(Set.of("fr"));
         TorStatusResponse mismatch = service.getStatus("device-1");

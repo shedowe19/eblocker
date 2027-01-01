@@ -24,6 +24,13 @@ import org.eblocker.server.common.tor.TorProbeService;
 import org.eblocker.server.common.tor.TorStatusResponse;
 import org.eblocker.server.common.tor.TorStatusService;
 import org.eblocker.server.common.tor.TorStrictAbortVerifier;
+import org.eblocker.server.common.tor.TorStrictModeService;
+import org.eblocker.server.common.tor.TorPathState;
+import org.eblocker.server.http.controller.impl.AnonymousControllerImpl;
+import org.eblocker.server.common.session.SessionStore;
+import org.eblocker.server.common.page.PageContextStore;
+import org.eblocker.server.common.service.FeatureServicePublisher;
+import org.eblocker.server.http.service.AnonymousService;
 import org.eblocker.server.http.controller.*;
 import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
 import org.eblocker.server.http.controller.boot.SystemStatusController;
@@ -78,6 +85,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
@@ -107,6 +115,7 @@ class TorDoctorHttpTest {
     private EblockerDnsServer dnsServer;
     private TorDisturbanceRing ring;
     private TorStatusService torStatusService;
+    private TorStrictModeService strictModeService;
     private org.eblocker.server.common.diagnostics.DiagnosticRunService runService;
     private org.eblocker.server.common.diagnostics.DiagnosticAuditStore auditStore;
     private DoctorController doctorController;
@@ -195,8 +204,23 @@ class TorDoctorHttpTest {
         when(dnsServer.isEnabled()).thenReturn(true);
         when(ring.listRecent()).thenReturn(List.of());
         when(ring.getProcessStartAt()).thenReturn(Instant.parse("2027-01-01T09:00:00Z"));
+        strictModeService = mock(TorStrictModeService.class);
+        when(strictModeService.isReady()).thenReturn(true);
+        when(strictModeService.getState()).thenReturn(TorPathState.ACTIVE);
+        when(strictModeService.getAppliedState()).thenReturn(TorPathState.ACTIVE);
+        when(strictModeService.isEnforcedFor("device-1")).thenReturn(false);
+        when(strictModeService.getGeneration()).thenReturn(0L);
+        when(strictModeService.isApplyFailed()).thenReturn(false);
+        doAnswer(inv -> {
+            Device target = inv.getArgument(0);
+            boolean enabled = inv.getArgument(1);
+            target.setTorStrictMode(enabled);
+            when(strictModeService.isEnforcedFor(target.getId())).thenReturn(enabled
+                    && target.isEnabled() && target.isUseAnonymizationService() && target.isRoutedThroughTor());
+            return null;
+        }).when(strictModeService).setStrictMode(any(Device.class), anyBoolean());
         torStatusService = new TorStatusService(torControl, torController, geoIp, deviceService, dnsServer,
-                ring, new TorProbeHistory(), clock, 3L, 9053);
+                ring, new TorProbeHistory(), clock, 3L, 9053, strictModeService);
 
         TorPathProbeService pathProbe = new TorPathProbeService(
                 (name, type, timeout) -> "error: timeout",
@@ -206,7 +230,7 @@ class TorDoctorHttpTest {
                 () -> true, 500, clock, "ipv4.eblocker.org", "ipv6.eblocker.org");
         TorStrictAbortVerifier verifier = new TorStrictAbortVerifier(new HttpFakeControl(clock), pathProbe, null);
         TorProbeService probeService = new TorProbeService(torStatusService, pathProbe, verifier,
-                new TorProbeHistory(), deviceService, clock);
+                new TorProbeHistory(), deviceService, clock, strictModeService);
         executor = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "tor-doctor-http-test");
             t.setDaemon(true);
@@ -242,7 +266,9 @@ class TorDoctorHttpTest {
                 mock(DiagnosticsReportController.class),
                 mock(SystemStatusController.class),
                 mock(SSLContextHandler.class),
-                mock(AnonymousController.class),
+                new AnonymousControllerImpl(mock(SessionStore.class), mock(PageContextStore.class),
+                        deviceService, torController, mock(FeatureServicePublisher.class),
+                        mock(AnonymousService.class), strictModeService, torStatusService),
                 mock(AppWhitelistModuleController.class),
                 mock(AuthenticationController.class),
                 mock(ControlBarController.class),
@@ -366,8 +392,12 @@ class TorDoctorHttpTest {
         assertTrue(json.get("dnsPath").get("overTor").asBoolean());
         assertEquals("tor_dns_port", json.get("dnsPath").get("steps").get(3).get("id").asText());
         assertFalse(json.get("strictMode").get("enforced").asBoolean());
-        assertEquals("strict_mode_enforcement_deferred", json.get("strictMode").get("reason").asText());
-        assertFalse(json.get("capabilities").get("strictModeEnforcement").asBoolean());
+        assertTrue(json.get("strictMode").get("supported").asBoolean());
+        assertEquals("strict_disabled", json.get("strictMode").get("reason").asText());
+        assertEquals("disabled", json.get("strictMode").get("state").asText());
+        assertTrue(json.get("strictMode").get("plannedBlocks").isArray());
+        assertEquals(0, json.get("strictMode").get("plannedBlocks").size());
+        assertTrue(json.get("capabilities").get("strictModeEnforcement").asBoolean());
         assertFalse(json.get("capabilities").get("deviceBoundLeakProbe").asBoolean());
         assertFalse(ok.body().contains("cookie"));
         assertFalse(ok.body().contains("AUTHENTICATE"));
@@ -482,6 +512,125 @@ class TorDoctorHttpTest {
         assertEquals(200, viaRuns.status, viaRuns.body());
         JsonNode viaRunsDone = awaitTerminal(JSON.readTree(viaRuns.body()).get("id").asText());
         assertEquals("COMPLETED", viaRunsDone.get("state").asText());
+    }
+
+    @Test
+    void strictModeStatusReflectsActiveAndOutageFromRealService() throws Exception {
+        device.setTorStrictMode(true);
+        when(strictModeService.isEnforcedFor("device-1")).thenReturn(true);
+        when(strictModeService.getState()).thenReturn(TorPathState.ACTIVE);
+        when(strictModeService.getAppliedState()).thenReturn(TorPathState.ACTIVE);
+        when(strictModeService.getGeneration()).thenReturn(4L);
+        when(strictModeService.getAppliedAt()).thenReturn(clock.instant());
+        when(strictModeService.getLastTransitionAt()).thenReturn(clock.instant());
+        torStatusService.invalidate("device-1");
+        HttpResult active = send("GET", STATUS + "?deviceId=device-1", null, TOKEN);
+        assertEquals(200, active.status, active.body());
+        JsonNode activeJson = JSON.readTree(active.body());
+        JsonNode activeStrict = activeJson.get("strictMode");
+        assertTrue(activeStrict.get("supported").asBoolean());
+        assertTrue(activeStrict.get("enabled").asBoolean());
+        assertTrue(activeStrict.get("enforced").asBoolean());
+        assertTrue(activeStrict.get("failClosed").asBoolean());
+        assertEquals("active", activeStrict.get("state").asText());
+        assertFalse(activeStrict.has("reason"));
+        assertEquals(4L, activeStrict.get("generation").asLong());
+        assertFalse(activeStrict.get("blocks").get("ipv4").asBoolean());
+        assertTrue(activeStrict.get("blocks").get("ipv6").asBoolean());
+        assertTrue(activeStrict.get("blocks").get("quic").asBoolean());
+        assertFalse(activeStrict.get("blocks").get("lan").asBoolean());
+        assertTrue(activeJson.get("capabilities").get("strictModeEnforcement").asBoolean());
+        assertFalse(activeJson.get("capabilities").get("deviceBoundLeakProbe").asBoolean());
+        assertFalse(activeJson.get("capabilities").get("torTcpEgressProbe").asBoolean());
+
+        when(strictModeService.getState()).thenReturn(TorPathState.OUTAGE);
+        when(strictModeService.getAppliedState()).thenReturn(TorPathState.OUTAGE);
+        when(strictModeService.getOutageSince()).thenReturn(clock.instant());
+        when(strictModeService.getGeneration()).thenReturn(5L);
+        torStatusService.invalidate("device-1");
+        HttpResult outage = send("GET", STATUS + "?deviceId=device-1", null, TOKEN);
+        JsonNode outageJson = JSON.readTree(outage.body());
+        JsonNode outageStrict = outageJson.get("strictMode");
+        assertEquals("outage", outageStrict.get("state").asText());
+        assertTrue(outageStrict.get("enforced").asBoolean());
+        assertTrue(outageStrict.get("blocks").get("ipv4").asBoolean());
+        assertTrue(outageStrict.get("blocks").get("ipv6").asBoolean());
+        assertTrue(outageStrict.get("blocks").get("quic").asBoolean());
+        assertTrue(outageStrict.get("blocks").get("lan").asBoolean());
+        assertTrue(outageStrict.get("outageSince").asText().length() > 0);
+        assertEquals(5L, outageStrict.get("generation").asLong());
+    }
+
+    @Test
+    void strictEndpointValidatesConfirmRouteStateAndAuditContract() throws Exception {
+        String strictPath = "/api/adminconsole/tor/strict/device-1";
+        RouteMapping mapping = server.getWebServer().buildRouteMapping();
+        assertEquals(List.of(HttpMethod.PUT), mapping.getAllowedMethods(strictPath));
+        assertNotNull(mapping.getNamedRoute("adminconsole.tor.strict.set", HttpMethod.PUT));
+        assertEquals(401, send("PUT", strictPath, "{\"enabled\":true,\"confirm\":true}", null).status);
+
+        assertEquals(404, send("PUT", "/api/adminconsole/tor/strict/device-x",
+                "{\"enabled\":true,\"confirm\":true}", TOKEN).status);
+
+        for (String body : List.of("not-json", "{}", "{\"enabled\":\"true\"}",
+                "{\"enabled\":true,\"confirm\":\"true\"}",
+                "{\"enabled\":true,\"confirm\":true,\"extra\":1}",
+                "{\"enabled\":true,\"enabled\":false,\"confirm\":true}")) {
+            HttpResult bad = send("PUT", strictPath, body, TOKEN);
+            assertEquals(400, bad.status, body + " -> " + bad.body());
+            assertTrue(bad.body().contains("adminconsole.tor.strict.error.invalidRequest"), bad.body());
+        }
+
+        HttpResult noConfirm = send("PUT", strictPath, "{\"enabled\":true}", TOKEN);
+        assertEquals(400, noConfirm.status, noConfirm.body());
+        assertTrue(noConfirm.body().contains("adminconsole.tor.strict.error.confirmationRequired"));
+        assertFalse(device.isTorStrictMode());
+
+        device.setEnabled(false);
+        HttpResult disabledDevice = send("PUT", strictPath, "{\"enabled\":true,\"confirm\":true}", TOKEN);
+        assertEquals(400, disabledDevice.status, disabledDevice.body());
+        assertTrue(disabledDevice.body().contains("adminconsole.tor.strict.error.deviceDisabled"));
+        device.setEnabled(true);
+
+        device.setUseAnonymizationService(false);
+        HttpResult notRouted = send("PUT", strictPath, "{\"enabled\":true,\"confirm\":true}", TOKEN);
+        assertEquals(400, notRouted.status, notRouted.body());
+        assertTrue(notRouted.body().contains("adminconsole.tor.strict.error.notRouted"));
+        device.setUseAnonymizationService(true);
+
+        HttpResult enabled = send("PUT", strictPath, "{\"enabled\":true,\"confirm\":true}", TOKEN);
+        assertEquals(200, enabled.status, enabled.body());
+        JsonNode enabledJson = JSON.readTree(enabled.body());
+        assertTrue(enabledJson.get("device").get("torStrictMode").asBoolean());
+        assertTrue(enabledJson.get("strictMode").get("enabled").asBoolean());
+        assertTrue(device.isTorStrictMode());
+        org.mockito.Mockito.verify(strictModeService).setStrictMode(device, true);
+        assertFalse(enabled.body().contains("cookie"));
+
+        HttpResult disabled = send("PUT", strictPath, "{\"enabled\":false}", TOKEN);
+        assertEquals(200, disabled.status, disabled.body());
+        JsonNode disabledJson = JSON.readTree(disabled.body());
+        assertFalse(disabledJson.get("device").get("torStrictMode").asBoolean());
+        assertFalse(disabledJson.get("strictMode").get("enabled").asBoolean());
+        assertFalse(device.isTorStrictMode());
+        org.mockito.Mockito.verify(strictModeService).setStrictMode(device, false);
+    }
+
+    @Test
+    void torProbeStrictAbortPassesOnlyWhenRealStrictServiceIsEnforced() throws Exception {
+        when(strictModeService.isStrictModeEnforced("device-1")).thenReturn(true);
+        HttpResult strict = send("POST", PROBE_ALIAS,
+                "{\"deviceId\":\"device-1\",\"params\":{\"mode\":\"strict-abort\",\"confirm\":true}}", TOKEN);
+        assertEquals(200, strict.status, strict.body());
+        JsonNode strictDone = awaitTerminal(JSON.readTree(strict.body()).get("id").asText());
+        assertEquals("COMPLETED", strictDone.get("state").asText(), strictDone.toString());
+        JsonNode strictAbort = strictDone.get("result").get("strictAbort");
+        assertTrue(strictAbort.get("strictModeEnforced").asBoolean());
+        assertTrue(strictAbort.get("passed").asBoolean(), strictDone.toString());
+        assertEquals("passed", strictAbort.get("result").asText());
+        assertTrue(strictAbort.get("restored").asBoolean());
+        assertTrue(strictAbort.get("restoreVerified").asBoolean());
+        assertFalse(strictAbort.get("deviceBoundLeakProbe").asBoolean());
     }
 
     private JsonNode awaitTerminal(String runId) throws Exception {

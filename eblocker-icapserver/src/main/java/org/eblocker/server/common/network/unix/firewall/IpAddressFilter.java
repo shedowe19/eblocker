@@ -114,6 +114,23 @@ public class IpAddressFilter {
                 .filter(Device::isRoutedThroughTor));
     }
 
+    public List<String> getStrictTorDevicesIps() {
+        return collectIpAddresses(devices.stream()
+                .filter(Device::isEnabled)
+                .filter(Device::isUseAnonymizationService)
+                .filter(Device::isRoutedThroughTor)
+                .filter(Device::isTorStrictMode)
+                .filter(device -> !device.isGateway() && !device.isEblocker()));
+    }
+
+    public List<String> getStrictTorDevicesMacs() {
+        return collectDeviceMacs(devices.stream()
+                .filter(Device::isEnabled)
+                .filter(Device::isUseAnonymizationService)
+                .filter(Device::isRoutedThroughTor)
+                .filter(Device::isTorStrictMode));
+    }
+
     public List<String> getMalwareDevicesIps() {
         return collectIpAddresses(devices.stream()
                 .filter(Device::isEnabled)

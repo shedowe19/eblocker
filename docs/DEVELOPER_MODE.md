@@ -1025,12 +1025,14 @@ metadata-only `TLS_HANDSHAKE` / `QUIC` events to `icapserver` for active
 ### P3 Tor-Doktor backend (issue #92)
 
 The P3 (#92) backend adds a Tor read model, a proper control-protocol client
-and the real `TOR_PROBE` tool on top of the F3 run lifecycle. It does **not**
-change Tor routing behaviour and does not edit saved Tor settings. No new
-copy of existing Tor/DNS logic is used: configured exit countries come from
-`TorController`, per-device resolver state from `EblockerDnsServer`, device
-routing flags from `Device`, and device events from `DeviceEventRecorder`.
-Tor UI follows separately.
+and the real `TOR_PROBE` tool on top of the F3 run lifecycle. The #92
+remainder slice A (strict Tor mode enforcement, sections below) adds the
+opt-in per-device fail-closed enforcement, health state machine and additive
+strict endpoint. Non-strict devices keep their existing Tor routing
+behaviour; saved Tor settings are never edited by probes. Configured exit
+countries come from `TorController`, per-device resolver state from
+`EblockerDnsServer`, device routing flags from `Device`, and device events
+from `DeviceEventRecorder`. Tor UI follows separately.
 
 * **`TorControlClient` (`common.tor`):** cookie-authenticated client on the
   existing control port/cookie (cookie read fresh on every reconnect; cookie
@@ -1131,15 +1133,19 @@ Tor UI follows separately.
   bounded by a hard monotonic probe deadline (remaining-budget per
   connect/auth/read/retry stage) and probe timeouts are clamped to the
   remaining budget; restore uses its own bounded 15 s restore deadline and
-  completes before the strict slot is released. Because
-  fail-closed strict-mode routing is deferred, the result honestly reports
-  `strictModeEnforced:false`, `passed:false`,
-  `result:"strict_mode_not_enforced"` (or `failed` on direct answer, `timeout`,
-  `aborted`, `restore_failed`, `unsupported` for control unavailable/already
-  disabled). Confirmation-gated abort check is bounded by the 30 s run
-  timeout; worker timeout → FAILED `adminconsole.diagnostics.error.timeout`
-  with `timedOut:true`/partial result; cancel/end/expire keep terminal state
-  and attach partial `aborted:true`/`abortReason`/`restored` result. A
+  completes before the strict slot is released. `strictModeEnforced` is
+  taken from the real `TorStrictModeService` (enabled && enforced); when the
+  strict device is enabled and enforced during the outage probe the existing
+  no-direct-answer pass criteria apply and may yield `passed`. When weak or
+  pending it honestly reports `strictModeEnforced:false`, `passed:false`,
+  `result:"strict_mode_not_enforced"` (or `failed` on direct answer,
+  `timeout`, `aborted`, `restore_failed`, `restore_unverified` when strict
+  recovery cannot be confirmed within the bounded restore wait,
+  `unsupported` for control unavailable/already disabled). Confirmation-gated
+  abort check is bounded by the 30 s run timeout; worker timeout → FAILED
+  `adminconsole.diagnostics.error.timeout` with `timedOut:true`/partial
+  result; cancel/end/expire keep terminal state and attach partial
+  `aborted:true`/`abortReason`/`restored` result. A
   content-free `torEvent {stage:"TOR",decision,latencyMs?}` is stored in the
   run result and emitted via `DeviceEventRecorder.recordTorSummary` when a
   `DEVICE_ANALYSIS` capture is active (TOR availability now `no_data`/`measured`,
@@ -1153,18 +1159,62 @@ Tor UI follows separately.
   same Developer Mode gating, 64 KiB/413, device/params validation and 409
   handling. Registered alongside the existing `GET /api/adminconsole/doctor/tor/status`
   route (`adminconsole.doctor.tor.status.get`).
+* **Strict Tor mode enforcement (#92 remainder, slice A):** per-device
+  `Device.torStrictMode` (default false, Redis `torStrictMode`, v7 backup /
+  legacy backup / redaction allowlist, generic device PUT preserves it).
+  `PUT /api/adminconsole/tor/strict/{deviceId}` (admin JWT, strict JSON
+  `{enabled,confirm}`, route `adminconsole.tor.strict.set`, registered before
+  the static catch-all) requires `confirm:true` and an enabled Tor-routed
+  device on enable (400 `adminconsole.tor.strict.error.confirmationRequired`
+  / `notRouted` / `deviceDisabled`; 404 `deviceNotFound`; audit
+  `event=tor_strict_set` content-free); disable is immediate. Enabling
+  normalises the device resolver to `tor` and reconciles all layers.
+  `AnonymousService.disableTor`/`enableVpn`, provider assignment and the
+  device Tor/VPN switch clear the flag; device disable keeps it inactive.
+  `TorStrictModeService` polls `TorControlClient` every
+  `tor.strict.poll.seconds` (default 2, clamp 1..10) plus event triggers
+  from `TorDisturbanceMonitor` and explicit `evaluateNow()`: boot starts
+  `UNKNOWN` (fail-closed), first failure enters `OUTAGE` immediately,
+  recovery needs `tor.strict.recovery.stable-polls` (default 3, clamp 1..10)
+  consecutive healthy polls (control OK, bootstrap done/100 %, circuit
+  established true, `DisableNetwork != 1`). Apply order: firewall IPv4+IPv6
+  (new mangle `TOR-STRICT` chain jumped first in `PREROUTING` before
+  `vpn-router`: ACTIVE drops UDP/443 only; OUTAGE/UNKNOWN allows DNS to
+  eBlocker then DROPs all including LAN/admin; IPv6 in every state allows
+  DNS to eBlocker and ICMPv6 ND/RS/NA 133–136 then DROPs MAC and IP) → DNS
+  blocked client list (`DnsServerConfig.strictTorBlockedIps`, CoreDNS
+  `strictrefuse` view answers REFUSED for external names without forward
+  while hosts/local zones still answer) → Squid ACL sync/reload → Go state
+  file `/opt/eblocker-icap/network/tor-strict.state` (atomic, 0644, no
+  secrets) → only then `enforced=true`/generation. Failures keep last safe
+  rules, bounded retry 1 s..5 s, content-free AUDIT, status
+  `enforcement_failed`. `eblocker-quic-proxy` rejects strict client IPs at
+  handshake and `eblocker-tls-forwarder` rejects `X-eBlocker-Device-Id` of
+  strict devices via the state file (defense-in-depth; firewall primary,
+  ~1 s mtime cache, missing/invalid → warn only). Shutdown stops the
+  scheduler but never removes fail-closed rules; Developer-Mode deactivation
+  does not stop enforcement. Device delete/reset and backup restore reconcile
+  the device set; Redis `tor:strict:state` is informational only and never
+  trusted to skip fail-closed at startup. Status `strictMode` reports real
+  `supported/available/enabled/enforced/failClosed/state/reason/
+  outageSince/lastTransitionAt/appliedAt/generation/blocks`,
+  `plannedBlocks=[]`, `capabilities.strictModeEnforcement=true`, note
+  `strict_mode_enforced`; `deviceBoundLeakProbe`/`torTcpEgressProbe` stay
+  false in this slice.
 * **Config/ops:** four new keys at P3 (total **453** then; P4.2 later adds
-  two keys, reference now **455**): `tor.status.cache.seconds=3` (1..60),
+  two keys, then strict mode adds two, reference now **457**):
+  `tor.status.cache.seconds=3` (1..60),
   `tor.geoip.v4.file=/usr/share/tor/geoip`,
   `tor.geoip.v6.file=/usr/share/tor/geoip6`,
-  `tor.probe.timeout.millis=2000` (250..10000). No other config/Redis keys;
-  the new Redis keys are `tor:status:events` and the internal
-  `tor:status:abort-guard`.
+  `tor.probe.timeout.millis=2000` (250..10000),
+  `tor.strict.poll.seconds=2` (1..10, 0 → default),
+  `tor.strict.recovery.stable-polls=3` (1..10, 0 → default). Redis keys:
+  `tor:status:events`, internal `tor:status:abort-guard`, informational
+  `tor:strict:state`.
 * **Deferred (honest):** Doctor Tor UI/i18n and VPN/Tor hub live telemetry;
-  per-device strict-mode fail-closed routing enforcement (firewall/Squid/
-  TLS-forwarder/QUIC/IPv6/LAN, opt-in setting) — no Tor routing behaviour is
-  changed in this increment; device-bound leak probes/Tor TCP egress probes
-  (need namespace/SocksPort instrumentation); #99 `DEVICE_ANALYSIS` remains
+  device-bound leak probes via netns/veth helper and local `tor_transport`
+  Tor TCP egress probe (next slices; capabilities stay false with honest
+  notes); strict-abort device-scope rows; #99 `DEVICE_ANALYSIS` remains
   placeholder.
 
 ### P1 statistics hub backend (issue #95)

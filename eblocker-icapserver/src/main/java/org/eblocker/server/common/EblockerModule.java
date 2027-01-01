@@ -72,6 +72,8 @@ import org.eblocker.server.common.tor.TorPathProbeService;
 import org.eblocker.server.common.tor.TorProbeHistory;
 import org.eblocker.server.common.tor.TorProbeService;
 import org.eblocker.server.common.tor.TorStatusService;
+import org.eblocker.server.common.tor.TorStrictModeService;
+import org.eblocker.server.common.tor.TorStrictStateFile;
 import org.eblocker.server.common.tor.TorStrictAbortVerifier;
 import org.eblocker.server.common.network.TorExitNodeCountries;
 import org.eblocker.server.common.diagnostics.DeviceAnalysisService;
@@ -353,6 +355,8 @@ public class EblockerModule extends BaseModule {
         bind(TorStrictAbortVerifier.class);
         bind(TorProbeService.class);
         bind(TorStatusService.class);
+        bind(TorStrictModeService.class);
+        bind(TorStrictStateFile.class);
         bind(TrafficAccounter.class);
         bind(UserService.class);
         bind(WireGuardServerService.class);

@@ -505,6 +505,11 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
 
         final Rule jumpToVpnChain = new Rule().jumpToChain(vpnRouter.getName());
         output.rule(jumpToVpnChain);
+        if (torStrictState != null && torStrictState.hasStrictDevices()) {
+            Chain torStrict = mangleTable.chain("TOR-STRICT");
+            preRouting.rule(new Rule().jumpToChain(torStrict.getName()));
+            addTorStrictRules(torStrict);
+        }
         preRouting.rule(jumpToVpnChain);
 
         //do not route packets from the default gateway through any vpn tunnel -> FIXME this part has to be kept up-to-date, when the gateway IP address changes
@@ -577,6 +582,28 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
             }
         }
         return mangleTable;
+    }
+
+
+    private void addTorStrictRules(Chain torStrict) {
+        List<String> eblockerIps = new ArrayList<>(torStrictState.getEblockerIp4());
+        if (eblockerIps.isEmpty() && ownIpAddress != null && !ownIpAddress.trim().isEmpty()) {
+            eblockerIps.add(ownIpAddress);
+        }
+        if (torStrictState.isActive()) {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                torStrict.rule(new Rule().sourceIp(ip).http3().drop());
+            }
+        } else {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                for (String eblockerIp : eblockerIps) {
+                    torStrict.rule(new Rule().sourceIp(ip).dns().destinationIp(eblockerIp).returnFromChain());
+                    torStrict.rule(new Rule().sourceIp(ip).dnsTcp().destinationIp(eblockerIp).returnFromChain());
+                }
+                torStrict.rule(new Rule().sourceIp(ip).drop());
+            }
+        }
+        torStrict.rule(new Rule().returnFromChain());
     }
 
     private void addProviderGuardRules(Table table, Chain forward, IpAddressFilter ipAddressFilter,

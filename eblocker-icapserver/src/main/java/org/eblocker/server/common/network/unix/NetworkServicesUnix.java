@@ -26,10 +26,13 @@ import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.exceptions.EblockerException;
+import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.network.ArpSpoofer;
 import org.eblocker.server.common.network.DhcpServerConfiguration;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.common.network.NetworkServicesBase;
+import org.eblocker.server.common.network.unix.firewall.TorStrictFirewallSnapshot;
+import org.eblocker.server.common.tor.TorStrictModeService;
 import org.eblocker.server.common.service.FeatureToggleRouter;
 import org.eblocker.server.common.system.ScriptRunner;
 import org.eblocker.server.http.service.DeviceService;
@@ -61,6 +64,7 @@ public class NetworkServicesUnix extends NetworkServicesBase {
     private final String enableIp6Command;
     private final ScriptRunner scriptRunner;
     private final FeatureToggleRouter featureToggleRouter;
+    private volatile TorStrictModeService torStrictModeService;
 
     @Inject
     public NetworkServicesUnix(
@@ -94,6 +98,43 @@ public class NetworkServicesUnix extends NetworkServicesBase {
         this.applyFirewallConfigurationCommand = applyFirewallConfigurationCommand;
         this.enableIp6Command = enableIp6Command;
         this.featureToggleRouter = featureToggleRouter;
+    }
+
+    @Inject(optional = true)
+    public void setTorStrictModeService(TorStrictModeService torStrictModeService) {
+        this.torStrictModeService = torStrictModeService;
+    }
+
+    private TorStrictFirewallSnapshot buildTorStrictSnapshot(Set<Device> allDevices) {
+        TorStrictModeService service = torStrictModeService;
+        if (service == null) {
+            return TorStrictFirewallSnapshot.empty();
+        }
+        List<String> eblockerIp4 = new ArrayList<>();
+        List<String> eblockerIp6 = new ArrayList<>();
+        try {
+            NetworkInterfaceWrapper networkInterface = getNetworkInterface();
+            if (networkInterface != null) {
+                if (networkInterface.getFirstIPv4Address() != null) {
+                    eblockerIp4.add(networkInterface.getFirstIPv4Address().toString());
+                }
+                List<IpAddress> addresses = networkInterface.getAddresses();
+                if (addresses != null) {
+                    for (IpAddress address : addresses) {
+                        if (address != null && address.isIpv6() && !eblockerIp6.contains(address.toString())) {
+                            eblockerIp6.add(address.toString());
+                        }
+                    }
+                }
+                if (networkInterface.getIp6LinkLocalAddress() != null
+                        && !eblockerIp6.contains(networkInterface.getIp6LinkLocalAddress().toString())) {
+                    eblockerIp6.add(networkInterface.getIp6LinkLocalAddress().toString());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not resolve eBlocker addresses for Tor strict snapshot: {}", e.getClass().getSimpleName());
+        }
+        return service.buildFirewallSnapshot(allDevices, eblockerIp4, eblockerIp6);
     }
 
     @Override
@@ -231,9 +272,11 @@ public class NetworkServicesUnix extends NetworkServicesBase {
                                                   boolean enableWireGuardIpv6,
                                                   String wireGuardIpv6Prefix,
                                                   boolean enableMalwareSet) {
+        TorStrictFirewallSnapshot torStrictSnapshot = buildTorStrictSnapshot(allDevices);
         boolean ipv4Applied = false;
         try {
             firewallConfiguration.setWireGuardProviderState(getWireGuardProviderRuntimeState());
+            firewallConfiguration.setTorStrictState(torStrictSnapshot);
             ipv4Applied = firewallConfiguration.enable(allDevices, vpnClients, wireGuardPeers, masquerade, enableSSL,
                     enableEblockerDns, enableEblockerMobile, enableWireGuardServer, enableMalwareSet,
                     () -> executeCommand(applyFirewallConfigurationCommand, "IPv4") == 0);
@@ -245,6 +288,7 @@ public class NetworkServicesUnix extends NetworkServicesBase {
         boolean ipv6Applied = false;
         try {
             firewallConfigurationIp6.setWireGuardProviderState(getWireGuardProviderRuntimeState());
+            firewallConfigurationIp6.setTorStrictState(torStrictSnapshot);
             ipv6Applied = firewallConfigurationIp6.enable(allDevices, vpnClients, wireGuardPeers,
                     masquerade, enableSSL, enableEblockerDns, enableEblockerMobile,
                     enableWireGuardServer, enableWireGuardIpv6, wireGuardIpv6Prefix, enableMalwareSet,
