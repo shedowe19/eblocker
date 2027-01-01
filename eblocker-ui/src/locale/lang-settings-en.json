@@ -7085,6 +7085,24 @@
                 "EXPIRED_TEXT2" : "Automatic updates are not available at this time.",
                 "NOT_REGISTERED_TEXT1" : "No valid update licenses found.",
                 "NOT_REGISTERED_TEXT2" : "Automatic updates are not available at this time."
+            },
+            "QUIET_UPDATE" : {
+                "HEADER" : "Quiet network installation",
+                "ENABLED_LABEL" : "Wait for a quiet network before installing automatic updates",
+                "ENABLED_HELP" : "Automatic updates download packages first and install them during a quiet network period. Manual updates install immediately.",
+                "MAX_WAIT_LABEL" : "Maximum wait (seconds)",
+                "MAX_WAIT_HELP" : "Maximum time an automatic update waits for quiet network traffic before installing anyway (1–86400).",
+                "WINDOW_LABEL" : "Quiet window (seconds)",
+                "WINDOW_HELP" : "How long network traffic must stay below the threshold before installation starts (1–86400).",
+                "INTERVAL_LABEL" : "Sample interval (seconds)",
+                "INTERVAL_HELP" : "How often network traffic is sampled while waiting (1–86400).",
+                "THRESHOLD_LABEL" : "Traffic threshold (KiB/s)",
+                "THRESHOLD_HELP" : "Receive rate below which the network counts as quiet (1–86400).",
+                "SAVE" : "Save settings",
+                "SAVING" : "Saving…",
+                "SAVED" : "Quiet-network settings saved.",
+                "ERROR_RANGE" : "Enter a whole number between 1 and 86400.",
+                "ERROR_SAVE" : "Saving failed. The previous settings were restored."
             }
         },
         "UPDATING" : {
@@ -7094,7 +7112,11 @@
                 "UPDATING_RUNNING" : "Updates are in progress:",
                 "UPDATING_RUNNING_PROGRESS" : "% completed",
                 "WAITING_FOR_QUIET_NETWORK" : "Waiting for a quiet network moment before installing the update.",
-                "WAITING_FOR_QUIET_NETWORK_REASON" : "Active network traffic was detected. Automatic installation continues once the network is quiet, at the latest after the configured maximum wait."
+                "WAITING_FOR_QUIET_NETWORK_REASON" : "Active network traffic was detected. Automatic installation continues once the network is quiet, at the latest after the configured maximum wait.",
+                "INSTALL_NOW" : "Install now",
+                "INSTALL_NOW_PENDING" : "Starting installation…",
+                "INSTALL_NOW_HINT" : "Start the installation immediately instead of waiting for a quiet network moment.",
+                "INSTALL_NOW_ERROR" : "The immediate installation could not be started. Please try again."
             },
             "TOOLBAR" : {
                 "TITLE" : "eBlocker Update"

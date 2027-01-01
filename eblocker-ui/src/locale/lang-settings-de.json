@@ -7085,6 +7085,24 @@
                 "EXPIRED_TEXT2": "Automatische Aktualisierungen stehen zur Zeit nicht zur Verfügung.",
                 "NOT_REGISTERED_TEXT1": "Keine gültige Aktualisierungslizenz gefunden.",
                 "NOT_REGISTERED_TEXT2": "Automatische Aktualisierungen stehen zur Zeit nicht zur Verfügung."
+            },
+            "QUIET_UPDATE": {
+                "HEADER": "Installation bei ruhigem Netzwerk",
+                "ENABLED_LABEL": "Vor der Installation automatischer Aktualisierungen auf ein ruhiges Netzwerk warten",
+                "ENABLED_HELP": "Automatische Aktualisierungen laden Pakete zuerst herunter und installieren sie während einer ruhigen Netzwerkphase. Manuelle Aktualisierungen werden sofort installiert.",
+                "MAX_WAIT_LABEL": "Maximale Wartezeit (Sekunden)",
+                "MAX_WAIT_HELP": "Maximale Zeit, die eine automatische Aktualisierung auf ruhigen Netzwerkverkehr wartet, bevor sie trotzdem installiert (1–86400).",
+                "WINDOW_LABEL": "Ruhige Phase (Sekunden)",
+                "WINDOW_HELP": "Wie lange der Netzwerkverkehr unter dem Schwellwert bleiben muss, bevor die Installation startet (1–86400).",
+                "INTERVAL_LABEL": "Messintervall (Sekunden)",
+                "INTERVAL_HELP": "Wie oft der Netzwerkverkehr während der Wartezeit gemessen wird (1–86400).",
+                "THRESHOLD_LABEL": "Verkehrsschwellwert (KiB/s)",
+                "THRESHOLD_HELP": "Empfangsrate, unterhalb derer das Netzwerk als ruhig gilt (1–86400).",
+                "SAVE": "Einstellungen speichern",
+                "SAVING": "Speichern…",
+                "SAVED": "Einstellungen für ruhiges Netzwerk gespeichert.",
+                "ERROR_RANGE": "Gib eine ganze Zahl zwischen 1 und 86400 ein.",
+                "ERROR_SAVE": "Speichern fehlgeschlagen. Die bisherigen Einstellungen wurden wiederhergestellt."
             }
         },
         "UPDATING": {
@@ -7094,7 +7112,11 @@
                 "UPDATING_RUNNING": "Das System wird aktualisiert:",
                 "UPDATING_RUNNING_PROGRESS": "% abgeschlossen",
                 "WAITING_FOR_QUIET_NETWORK": "Warte auf einen ruhigen Netzwerkmoment, bevor das Update installiert wird.",
-                "WAITING_FOR_QUIET_NETWORK_REASON": "Es wurde aktiver Netzwerkverkehr erkannt. Die automatische Installation wird fortgesetzt, sobald das Netzwerk ruhig ist, spätestens nach der konfigurierten maximalen Wartezeit."
+                "WAITING_FOR_QUIET_NETWORK_REASON": "Es wurde aktiver Netzwerkverkehr erkannt. Die automatische Installation wird fortgesetzt, sobald das Netzwerk ruhig ist, spätestens nach der konfigurierten maximalen Wartezeit.",
+                "INSTALL_NOW": "Jetzt installieren",
+                "INSTALL_NOW_PENDING": "Installation wird gestartet…",
+                "INSTALL_NOW_HINT": "Starte die Installation sofort, statt auf einen ruhigen Netzwerkmoment zu warten.",
+                "INSTALL_NOW_ERROR": "Die sofortige Installation konnte nicht gestartet werden. Bitte versuche es erneut."
             },
             "TOOLBAR": {
                 "TITLE": "eBlocker Update"
