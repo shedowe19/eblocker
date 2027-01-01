@@ -7,7 +7,9 @@ import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.developer.DeveloperDnsQueryService;
 import org.eblocker.server.common.developer.DeveloperPrivilegedService;
 import org.eblocker.server.common.developer.DeveloperSystemInfo;
+import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.recorder.DomainRequestRecorder;
+import org.eblocker.server.common.tor.TorProbeService;
 import org.eblocker.server.common.squid.SquidWarningService;
 import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
@@ -21,9 +23,9 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 /**
- * Registers the P2 (#98) Doctor tool runners with {@link DiagnosticRunService}.
- * TOR_PROBE (#92) and DEVICE_ANALYSIS (#99) intentionally stay P0 placeholder
- * runs; no runner is registered for them.
+ * Registers the P2 (#98) Doctor tool runners and the P3 (#92) TOR_PROBE
+ * runner with {@link DiagnosticRunService}. DEVICE_ANALYSIS (#99) stays a P0
+ * placeholder run; no runner is registered for it.
  */
 @Singleton
 @SubSystemService(value = SubSystem.EVENT_LISTENER, initPriority = 10, allowUninitializedCalls = true)
@@ -41,6 +43,8 @@ public class DoctorToolRunnerRegistrar {
     private final Clock clock;
     private final int defaultRecordingSizeLimitMb;
     private final Executor executor;
+    private final TorProbeService torProbeService;
+    private final DeviceEventRecorder eventRecorder;
     private final Object lock = new Object();
     private boolean registered;
 
@@ -55,14 +59,16 @@ public class DoctorToolRunnerRegistrar {
                                      DomainRequestRecorder domainRequestRecorder,
                                      SquidWarningService squidWarningService,
                                      Clock clock,
-                                     @Named("recording.default.size") int defaultRecordingSizeLimitMb) {
+                                     @Named("recording.default.size") int defaultRecordingSizeLimitMb,
+                                     TorProbeService torProbeService,
+                                     DeviceEventRecorder eventRecorder) {
         this(runService, privilegedService, dnsQueryService, doctorService, reportService,
                 recordingService, deviceService, domainRequestRecorder, squidWarningService, clock,
                 defaultRecordingSizeLimitMb, Executors.newCachedThreadPool(runnable -> {
                     Thread thread = new Thread(runnable, "doctor-tool-runner");
                     thread.setDaemon(true);
                     return thread;
-                }));
+                }), torProbeService, eventRecorder);
     }
 
     public DoctorToolRunnerRegistrar(DiagnosticRunService runService,
@@ -77,6 +83,25 @@ public class DoctorToolRunnerRegistrar {
                                      Clock clock,
                                      int defaultRecordingSizeLimitMb,
                                      Executor executor) {
+        this(runService, privilegedService, dnsQueryService, doctorService, reportService,
+                recordingService, deviceService, domainRequestRecorder, squidWarningService, clock,
+                defaultRecordingSizeLimitMb, executor, null, null);
+    }
+
+    public DoctorToolRunnerRegistrar(DiagnosticRunService runService,
+                                     DeveloperPrivilegedService privilegedService,
+                                     DeveloperDnsQueryService dnsQueryService,
+                                     DoctorService doctorService,
+                                     DiagnosticsReportService reportService,
+                                     RecordingService recordingService,
+                                     DeviceService deviceService,
+                                     DomainRequestRecorder domainRequestRecorder,
+                                     SquidWarningService squidWarningService,
+                                     Clock clock,
+                                     int defaultRecordingSizeLimitMb,
+                                     Executor executor,
+                                     TorProbeService torProbeService,
+                                     DeviceEventRecorder eventRecorder) {
         this.runService = runService;
         this.privilegedService = privilegedService;
         this.dnsQueryService = dnsQueryService;
@@ -89,6 +114,8 @@ public class DoctorToolRunnerRegistrar {
         this.clock = clock;
         this.defaultRecordingSizeLimitMb = defaultRecordingSizeLimitMb;
         this.executor = executor;
+        this.torProbeService = torProbeService;
+        this.eventRecorder = eventRecorder;
     }
 
     @SubSystemInit
@@ -116,6 +143,10 @@ public class DoctorToolRunnerRegistrar {
                     new DoctorManualRecordingToolRunner(recordingService, clock, defaultRecordingSizeLimitMb));
             runService.registerRunner(DiagnosticToolRegistry.PF_DOMAIN_RECORDING,
                     new DoctorPfRecordingToolRunner(deviceService, domainRequestRecorder, clock));
+            if (torProbeService != null) {
+                runService.registerRunner(DiagnosticToolRegistry.TOR_PROBE,
+                        new TorProbeToolRunner(runService, torProbeService, eventRecorder, clock, executor));
+            }
         }
     }
 }

@@ -73,7 +73,7 @@ public class DeveloperDnsQueryService {
         this(DEFAULT_HOST, port, DEFAULT_TIMEOUT_MILLIS);
     }
 
-    DeveloperDnsQueryService(String host, int port, int timeoutMillis) {
+    public DeveloperDnsQueryService(String host, int port, int timeoutMillis) {
         this.host = host;
         this.port = port;
         this.timeoutMillis = timeoutMillis;

@@ -76,13 +76,13 @@ public class DeviceEventRecorder {
 
     /**
      * Stages that are not instrumented in v1 (maintainer decision Q7:
-     * CNAME/QUIC/TLS stages; TOR/EXCEPTION reserved for P3/P4).
+     * CNAME/QUIC/TLS stages; EXCEPTION reserved for P4). TOR is instrumented
+     * by F4/#92 (Tor probe/path summary events).
      */
     public static final Set<DeviceEventStage> NOT_INSTRUMENTED_STAGES = Collections.unmodifiableSet(EnumSet.of(
             DeviceEventStage.DNS_CNAME,
             DeviceEventStage.TLS_HANDSHAKE,
             DeviceEventStage.QUIC,
-            DeviceEventStage.TOR,
             DeviceEventStage.EXCEPTION));
 
     private static final Logger log = LoggerFactory.getLogger(DeviceEventRecorder.class);
@@ -451,6 +451,27 @@ public class DeviceEventRecorder {
             record(deviceId, fields);
         } catch (RuntimeException e) {
             warnFailure("abort", e);
+        }
+    }
+
+    /**
+     * Records a bounded, content-free TOR summary event (decision token, optional
+     * latency, source) for an active DEVICE_ANALYSIS run. No targets, cookies or
+     * control data are stored.
+     */
+    public void recordTorSummary(String deviceId, String decision, Long latencyMs, String source) {
+        try {
+            if (!isCapturingDevice(deviceId)) {
+                return;
+            }
+            EventFields fields = new EventFields();
+            fields.stage = DeviceEventStage.TOR;
+            fields.decision = decision;
+            fields.latencyMs = latencyMs;
+            fields.source = source;
+            record(deviceId, fields);
+        } catch (RuntimeException e) {
+            warnFailure("tor", e);
         }
     }
 

@@ -953,6 +953,43 @@ public class EblockerDnsServer {
         setClientResolverConfig(device, null);
     }
 
+    /**
+     * Read-only view of the per-device resolver mapping for the Tor read model.
+     * Returns the explicit device override, or null when the default resolver
+     * applies.
+     */
+    public synchronized String getAssignedResolver(String deviceId) {
+        if (deviceId == null || state == null || state.getResolverByDeviceId() == null) {
+            return null;
+        }
+        return state.getResolverByDeviceId().get(deviceId);
+    }
+
+    public synchronized String getDefaultResolver() {
+        DnsServerConfig config = getConfig();
+        return config != null ? config.getDefaultResolver() : null;
+    }
+
+    public synchronized String getEffectiveResolver(String deviceId) {
+        String assigned = getAssignedResolver(deviceId);
+        return assigned != null ? assigned : getDefaultResolver();
+    }
+
+    public synchronized List<String> getResolverNameServers(String resolver) {
+        if (resolver == null) {
+            return Collections.emptyList();
+        }
+        DnsServerConfig config = getConfig();
+        if (config == null || config.getResolverConfigs() == null) {
+            return Collections.emptyList();
+        }
+        ResolverConfig resolverConfig = config.getResolverConfigs().get(resolver);
+        if (resolverConfig == null) {
+            resolverConfig = config.getResolverConfigs().get(resolver.toLowerCase(java.util.Locale.ROOT));
+        }
+        return resolverConfig != null ? mapNameServers(resolverConfig) : Collections.emptyList();
+    }
+
     private synchronized void updateDhcpNameServers() {
         List<String> nameServers = new ArrayList<>(dhcpLeaseNameServers);
         nameServers.addAll(routerAdvertisedNameServers);

@@ -131,8 +131,10 @@ class DoctorToolContractTest {
         assertTrue(registry.find("DIAGNOSTICS_REPORT").orElseThrow().isCancelSupported());
 
         DiagnosticToolDescriptor tor = registry.find("TOR_PROBE").orElseThrow();
-        assertEquals("placeholder", tor.getAvailability());
-        assertEquals(DiagnosticToolRegistry.REASON_TOR_DOKTOR_PENDING, tor.getAvailabilityReason());
+        assertEquals("available", tor.getAvailability());
+        assertNull(tor.getAvailabilityReason());
+        assertTrue(tor.isAbortSupported());
+        assertEquals(List.of("mode", "confirm"), tor.getParamFields());
         DiagnosticToolDescriptor analysis = registry.find("DEVICE_ANALYSIS").orElseThrow();
         assertEquals("placeholder", analysis.getAvailability());
         assertEquals(DiagnosticToolRegistry.REASON_DEVICE_ANALYSIS_PENDING, analysis.getAvailabilityReason());
@@ -145,11 +147,11 @@ class DoctorToolContractTest {
         assertEquals("adminconsole.diagnostics.tools.torProbe.name", tor.getToolNameKey());
         assertEquals("adminconsole.diagnostics.tools.torProbe.description", tor.getToolDescriptionKey());
         assertEquals("PROBE_RESULT", tor.getResultType());
-        assertEquals("placeholder", tor.getAvailability());
-        assertEquals(DiagnosticToolRegistry.REASON_TOR_DOKTOR_PENDING, tor.getAvailabilityReason());
+        assertEquals("available", tor.getAvailability());
+        assertNull(tor.getAvailabilityReason());
         assertEquals(Boolean.TRUE, tor.getCancelSupported());
         assertEquals(Boolean.TRUE, tor.getEndSupported());
-        assertEquals(Boolean.FALSE, tor.getAbortSupported());
+        assertEquals(Boolean.TRUE, tor.getAbortSupported());
         assertEquals(Boolean.FALSE, tor.getResultAvailable());
         assertNull(tor.getResult());
         runService.endRun(tor.getId(), DiagnosticActor.adminconsole());
@@ -160,7 +162,7 @@ class DoctorToolContractTest {
         assertEquals(DiagnosticToolRegistry.REASON_DEVICE_ANALYSIS_PENDING, analysis.getAvailabilityReason());
         assertNull(analysis.getResult());
         assertEquals(Boolean.FALSE, analysis.getResultAvailable());
-        // No P2 runner is registered for DEVICE_ANALYSIS/TOR_PROBE: no fabricated result.
+        // No runner is registered in this contract test for DEVICE_ANALYSIS: no fabricated result.
         assertEquals(analysis.getState(), runService.getRun(analysis.getId()).getState());
         assertNull(runService.getRun(analysis.getId()).getResult());
         runService.endRun(analysis.getId(), DiagnosticActor.adminconsole());
@@ -186,6 +188,10 @@ class DoctorToolContractTest {
                 { "SYSTEM_INFO", "{\"host\":\"example.com\"}" },
                 { "DOCTOR_DIAGNOSIS", "{\"profile\":\"SHORT\"}" },
                 { "TOR_PROBE", "{\"host\":\"example.com\"}" },
+                { "TOR_PROBE", "{\"mode\":\"strict-abort\"}" },
+                { "TOR_PROBE", "{\"mode\":\"strict-abort\",\"confirm\":false}" },
+                { "TOR_PROBE", "{\"mode\":\"path\",\"confirm\":true}" },
+                { "TOR_PROBE", "{\"mode\":\"bogus\"}" },
                 { "PING", "{\"host\":\"example.com\",\"sizeLimit\":\"100\"}" }
         };
         for (String[] entry : invalid) {

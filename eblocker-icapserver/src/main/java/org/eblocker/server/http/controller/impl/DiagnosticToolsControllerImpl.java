@@ -54,7 +54,8 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
     private static final Set<String> CONTEXT_PARAM_KEYS =
             Set.of("preset", "from", "to", "compare", "unit", "markerAt", "markerLabel");
     private static final Set<String> TOOL_TEXT_PARAM_KEYS =
-            Set.of("host", "name", "type", "profile");
+            Set.of("host", "name", "type", "profile", "mode");
+    private static final String CONFIRM_PARAM = "confirm";
     private static final Set<String> EVENT_QUERY_KEYS = Set.of("afterSeq", "stage", "domain", "limit");
     private static final String DURATION_PARAM = "durationSeconds";
     private static final String SIZE_LIMIT_PARAM = "sizeLimit";
@@ -115,7 +116,31 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
         String deviceId = optionalText(body, "deviceId", DiagnosticRunService.ERROR_INVALID_DEVICE);
         Map<String, Object> params = readParams(body);
         DiagnosticRunOrigin origin = readOrigin(body);
+        return startRunInternal(request, response, tool, deviceId, params, origin);
+    }
 
+    /**
+     * Reserved P0 alias endpoint {@code POST /api/adminconsole/doctor/tools/tor-probe}
+     * equivalent to {@code POST /runs {"tool":"TOR_PROBE"}}. The optional
+     * {@code tool} field must be {@code TOR_PROBE} when present; all other
+     * strict body rules, Developer Mode gating and 409 conflict handling match.
+     */
+    @Override
+    public Object startTorProbeRun(Request request, Response response) {
+        JsonNode body = readJsonObjectBody(request);
+        rejectUnknownFields(body, Set.of("tool", "deviceId", "params", "origin"), ERROR_INVALID_REQUEST);
+        String tool = optionalText(body, "tool", DiagnosticRunService.ERROR_INVALID_TOOL);
+        if (tool != null && !DiagnosticToolRegistry.TOR_PROBE.equals(tool.trim())) {
+            throw new BadRequestException(DiagnosticRunService.ERROR_INVALID_TOOL);
+        }
+        String deviceId = optionalText(body, "deviceId", DiagnosticRunService.ERROR_INVALID_DEVICE);
+        Map<String, Object> params = readParams(body);
+        DiagnosticRunOrigin origin = readOrigin(body);
+        return startRunInternal(request, response, DiagnosticToolRegistry.TOR_PROBE, deviceId, params, origin);
+    }
+
+    private Object startRunInternal(Request request, Response response, String tool, String deviceId,
+                                    Map<String, Object> params, DiagnosticRunOrigin origin) {
         DiagnosticToolDescriptor descriptor = registry.find(tool).orElse(null);
         if (descriptor != null
                 && descriptor.getGating() == DiagnosticToolGating.DEVELOPER_MODE
@@ -406,6 +431,12 @@ public class DiagnosticToolsControllerImpl implements DiagnosticToolsController 
                     params.put(key, value.longValue());
                 } else if (value.isTextual()) {
                     params.put(key, value.textValue());
+                } else {
+                    throw new BadRequestException(DiagnosticRunService.ERROR_INVALID_PARAMS);
+                }
+            } else if (CONFIRM_PARAM.equals(key)) {
+                if (value.isBoolean()) {
+                    params.put(key, value.booleanValue());
                 } else {
                     throw new BadRequestException(DiagnosticRunService.ERROR_INVALID_PARAMS);
                 }
