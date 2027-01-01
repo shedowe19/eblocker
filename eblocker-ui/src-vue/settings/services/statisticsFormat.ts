@@ -40,6 +40,9 @@ const REASON_KEYS: Record<string, string> = {
     coverage_partial: 'COVERAGE_PARTIAL',
     retention_truncated: 'RETENTION_TRUNCATED',
     partial_sources: 'PARTIAL_SOURCES',
+    dropped_events: 'DROPPED_EVENTS',
+    scan_truncated: 'SCAN_TRUNCATED',
+    recording_disabled: 'RECORDING_DISABLED',
     no_comparison: 'NO_COMPARISON',
     snapshot_only: 'SNAPSHOT_ONLY',
     no_time_series: 'NO_TIME_SERIES'

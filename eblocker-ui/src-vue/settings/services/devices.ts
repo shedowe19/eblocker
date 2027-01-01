@@ -18,6 +18,15 @@ import { ApiError, type ApiResponse } from '../../shared/api/http';
 import type { I18n } from '../../shared/i18n';
 import type { AdminApiClient } from './AdminApi';
 import {
+    DECISION_DEVICE_BASE_PATH,
+    DECISION_TIMEOUT_MS,
+    buildDecisionQueryString,
+    decisionErrorKey,
+    normalizeDecisionResponse,
+    type DecisionRequestParams,
+    type DecisionResponseDto
+} from './firewallDecisions';
+import {
     formatRelativeTimestamp,
     sortIpAddresses,
     sortingKeyIpAddress,
@@ -298,6 +307,28 @@ export class DeviceRecorderService {
 
     resetRecording(deviceId: string | number): Promise<ApiResponse<unknown>> {
         return this.api.delete(DEVICE_RECORDER_PATH + encodeURIComponent(String(deviceId)));
+    }
+
+    getDecisions(
+        deviceId: string | number,
+        query: DecisionRequestParams,
+        signal?: AbortSignal
+    ): Promise<ApiResponse<DecisionResponseDto>> {
+        const search = buildDecisionQueryString({ ...query, deviceId: undefined }, { includeDeviceId: false });
+        const path = DECISION_DEVICE_BASE_PATH + encodeURIComponent(String(deviceId))
+            + '/decisions' + (search ? '?' + search : '');
+        return this.api.get<unknown>(path, { timeoutMs: DECISION_TIMEOUT_MS, signal })
+            .then((response) => ({
+                ...response,
+                data: normalizeDecisionResponse(response.data)
+            }))
+            .catch((error) => {
+                const aborted = error instanceof ApiError && error.status === 0 && error.statusText === 'aborted';
+                if (!aborted) {
+                    this.logger.warn('Unable to load device firewall decisions', decisionErrorKey(error, 'device'));
+                }
+                throw error;
+            });
     }
 
     normalizeRecording(data: Record<string, any> | undefined | null): DeviceRecordingResponse {

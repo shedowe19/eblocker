@@ -1142,6 +1142,15 @@ latest in-memory ring ≤200 events).
   `not_instrumented` in v1. API/response contract is in evidence
   `impl-pf-decisions-97/api-contract.md`; query/classification semantics are
   in `docs/DEVELOPER_MODE.md` (P1.6).
+* **UI (PR2, read-only):** Statistics → Firewall (Developer Mode) and
+  Device details → Personal firewall (admin endpoint, no Developer Mode)
+  show a shared decision breakdown (`DecisionBreakdownPanel`): summary,
+  filters (target classification/decision/layer/exact target), cursor
+  "Mehr laden", coverage/recording/dropped/scan-truncated/source-unavailable
+  notices and honest layer/rule states; legacy aggregate blocks stay
+  separately labelled and are not mixed with decision counts. Device
+  details does not fetch decisions while the recording toggle is off. No
+  rule-jump/central-list actions yet (PR3) and no new configuration keys.
 * Run limits/config defaults (`configuration.properties`,
   `docs/configuration-reference.md`): `analysis.retention.seconds=604800`,
   `analysis.run.ttlSeconds=3600`, `analysis.run.maxConcurrent=2`,

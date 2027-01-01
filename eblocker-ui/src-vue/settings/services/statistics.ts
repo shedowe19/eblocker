@@ -2,6 +2,14 @@ import { ApiError, type ApiResponse } from '../../shared/api/http';
 import type { AdminApiClient } from './AdminApi';
 import type { Logger } from '../logger';
 import type { AnalysisContext } from './analysisContext';
+import {
+    DECISION_STATS_PATH,
+    buildDecisionQueryString,
+    decisionErrorKey,
+    normalizeDecisionResponse,
+    type DecisionRequestParams,
+    type DecisionResponseDto
+} from './firewallDecisions';
 
 export const STATISTICS_BASE_PATH = '/api/adminconsole/developer/statistics';
 export const STATISTICS_VIEWS = ['overview', 'devices', 'dns', 'firewall', 'https', 'vpn-tor', 'system'] as const;
@@ -773,6 +781,25 @@ export class StatisticsService {
 
     getFirewall(context: AnalysisContext, signal?: AbortSignal): Promise<ApiResponse<FirewallResponseDto>> {
         return this.fetch('firewall', context, signal);
+    }
+
+    getFirewallDecisions(
+        query: DecisionRequestParams,
+        signal?: AbortSignal
+    ): Promise<ApiResponse<DecisionResponseDto>> {
+        const search = buildDecisionQueryString(query, { includeDeviceId: true });
+        const path = DECISION_STATS_PATH + (search ? '?' + search : '');
+        return this.api.get<unknown>(path, { timeoutMs: STATISTICS_TIMEOUT_MS, signal })
+            .then((response) => ({
+                ...response,
+                data: normalizeDecisionResponse(response.data)
+            }))
+            .catch((error) => {
+                if (!isStatisticsAborted(error)) {
+                    this.logger.warn('Unable to load firewall decisions', decisionErrorKey(error, 'statistics'));
+                }
+                throw error;
+            });
     }
 
     getHttps(context: AnalysisContext, signal?: AbortSignal): Promise<ApiResponse<HttpsResponseDto>> {

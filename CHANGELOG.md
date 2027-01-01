@@ -145,6 +145,31 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   CI now runs `tests/recording/history.sh` and `history_usb_media.sh` plus
   packaging assertions via `tests/ci/test-history-usb.sh`.
 
+- **Personal firewall decision breakdown UI (#97, PR2):** shared read-only
+  `DecisionBreakdownPanel` shows individual firewall decisions with time,
+  target/layer, device, decision, resolved list/rule and honest rule states
+  in Statistics → Firewall (inline "Aufschlüsseln" drill-down using the
+  current toolbar range/device context and Developer-Mode statistics
+  endpoint) and Device details → Personal firewall (admin device endpoint
+  without Developer Mode, window selector 15m/1h/6h/24h/custom,
+  "Aufschlüsseln" actions from summary/domain rows, no fetch while recording
+  is off). Adds summary counts (decisions/checks, allowed, blocked, targets,
+  partial/stage-mix targets), partial classification badges/reasons
+  (`mixedTime`/`mixedDevices`) with explanation that no page-level partial
+  loading is claimed, stage-mix explanation, filters (target
+  classification/decision/layer/exact hostname validation), cursor "Mehr
+  laden", loading skeleton, error/retry preserving old rows, coverage
+  `decisionStart`, retention/dropped/scan-truncated/source-unavailable/
+  no-data/recording-off notices and honest TLS/QUIC `not_instrumented`
+  layer states. Legacy `domains`/`windowDomains`/recording aggregates remain
+  separately labelled and are not mixed with decision counts. Adds strict
+  client DTO/query service mapping with DE/EN error messages, semantic table
+  with caption/`th scope` on desktop and stacked cards at 390 px, complete
+  DE/EN strings (`ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.*`,
+  `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.*`), Vitest unit and
+  integration coverage, and browser evidence. No rule-jump or central-list
+  actions yet (PR3), no backend/config keys changed (reference stays 457).
+
 - **Personal firewall decision breakdown backend (#97, PR1):** adds an
   always-on, bounded, metadata-only `FilterDecisionRecorder`/store under
   `pf:decisions:*` (24 h retention via `domainRecorder.binLifetimeInSeconds`,
