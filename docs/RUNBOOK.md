@@ -832,6 +832,61 @@ before sharing; share only through trusted support channels. Secrets
 (credentials, tokens, private keys) are removed in every profile including
 `DETAIL`.
 
+### Diagnostic analysis foundation (P0, issues #92/#95/#98/#99)
+
+The P0 diagnostic-tools backend stores its bounded data under Redis keys
+prefixed `analysis:`. These keys are independent of existing recordings,
+statistics and filter caches and are never touched by unrelated cleanup.
+
+| Key | Content | TTL / cap | Cleanup |
+| --- | --- | --- | --- |
+| `analysis:run:{id}` | Run metadata JSON (`id`, `tool`, `state`, `deviceId`, `startedAt`, `endsAt`, `maxDuration`, `finishedAt`, `progress`, `context`, `origin`, `expiresAt`, `error`, `result`) | `expiresAt` = end + `analysis.run.ttlSeconds` (default 3600 s; finished-run TTL clamped to max 86400 s); active runs bounded by tool max duration | TTL, maintenance, run removal, Developer Mode deactivation |
+| `analysis:runs` | Set index of run ids | pruned by maintenance/cleanup | deleted with `analysis:run:*` cleanup |
+| `analysis:run:{id}:markers` | JSON list of playback markers (`id`, `at`, `label`, `createdAt`) | ≤ `analysis.run.maxMarkers` (default 20, cap 100); expires with run | deleted with run, Developer Mode deactivation, factory reset |
+| `analysis:run:{id}:events` | Reserved JSON event list for P0.5/P4 device analysis/recorder | reserved caps `analysis.run.maxEvents` (5000), `analysis.run.maxEventBytes` (2097152), pre-roll `analysis.run.preRollMaxEvents` (500) | deleted with run, Developer Mode deactivation, factory reset |
+| `analysis:audit` | Bounded JSON audit list (`at`, `action`, `runId`, `tool`, `deviceId`, `adminUser`, `adminSession`; no params/content/URLs/domains/client IP) | ≤ `analysis.audit.maxEntries` (default 200, cap 1000); TTL `analysis.audit.ttlSeconds` (default 86400 s, max 7 days); entries older than TTL filtered on read | trimmed on push, TTL, Developer Mode deactivation, factory reset |
+
+**Operations / cleanup**
+
+* Inspect keys without dumping content: `redis-cli --scan --pattern 'analysis:*'`,
+  `redis-cli ttl analysis:run:<id>`, `redis-cli llen analysis:run:<id>:markers`,
+  `redis-cli lrange analysis:audit 0 9`. Run metadata contains context/origin
+  (query keys allowlisted to view/context parameters), device ids and
+  free-text marker labels (admin-entered, ≤200 chars, never in audit/logs) for
+  its retention window; treat it as admin data and do not enter sensitive
+  marker text.
+* Normal cleanup is automatic: startup marks active `PENDING`/`RUNNING` runs
+  `INTERRUPTED`; active runs past `endsAt` expire lazily on every accessor
+  (`GET /runs/{id}`, list, markers, end/cancel) and via scheduled maintenance
+  (`analysis.run.maintenanceIntervalSeconds`, default 30 s) with stale index
+  pruning; runs past `expiresAt` TTL return 404 and are removed on every
+  access path even if Redis still holds the key; expired/finished runs keep
+  metadata/markers until `expiresAt` (`analysis.run.ttlSeconds` after
+  finish/expiry); Redis key TTLs (synced on run save) remove metadata/markers
+  when `expiresAt` passes.
+* Developer Mode deactivation cancels active runs (invoking runner
+  `onCancel` callbacks), then deletes all keys whose name starts with
+  `analysis:` (including `analysis:audit`), leaving unrelated Redis keys
+  (e.g. `recording:*`, `filter:*`) untouched. Start gating is re-checked
+  under the same service lock as creation and this cleanup, so a concurrent
+  start after deactivation returns 403 and leaves no run/audit. Audit actor
+  refs for admin-console requests are `admin`/`adminconsole` (the JWT has no
+  user/session claim; device sessions are never recorded).
+* Factory reset runs `factory_reset`, which stops `redis-server` and deletes
+  `/var/lib/redis/*`; all `analysis:*` keys and any other Redis data are
+  removed with the reset. No migration of existing Redis keys is required.
+* Run limits/config defaults (`configuration.properties`,
+  `docs/configuration-reference.md`): `analysis.retention.seconds=604800`,
+  `analysis.run.ttlSeconds=3600`, `analysis.run.maxConcurrent=2`,
+  `analysis.run.maintenanceIntervalSeconds=30`, `analysis.run.maxMarkers=20`,
+  `analysis.run.preRollSeconds=120`, `analysis.run.maxEvents=5000`,
+  `analysis.run.maxEventBytes=2097152`, `analysis.run.preRollMaxEvents=500`,
+  `analysis.audit.maxEntries=200`, `analysis.audit.ttlSeconds=86400`.
+* HTTP API/keys are documented in `docs/DEVELOPER_MODE.md` (P0 diagnostic
+  foundation backend) and the implementation evidence `api-contract.md`;
+  reserved endpoints (`/events`, `/comparison`, `/exceptions`) are not
+  registered yet.
+
 ## 8. Troubleshooting
 
 ### Tor

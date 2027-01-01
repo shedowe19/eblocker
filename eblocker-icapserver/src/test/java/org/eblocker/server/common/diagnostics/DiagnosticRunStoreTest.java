@@ -141,7 +141,8 @@ class DiagnosticRunStoreTest {
             jedis.set("analysis:run:run-1:events", "[]");
             jedis.set("analysis:run:run-1:exceptions", "[]");
             jedis.set("analysis:run:run-2:markers", "[]");
-            jedis.set("analysis:other:key", "keep");
+            jedis.set("analysis:audit", "[]");
+            jedis.set("recording:analysis:key", "keep");
         }
         store.removeIndexEntry("run-1");
         assertEquals(1, store.getIndexedIds().size());
@@ -154,7 +155,61 @@ class DiagnosticRunStoreTest {
             assertNull(jedis.get("analysis:run:run-1:events"));
             assertNull(jedis.get("analysis:run:run-1:exceptions"));
             assertNull(jedis.get("analysis:run:run-2:markers"));
-            assertNotNull(jedis.get("analysis:other:key"));
+            assertNull(jedis.get("analysis:audit"));
+            assertNotNull(jedis.get("recording:analysis:key"));
+        }
+    }
+
+    @Test
+    void markersAreStoredCappedWithTtlAndReadBackOrdered() {
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        Instant expiresAt = now.plusSeconds(3600);
+        DiagnosticRunMarker first = new DiagnosticRunMarker("marker-1", now.plusSeconds(20), "second",
+                now.plusSeconds(5));
+        DiagnosticRunMarker second = new DiagnosticRunMarker("marker-2", now.plusSeconds(10), "first",
+                now.plusSeconds(4));
+        DiagnosticRunMarker third = new DiagnosticRunMarker("marker-3", now.plusSeconds(30), null,
+                now.plusSeconds(6));
+        store.addMarker("run-abc", first, 2, expiresAt);
+        store.addMarker("run-abc", second, 2, expiresAt);
+        store.addMarker("run-abc", third, 2, expiresAt);
+
+        List<DiagnosticRunMarker> markers = store.listMarkers("run-abc");
+        assertEquals(2, markers.size());
+        assertEquals("marker-2", markers.get(0).getId());
+        assertEquals("marker-3", markers.get(1).getId());
+        assertEquals(2, store.markerCount("run-abc"));
+        try (Jedis jedis = pool.getResource()) {
+            long ttl = jedis.pttl("analysis:run:run-abc:markers");
+            assertTrue(ttl > 0 && ttl <= 3600_000L, "unexpected marker ttl " + ttl);
+            assertEquals(2, jedis.llen("analysis:run:run-abc:markers"));
+        }
+        assertTrue(store.listMarkers("run-missing").isEmpty());
+    }
+
+    @Test
+    void reservedEventsKeyIsRemovedWithRunAndDeleteAllOnlyTouchesAnalysisKeys() {
+        Instant now = Instant.now();
+        DiagnosticRun run = run("run-1", DiagnosticRunState.COMPLETED, now);
+        store.save(run);
+        try (Jedis jedis = pool.getResource()) {
+            jedis.rpush(DiagnosticRunStore.eventsKey("run-1"), "{}");
+            jedis.set("other:key", "keep");
+            jedis.set("recording:analysis:key", "keep");
+        }
+        assertEquals("analysis:run:run-1:events", DiagnosticRunStore.eventsKey("run-1"));
+        assertEquals("analysis:run:run-1:markers", DiagnosticRunStore.markersKey("run-1"));
+        store.remove("run-1");
+        try (Jedis jedis = pool.getResource()) {
+            assertNull(jedis.get(DiagnosticRunStore.eventsKey("run-1")));
+            assertNotNull(jedis.get("other:key"));
+            assertNotNull(jedis.get("recording:analysis:key"));
+        }
+        store.save(run);
+        store.deleteAll();
+        try (Jedis jedis = pool.getResource()) {
+            assertNotNull(jedis.get("other:key"));
+            assertNotNull(jedis.get("recording:analysis:key"));
         }
     }
 

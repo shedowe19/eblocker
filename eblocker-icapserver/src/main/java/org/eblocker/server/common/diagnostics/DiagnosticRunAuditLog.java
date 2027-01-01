@@ -40,6 +40,14 @@ public class DiagnosticRunAuditLog {
         log("diagnostic_run_interrupt", run, actor);
     }
 
+    public void marker(DiagnosticRun run, DiagnosticActor actor) {
+        log("diagnostic_run_marker", run, actor);
+    }
+
+    public void probe(DiagnosticRun run, DiagnosticActor actor) {
+        log("diagnostic_run_probe", run, actor);
+    }
+
     private void log(String event, DiagnosticRun run, DiagnosticActor actor) {
         if (run == null) {
             return;

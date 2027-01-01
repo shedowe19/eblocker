@@ -11,6 +11,58 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics/statistics/device-analysis P0 foundation completion backend
+  (issues #92/#95/#98/#99):** extends the F1/F3 foundation with the P0
+  backend contract and hardening. `AnalysisWindow` now accepts the nested
+  JSON contract `{range:{from,to,preset}, compare, unit, deviceId, marker?}`
+  (plus legacy query params), validates `marker` (`markerAt`/`markerLabel`)
+  without using it yet, echoes `sources:[{id,status,reason,captureStart}]`,
+  documents capture-start/boot-time/timezone semantics and adds
+  `resolveSinceBoot()` for `scope=sinceBoot`. `DiagnosticToolRegistry`
+  exposes the 11-tool design §#98 descriptor inventory (doctor diagnosis,
+  ping, traceroute, DNS query, system info, diagnostics report, manual
+  recording, PF domain recording, SSL error recording, Tor probe, device
+  analysis) with default/max duration and gating metadata. Run model
+  adds `maxDuration`, `error` and `result` placeholder; start accepts
+  optional `durationSeconds` (bounded by descriptor max), enforces one
+  `DEVICE_ANALYSIS` per device, one manual recording and configurable
+  concurrency, and returns 404 for unknown tools. Adds bounded playback
+  markers (`POST/GET /runs/{id}/markers`, `{at?,label?}`, 2 min pre-roll for
+  device analysis, ≤20 default/cap 100, Redis `analysis:run:{id}:markers`,
+  audit action `MARKER`), a bounded Redis audit log (`analysis:audit`,
+  default 200 entries/24 h, actions start/end/cancel/marker/probe/failed/
+  expire/interrupt, no content/labels/URLs/domains/client IP) with
+  `GET /api/adminconsole/diagnostic-tools/audit`, and per-tool gating
+  (registry admin-only; developerMode tools 403
+  `adminconsole.developer.error.inactive` for start and existing
+  developer-tool run operations; everyone tools allowed for admins;
+  audit requires active Developer Mode). JSON POST endpoints now parse strict
+  object bodies with a 64 KiB limit (malformed/wrong-type/trailing/non-object
+  → 400 stable keys, oversized → 413, no raw Jackson/500) and route
+  registration precedes the static catch-all. Cleanup on Developer Mode
+  deactivation now removes all `analysis:*` keys (including markers, reserved
+  `:events` and audit) while leaving unrelated Redis keys untouched; factory
+  reset continues to wipe Redis. Adds HTTP-level embedded Jetty regression
+  tests plus expanded unit tests; config adds 7 keys
+  (`analysis.run.maxMarkers`, `analysis.run.preRollSeconds`,
+  `analysis.run.maxEvents`, `analysis.run.maxEventBytes`,
+  `analysis.run.preRollMaxEvents`, `analysis.audit.maxEntries`,
+  `analysis.audit.ttlSeconds`; reference now 449 keys); docs updated in
+  `docs/DEVELOPER_MODE.md` and `docs/RUNBOOK.md`; no UI changes. Review
+  round 1 fixes: per-tool start gating is re-checked atomically under the
+  service lock with creation/persistence and deactivation cleanup (a
+  concurrent start after deactivation returns 403 with no run/START audit;
+  run accessors/audit/list filtering fail closed); active runs past `endsAt`
+  lazily expire in `listMarkers` and all accessors consistently; runs past
+  `expiresAt` TTL return 404 and are removed on `getRun`/`end`/`cancel`/
+  markers/list even if Redis still holds them; removed the unapproved
+  `UPDATE_CHECK` 12th tool so the registry matches design §#98 (11 tools);
+  strict JSON now rejects unknown top-level/origin/marker fields and
+  duplicate keys; `origin.url` query keys/context values are allowlisted and
+  validated; audit actor for admin-console requests is explicitly
+  `admin`/`adminconsole` (never a managed-device session); invalid/null
+  timezone falls back to UTC; corrupt unknown-tool runs fail closed while
+  Developer Mode is inactive; restored PENDING startup-recovery coverage.
 - **WireGuard API JSON strictness follow-up (PR #152 review nits):**
   `PUT /mode`, `PUT /endpoint` and `PUT /peers/{id}/routing` now parse
   strict JSON object bodies: malformed JSON, trailing tokens and non-object

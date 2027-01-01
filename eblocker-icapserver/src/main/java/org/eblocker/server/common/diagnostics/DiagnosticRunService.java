@@ -5,6 +5,7 @@ import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.analysis.AnalysisContext;
 import org.eblocker.server.common.analysis.AnalysisContextRequest;
+import org.eblocker.server.common.analysis.AnalysisMarker;
 import org.eblocker.server.common.analysis.AnalysisWindow;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.startup.SubSystemInit;
@@ -13,13 +14,18 @@ import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.ConflictException;
+import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.eblocker.server.http.web.exception.NotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -29,9 +35,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
@@ -39,15 +45,15 @@ import java.util.regex.Pattern;
  *
  * Runs are persisted in Redis and survive navigation/reload. Active runs have
  * a bounded duration per tool; finished runs are kept for a configurable TTL
- * (default 1 h, max 24 h). Factory reset removes all Redis keys (the factory
- * reset script wipes the Redis data directory); Developer Mode deactivation
- * triggers {@link #onDeveloperModeDeactivated()}.
+ * (default 1 h, max 24 h). Factory reset wipes Redis; Developer Mode
+ * deactivation cancels active runs and removes all {@code analysis:*} keys.
  */
 @Singleton
 @SubSystemService(value = SubSystem.EVENT_LISTENER, initPriority = 20, allowUninitializedCalls = true)
 public class DiagnosticRunService {
 
     public static final String ERROR_INVALID_TOOL = "adminconsole.diagnostics.error.invalidTool";
+    public static final String ERROR_TOOL_NOT_FOUND = "adminconsole.diagnostics.error.toolNotFound";
     public static final String ERROR_INVALID_PARAMS = "adminconsole.diagnostics.error.invalidParams";
     public static final String ERROR_INVALID_ORIGIN = "adminconsole.diagnostics.error.invalidOrigin";
     public static final String ERROR_DEVICE_REQUIRED = "adminconsole.diagnostics.error.deviceRequired";
@@ -56,15 +62,35 @@ public class DiagnosticRunService {
     public static final String ERROR_NOT_FOUND = "adminconsole.diagnostics.error.notFound";
     public static final String ERROR_CONFLICT_DEVICE = "adminconsole.diagnostics.error.conflictActiveDevice";
     public static final String ERROR_CONFLICT_LIMIT = "adminconsole.diagnostics.error.conflictMaxConcurrent";
+    public static final String ERROR_CONFLICT_MANUAL_RECORDING =
+            "adminconsole.diagnostics.error.conflictActiveManualRecording";
+    public static final String ERROR_INVALID_MARKER = "adminconsole.diagnostics.error.invalidMarker";
+    public static final String ERROR_MARKER_LIMIT = "adminconsole.diagnostics.error.markerLimit";
+    public static final String ERROR_FAILED = "adminconsole.diagnostics.error.runFailed";
+    public static final String ERROR_INTERRUPTED = "adminconsole.diagnostics.error.interrupted";
+    public static final String ERROR_INACTIVE = "adminconsole.developer.error.inactive";
 
     public static final long MAX_TTL_SECONDS = 24L * 3600L;
     public static final long DEFAULT_TTL_SECONDS = 3600L;
+    public static final int DEFAULT_MAX_MARKERS = 20;
+    public static final int MAX_MARKERS_LIMIT = 100;
+    public static final long DEFAULT_PRE_ROLL_SECONDS = 120L;
+    public static final long MAX_PRE_ROLL_SECONDS = 600L;
+    public static final long DEFAULT_RECENT_LIMIT = 20L;
+    public static final int DEFAULT_AUDIT_LIMIT = 50;
+    public static final int MAX_AUDIT_LIMIT = 500;
 
     private static final Logger log = LoggerFactory.getLogger(DiagnosticRunService.class);
-    private static final Set<String> ALLOWED_CONTEXT_PARAMS = Set.of("preset", "from", "to", "compare", "unit");
+    private static final Set<String> ALLOWED_CONTEXT_PARAMS = Set.of(
+            "preset", "from", "to", "compare", "unit", "markerAt", "markerLabel");
+    private static final Set<String> ALLOWED_ORIGIN_QUERY_KEYS = Set.of(
+            "tab", "view", "tool", "returnTo", "origin", "subtab",
+            "preset", "from", "to", "compare", "unit", "deviceId", "markerAt", "markerLabel");
+    private static final String DURATION_PARAM = "durationSeconds";
     private static final int MAX_VIEW_LENGTH = 200;
-    private static final int DEFAULT_RECENT_LIMIT = 20;
+    private static final int DEFAULT_RECENT_LIMIT_INT = 20;
     private static final int MAX_RECENT_LIMIT = 100;
+    private static final int MAX_MARKER_LABEL_LENGTH = 200;
     private static final Pattern RUN_ID_PATTERN = Pattern.compile("^run-[0-9a-f]{24}$");
 
     private final DiagnosticToolRegistry registry;
@@ -73,11 +99,14 @@ public class DiagnosticRunService {
     private final DeviceService deviceService;
     private final DeveloperModeService developerModeService;
     private final DiagnosticRunAuditLog auditLog;
+    private final DiagnosticAuditStore auditStore;
     private final Clock clock;
     private final ScheduledExecutorService scheduler;
     private final long runTtlSeconds;
     private final int maxConcurrentRuns;
     private final long maintenanceIntervalSeconds;
+    private final int maxMarkers;
+    private final long preRollSeconds;
     private final SecureRandom secureRandom = new SecureRandom();
     private final Object lock = new Object();
     private final Map<String, DiagnosticToolRunner> runners = new ConcurrentHashMap<>();
@@ -91,10 +120,13 @@ public class DiagnosticRunService {
                                 DeviceService deviceService,
                                 DeveloperModeService developerModeService,
                                 DiagnosticRunAuditLog auditLog,
+                                DiagnosticAuditStore auditStore,
                                 Clock clock,
                                 @Named("analysis.run.ttlSeconds") long runTtlSeconds,
                                 @Named("analysis.run.maxConcurrent") int maxConcurrentRuns,
                                 @Named("analysis.run.maintenanceIntervalSeconds") long maintenanceIntervalSeconds,
+                                @Named("analysis.run.maxMarkers") int maxMarkers,
+                                @Named("analysis.run.preRollSeconds") long preRollSeconds,
                                 @Named("lowPrioScheduledExecutor") ScheduledExecutorService scheduler) {
         this.registry = registry;
         this.store = store;
@@ -102,14 +134,37 @@ public class DiagnosticRunService {
         this.deviceService = deviceService;
         this.developerModeService = developerModeService;
         this.auditLog = auditLog;
+        this.auditStore = auditStore;
         this.clock = clock;
         this.scheduler = scheduler;
         this.runTtlSeconds = clampTtl(runTtlSeconds);
         this.maxConcurrentRuns = Math.max(1, maxConcurrentRuns);
         this.maintenanceIntervalSeconds = maintenanceIntervalSeconds > 0 ? maintenanceIntervalSeconds : 30L;
+        this.maxMarkers = clampMaxMarkers(maxMarkers);
+        this.preRollSeconds = clampPreRollSeconds(preRollSeconds);
         if (developerModeService != null) {
             developerModeService.addTeardownListener(this::onDeveloperModeDeactivated);
         }
+    }
+
+    /**
+     * Backwards-compatible constructor for callers that do not need bounded
+     * audit persistence (defaults: 20 markers, 120 s pre-roll).
+     */
+    public DiagnosticRunService(DiagnosticToolRegistry registry,
+                                DiagnosticRunStore store,
+                                AnalysisWindow analysisWindow,
+                                DeviceService deviceService,
+                                DeveloperModeService developerModeService,
+                                DiagnosticRunAuditLog auditLog,
+                                Clock clock,
+                                long runTtlSeconds,
+                                int maxConcurrentRuns,
+                                long maintenanceIntervalSeconds,
+                                ScheduledExecutorService scheduler) {
+        this(registry, store, analysisWindow, deviceService, developerModeService, auditLog, null, clock,
+                runTtlSeconds, maxConcurrentRuns, maintenanceIntervalSeconds,
+                DEFAULT_MAX_MARKERS, DEFAULT_PRE_ROLL_SECONDS, scheduler);
     }
 
     public static long clampTtl(long ttlSeconds) {
@@ -119,12 +174,34 @@ public class DiagnosticRunService {
         return Math.min(ttlSeconds, MAX_TTL_SECONDS);
     }
 
+    public static int clampMaxMarkers(int value) {
+        if (value <= 0) {
+            return DEFAULT_MAX_MARKERS;
+        }
+        return Math.min(value, MAX_MARKERS_LIMIT);
+    }
+
+    public static long clampPreRollSeconds(long value) {
+        if (value < 0) {
+            return DEFAULT_PRE_ROLL_SECONDS;
+        }
+        return Math.min(value, MAX_PRE_ROLL_SECONDS);
+    }
+
     public long getRunTtlSeconds() {
         return runTtlSeconds;
     }
 
     public int getMaxConcurrentRuns() {
         return maxConcurrentRuns;
+    }
+
+    public int getMaxMarkers() {
+        return maxMarkers;
+    }
+
+    public long getPreRollSeconds() {
+        return preRollSeconds;
     }
 
     public void registerRunner(String toolId, DiagnosticToolRunner runner) {
@@ -169,7 +246,10 @@ public class DiagnosticRunService {
         }
         String toolId = request.getTool().trim();
         DiagnosticToolDescriptor descriptor = registry.find(toolId)
-                .orElseThrow(() -> new BadRequestException(ERROR_INVALID_TOOL));
+                .orElseThrow(() -> new NotFoundException(ERROR_TOOL_NOT_FOUND));
+        if (descriptor.getGating() == DiagnosticToolGating.DEVELOPER_MODE && !isDeveloperModeActive()) {
+            throw new ForbiddenException(ERROR_INACTIVE);
+        }
 
         String deviceId = normalizeDeviceId(request.getDeviceId());
         if (descriptor.isDeviceRequired() && deviceId == null) {
@@ -179,21 +259,35 @@ public class DiagnosticRunService {
             throw new BadRequestException(ERROR_INVALID_DEVICE);
         }
 
-        Map<String, String> contextParams = validateParams(request.getParams());
+        Map<String, Object> validatedParams = validateParams(request.getParams());
         AnalysisContextRequest contextRequest = new AnalysisContextRequest();
-        contextRequest.setPreset(contextParams.get("preset"));
-        contextRequest.setFrom(contextParams.get("from"));
-        contextRequest.setTo(contextParams.get("to"));
-        contextRequest.setCompare(contextParams.get("compare"));
-        contextRequest.setUnit(contextParams.get("unit"));
+        contextRequest.setPreset(stringParam(validatedParams, "preset"));
+        contextRequest.setFrom(stringParam(validatedParams, "from"));
+        contextRequest.setTo(stringParam(validatedParams, "to"));
+        contextRequest.setCompare(stringParam(validatedParams, "compare"));
+        contextRequest.setUnit(stringParam(validatedParams, "unit"));
         contextRequest.setDeviceId(deviceId);
+        String markerAt = stringParam(validatedParams, "markerAt");
+        String markerLabel = stringParam(validatedParams, "markerLabel");
+        if (notBlank(markerAt) || notBlank(markerLabel)) {
+            contextRequest.setMarker(new AnalysisMarker(markerAt, markerLabel));
+        }
         AnalysisContext context = analysisWindow.resolve(contextRequest);
+
+        long effectiveDuration = descriptor.getDefaultDurationSeconds();
+        if (validatedParams.containsKey(DURATION_PARAM)) {
+            effectiveDuration = parseDuration(validatedParams.get(DURATION_PARAM), descriptor.getMaxDurationSeconds());
+        }
 
         DiagnosticRunOrigin origin = validateOrigin(request.getOrigin());
 
         synchronized (lock) {
+            if (descriptor.getGating() == DiagnosticToolGating.DEVELOPER_MODE && !isDeveloperModeActive()) {
+                throw new ForbiddenException(ERROR_INACTIVE);
+            }
             Instant now = clock.instant();
             expireDueLocked(now);
+            cleanupExpiredLocked(now);
             List<DiagnosticRun> active = activeRunsLocked();
 
             if (DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(toolId)) {
@@ -201,6 +295,14 @@ public class DiagnosticRunService {
                     if (DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())
                             && deviceId != null && deviceId.equals(run.getDeviceId())) {
                         throw new DiagnosticRunConflictException(ERROR_CONFLICT_DEVICE, run.getId(), "device");
+                    }
+                }
+            }
+            if (DiagnosticToolRegistry.MANUAL_RECORDING.equals(toolId)) {
+                for (DiagnosticRun run : active) {
+                    if (DiagnosticToolRegistry.MANUAL_RECORDING.equals(run.getTool())) {
+                        throw new DiagnosticRunConflictException(ERROR_CONFLICT_MANUAL_RECORDING, run.getId(),
+                                "manualRecording");
                     }
                 }
             }
@@ -215,7 +317,8 @@ public class DiagnosticRunService {
             run.setState(DiagnosticRunState.PENDING);
             run.setDeviceId(deviceId);
             run.setStartedAt(now);
-            run.setEndsAt(now.plusSeconds(descriptor.getMaxDurationSeconds()));
+            run.setEndsAt(now.plusSeconds(effectiveDuration));
+            run.setMaxDuration(descriptor.getMaxDurationSeconds());
             run.setProgress(new DiagnosticRunProgress(0, 0));
             run.setContext(context);
             run.setOrigin(origin);
@@ -231,10 +334,16 @@ public class DiagnosticRunService {
                     log.warn("Diagnostic tool runner failed to start run {}", run.getId());
                     markFailedLocked(run);
                     auditLog.failed(run, auditActor);
+                    recordAudit("FAILED", run, auditActor);
                     throw e;
                 }
             }
             auditLog.started(run, auditActor);
+            recordAudit("START", run, auditActor);
+            if (DiagnosticToolRegistry.TOR_PROBE.equals(toolId)) {
+                auditLog.probe(run, auditActor);
+                recordAudit("PROBE", run, auditActor);
+            }
             return run;
         }
     }
@@ -244,17 +353,13 @@ public class DiagnosticRunService {
         run.setState(DiagnosticRunState.FAILED);
         run.setFinishedAt(now);
         run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+        run.setError(ERROR_FAILED);
         store.save(run);
     }
 
     public DiagnosticRun getRun(String id) {
         synchronized (lock) {
-            Instant now = clock.instant();
-            DiagnosticRun run = loadOrThrow(id);
-            if (run.getState().isActive() && !now.isBefore(run.getEndsAt())) {
-                expireRunLocked(run, now);
-            }
-            return run;
+            return loadForAccessLocked(id, clock.instant());
         }
     }
 
@@ -262,6 +367,7 @@ public class DiagnosticRunService {
         synchronized (lock) {
             Instant now = clock.instant();
             expireDueLocked(now);
+            cleanupExpiredLocked(now);
             List<DiagnosticRun> all = store.findAll();
             pruneStaleIndexLocked(all);
             List<DiagnosticRun> active = new ArrayList<>();
@@ -270,6 +376,9 @@ public class DiagnosticRunService {
                 if (run.getState() == null) {
                     log.warn("Skipping diagnostic run {} with missing state", run.getId());
                     store.remove(run.getId());
+                    continue;
+                }
+                if (!isRunToolAllowed(run)) {
                     continue;
                 }
                 if (run.getState().isActive()) {
@@ -282,7 +391,7 @@ public class DiagnosticRunService {
                     Comparator.nullsLast(Comparator.naturalOrder())));
             recent.sort(Comparator.comparing(DiagnosticRun::getFinishedAt,
                     Comparator.nullsLast(Comparator.reverseOrder())));
-            int safeLimit = limit <= 0 ? DEFAULT_RECENT_LIMIT : Math.min(limit, MAX_RECENT_LIMIT);
+            int safeLimit = limit <= 0 ? DEFAULT_RECENT_LIMIT_INT : Math.min(limit, MAX_RECENT_LIMIT);
             List<DiagnosticRun> limitedRecent = activeOnly
                     ? new ArrayList<>()
                     : new ArrayList<>(recent.subList(0, Math.min(recent.size(), safeLimit)));
@@ -294,10 +403,7 @@ public class DiagnosticRunService {
         DiagnosticActor auditActor = actor != null ? actor : DiagnosticActor.adminconsole();
         synchronized (lock) {
             Instant now = clock.instant();
-            DiagnosticRun run = loadOrThrow(id);
-            if (run.getState().isActive() && !now.isBefore(run.getEndsAt())) {
-                expireRunLocked(run, now);
-            }
+            DiagnosticRun run = loadForAccessLocked(id, now);
             if (run.getState() == DiagnosticRunState.COMPLETED) {
                 return run;
             }
@@ -310,6 +416,7 @@ public class DiagnosticRunService {
             store.save(run);
             invokeRunner("end", run, runner -> runner.onEnd(run));
             auditLog.completed(run, auditActor);
+            recordAudit("END", run, auditActor);
             return run;
         }
     }
@@ -318,10 +425,7 @@ public class DiagnosticRunService {
         DiagnosticActor auditActor = actor != null ? actor : DiagnosticActor.adminconsole();
         synchronized (lock) {
             Instant now = clock.instant();
-            DiagnosticRun run = loadOrThrow(id);
-            if (run.getState().isActive() && !now.isBefore(run.getEndsAt())) {
-                expireRunLocked(run, now);
-            }
+            DiagnosticRun run = loadForAccessLocked(id, now);
             if (run.getState() == DiagnosticRunState.CANCELLED) {
                 return run;
             }
@@ -334,7 +438,71 @@ public class DiagnosticRunService {
             store.save(run);
             invokeRunner("cancel", run, runner -> runner.onCancel(run));
             auditLog.cancelled(run, auditActor);
+            recordAudit("CANCEL", run, auditActor);
             return run;
+        }
+    }
+
+    public DiagnosticMarkersResponse addMarker(String id, DiagnosticMarkerRequest request, DiagnosticActor actor) {
+        DiagnosticActor auditActor = actor != null ? actor : DiagnosticActor.adminconsole();
+        synchronized (lock) {
+            Instant now = clock.instant();
+            DiagnosticRun run = loadForAccessLocked(id, now);
+            DiagnosticMarkerRequest markerRequest = request != null ? request : new DiagnosticMarkerRequest();
+            long preRoll = DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool()) ? preRollSeconds : 0L;
+            Instant startedAt = run.getStartedAt() != null ? run.getStartedAt() : now;
+            Instant earliest = startedAt.minusSeconds(preRoll);
+            Instant latest;
+            if (run.getState().isActive()) {
+                latest = now;
+            } else if (run.getFinishedAt() != null) {
+                latest = run.getFinishedAt();
+            } else if (run.getEndsAt() != null && run.getEndsAt().isBefore(now)) {
+                latest = run.getEndsAt();
+            } else {
+                latest = now;
+            }
+            if (latest.isBefore(earliest)) {
+                latest = earliest;
+            }
+            Instant at;
+            if (notBlank(markerRequest.getAt())) {
+                at = parseMarkerInstant(markerRequest.getAt());
+            } else {
+                at = latest;
+            }
+            if (at.isBefore(earliest) || at.isAfter(latest)) {
+                throw new BadRequestException(ERROR_INVALID_MARKER);
+            }
+            String label = validateMarkerLabel(markerRequest.getLabel());
+            if (store.markerCount(run.getId()) >= maxMarkers) {
+                throw new ConflictException(ERROR_MARKER_LIMIT);
+            }
+            DiagnosticRunMarker marker = new DiagnosticRunMarker(newMarkerId(), at, label, now);
+            store.addMarker(run.getId(), marker, maxMarkers, run.getExpiresAt());
+            auditLog.marker(run, auditActor);
+            recordAudit("MARKER", run, auditActor);
+            return new DiagnosticMarkersResponse(run, store.listMarkers(run.getId()));
+        }
+    }
+
+    public DiagnosticMarkersResponse listMarkers(String id) {
+        synchronized (lock) {
+            DiagnosticRun run = loadForAccessLocked(id, clock.instant());
+            return new DiagnosticMarkersResponse(run, store.listMarkers(run.getId()));
+        }
+    }
+
+    public DiagnosticAuditResponse listAudit(int limit) {
+        synchronized (lock) {
+            if (!isDeveloperModeActive()) {
+                throw new ForbiddenException(ERROR_INACTIVE);
+            }
+            int safeLimit = limit <= 0 ? DEFAULT_AUDIT_LIMIT : Math.min(limit, MAX_AUDIT_LIMIT);
+            if (auditStore == null) {
+                return new DiagnosticAuditResponse(new ArrayList<>());
+            }
+            return new DiagnosticAuditResponse(auditStore.list(safeLimit));
         }
     }
 
@@ -360,9 +528,11 @@ public class DiagnosticRunService {
                     transition(run, DiagnosticRunState.INTERRUPTED);
                     run.setFinishedAt(now);
                     run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+                    run.setError(ERROR_INTERRUPTED);
                     store.save(run);
                     invokeRunner("interrupt", run, runner -> runner.onInterrupt(run));
                     auditLog.interrupted(run, DiagnosticActor.system());
+                    recordAudit("INTERRUPT", run, DiagnosticActor.system());
                 }
             }
             cleanupExpiredLocked(now);
@@ -382,15 +552,22 @@ public class DiagnosticRunService {
                     store.save(run);
                     invokeRunner("cancel", run, runner -> runner.onCancel(run));
                     auditLog.cancelled(run, DiagnosticActor.system());
+                    recordAudit("CANCEL", run, DiagnosticActor.system());
                 }
             }
             store.deleteAll();
+            if (auditStore != null) {
+                auditStore.clear();
+            }
         }
     }
 
     public void clearAllRuns() {
         synchronized (lock) {
             store.deleteAll();
+            if (auditStore != null) {
+                auditStore.clear();
+            }
         }
     }
 
@@ -424,38 +601,186 @@ public class DiagnosticRunService {
         }
         String url = origin.getUrl();
         if (url != null && !url.trim().isEmpty()) {
-            ReturnToValidator.validate(url.trim());
             url = url.trim();
+            ReturnToValidator.validate(url);
+            validateOriginQuery(url);
         } else {
             url = null;
         }
         return new DiagnosticRunOrigin(origin.getView().trim(), url);
     }
 
-    private Map<String, String> validateParams(Map<String, Object> params) {
-        Map<String, String> result = new HashMap<>();
+    private static void validateOriginQuery(String url) {
+        int queryStart = url.indexOf('?');
+        if (queryStart < 0) {
+            return;
+        }
+        String query = url.substring(queryStart + 1);
+        int fragment = query.indexOf('#');
+        if (fragment >= 0) {
+            query = query.substring(0, fragment);
+        }
+        if (query.isEmpty()) {
+            return;
+        }
+        for (String pair : query.split("&", -1)) {
+            if (pair.isEmpty()) {
+                continue;
+            }
+            int equals = pair.indexOf('=');
+            String rawKey = equals >= 0 ? pair.substring(0, equals) : pair;
+            String key = decodeOriginPart(rawKey);
+            if (!ALLOWED_ORIGIN_QUERY_KEYS.contains(key)) {
+                throw new BadRequestException(ERROR_INVALID_ORIGIN);
+            }
+            String value = decodeOriginPart(equals >= 0 ? pair.substring(equals + 1) : "");
+            validateOriginQueryValue(key, value);
+        }
+    }
+
+    private static String decodeOriginPart(String value) {
+        try {
+            return URLDecoder.decode(value, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(ERROR_INVALID_ORIGIN, e);
+        }
+    }
+
+    private static void validateOriginQueryValue(String key, String value) {
+        switch (key) {
+            case "preset":
+                if (notBlank(value) && !AnalysisWindow.PRESETS.contains(value)) {
+                    throw new BadRequestException(ERROR_INVALID_ORIGIN);
+                }
+                break;
+            case "compare":
+                if (notBlank(value) && !AnalysisWindow.COMPARE_MODES.contains(value)) {
+                    throw new BadRequestException(ERROR_INVALID_ORIGIN);
+                }
+                break;
+            case "unit":
+                if (notBlank(value) && !AnalysisWindow.UNITS.contains(value)) {
+                    throw new BadRequestException(ERROR_INVALID_ORIGIN);
+                }
+                break;
+            case "deviceId":
+                if (notBlank(value) && !"all".equalsIgnoreCase(value)
+                        && (value.length() > AnalysisWindow.MAX_DEVICE_ID_LENGTH
+                        || !value.matches("[A-Za-z0-9:._-]+"))) {
+                    throw new BadRequestException(ERROR_INVALID_ORIGIN);
+                }
+                break;
+            case "from":
+            case "to":
+            case "markerAt":
+                if (notBlank(value)) {
+                    parseOriginInstant(value);
+                }
+                break;
+            case "markerLabel":
+                if (value != null) {
+                    if (value.trim().length() > AnalysisWindow.MAX_MARKER_LABEL_LENGTH
+                            || containsControlCharacters(value)) {
+                        throw new BadRequestException(ERROR_INVALID_ORIGIN);
+                    }
+                }
+                break;
+            case "returnTo":
+            case "origin":
+                if (notBlank(value)) {
+                    ReturnToValidator.validate(value);
+                }
+                break;
+            default:
+                if (value != null && (value.length() > MAX_VIEW_LENGTH
+                        || !value.matches("[A-Za-z0-9:._/-]*"))) {
+                    throw new BadRequestException(ERROR_INVALID_ORIGIN);
+                }
+                break;
+        }
+    }
+
+    private static void parseOriginInstant(String value) {
+        String trimmed = value.trim();
+        try {
+            Instant.parse(trimmed);
+        } catch (DateTimeParseException ignored) {
+            try {
+                OffsetDateTime.parse(trimmed);
+            } catch (DateTimeParseException e) {
+                throw new BadRequestException(ERROR_INVALID_ORIGIN, e);
+            }
+        }
+    }
+
+    private static boolean containsControlCharacters(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < 0x20 || c == 0x7f) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Map<String, Object> validateParams(Map<String, Object> params) {
+        Map<String, Object> result = new HashMap<>();
         if (params == null) {
             return result;
         }
         for (Map.Entry<String, Object> entry : params.entrySet()) {
             String key = entry.getKey();
-            if (key == null || !ALLOWED_CONTEXT_PARAMS.contains(key)) {
+            if (key == null || !(ALLOWED_CONTEXT_PARAMS.contains(key) || DURATION_PARAM.equals(key))) {
                 throw new BadRequestException(ERROR_INVALID_PARAMS);
             }
             Object value = entry.getValue();
-            if (!(value instanceof String)) {
-                throw new BadRequestException(ERROR_INVALID_PARAMS);
-            }
-            String text = ((String) value).trim();
-            if (text.isEmpty()) {
+            if (value == null) {
                 continue;
             }
-            result.put(key, text);
+            if (DURATION_PARAM.equals(key)) {
+                if (value instanceof Integer || value instanceof Long || value instanceof Short || value instanceof Byte) {
+                    result.put(key, value);
+                } else if (value instanceof String) {
+                    result.put(key, value);
+                } else {
+                    throw new BadRequestException(ERROR_INVALID_PARAMS);
+                }
+            } else {
+                if (!(value instanceof String)) {
+                    throw new BadRequestException(ERROR_INVALID_PARAMS);
+                }
+                String text = ((String) value).trim();
+                if (!text.isEmpty()) {
+                    result.put(key, text);
+                }
+            }
         }
         return result;
     }
 
-    private DiagnosticRun loadOrThrow(String id) {
+    private long parseDuration(Object value, long maxDurationSeconds) {
+        long duration;
+        try {
+            if (value instanceof Number) {
+                duration = ((Number) value).longValue();
+            } else {
+                duration = Long.parseLong(String.valueOf(value).trim());
+            }
+        } catch (NumberFormatException e) {
+            throw new BadRequestException(ERROR_INVALID_PARAMS, e);
+        }
+        if (duration < 1 || duration > maxDurationSeconds) {
+            throw new BadRequestException(ERROR_INVALID_PARAMS);
+        }
+        return duration;
+    }
+
+    private static String stringParam(Map<String, Object> params, String key) {
+        Object value = params.get(key);
+        return value instanceof String ? (String) value : null;
+    }
+
+    private DiagnosticRun loadOrThrow(String id, Instant now) {
         if (id == null) {
             throw new NotFoundException(ERROR_NOT_FOUND);
         }
@@ -470,6 +795,19 @@ public class DiagnosticRunService {
             store.remove(normalizedId);
             throw new NotFoundException(ERROR_NOT_FOUND);
         }
+        if (run.getExpiresAt() != null && !now.isBefore(run.getExpiresAt())) {
+            store.remove(normalizedId);
+            throw new NotFoundException(ERROR_NOT_FOUND);
+        }
+        return run;
+    }
+
+    private DiagnosticRun loadForAccessLocked(String id, Instant now) {
+        DiagnosticRun run = loadOrThrow(id, now);
+        if (run.getState().isActive() && run.getEndsAt() != null && !now.isBefore(run.getEndsAt())) {
+            expireRunLocked(run, now);
+        }
+        assertToolAllowed(run);
         return run;
     }
 
@@ -514,6 +852,7 @@ public class DiagnosticRunService {
         store.save(run);
         invokeRunner("expire", run, runner -> runner.onExpire(run));
         auditLog.expired(run, DiagnosticActor.system());
+        recordAudit("EXPIRE", run, DiagnosticActor.system());
     }
 
     private void cleanupExpiredLocked(Instant now) {
@@ -564,6 +903,79 @@ public class DiagnosticRunService {
         byte[] bytes = new byte[12];
         secureRandom.nextBytes(bytes);
         return "run-" + HexFormat.of().formatHex(bytes);
+    }
+
+    private String newMarkerId() {
+        byte[] bytes = new byte[8];
+        secureRandom.nextBytes(bytes);
+        return "marker-" + HexFormat.of().formatHex(bytes);
+    }
+
+    private static Instant parseMarkerInstant(String value) {
+        String trimmed = value.trim();
+        try {
+            return Instant.parse(trimmed);
+        } catch (DateTimeParseException ignored) {
+            try {
+                return OffsetDateTime.parse(trimmed).toInstant();
+            } catch (DateTimeParseException e) {
+                throw new BadRequestException(ERROR_INVALID_MARKER, e);
+            }
+        }
+    }
+
+    private static String validateMarkerLabel(String label) {
+        if (label == null) {
+            return null;
+        }
+        String trimmed = label.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > MAX_MARKER_LABEL_LENGTH) {
+            throw new BadRequestException(ERROR_INVALID_MARKER);
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c < 0x20 || c == 0x7f) {
+                throw new BadRequestException(ERROR_INVALID_MARKER);
+            }
+        }
+        return trimmed;
+    }
+
+    private boolean isDeveloperModeActive() {
+        return developerModeService != null && developerModeService.isActive();
+    }
+
+    private boolean isRunToolAllowed(DiagnosticRun run) {
+        if (run == null || run.getTool() == null) {
+            return true;
+        }
+        return registry.find(run.getTool())
+                .map(descriptor -> descriptor.getGating() != DiagnosticToolGating.DEVELOPER_MODE
+                        || isDeveloperModeActive())
+                .orElse(isDeveloperModeActive());
+    }
+
+    private void assertToolAllowed(DiagnosticRun run) {
+        if (!isRunToolAllowed(run)) {
+            throw new ForbiddenException(ERROR_INACTIVE);
+        }
+    }
+
+    private void recordAudit(String action, DiagnosticRun run, DiagnosticActor actor) {
+        if (auditStore == null || run == null) {
+            return;
+        }
+        String adminUser = actor != null ? actor.getUser() : null;
+        String adminSession = actor != null ? actor.getSession() : null;
+        auditStore.record(new DiagnosticAuditEntry(clock.instant(), action, run.getId(), run.getTool(),
+                run.getDeviceId(), adminUser, adminSession));
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 
     private static void transition(DiagnosticRun run, DiagnosticRunState next) {

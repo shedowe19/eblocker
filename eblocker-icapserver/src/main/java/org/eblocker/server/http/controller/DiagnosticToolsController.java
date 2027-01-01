@@ -1,5 +1,7 @@
 package org.eblocker.server.http.controller;
 
+import org.eblocker.server.common.diagnostics.DiagnosticAuditResponse;
+import org.eblocker.server.common.diagnostics.DiagnosticMarkersResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticRun;
 import org.eblocker.server.common.diagnostics.DiagnosticRunsResponse;
 import org.eblocker.server.common.diagnostics.DiagnosticToolDescriptor;
@@ -21,4 +23,10 @@ public interface DiagnosticToolsController {
     DiagnosticRun endRun(Request request, Response response);
 
     DiagnosticRun cancelRun(Request request, Response response);
+
+    DiagnosticMarkersResponse getMarkers(Request request, Response response);
+
+    DiagnosticMarkersResponse addMarker(Request request, Response response);
+
+    DiagnosticAuditResponse getAudit(Request request, Response response);
 }
