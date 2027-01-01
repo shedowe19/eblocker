@@ -144,7 +144,7 @@ class TorDoctorHttpTest {
         try (Jedis jedis = pool.getResource()) {
             jedis.flushAll();
         }
-        clock = new MutableClock(Instant.parse("2027-01-01T10:00:00Z"));
+        clock = new MutableClock(Instant.parse("2037-01-01T10:00:00Z"));
         developerModeActive = new AtomicBoolean(true);
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
         org.eblocker.server.common.diagnostics.DiagnosticRunStore store =
@@ -203,7 +203,7 @@ class TorDoctorHttpTest {
         when(dnsServer.getDefaultResolver()).thenReturn("tor");
         when(dnsServer.isEnabled()).thenReturn(true);
         when(ring.listRecent()).thenReturn(List.of());
-        when(ring.getProcessStartAt()).thenReturn(Instant.parse("2027-01-01T09:00:00Z"));
+        when(ring.getProcessStartAt()).thenReturn(Instant.parse("2037-01-01T09:00:00Z"));
         strictModeService = mock(TorStrictModeService.class);
         when(strictModeService.isReady()).thenReturn(true);
         when(strictModeService.getState()).thenReturn(TorPathState.ACTIVE);
