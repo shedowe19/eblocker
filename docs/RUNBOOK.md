@@ -626,6 +626,29 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   `/var/log/eblocker/eblocker-reboot.log` and
   `/var/log/eblocker/eblocker-reboot.errors.log` (installer phase lines are
   in `/var/log/eblocker/install-eblocker-updates.log`).
+- **UI:** the Update page shows a persistent “Restart pending” /
+  “Neustart ausstehend” banner while `rebootPending` is true: localized reason
+  classes from `rebootReason` (package contract flag, kernel/libc/systemd/
+  initramfs/bootloader/kmod/dmsetup classes; unknown sanitized tokens are
+  shown as a generic component), the latest restart deadline
+  (`rebootScheduledAt` formatted in the browser locale/timezone) with a live
+  countdown, and an explanation that the appliance restarts after a bounded
+  quiet-network wait at the latest by that time. The Updating view shows the
+  same pending-reboot information and both views map `drainState`
+  (`waiting`, `draining`, `restarting`, `rebooting`; unknown/transient states
+  return to `idle`) with priority over normal update/quiet-wait text, keep
+  polling and hold the Updating view while a reboot is pending; the Update
+  page polls status while pending. Normal “Update now” and the
+  automatic-updates toggle are disabled while a restart is pending with
+  explanatory hints. Both views offer “Reboot now” / “Jetzt neu starten”
+  behind a confirmation dialog warning that active streams and connections
+  may be interrupted; the action reuses
+  `POST /api/adminconsole/updates/status {"updating":true}` (with pending
+  reboot and no live updater, `updates-start` only touches
+  `/run/eblocker-updater-reboot-now` and starts `eblocker-reboot.service`,
+  never apt/dpkg), with pending/disabled state, error + retry and no
+  double-trigger. The drain wording is deliberately bounded: it does not
+  promise that long-running streams stay uninterrupted.
 
 ### Diagnose a failed update
 

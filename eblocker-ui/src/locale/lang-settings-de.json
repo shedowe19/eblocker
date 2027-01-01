@@ -4293,6 +4293,17 @@
                 },
                 "TITLE": "Lizenz aktivieren"
             },
+            "REBOOT_NOW": {
+                "ARIA": "Neustart bestätigen",
+                "TITLE": "Jetzt neu starten?",
+                "TEXT1": "Der eBlocker wird sofort neu gestartet, statt auf einen ruhigen Netzwerkmoment zu warten.",
+                "TEXT2": "Aktive Streams und Verbindungen können während des Neustarts unterbrochen werden. Trenne nicht die Stromversorgung!",
+                "ACTION": {
+                    "CANCEL": "Abbrechen",
+                    "CONFIRM": "Jetzt neu starten"
+                }
+            },
+
             "UPDATE_OS": {
                 "ARIA": "Aktualisierungsdialog",
                 "CONFIRM": {
@@ -7201,6 +7212,49 @@
                 "SAVED": "Einstellungen für ruhiges Netzwerk gespeichert.",
                 "ERROR_RANGE": "Gib eine ganze Zahl zwischen 1 und 86400 ein.",
                 "ERROR_SAVE": "Speichern fehlgeschlagen. Die bisherigen Einstellungen wurden wiederhergestellt."
+            },
+            "REBOOT": {
+                "HEADER": "Neustart ausstehend",
+                "EXPLANATION": "Eine Systemaktualisierung erfordert einen Neustart. Der eBlocker startet nach einer ruhigen Netzwerkphase automatisch neu, spätestens zum geplanten Zeitpunkt.",
+                "SCHEDULED": "Spätester Neustart: {time}",
+                "SCHEDULE_UNKNOWN": "Der späteste Neustartzeitpunkt wird festgelegt, sobald die Neustart-Steuerung startet.",
+                "DRAIN_NOTE": "Während des Verbindungsabbaus und Neustarts können aktive Verbindungen unterbrochen werden; der Abbau ist zeitlich begrenzt.",
+                "REBOOT_NOW": "Jetzt neu starten",
+                "ACTION_PENDING": "Neustart wird angefordert…",
+                "ACTION_REQUESTED": "Neustart angefordert…",
+                "ACTION_IN_PROGRESS": "Neustart läuft…",
+                "ACTION_HINT": "Überspringt die verbleibende Wartezeit auf ein ruhiges Netzwerk und startet den eBlocker sofort neu. Aktive Streams und Verbindungen können unterbrochen werden.",
+                "ACTION_ERROR": "Der Neustart konnte nicht angefordert werden. Bitte versuche es erneut.",
+                "UPDATE_DISABLED_AUTO": "Automatische Aktualisierungen pausieren, bis der ausstehende Neustart abgeschlossen ist.",
+                "UPDATE_DISABLED_MANUAL": "Aktualisierungen können erst nach Abschluss des ausstehenden Neustarts gestartet werden.",
+                "REASON_LABEL": "Grund:",
+                "COUNTDOWN": {
+                    "HOURS": "in {hours} Std. {minutes} Min.",
+                    "HOURS_ONLY": "in {hours} Std.",
+                    "MINUTES": "in {minutes} Min.",
+                    "LESS_THAN_MINUTE": "in weniger als einer Minute",
+                    "DUE": "geplanter Zeitpunkt erreicht"
+                },
+                "REASON": {
+                    "GENERIC": "Eine Systemaktualisierung erfordert einen Neustart.",
+                    "PACKAGE_REQUESTED": "Ein Systempaket hat einen Neustart angefordert",
+                    "KERNEL": "Kernel-Aktualisierung",
+                    "LIBC": "Aktualisierung der Systembibliothek (libc)",
+                    "SYSTEMD": "Aktualisierung der Systemdienstverwaltung (systemd/udev)",
+                    "INITRAMFS": "Aktualisierung der Boot-Umgebung (initramfs)",
+                    "BOOTLOADER": "Aktualisierung des Bootloaders",
+                    "KMOD": "Aktualisierung der Kernelmodul-Werkzeuge",
+                    "DMESETUP": "Aktualisierung der Device-Mapper-Werkzeuge",
+                    "UNKNOWN": "Weitere Systemkomponente ({token})"
+                },
+                "DRAIN": {
+                    "WAITING_REBOOT": "Warte auf einen ruhigen Netzwerkmoment, bevor der eBlocker neu startet.",
+                    "WAITING_RESTART": "Warte auf einen ruhigen Netzwerkmoment, bevor die eBlocker-Dienste neu gestartet werden.",
+                    "DRAINING": "Aktive Verbindungen werden vor dem Neustart abgebaut…",
+                    "DRAINING_HELP": "Verbindungen erhalten kurz Zeit zum Abschließen; langlebige Streams können dennoch unterbrochen werden.",
+                    "RESTARTING": "eBlocker-Dienste werden neu gestartet…",
+                    "REBOOTING": "Der eBlocker wird jetzt neu gestartet."
+                }
             }
         },
         "UPDATING": {
@@ -7214,7 +7268,8 @@
                 "INSTALL_NOW": "Jetzt installieren",
                 "INSTALL_NOW_PENDING": "Installation wird gestartet…",
                 "INSTALL_NOW_HINT": "Starte die Installation sofort, statt auf einen ruhigen Netzwerkmoment zu warten.",
-                "INSTALL_NOW_ERROR": "Die sofortige Installation konnte nicht gestartet werden. Bitte versuche es erneut."
+                "INSTALL_NOW_ERROR": "Die sofortige Installation konnte nicht gestartet werden. Bitte versuche es erneut.",
+                "REBOOT_PENDING_STATUS": "Neustart ausstehend. Der eBlocker startet nach einer ruhigen Netzwerkphase automatisch neu."
             },
             "TOOLBAR": {
                 "TITLE": "eBlocker Update"

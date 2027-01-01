@@ -28,6 +28,7 @@ import NetworkModeDialog from './dialogs/NetworkModeDialog.vue';
 import PasswordDialog from './dialogs/PasswordDialog.vue';
 import PinResetConfirmDialog from './dialogs/PinResetConfirmDialog.vue';
 import PromptDialog from './dialogs/PromptDialog.vue';
+import RebootNowDialog from './dialogs/RebootNowDialog.vue';
 import RegistrationResetDialog from './dialogs/RegistrationResetDialog.vue';
 import SetPinDialog from './dialogs/SetPinDialog.vue';
 import SetUpdateTimeDialog from './dialogs/SetUpdateTimeDialog.vue';
@@ -56,6 +57,7 @@ const dialogComponents: Record<string, Component> = {
     password: PasswordDialog,
     updateLicense: UpdateLicenseDialog,
     updateStartConfirm: UpdateStartDialog,
+    rebootNowConfirm: RebootNowDialog,
     setUpdateTime: SetUpdateTimeDialog,
     configBackupExport: ConfigBackupExportDialog,
     configBackupImport: ConfigBackupImportDialog,

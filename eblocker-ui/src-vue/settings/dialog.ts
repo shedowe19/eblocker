@@ -257,6 +257,10 @@ export class DialogService {
         return this.controller.open('updateStartConfirm', {});
     }
 
+    openRebootNowConfirm(): Promise<unknown> {
+        return this.controller.open('rebootNowConfirm', {});
+    }
+
     openSetUpdateTime(config: unknown, updateIntervalHours: number): Promise<unknown> {
         return this.controller.open('setUpdateTime', { config, updateIntervalHours });
     }

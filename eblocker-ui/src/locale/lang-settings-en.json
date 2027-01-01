@@ -4293,6 +4293,17 @@
                 },
                 "TITLE" : "Activate License"
             },
+            "REBOOT_NOW" : {
+                "ARIA" : "Restart confirmation",
+                "TITLE" : "Reboot now?",
+                "TEXT1" : "The eBlocker will restart immediately instead of waiting for a quiet network window.",
+                "TEXT2" : "Active streams and connections may be interrupted during the restart. Do not disconnect the power supply!",
+                "ACTION" : {
+                    "CANCEL" : "Cancel",
+                    "CONFIRM" : "Reboot now"
+                }
+            },
+
             "UPDATE_OS" : {
                 "ARIA" : "Update Dialog",
                 "CONFIRM" : {
@@ -7201,6 +7212,49 @@
                 "SAVED" : "Quiet-network settings saved.",
                 "ERROR_RANGE" : "Enter a whole number between 1 and 86400.",
                 "ERROR_SAVE" : "Saving failed. The previous settings were restored."
+            },
+            "REBOOT" : {
+                "HEADER" : "Restart pending",
+                "EXPLANATION" : "A system update requires a restart. The eBlocker restarts automatically after a quiet network window, at the latest at the scheduled time.",
+                "SCHEDULED" : "Latest restart: {time}",
+                "SCHEDULE_UNKNOWN" : "The latest restart time will be set as soon as the restart gate starts.",
+                "DRAIN_NOTE" : "During the drain and restart, active connections may be interrupted; draining is time-limited.",
+                "REBOOT_NOW" : "Reboot now",
+                "ACTION_PENDING" : "Requesting restart…",
+                "ACTION_REQUESTED" : "Restart requested…",
+                "ACTION_IN_PROGRESS" : "Restart in progress…",
+                "ACTION_HINT" : "Skips the remaining quiet-network wait and restarts the eBlocker immediately. Active streams and connections may be interrupted.",
+                "ACTION_ERROR" : "The restart could not be requested. Please try again.",
+                "UPDATE_DISABLED_AUTO" : "Automatic updates are paused until the pending restart is complete.",
+                "UPDATE_DISABLED_MANUAL" : "Updates cannot be started until the pending restart is complete.",
+                "REASON_LABEL" : "Reason:",
+                "COUNTDOWN" : {
+                    "HOURS" : "in {hours} h {minutes} min",
+                    "HOURS_ONLY" : "in {hours} h",
+                    "MINUTES" : "in {minutes} min",
+                    "LESS_THAN_MINUTE" : "in less than a minute",
+                    "DUE" : "scheduled time reached"
+                },
+                "REASON" : {
+                    "GENERIC" : "A system update requires a restart.",
+                    "PACKAGE_REQUESTED" : "A system package requested a restart",
+                    "KERNEL" : "Kernel update",
+                    "LIBC" : "System library (libc) update",
+                    "SYSTEMD" : "System service manager (systemd/udev) update",
+                    "INITRAMFS" : "Boot environment (initramfs) update",
+                    "BOOTLOADER" : "Boot loader update",
+                    "KMOD" : "Kernel module tools update",
+                    "DMESETUP" : "Device mapper tools update",
+                    "UNKNOWN" : "Other system component ({token})"
+                },
+                "DRAIN" : {
+                    "WAITING_REBOOT" : "Waiting for a quiet network window before restarting the eBlocker.",
+                    "WAITING_RESTART" : "Waiting for a quiet network window before restarting eBlocker services.",
+                    "DRAINING" : "Draining active connections before the restart…",
+                    "DRAINING_HELP" : "Connections get a short, bounded time to finish; long-running streams may still be interrupted.",
+                    "RESTARTING" : "Restarting eBlocker services…",
+                    "REBOOTING" : "The eBlocker is restarting now."
+                }
             }
         },
         "UPDATING" : {
@@ -7214,7 +7268,8 @@
                 "INSTALL_NOW" : "Install now",
                 "INSTALL_NOW_PENDING" : "Starting installation…",
                 "INSTALL_NOW_HINT" : "Start the installation immediately instead of waiting for a quiet network moment.",
-                "INSTALL_NOW_ERROR" : "The immediate installation could not be started. Please try again."
+                "INSTALL_NOW_ERROR" : "The immediate installation could not be started. Please try again.",
+                "REBOOT_PENDING_STATUS" : "Restart pending. The eBlocker will restart automatically after a quiet network window."
             },
             "TOOLBAR" : {
                 "TITLE" : "eBlocker Update"
