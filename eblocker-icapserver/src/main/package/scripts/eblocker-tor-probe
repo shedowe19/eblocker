@@ -5,8 +5,10 @@
 # It creates a dedicated network namespace (owned by a small long-lived
 # holder process started with unshare, without requiring mount propagation or
 # /run/netns) and a veth pair so probe packets are injected with the device
-# source address and traverse the eBlocker PREROUTING rules exactly like a
-# LAN client. The host-side veth has no IP address and no packet capture is
+# source address and traverse eBlocker's strict-device-scoped probe ingress
+# rules on ebtorp0: DNS/53 to the device's eBlocker/CoreDNS and TCP to the
+# device's Tor DNAT path, with all other ebtorp0 input/forward traffic fail-
+# closed. The host-side veth has no IP address and no packet capture is
 # performed. The only DNS names queried are ipv4.eblocker.org (A) and
 # ipv6.eblocker.org (AAAA); TCP probes connect only to the eBlocker endpoint
 # literal supplied by icapd.

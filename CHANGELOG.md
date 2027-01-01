@@ -11,6 +11,23 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Device probe ingress firewall path (#92 F5):** fixed device-bound helper
+  probes bypassing interface-scoped eBlocker rules on the root-helper veth
+  `ebtorp0`: firewall generation now emits strict-device-scoped probe-ingress
+  NAT rules (eBlocker DNS UDP/TCP 53 -> CoreDNS local port and IPv4 TCP ->
+  Tor DNAT; IPv6 strict DNS redirect) plus fail-closed filter rules that
+  accept only those redirected local DNS/Tor ports for known strict-device
+  source IPs and drop/reject all other `ebtorp0` input/forward traffic (also
+  without strict devices). This makes `device_dns` reach eBlocker CoreDNS
+  through the real firewall path (genuine answer/REFUSED/timeout instead of
+  `send_failed`), keeps `device_tcp` on the device's Tor path in strict
+  ACTIVE and blocked in OUTAGE, and never opens a blanket interface bypass.
+  Adds IPv4/IPv6 simulator tests for strict/non-strict sources, active/outage
+  routing and fail-closed ingress, IPv4 golden config updates, and a root
+  iptables/netns helper smoke (`tests/ci/test-tor-probe-ingress.sh`, wired
+  into CI) verifying real ebtorp0 DNS/Tor DNAT and outage blocking. No config
+  keys/API/UI changes (reference stays 457).
+
 - **Tor probe watchdog ownership guard (#92 follow-up):** fixed the stale
   watchdog race after a SIGKILLed helper: helper commands serialize on a
   0600 `/run/eblocker-tor-probe.lock` (fd closed in the watchdog and probe

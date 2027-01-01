@@ -1291,7 +1291,14 @@ separately.
   `ipv6Unsupported:true`. The helper refuses to overwrite an existing host
   route/neighbor for the probe source (`source_route_conflict`/
   `source_neighbor_conflict`) and uses a short-lived host `/32`/`/128` route
-  + permanent veth neighbor while a probe runs (no LAN ARP/ND); traps plus a
+  + permanent veth neighbor while a probe runs (no LAN ARP/ND). Firewall
+  generation gives the probe ingress veth `ebtorp0` strict-device-scoped NAT
+  rules (DNS 53 to eBlocker -> CoreDNS local port; IPv4 TCP -> device Tor
+  DNAT) and fail-closed filter rules: only redirected CoreDNS/Tor ports for
+  known strict-device source IPs are accepted for input, all other `ebtorp0`
+  input is dropped and all `ebtorp0` forwarding rejected (so `device_dns`
+  reaches real CoreDNS and `device_tcp` follows Tor in ACTIVE / is blocked in
+  OUTAGE; no blanket interface bypass). Traps plus a
   watchdog whose cleanup is gated by the helper's exclusive
   `/run/eblocker-tor-probe.lock` (0600) and runtime generation in
   `/run/eblocker-tor-probe.owner` handle SIGKILL/parent death by removing

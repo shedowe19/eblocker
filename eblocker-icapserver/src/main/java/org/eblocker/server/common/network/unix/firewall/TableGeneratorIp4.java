@@ -117,6 +117,20 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
                 .rule(new Rule(standardInput).dns().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort))
                 .rule(new Rule(standardInput).dnsTcp().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort));
 
+        // Device-bound Tor probe traffic enters on the root-helper veth
+        // ebtorp0 without a LAN MAC. Redirect only known strict-device source
+        // addresses to CoreDNS exactly like LAN DNS directed at eBlocker; no
+        // interface-wide redirect.
+        if (torProbeIngressActive() && ownIpAddress != null) {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                preRouting
+                        .rule(new Rule(probeInput).sourceIp(ip).dns().destinationIp(ownIpAddress)
+                                .redirectTo(ownIpAddress, localDnsPort))
+                        .rule(new Rule(probeInput).sourceIp(ip).dnsTcp().destinationIp(ownIpAddress)
+                                .redirectTo(ownIpAddress, localDnsPort));
+            }
+        }
+
         if (mobileVpnServerActive()) {
             preRouting
                     .rule(new Rule(mobileVpnInput).dns().destinationIp(mobileVpnIpAddress).redirectTo(mobileVpnIpAddress, localDnsPort))
@@ -278,6 +292,17 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
                     preRouting.rule(autoInputForSource(ip).tcp().redirectTo(selectTargetIp(ip), torPort));
                 });
 
+        // The probe ingress veth must follow the device's Tor routing for TCP
+        // (no direct path), scoped to known strict-device source addresses
+        // only. DNS was already redirected to CoreDNS above; all other
+        // probe-ingress traffic is dropped/rejected in the filter table.
+        if (torProbeIngressActive() && ownIpAddress != null) {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                preRouting.rule(new Rule(probeInput).sourceIp(ip).tcp()
+                        .redirectTo(ownIpAddress, torPort));
+            }
+        }
+
         // nat local traffic to dns-server (UDP and TCP)
         Rule loopback = new Rule().output("lo");
         String localhost = "127.0.0.1";
@@ -354,6 +379,25 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
         input
                 .rule(new Rule().dot().rejectWithTcpReset())
                 .rule(new Rule().doq().reject());
+
+        // Probe ingress (root-helper veth) is fail-closed: only redirected
+        // DNS to CoreDNS and Tor TCP for known strict-device source addresses
+        // may reach local services; all other input is dropped and all
+        // forwarding rejected. This keeps ebtorp0 from becoming a bypass for
+        // strict or non-strict device traffic.
+        if (torProbeIngressActive() && ownIpAddress != null) {
+            for (String ip : torStrictState.getIp4Addresses()) {
+                input
+                        .rule(new Rule(probeInput).sourceIp(ip).destinationIp(ownIpAddress)
+                                .udp().destinationPort(localDnsPort).accept())
+                        .rule(new Rule(probeInput).sourceIp(ip).destinationIp(ownIpAddress)
+                                .tcp().destinationPort(localDnsPort).accept())
+                        .rule(new Rule(probeInput).sourceIp(ip).destinationIp(ownIpAddress)
+                                .tcp().destinationPort(torPort).accept());
+            }
+        }
+        input.rule(new Rule(probeInput).drop());
+        forward.rule(new Rule(probeInput).reject());
 
         // Provider kill-switch guard scaffolding (Phase 3a: STARTING guard
         // hold-down). Inserted before the private-destination accepts so
