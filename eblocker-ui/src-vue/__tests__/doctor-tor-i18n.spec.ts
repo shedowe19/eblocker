@@ -260,8 +260,10 @@ describe('Tor Doctor backend key and token scan', () => {
             expectKey(torProbeDetailKey(null, reason));
             expectKey(torProbeDetailKey('adminconsole.doctor.tor.probe.detail.' + reason, null));
         }
-        expectKey(torProbeDetailKey(null, 'probe_helper_unavailable'));
-        expectKey(torProbeDetailKey('adminconsole.doctor.tor.probe.detail.probe_helper_unavailable', null));
+        for (const reason of ['probe_helper_unavailable', 'helper_timeout', 'probe_helper_failed', 'invalid_output', 'unexpected_connection', 'trans_port_rejected']) {
+            expectKey(torProbeDetailKey(null, reason));
+            expectKey(torProbeDetailKey('adminconsole.doctor.tor.probe.detail.' + reason, null));
+        }
         expect(torProbeDetailKey('adminconsole.doctor.tor.probe.detail.unknown_token', null)).toBe('ADMINCONSOLE.DOCTOR.TOR.PROBE.DETAIL.UNKNOWN_TOKEN');
         for (const token of ['restore_failed', 'aborted', 'timeout', 'unsupported', 'strict_mode_not_enforced', 'strict_mode_not_enabled', 'strict_enforcement_not_applied', 'restore_unverified', 'failed', 'passed']) {
             expect(torBackendSource, 'strict result ' + token).toContain(token);
@@ -417,8 +419,10 @@ describe('Tor strict mode device settings i18n', () => {
     it('keeps strict Tor device toggle, confirmation dialog and state labels translated with Q1 warning content', () => {
         const required = [
             'TITLE', 'FLAG_ON', 'FLAG_OFF', 'LABEL_ON', 'LABEL_OFF',
-            'HINT_ELIGIBLE', 'HINT_ENABLED', 'HINT_NOT_ELIGIBLE',
+            'HINT_ELIGIBLE', 'HINT_ENABLED', 'HINT_ENFORCED', 'HINT_PENDING', 'HINT_FAILED',
+            'HINT_UNAVAILABLE', 'HINT_STATUS_UNAVAILABLE', 'HINT_NOT_ELIGIBLE',
             'STATE_LABEL', 'STATE_ENFORCED', 'STATE_PENDING', 'STATE_DISABLED', 'STATE_UNSUPPORTED',
+            'STATE_UNAVAILABLE', 'STATE_UNAVAILABLE_DETAIL',
             'OUTAGE_WARNING', 'UNKNOWN_WARNING', 'NOTICE_ENABLED', 'NOTICE_DISABLED',
             'CLEARED_BY_TOR_OFF', 'CLEARED_BY_VPN_ON',
             'CONFIRM.TITLE', 'CONFIRM.TEXT', 'CONFIRM.WARN_BLOCKS', 'CONFIRM.WARN_LOCKOUT_CLEAR', 'CONFIRM.OK', 'CONFIRM.CANCEL'

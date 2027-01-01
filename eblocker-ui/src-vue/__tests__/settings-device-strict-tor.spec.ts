@@ -112,6 +112,7 @@ describe('Settings device details - strict Tor mode toggle', () => {
         device: Record<string, any>;
         sessionUseTor?: boolean;
         strictStatus?: Record<string, any>;
+        strictStatusFailed?: boolean;
         strictPut?: MockHandler;
         vpnProfiles?: Array<Record<string, any>>;
     }) {
@@ -141,7 +142,9 @@ describe('Settings device details - strict Tor mode toggle', () => {
             'GET /api/adminconsole/vpn/profile/status/1': { body: { up: false } },
             'PUT /api/adminconsole/vpn/profile/7/status/1': () => { device.torStrictMode = false; return { body: {} }; },
             'GET /api/adminconsole/vpn/profile/7/status': { body: { active: true, up: true } },
-            'GET /api/adminconsole/doctor/tor/status?deviceId=1': () => ({ body: strictStatus }),
+            'GET /api/adminconsole/doctor/tor/status?deviceId=1': options.strictStatusFailed
+                ? { status: 500, body: { error: 'boom' } }
+                : () => ({ body: strictStatus }),
             'GET /api/adminconsole/network/dhcpstate': { body: true },
             'GET /api/adminconsole/useragent/cloaked?deviceId=1&userId=1': { body: { agentName: 'Off' } },
             'GET /api/adminconsole/useragent/list': { body: ['Firefox', 'Chrome'] },
@@ -343,6 +346,71 @@ describe('Settings device details - strict Tor mode toggle', () => {
         await settleSettings();
         expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
         expect(mock.count('PUT', '/api/adminconsole/tor/strict/1')).toBe(0);
+    });
+
+    it('uses state-aware hints for enforced, pending and failed strict status', async () => {
+        const enforced = await start({
+            device: makeDevice({ torStrictMode: true }),
+            strictStatus: makeStrictStatus('1', strictModeActive('1'))
+        });
+        expect(wrapper!.get('[data-device-strict-hint]').text()).toContain('enforced fail-closed');
+        expect(wrapper!.get('[data-device-strict-hint]').text()).not.toContain('enforcement is pending');
+        wrapper!.unmount();
+        wrapper = undefined;
+
+        await start({
+            device: makeDevice({ torStrictMode: true }),
+            strictStatus: makeStrictStatus('1', {
+                enabled: true, enforced: false, failClosed: false,
+                reason: 'enforcement_pending',
+                noteKey: 'adminconsole.doctor.tor.strictMode.enforcementPending',
+                state: 'unknown',
+                blocks: { ipv4: false, ipv6: false, quic: false, lan: false },
+                plannedBlocks: []
+            })
+        });
+        expect(wrapper!.get('[data-device-strict-hint]').text()).toContain('enforcement is pending');
+        expect(wrapper!.get('[data-device-strict-hint]').text()).not.toContain('enforced fail-closed');
+        expect(wrapper!.get('[data-device-strict-state-badge]').text()).toBe('Unknown (fail-closed)');
+        expect(wrapper!.get('[data-device-strict-state-line]').text()).toContain('Enforcement pending');
+        wrapper!.unmount();
+        wrapper = undefined;
+
+        await start({
+            device: makeDevice({ torStrictMode: true }),
+            strictStatus: makeStrictStatus('1', {
+                enabled: true, enforced: false, failClosed: false,
+                reason: 'enforcement_failed',
+                noteKey: 'adminconsole.doctor.tor.strictMode.enforcementFailed',
+                state: 'active',
+                blocks: { ipv4: false, ipv6: false, quic: false, lan: false },
+                plannedBlocks: []
+            })
+        });
+        expect(wrapper!.get('[data-device-strict-hint]').text()).toContain('enforcement failed');
+        expect(wrapper!.get('[data-device-strict-hint]').text()).not.toContain('enforced fail-closed');
+        expect(wrapper!.get('[data-device-strict-state-badge]').text()).toBe('Active (fail-closed)');
+        expect(wrapper!.get('[data-device-strict-state-line]').text()).toContain('Enforcement failed');
+        void enforced;
+    });
+
+    it('shows a neutral unknown state when the strict status fetch fails with a stored flag', async () => {
+        await start({
+            device: makeDevice({ torStrictMode: true }),
+            strictStatusFailed: true
+        });
+        const card = wrapper!.get('[data-device-strict-card]');
+        expect(card.attributes('data-device-strict-state')).toBe('unavailable');
+        const badge = card.get('[data-device-strict-state-badge]');
+        expect(badge.text()).toBe('Unknown (status unavailable)');
+        expect(badge.classes()).toContain('tor-status-badge-neutral');
+        expect(badge.classes()).not.toContain('tor-status-badge-ok');
+        expect(card.get('[data-device-strict-hint]').text()).toContain('current enforcement state is unavailable');
+        expect(card.get('[data-device-strict-hint]').text()).not.toContain('enforced fail-closed');
+        expect(card.get('[data-device-strict-state-line]').text()).toContain('stored setting is enabled');
+        expect((card.get('[data-device-strict-toggle]').element as HTMLInputElement).checked).toBe(true);
+        expect(card.text()).toContain('Strict Tor mode enabled');
+        expect(card.find('[data-device-strict-error]').exists()).toBe(false);
     });
 
     it('clears strict mode locally, hides the toggle and shows a notice when Tor is turned off', async () => {

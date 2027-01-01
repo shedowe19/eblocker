@@ -64,6 +64,7 @@ const vpnIsDisconnecting = ref(false);
 const updatingTor = ref(false);
 const strictStatus = ref<TorStatusResponseDto | null>(null);
 const strictStatusLoading = ref(false);
+const strictStatusFailed = ref(false);
 const updatingStrict = ref(false);
 const strictErrorKey = ref('');
 const strictNoticeKey = ref('');
@@ -97,7 +98,10 @@ const strictModeData = computed(() => strictStatus.value?.strictMode || null);
 const strictStateValue = computed(() => {
     const mode = strictModeData.value;
     if (!mode) {
-        return device.torStrictMode === true ? 'enabled' : 'disabled';
+        if (device.torStrictMode !== true) {
+            return 'disabled';
+        }
+        return strictStatusFailed.value ? 'unavailable' : 'enabled';
     }
     if (typeof mode.state === 'string' && mode.state.length > 0) {
         return mode.state;
@@ -110,7 +114,6 @@ const strictStateValue = computed(() => {
 const strictStateTone = computed(() => {
     switch (strictStateValue.value) {
         case 'active':
-        case 'enabled':
             return 'tor-status-badge-ok';
         case 'outage':
             return 'tor-status-badge-error';
@@ -122,9 +125,13 @@ const strictStateTone = computed(() => {
 });
 const strictStateLabel = computed(() => {
     if (!strictModeData.value) {
-        return i18n.t(device.torStrictMode === true
-            ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.FLAG_ON'
-            : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.FLAG_OFF');
+        if (device.torStrictMode !== true) {
+            return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.FLAG_OFF');
+        }
+        if (strictStatusFailed.value) {
+            return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.STATE_UNAVAILABLE');
+        }
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.FLAG_ON');
     }
     const key = torStrictStateKey(strictStateValue.value);
     return i18n.has(key) ? i18n.t(key) : i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.STATE.UNKNOWN');
@@ -132,6 +139,9 @@ const strictStateLabel = computed(() => {
 const strictStateDetail = computed(() => {
     const mode = strictModeData.value;
     if (!mode) {
+        if (device.torStrictMode === true && strictStatusFailed.value) {
+            return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.STATE_UNAVAILABLE_DETAIL');
+        }
         return '';
     }
     if (mode.enforced === true) {
@@ -155,9 +165,25 @@ const strictHint = computed(() => {
     if (!strictEligible.value && device.torStrictMode !== true) {
         return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_NOT_ELIGIBLE');
     }
-    return i18n.t(device.torStrictMode === true
-        ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_ENABLED'
-        : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_ELIGIBLE');
+    if (device.torStrictMode !== true) {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_ELIGIBLE');
+    }
+    const mode = strictModeData.value;
+    if (!mode) {
+        return i18n.t(strictStatusFailed.value
+            ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_STATUS_UNAVAILABLE'
+            : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_ENABLED');
+    }
+    if (mode.enforced === true) {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_ENFORCED');
+    }
+    if (mode.reason === 'enforcement_failed') {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_FAILED');
+    }
+    if (mode.reason === 'enforcement_pending' || mode.enabled === true) {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_PENDING');
+    }
+    return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_UNAVAILABLE');
 });
 const strictErrorText = computed(() => (strictErrorKey.value ? i18n.t(strictErrorKey.value) : ''));
 const strictNoticeText = computed(() => (strictNoticeKey.value ? i18n.t(strictNoticeKey.value) : ''));
@@ -240,6 +266,7 @@ function onChangeDevice(entry: DeviceData): void {
     strictStatusRequestId += 1;
     strictStatus.value = null;
     strictStatusDeviceId = undefined;
+    strictStatusFailed.value = false;
     strictErrorKey.value = '';
     strictNoticeKey.value = '';
     updatingStrict.value = false;
@@ -963,6 +990,7 @@ function updateAnonData(): void {
             strictStatus.value = null;
             strictStatusDeviceId = undefined;
             strictStatusLoading.value = false;
+            strictStatusFailed.value = false;
         } else if (!strictStatus.value && !strictStatusLoading.value) {
             loadStrictStatus();
         }
@@ -975,6 +1003,7 @@ function loadStrictStatus(force: boolean = false): void {
         strictStatus.value = null;
         strictStatusDeviceId = undefined;
         strictStatusLoading.value = false;
+        strictStatusFailed.value = false;
         return;
     }
     const id = String(device.id);
@@ -987,14 +1016,17 @@ function loadStrictStatus(force: boolean = false): void {
     }
     const requestId = ++strictStatusRequestId;
     strictStatusLoading.value = true;
+    strictStatusFailed.value = false;
     torStatusService.getStatus(id).then((response) => {
         if (requestId !== strictStatusRequestId || String(device.id) !== id) {
             return;
         }
         strictStatus.value = response?.data && typeof response.data === 'object' ? response.data : null;
+        strictStatusFailed.value = false;
     }).catch(() => {
         if (requestId === strictStatusRequestId && String(device.id) === id) {
             strictStatus.value = null;
+            strictStatusFailed.value = true;
         }
     }).finally(() => {
         if (requestId === strictStatusRequestId) {
@@ -1012,6 +1044,7 @@ function clearStrictModeLocally(noticeKey: string): void {
     strictStatus.value = null;
     strictStatusDeviceId = undefined;
     strictStatusLoading.value = false;
+    strictStatusFailed.value = false;
     strictErrorKey.value = '';
     strictNoticeKey.value = noticeKey;
     ctx.device.invalidateCache();
@@ -1053,6 +1086,7 @@ async function applyStrictMode(enabled: boolean): Promise<void> {
                 strictMode: data.strictMode
             };
             strictStatusDeviceId = String(device.id);
+            strictStatusFailed.value = false;
         } else {
             loadStrictStatus(true);
         }

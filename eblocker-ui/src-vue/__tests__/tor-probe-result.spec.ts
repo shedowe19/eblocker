@@ -488,4 +488,49 @@ describe('TorProbeResult', () => {
         expect(wrapper.get('[data-tor-probe-capability="deviceBoundLeakProbe"]').text()).toContain('Gerätegebundene Leckprüfung');
         expect(text).not.toContain('ADMINCONSOLE.');
     });
+
+    it('localizes slice-B device probe detail tokens instead of Unknown detail in EN and DE', () => {
+        const details: Array<[string, string, string]> = [
+            ['helper_timeout', 'Device probe helper timed out', 'Zeitüberschreitung des Geräteprüf-Helfers'],
+            ['probe_helper_failed', 'Device probe helper failed', 'Geräteprüf-Helfer fehlgeschlagen'],
+            ['invalid_output', 'Invalid helper output', 'Ungültige Helfer-Ausgabe'],
+            ['unexpected_connection', 'Unexpected connection established on the device path', 'Unerwartete Verbindung auf dem Gerätepfad hergestellt'],
+            ['trans_port_rejected', 'Tor TransPort rejected the connection', 'Tor-TransPort hat die Verbindung abgelehnt']
+        ];
+        const rows = details.map(([reason], index) => strictRow({
+            phase: 'strict_abort',
+            family: 'ipv4',
+            target: 'ipv4.eblocker.org',
+            method: 'device_tcp',
+            scope: 'device',
+            outcome: 'failed',
+            at: '2027-01-01T09:59:0' + index + 'Z',
+            directAnswer: false,
+            reason,
+            detailKey: 'adminconsole.doctor.tor.probe.detail.' + reason
+        }));
+        const result = strictResult({
+            capabilities: {
+                pathProbe: true, strictAbortProbe: true, localGeoIp: true, controlProtocol: true,
+                deviceBoundLeakProbe: true, torTcpEgressProbe: true, strictModeEnforcement: true
+            },
+            rows,
+            strictAbort: strictBase({
+                strictModeEnforced: true, passed: false, result: 'failed', reason: 'probe_error'
+            })
+        });
+        const en = mountResult(result);
+        const enRows = en.wrapper.findAll('[data-tor-probe-row]');
+        expect(enRows).toHaveLength(details.length);
+        details.forEach(([, expectedEn, expectedDe], index) => {
+            expect(enRows[index].get('[data-tor-row-detail]').text()).toContain(expectedEn);
+            expect(enRows[index].get('[data-tor-row-detail]').text()).not.toContain('Unknown detail');
+            expect(enRows[index].get('[data-tor-row-detail]').text()).not.toContain(details[index][0]);
+            const de = mountResult(result, { language: 'de' });
+            expect(de.wrapper.findAll('[data-tor-probe-row]')[index].get('[data-tor-row-detail]').text()).toContain(expectedDe);
+            expect(de.wrapper.findAll('[data-tor-probe-row]')[index].get('[data-tor-row-detail]').text()).not.toContain('Unbekanntes Detail');
+            de.wrapper.unmount();
+        });
+        en.wrapper.unmount();
+    });
 });
