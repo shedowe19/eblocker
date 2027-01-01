@@ -202,7 +202,7 @@ public class TorStatusService {
             } else {
                 response.bootstrap.available = false;
                 response.bootstrap.reason = "control_unavailable";
-                response.exitNodes.actual.reason = "control_unavailable";
+                actualExit.reason = "control_unavailable";
                 response.warnings.add("tor_control_unavailable");
             }
             response.status = computeStatus(usesTor, controlAvailable, response.bootstrap,
@@ -210,7 +210,7 @@ public class TorStatusService {
         } else {
             response.bootstrap.available = false;
             response.bootstrap.reason = response.device.state;
-            response.exitNodes.actual.reason = response.device.state;
+            actualExit.reason = response.device.state;
             response.control.available = false;
             response.control.reason = response.device.state;
             response.status = response.device.state;

@@ -200,6 +200,12 @@ class TorStatusServiceTest {
         assertEquals("control_unavailable", unavailable.bootstrap.reason);
         assertNull(unavailable.bootstrap.percentage);
         assertTrue(unavailable.warnings.contains("tor_control_unavailable"));
+        assertEquals("control_unavailable", unavailable.exitNodes.actual.reason,
+                "non-empty actual exit reason must survive into exitNodes.actual");
+        assertNull(unavailable.exitNodes.actual.circuitId);
+        assertNull(unavailable.exitNodes.actual.exitFingerprint);
+        assertNull(unavailable.exitNodes.actual.exitAddress);
+        assertNull(unavailable.exitNodes.actual.country);
         assertEquals("unknown", unavailable.dnsPath.steps.get(4).status);
         assertFalse(unavailable.control.eventConnected);
 
@@ -237,6 +243,18 @@ class TorStatusServiceTest {
         assertNull(disabled.bootstrap.percentage);
         assertEquals("tor_disabled", disabled.bootstrap.reason);
         assertTrue(disabled.warnings.contains("tor_disabled"));
+        assertEquals("tor_disabled", disabled.exitNodes.actual.reason,
+                "non-routed/disabled status must keep the device-state actual reason");
+        assertNull(disabled.exitNodes.actual.circuitId);
+        assertNull(disabled.exitNodes.actual.exitFingerprint);
+        assertNull(disabled.exitNodes.actual.exitNickname);
+        assertNull(disabled.exitNodes.actual.exitAddress);
+        assertNull(disabled.exitNodes.actual.country);
+        assertNull(disabled.exitNodes.actual.countrySource);
+        assertEquals(List.of("de", "nl"), disabled.exitNodes.configuredCountries,
+                "configured intent is still shown for a Tor-disabled device");
+        assertEquals("tor-controller", disabled.exitNodes.configuredSource);
+        assertNull(disabled.exitNodes.mismatch);
         assertFalse(disabled.dnsPath.overTor);
         assertFalse(disabled.dnsPath.mismatch);
 
@@ -252,6 +270,12 @@ class TorStatusServiceTest {
         assertTrue(notRouted.warnings.contains("device_not_routed_through_tor"));
         assertTrue(notRouted.warnings.contains("dns_tor_without_tor_routing"));
         assertTrue(notRouted.dnsPath.mismatch);
+        assertEquals("not_routed", notRouted.exitNodes.actual.reason);
+        assertNull(notRouted.exitNodes.actual.circuitId);
+        assertNull(notRouted.exitNodes.actual.exitAddress);
+        assertNull(notRouted.exitNodes.actual.country);
+        assertEquals(List.of("de", "nl"), notRouted.exitNodes.configuredCountries);
+        assertNull(notRouted.exitNodes.mismatch);
         verify(control, times(0)).getBootstrapPhase();
 
         device.setEnabled(false);
@@ -259,6 +283,10 @@ class TorStatusServiceTest {
                 dnsServer, ring, history, clock, 3L, 9053).getStatus("device-1");
         assertEquals("device_disabled", deviceDisabled.status);
         assertTrue(deviceDisabled.warnings.contains("device_disabled"));
+        assertEquals("device_disabled", deviceDisabled.exitNodes.actual.reason);
+        assertNull(deviceDisabled.exitNodes.actual.circuitId);
+        assertNull(deviceDisabled.exitNodes.actual.country);
+        assertEquals(List.of("de", "nl"), deviceDisabled.exitNodes.configuredCountries);
     }
 
     @Test

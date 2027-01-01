@@ -21,6 +21,7 @@ import org.eblocker.server.common.tor.TorGeoIpDatabase;
 import org.eblocker.server.common.tor.TorPathProbeService;
 import org.eblocker.server.common.tor.TorProbeHistory;
 import org.eblocker.server.common.tor.TorProbeService;
+import org.eblocker.server.common.tor.TorStatusResponse;
 import org.eblocker.server.common.tor.TorStatusService;
 import org.eblocker.server.common.tor.TorStrictAbortVerifier;
 import org.eblocker.server.http.controller.*;
@@ -74,6 +75,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -369,6 +371,38 @@ class TorDoctorHttpTest {
         assertFalse(json.get("capabilities").get("deviceBoundLeakProbe").asBoolean());
         assertFalse(ok.body().contains("cookie"));
         assertFalse(ok.body().contains("AUTHENTICATE"));
+    }
+
+    @Test
+    void statusForNonRoutedOrDisabledDeviceKeepsHonestActualReasonAndConfiguredIntent() throws Exception {
+        device.setUseAnonymizationService(false);
+        HttpResult disabled = send("GET", STATUS + "?deviceId=device-1", null, TOKEN);
+        assertEquals(200, disabled.status, disabled.body());
+        JsonNode disabledJson = JSON.readTree(disabled.body());
+        assertEquals("tor_disabled", disabledJson.get("status").asText());
+        JsonNode disabledExit = disabledJson.get("exitNodes");
+        assertEquals("tor_disabled", disabledExit.get("actual").get("reason").asText(),
+                "exitNodes.actual must not be overwritten to {} for disabled devices");
+        assertFalse(disabledExit.get("actual").has("country"));
+        assertFalse(disabledExit.get("actual").has("circuitId"));
+        assertFalse(disabledExit.get("actual").has("exitAddress"));
+        assertEquals("de", disabledExit.get("configuredCountries").get(0).asText(),
+                "configured exit-country intent is still shown");
+        assertFalse(disabledExit.has("mismatch"));
+        assertTrue(disabledJson.get("warnings").toString().contains("tor_disabled"));
+
+        device.setUseAnonymizationService(true);
+        device.setRouteThroughTor(false);
+        TorStatusService freshStatus = new TorStatusService(torControl, torController,
+                new TorGeoIpDatabase(tempDir.resolve("missing-v4"), tempDir.resolve("missing-v6")),
+                deviceService, dnsServer, ring, new TorProbeHistory(), clock, 3L, 9053);
+        TorStatusResponse notRouted = freshStatus.getStatus("device-1");
+        assertEquals("not_routed", notRouted.status);
+        assertEquals("not_routed", notRouted.exitNodes.actual.reason);
+        assertNull(notRouted.exitNodes.actual.circuitId);
+        assertNull(notRouted.exitNodes.actual.country);
+        assertEquals(java.util.List.of("de"), notRouted.exitNodes.configuredCountries);
+        assertTrue(notRouted.warnings.contains("device_not_routed_through_tor"));
     }
 
     @Test

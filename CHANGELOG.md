@@ -11,6 +11,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Tor status `exitNodes.actual.reason` for non-routed/disabled devices (QA DEFECT-01, #92):** `TorStatusService` now keeps the intended actual-exit reason for devices that are not Tor-routed/disabled (`tor_disabled`, `not_routed`, `device_disabled`) and for routed devices with an unreachable control connection (`control_unavailable`); previously the reason was written onto `response.exitNodes.actual` and then overwritten by the fresh empty `ActualExit` object, producing `actual:{}` in the API. Configured exit-country intent (`configuredCountries`/`configuredSource` from the Tor controller) is still shown for non-Tor devices, no actual circuit/relay/country is fabricated, mismatch stays `null`, and existing state warnings (`tor_disabled`, `device_not_routed_through_tor`, `device_disabled`) remain unchanged. No new label/error keys (existing UI DE/EN `EXIT_REASON` keys cover these reasons), no UI/config changes (config reference stays 453 keys); unit and HTTP regression tests added for routed/unavailable/non-routed/disabled devices.
 - **Tor-Doktor UI (#92, PR follow-up):** the Doctor's `Tor` view is now a real
   per-device read model view instead of a placeholder: device selector/context
   inherited from URL/statistics, `GET /api/adminconsole/doctor/tor/status?deviceId=…`
