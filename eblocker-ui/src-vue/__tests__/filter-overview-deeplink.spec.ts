@@ -306,4 +306,97 @@ describe('FilterDetailsPage deep link search and list highlight', () => {
         expect(root.get('[data-filter-no-content-match]').text()).toContain('not found in the list content shown');
         expect(harness.scrollSpy).toHaveBeenCalled();
     });
+
+    it('shows a deep-link load error with retry instead of staying in loading', async () => {
+        let attempts = 0;
+        const getBlockers = vi.fn(async () => {
+            attempts += 1;
+            if (attempts === 1) {
+                throw new Error('boom');
+            }
+            return {
+                data: LISTS.filter((list) => list.type === 'PATTERN' && list.category === 'ADS')
+            };
+        });
+        const harness = await mountDetails({
+            blockers: {
+                getBlockers,
+                getFormatList: vi.fn(() => []),
+                updateBlocker: vi.fn(async (value: any) => ({ data: value })),
+                createBlocker: vi.fn(async (value: any) => ({ data: value })),
+                deleteBlocker: vi.fn(async () => ({ data: {} }))
+            }
+        });
+        const root = wrapper!;
+        expect(harness.logger.error).toHaveBeenCalled();
+        const deeplink = root.get('[data-filter-details-deeplink]');
+        expect(deeplink.attributes('data-deeplink-state')).toBe('error');
+        const error = root.get('[data-filter-deeplink-error]');
+        expect(error.attributes('role')).toBe('alert');
+        expect(error.text()).toContain('could not be loaded');
+        expect(root.find('[data-filter-list-missing]').exists()).toBe(false);
+        expect(root.find('[data-filter-search-prefill]').exists()).toBe(false);
+
+        await root.get('[data-filter-deeplink-retry]').trigger('click');
+        await flushPromises();
+        await nextTick();
+        await flushPromises();
+        await nextTick();
+        expect(attempts).toBe(2);
+        expect(root.get('[data-filter-details-deeplink]').attributes('data-deeplink-state')).toBe('found');
+        expect(root.find('[data-filter-deeplink-error]').exists()).toBe(false);
+        expect(root.get('tr[data-filter-list-id="7"]').attributes('data-highlighted')).toBe('true');
+        expect(root.get('[data-filter-content-matches]').text()).toContain('||ads.example^');
+    });
+
+    it('keeps case-insensitive search matching across name, description, url and content with cached haystacks', async () => {
+        const lists = [
+            {
+                ...LISTS[0],
+                content: '||Ads.Example^\n||ADS.example/path^\n||ads.EXAMPLE^\n||Other.Example^\n',
+                description: { en: 'Tracker rules', de: 'Tracker-Regeln' }
+            },
+            {
+                ...LISTS[1],
+                description: { en: 'Other description', de: 'Andere Beschreibung' }
+            },
+            LISTS[2]
+        ];
+        const harness = await mountDetails({
+            query: { listId: '7', highlight: 'ads.example', q: 'ads.example' },
+            blockers: {
+                getBlockers: vi.fn(async () => ({ data: lists })),
+                getFormatList: vi.fn(() => []),
+                updateBlocker: vi.fn(async (value: any) => ({ data: value })),
+                createBlocker: vi.fn(async (value: any) => ({ data: value })),
+                deleteBlocker: vi.fn(async () => ({ data: {} }))
+            }
+        });
+        const root = wrapper!;
+        expect(root.get('[data-filter-content-matches]').text()).toContain('||Ads.Example^');
+        expect(root.findAll('[data-filter-content-matches] li')).toHaveLength(3);
+        expect(harness.logger.error).not.toHaveBeenCalled();
+
+        const visibleIds = () => root.findAll('tr[data-filter-list-id]')
+            .map((row) => row.attributes('data-filter-list-id'));
+        const search = root.get('[data-filter-search]');
+        await search.setValue('TRACKER RULES');
+        await nextTick();
+        expect(visibleIds()).toEqual(['7']);
+        await search.setValue('OTHER DESCRIPTION');
+        await nextTick();
+        expect(visibleIds()).toEqual(['7', '8']);
+        await search.setValue('OTHER PATTERN LIST');
+        await nextTick();
+        expect(visibleIds()).toEqual(['7', '8']);
+        await search.setValue('LISTS.EXAMPLE/OTHER');
+        await nextTick();
+        expect(visibleIds()).toEqual(['7', '8']);
+        await search.setValue('UNRELATED.EXAMPLE');
+        await nextTick();
+        expect(visibleIds()).toEqual(['7', '8']);
+        await search.setValue('NO-MATCH-ANYWHERE');
+        await nextTick();
+        expect(visibleIds()).toEqual(['7']);
+    });
 });

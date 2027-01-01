@@ -855,12 +855,10 @@ full-recording `partiallyBlocked` counter are untouched.
   device/user, and `confirmConflict`/preview gating is unchanged. No write
   endpoint is added from the breakdown. PATTERN rows optionally link to the
   existing HTTPS exception page (`host` highlight).
-* **Residuals:** rule deep-link pages and scope-confirmed central-list
-  handoff (existing Rules-tab prefill/preview flow, PR3),
-  TLS/QUIC P4.2 sink rows, local whitelist allow provenance, exact rule
-  verification for indexed pattern lists (`not_verifiable_indexed`), and
-  historical rule snapshots (resolution is current-state) remain out of
-  PR1/PR2.
+* **Residuals:** TLS/QUIC P4.2 sink rows, local whitelist allow provenance,
+  exact rule verification for indexed pattern lists
+  (`not_verifiable_indexed`), and historical rule snapshots (resolution is
+  current-state) remain out of scope for the UI slices.
 
 ### P2 Doctor active tools backend (issue #98)
 

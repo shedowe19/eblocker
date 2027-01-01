@@ -11,6 +11,21 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **UI follow-ups: localized history errors and PF rule-jump handoff polish (#134/#97):**
+  map the backend history error keys `historyUnavailable`/`historyProtected`
+  to localized `HISTORY_UNAVAILABLE`/`HISTORY_PROTECTED` messages instead of
+  the generic `UNKNOWN` fallback. The rule-jump handoff now carries
+  `source=decisions` in the route query so reloaded/bookmarked URLs keep the
+  decision prefill note instead of the HTTPS note, and editing domain, action,
+  subdomains, scope or target user after a preview invalidates the preview and
+  confirm state until a fresh preview is run. Filter details caches lowercased
+  search haystacks and per-list content lines, shows an error with retry when
+  the deep-linked list load fails instead of staying in `loading`, disabled
+  decision jump buttons keep their visible label as accessible name with the
+  reason referenced via `aria-describedby`, unknown API jump kinds map to the
+  honest unknown-target reason, and outdated PR3 residuals are removed from
+  `docs/DEVELOPER_MODE.md`. No backend or configuration changes.
+
 - **Update menu: announce pending reboot and drain state, offer immediate reboot (issue #80, UI follow-up):**
   the Update page shows a persistent pending-reboot banner with localized
   reason classes from `rebootReason` (safe fallback for unknown sanitized
