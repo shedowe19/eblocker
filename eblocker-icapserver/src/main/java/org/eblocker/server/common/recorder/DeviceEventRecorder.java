@@ -75,15 +75,14 @@ public class DeviceEventRecorder {
             DeviceEventStage.SYSTEM));
 
     /**
-     * Stages that are not instrumented in v1 (maintainer decision Q7:
-     * CNAME/QUIC/TLS stages; EXCEPTION reserved for P4). TOR is instrumented
-     * by F4/#92 (Tor probe/path summary events).
+     * Stages that are not instrumented in v1/P4.1 (maintainer decision Q7:
+     * CNAME/QUIC/detailed TLS stages). EXCEPTION is instrumented by the P4
+     * run API and TOR is instrumented by the F4/#92 Tor-Doktor hook.
      */
     public static final Set<DeviceEventStage> NOT_INSTRUMENTED_STAGES = Collections.unmodifiableSet(EnumSet.of(
             DeviceEventStage.DNS_CNAME,
             DeviceEventStage.TLS_HANDSHAKE,
-            DeviceEventStage.QUIC,
-            DeviceEventStage.EXCEPTION));
+            DeviceEventStage.QUIC));
 
     private static final Logger log = LoggerFactory.getLogger(DeviceEventRecorder.class);
 
@@ -380,6 +379,9 @@ public class DeviceEventRecorder {
 
     public void shutdown() {
         running.set(false);
+        synchronized (lock) {
+            lock.notifyAll();
+        }
     }
 
     /**
@@ -505,20 +507,7 @@ public class DeviceEventRecorder {
                 return false;
             }
             Instant ts = marker.getAt() != null ? marker.getAt().truncatedTo(ChronoUnit.MILLIS) : now();
-            synchronized (lock) {
-                RunBuffer buffer = activeRuns.get(run.getId());
-                if (buffer == null || !buffer.active) {
-                    return false;
-                }
-                long seq = buffer.nextSeq;
-                DeviceEvent event = buildEvent(buffer.runId, run.getDeviceId(), seq, ts, markerFields());
-                String json = serialize(event);
-                if (!appendToRun(buffer, event, json)) {
-                    return true;
-                }
-                scheduleActivePersistLocked(buffer);
-                return true;
-            }
+            return recordRunApiEventForActiveRun(run, ts, markerFields());
         } catch (RuntimeException e) {
             warnFailure("marker", e);
             return true;
@@ -541,33 +530,91 @@ public class DeviceEventRecorder {
                 return;
             }
             Instant ts = marker.getAt() != null ? marker.getAt().truncatedTo(ChronoUnit.MILLIS) : now();
-            FinishedMeta meta;
-            synchronized (lock) {
-                meta = finishedRuns.get(run.getId());
-                if (meta != null) {
-                    long seq = meta.nextSeq;
-                    DeviceEvent event = buildEvent(run.getId(), run.getDeviceId(), seq, ts, markerFields());
-                    String json = serialize(event);
-                    int newCount = meta.events + 1;
-                    int retained = Math.min(newCount, maxEvents);
-                    int dropped = meta.dropped + Math.max(0, newCount - maxEvents);
-                    meta.nextSeq = Math.max(meta.nextSeq, seq + 1);
-                    meta.events = retained;
-                    meta.dropped = dropped;
-                    if (!enqueuePersistenceLocked(PersistRequest.marker(run.getId(), epoch, json,
-                            retained, run.getExpiresAt()))) {
-                        meta.dropped++;
-                    }
-                    return;
-                }
-            }
-            appendMarkerForRestartRun(run, marker, ts);
+            recordRunApiEventAfterFinish(run, ts, markerFields(), "marker-persist");
         } catch (RuntimeException e) {
             warnFailure("marker", e);
         }
     }
 
-    private void appendMarkerForRestartRun(DiagnosticRun run, DiagnosticRunMarker marker, Instant ts) {
+    /**
+     * Appends an EXCEPTION event while the caller holds the diagnostic run
+     * service lock. Returns false when the run is not actively captured so
+     * the caller can use the ordered inactive path after releasing the lock.
+     */
+    public boolean recordExceptionForActiveRun(DiagnosticRun run, String domain, String decision) {
+        try {
+            if (run == null || run.getId() == null || !DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+                return false;
+            }
+            return recordRunApiEventForActiveRun(run, now(), exceptionFields(domain, decision));
+        } catch (RuntimeException e) {
+            warnFailure("exception", e);
+            return true;
+        }
+    }
+
+    /**
+     * Records an EXCEPTION event (created/expired/ended) for a
+     * DEVICE_ANALYSIS run. Active runs append through the in-memory ring;
+     * finished runs use the ordered persistence path behind pending snapshots.
+     */
+    public void recordExceptionEvent(DiagnosticRun run, String domain, String decision) {
+        try {
+            if (run == null || run.getId() == null || !DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+                return;
+            }
+            Instant ts = now();
+            if (recordRunApiEventForActiveRun(run, ts, exceptionFields(domain, decision))) {
+                return;
+            }
+            recordRunApiEventAfterFinish(run, ts, exceptionFields(domain, decision), "exception-persist");
+        } catch (RuntimeException e) {
+            warnFailure("exception", e);
+        }
+    }
+
+    private boolean recordRunApiEventForActiveRun(DiagnosticRun run, Instant ts, EventFields fields) {
+        synchronized (lock) {
+            RunBuffer buffer = activeRuns.get(run.getId());
+            if (buffer == null || !buffer.active) {
+                return false;
+            }
+            long seq = buffer.nextSeq;
+            DeviceEvent event = buildEvent(buffer.runId, run.getDeviceId(), seq, ts, fields);
+            String json = serialize(event);
+            if (!appendToRun(buffer, event, json)) {
+                return true;
+            }
+            scheduleActivePersistLocked(buffer);
+            return true;
+        }
+    }
+
+    private void recordRunApiEventAfterFinish(DiagnosticRun run, Instant ts, EventFields fields, String failureKind) {
+        FinishedMeta meta;
+        synchronized (lock) {
+            meta = finishedRuns.get(run.getId());
+            if (meta != null) {
+                long seq = meta.nextSeq;
+                DeviceEvent event = buildEvent(run.getId(), run.getDeviceId(), seq, ts, fields);
+                String json = serialize(event);
+                int newCount = meta.events + 1;
+                int retained = Math.min(newCount, maxEvents);
+                int dropped = meta.dropped + Math.max(0, newCount - maxEvents);
+                meta.nextSeq = Math.max(meta.nextSeq, seq + 1);
+                meta.events = retained;
+                meta.dropped = dropped;
+                if (!enqueuePersistenceLocked(PersistRequest.marker(run.getId(), epoch, json,
+                        retained, run.getExpiresAt()))) {
+                    meta.dropped++;
+                }
+                return;
+            }
+        }
+        appendRunApiEventForRestartRun(run, ts, fields, failureKind);
+    }
+
+    private void appendRunApiEventForRestartRun(DiagnosticRun run, Instant ts, EventFields fields, String failureKind) {
         synchronized (writeLock) {
             try {
                 if (store.find(run.getId()).isEmpty()) {
@@ -575,7 +622,7 @@ public class DeviceEventRecorder {
                 }
                 FlushedState existing = loadPersistedState(run.getId());
                 long seq = existing.maxSeq + 1;
-                DeviceEvent event = buildEvent(run.getId(), run.getDeviceId(), seq, ts, markerFields());
+                DeviceEvent event = buildEvent(run.getId(), run.getDeviceId(), seq, ts, fields);
                 String json = serialize(event);
                 int retained = existing.count + 1;
                 int dropped = run.getProgress() != null ? run.getProgress().getDropped() : 0;
@@ -590,7 +637,7 @@ public class DeviceEventRecorder {
                     finishedRuns.put(run.getId(), updated);
                 }
             } catch (RuntimeException e) {
-                warnFailure("marker-persist", e);
+                warnFailure(failureKind, e);
             }
         }
     }
@@ -598,6 +645,15 @@ public class DeviceEventRecorder {
     private EventFields markerFields() {
         EventFields fields = new EventFields();
         fields.stage = DeviceEventStage.PLAYBACK_MARKER;
+        fields.source = "run-api";
+        return fields;
+    }
+
+    private EventFields exceptionFields(String domain, String decision) {
+        EventFields fields = new EventFields();
+        fields.stage = DeviceEventStage.EXCEPTION;
+        fields.domain = domain;
+        fields.decision = decision;
         fields.source = "run-api";
         return fields;
     }
@@ -662,6 +718,61 @@ public class DeviceEventRecorder {
         Long nextAfterSeq = hasMore && !page.isEmpty() ? page.get(page.size() - 1).getSeq() : null;
         return new DeviceEventQueryResult(Collections.unmodifiableList(page),
                 availability(dropped, presentStages), nextAfterSeq, hasMore, dropped);
+    }
+
+    /**
+     * Returns all retained events for a DEVICE_ANALYSIS run ordered by seq
+     * (active in-memory ring or persisted list). Read-only timeline/summary/
+     * comparison/export callers use this instead of paging.
+     */
+    public List<DeviceEvent> listAllEvents(DiagnosticRun run) {
+        if (run == null || run.getId() == null
+                || !DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+            return Collections.emptyList();
+        }
+        List<DeviceEvent> allEvents;
+        synchronized (lock) {
+            RunBuffer buffer = activeRuns.get(run.getId());
+            if (buffer != null) {
+                allEvents = new ArrayList<>(buffer.events.size());
+                for (StoredEvent stored : buffer.events) {
+                    allEvents.add(stored.event);
+                }
+            } else {
+                allEvents = null;
+            }
+        }
+        if (allEvents == null) {
+            allEvents = readPersistedEvents(run.getId());
+        }
+        List<DeviceEvent> result = new ArrayList<>();
+        for (DeviceEvent event : allEvents) {
+            if (event != null) {
+                result.add(event);
+            }
+        }
+        result.sort((a, b) -> Long.compare(a.getSeq(), b.getSeq()));
+        return Collections.unmodifiableList(result);
+    }
+
+    /**
+     * Returns the cumulative dropped event count for a run.
+     */
+    public int getDropped(DiagnosticRun run) {
+        if (run == null || run.getId() == null) {
+            return 0;
+        }
+        synchronized (lock) {
+            RunBuffer buffer = activeRuns.get(run.getId());
+            if (buffer != null) {
+                return buffer.dropped;
+            }
+            FinishedMeta meta = finishedRuns.get(run.getId());
+            if (meta != null) {
+                return meta.dropped;
+            }
+        }
+        return run.getProgress() != null ? run.getProgress().getDropped() : 0;
     }
 
     private List<DeviceEvent> readPersistedEvents(String runId) {
@@ -784,6 +895,7 @@ public class DeviceEventRecorder {
     private boolean enqueuePersistenceLocked(PersistRequest request) {
         if (queue.offer(request)) {
             pendingPersistenceTasks++;
+            lock.notifyAll();
             return true;
         }
         PersistRequest dropped = null;
@@ -822,6 +934,7 @@ public class DeviceEventRecorder {
             return false;
         }
         pendingPersistenceTasks++;
+        lock.notifyAll();
         return true;
     }
 
@@ -920,7 +1033,16 @@ public class DeviceEventRecorder {
     private void runWorker() {
         while (running.get()) {
             try {
-                PersistRequest request = queue.poll(200, TimeUnit.MILLISECONDS);
+                PersistRequest request;
+                synchronized (lock) {
+                    // Queue polling must be serialized with enqueue/drop accounting
+                    // (the enqueue path inspects/removes queued entries under lock).
+                    request = queue.poll();
+                    while (request == null && running.get()) {
+                        lock.wait(200L);
+                        request = queue.poll();
+                    }
+                }
                 if (request != null) {
                     try {
                         processPersistRequest(request);

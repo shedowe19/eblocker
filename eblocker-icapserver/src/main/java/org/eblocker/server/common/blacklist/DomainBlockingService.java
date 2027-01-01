@@ -100,12 +100,31 @@ public class DomainBlockingService {
     private final UserService userService;
     @Nonnull
     private final CentralDomainRuleService centralDomainRuleService;
+    @Nullable
+    private final org.eblocker.server.common.diagnostics.TemporaryExceptionService temporaryExceptionService;
 
     @Nonnull
     private final Cache<FilterConfig, DomainFilter<String>> filtersByConfig;
     @Nonnull
     private final Cache<String, Filter> filterByDeviceId;
     private boolean sslServiceInitialized;
+
+    public DomainBlockingService(String accessDeniedIp,
+                                 boolean redirectDespiteDisabledSSL,
+                                 DeviceService deviceService,
+                                 DomainBlacklistService domainBlacklistService,
+                                 EblockerDnsServer eblockerDnsServer,
+                                 ParentalControlService parentalControlService,
+                                 ParentalControlFilterListsService filterListsService,
+                                 ProductInfoService productInfoService,
+                                 SquidConfigController squidConfigController,
+                                 SslService sslService,
+                                 UserService userService,
+                                 CentralDomainRuleService centralDomainRuleService) {
+        this(accessDeniedIp, redirectDespiteDisabledSSL, deviceService, domainBlacklistService,
+                eblockerDnsServer, parentalControlService, filterListsService, productInfoService,
+                squidConfigController, sslService, userService, centralDomainRuleService, null);
+    }
 
     @Inject
     public DomainBlockingService(@Named("parentalControl.redirect.ip") @Nonnull String accessDeniedIp,
@@ -119,7 +138,8 @@ public class DomainBlockingService {
                                  @Nonnull SquidConfigController squidConfigController,
                                  @Nonnull SslService sslService,
                                  @Nonnull UserService userService,
-                                 @Nonnull CentralDomainRuleService centralDomainRuleService) {
+                                 @Nonnull CentralDomainRuleService centralDomainRuleService,
+                                 @Nullable org.eblocker.server.common.diagnostics.TemporaryExceptionService temporaryExceptionService) {
         this.accessDeniedIp = accessDeniedIp;
         this.redirectDespiteDisabledSSL = redirectDespiteDisabledSSL;
 
@@ -133,6 +153,7 @@ public class DomainBlockingService {
         this.sslService = sslService;
         this.userService = userService;
         this.centralDomainRuleService = centralDomainRuleService;
+        this.temporaryExceptionService = temporaryExceptionService;
 
         filtersByConfig = CacheBuilder.newBuilder().weakValues().concurrencyLevel(4).build();
         filterByDeviceId = CacheBuilder.newBuilder().concurrencyLevel(4).build();
@@ -223,6 +244,10 @@ public class DomainBlockingService {
     @Nonnull
     public Decision isBlocked(@Nonnull Device device, String domain) {
         try {
+            if (temporaryExceptionService != null && device != null && domain != null
+                    && temporaryExceptionService.isExempt(device.getId(), domain)) {
+                return new Decision(false, domain, null, null, device.getOperatingUser(), null);
+            }
             DomainFilter<String> filter = filterByDeviceId.get(device.getId(), () -> createDeviceFilter(device));
             logger.debug("using filter: {}", filter.getName());
             return (Decision) filter.isBlocked(domain);

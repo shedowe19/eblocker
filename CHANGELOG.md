@@ -11,6 +11,36 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Temporary device analysis backend (#99, P4):** `DEVICE_ANALYSIS` is now
+  a real run on the F3 lifecycle (descriptor available, Developer Mode,
+  device required, durations 5/10/15/30 min default 10 max 30, one per
+  device/max concurrency 409, start-confirmation metadata); capture flows
+  through existing P0.5 recorder hooks for that device only with `EXCEPTION`
+  now instrumented by the run API, `TOR` measured when P3 Tor-Doktor summary
+  events exist and otherwise honestly missing
+  (`device_not_routed`/`not_instrumented`), `DNS_CNAME`/`TLS_HANDSHAKE`/
+  `QUIC` honestly missing, pre-roll
+  buffer documented as not implementable with synchronous start
+  (`preRollSupported:false`); grouped "Vorgänge" timeline/summary with
+  read-time list/rule resolution and removed markers, marker
+  rename/remove/reference (content-free), bounded single-target temporary
+  exception (1/5/10/15/30 min, default 5, clamped to run end, lazy +
+  scheduler + lifecycle expiry, DNS/pattern/HTTPS override before normal
+  decision with PF deferred, no persistence), before/after comparison with
+  insufficient-data/missing markers, bounded authenticated JSON download,
+  manual `DELETE /runs/{id}`, no-content/allowlist tests, docs/contract
+  updates; no new config/Redis keys (reference stays 453 including merged P3 Tor keys). Review round 1
+  fixes: honest read-time rule resolution against real `FilterManager`
+  (indexed ADS/TRACKER_BLOCKER/MALWARE lists are not falsely reported
+  removed; disabled/deleted-rule/removed-list states distinguished), manual
+  `DELETE /runs/{id}` restricted to `DEVICE_ANALYSIS` (other active tools
+  rejected with `400 invalidTool` and left running; active device analysis
+  cancels/cleans up before removal), comparison marker windows clamped to
+  run start/end/now and rule-resolution cache keyed without seq. Also fixed
+  a race in `DeviceEventRecorder` persistence queue accounting: the worker
+  now polls under the queue lock and enqueue wakes it, so final snapshots
+  cannot be left queued while `flush()` observes zero pending tasks
+  (CI flake in `finalSnapshotQueueDropIsVisibleInRunProgressAndEventsResponse`).
 - **Tor-Doktor backend P3 review round 2 fixes (PR #163):** abort-guard recovery is now ownership-aware (`GuardEntry.ownerInstanceId` + active-run tracking): the periodic `TorAbortGuardRecovery` skips guards owned by an active strict-abort run of the current process (`SKIPPED_ACTIVE`; never restores/clears/audits mid-probe) and recovers only stale guards from previous process instances or inactive/expired runs; `TorStrictAbortVerifier` releases the active-run marker after restore. Recovery restarts on Developer Mode reactivation (`DeveloperModeService.addActivationListener`) and `TorDisturbanceMonitor.shutdown()` is wired into production `BackgroundServices.shutdown()`. Malformed guard entries are no longer TTL-refreshed forever: retried at most 3 times, then discarded with best-effort default reset and content-free audit `event=tor_abort_guard_malformed_removed`. `TorControlClient` enforces the remaining monotonic deadline per connect/auth/read/retry stage (not per command), restore uses its own bounded 15 s restore deadline (documented precisely: probe budget + restore budget, restore before strict-slot release), and duplicate/misplaced Javadoc fixed. Tests added/updated for active-probe recovery exclusion, deactivation→reactivation recovery, malformed-guard bound, ownership/store recovery and stage deadlines; config reference unchanged at 453 keys.
 - **Tor-Doktor backend P3 review round 1 fixes (PR #163):** parse real Tor v3 `ns/id` router-status `r` lines (IPv4 token after digest/date/time, validated as IP literal; whitespace-tolerant) and real `circuit-status` `BUILD_FLAGS=`/`PURPOSE=`/`TIME_CREATED=` tokens so exit relay IP/country/mismatch works against real Tor; add realistic-format regression tests. Strict-mode abort restore is now attempted after every SETCONF attempt, including SETCONF-OK-but-GETCONF-verification-failure and reply-lost-but-applied, with `restored`/`restoreVerified` true only after GETCONF matches the previous runtime value and the Redis guard cleared only after verified restore; failed/ambiguous restores keep the guard and a periodic bounded-backoff recovery loop (`TorAbortGuardRecovery`, guard TTL 24 h refreshed while retrying, stops on shutdown/Developer Mode deactivation, content-free AUDIT line on recovery) replaces the one-shot startup attempt. Tor DNS path now uses only the effective per-device resolver (explicit non-Tor override no longer labelled Tor when the default resolver is `tor`); dead EblockerDnsServer helpers removed. `TorControlClient` reads lines via a bounded byte reader (over-long lines rejected while reading, 4 MiB data-reply cap), tightens `getInfoValue` key=value matching, and supports a non-extendable monotonic deadline (`withDeadlineNanos`) that caps connect/read/retry budgets; TOR_PROBE enforces a hard deadline across probe/restore, clamps DNS/TCP probe timeouts to the remaining budget, restores before releasing the strict slot, and includes `device{id,usesTor,state}` context/`device_not_using_tor` plus `strictAbort.interruptScope:"global"`/`strict_abort_interrupts_tor_globally` note. Tests added for all review probes; config reference unchanged at 453 keys.
 - **Doctor active tools UI review fixes (#98, PR #162):** fixed "To manual

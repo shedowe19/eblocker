@@ -136,8 +136,8 @@ class DoctorToolContractTest {
         assertTrue(tor.isAbortSupported());
         assertEquals(List.of("mode", "confirm"), tor.getParamFields());
         DiagnosticToolDescriptor analysis = registry.find("DEVICE_ANALYSIS").orElseThrow();
-        assertEquals("placeholder", analysis.getAvailability());
-        assertEquals(DiagnosticToolRegistry.REASON_DEVICE_ANALYSIS_PENDING, analysis.getAvailabilityReason());
+        assertEquals("available", analysis.getAvailability());
+        assertNull(analysis.getAvailabilityReason());
     }
 
     @Test
@@ -158,8 +158,8 @@ class DoctorToolContractTest {
 
         DiagnosticRun analysis = runService.startRun(new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1",
                 null, null), DiagnosticActor.adminconsole());
-        assertEquals("placeholder", analysis.getAvailability());
-        assertEquals(DiagnosticToolRegistry.REASON_DEVICE_ANALYSIS_PENDING, analysis.getAvailabilityReason());
+        assertEquals("available", analysis.getAvailability());
+        assertNull(analysis.getAvailabilityReason());
         assertNull(analysis.getResult());
         assertEquals(Boolean.FALSE, analysis.getResultAvailable());
         // No runner is registered in this contract test for DEVICE_ANALYSIS: no fabricated result.
