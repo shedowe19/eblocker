@@ -73,7 +73,9 @@ export function eventSourceLabelKey(value: unknown): string {
         'pattern': 'PATTERN',
         'icap': 'ICAP',
         'tor-probe': 'TOR_PROBE',
-        'run-api': 'RUN_API'
+        'run-api': 'RUN_API',
+        'tls-forwarder': 'TLS_FORWARDER',
+        'quic-proxy': 'QUIC_PROXY'
     };
     if (mapping[normalized]) {
         return deviceAnalysisKey('SOURCE', mapping[normalized]);

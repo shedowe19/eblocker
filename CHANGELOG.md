@@ -28,6 +28,15 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   changes. Tests: classifier unit table plus fake-ICAP e2e prepared-200 allow
   vs prepared-200 block vs 204 stream with exactly one QUIC event per request
   and no content leaks; Go suite + `-race` clean.
+- **Device analysis UI source labels (VM106 QA F-UI1, #99):** map the P4.2
+  event-sink sources `tls-forwarder` and `quic-proxy` to localized source
+  labels (`TLS_FORWARDER`: "TLS forwarder"/"TLS-Forwarder",
+  `QUIC_PROXY`: "QUIC proxy"/"QUIC-Proxy") in the Device Analysis timeline
+  instead of falling back to "unknown (…)". All real backend event sources
+  (`request-handler`, `pattern`, `icap`, `tor-probe`, `run-api`,
+  `tls-forwarder`, `quic-proxy`) are mapped with the localized unknown
+  fallback kept for genuinely unknown sources; backend source-literal scan
+  and rendering tests added; DE/EN parity 5739/5739.
 - **Device analysis P4.2 instrumentation (#99, local TLS/QUIC event sinks):**
   `eblocker-tls-forwarder` and `eblocker-quic-proxy` now emit metadata-only
   `TLS_HANDSHAKE` and `QUIC` events for active `DEVICE_ANALYSIS` runs to
