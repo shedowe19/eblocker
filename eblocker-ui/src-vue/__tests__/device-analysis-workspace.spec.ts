@@ -202,6 +202,10 @@ describe('DeviceAnalysisWorkspace timeline, summary and sources', () => {
         const query = operation.events.find((event: any) => event.seq === 1);
         query.source = 'mystery-source';
         query.availability = 'mystery-availability';
+        const cname = operation.events.find((event: any) => event.seq === 2);
+        cname.source = 'tls-forwarder';
+        const answer = operation.events.find((event: any) => event.seq === 3);
+        answer.source = 'quic-proxy';
         mountWorkspace({ timeline: custom });
         await flush(40);
         const root = wrapper!;
@@ -209,6 +213,12 @@ describe('DeviceAnalysisWorkspace timeline, summary and sources', () => {
         expect(connectText).toContain('Source ICAP pipeline');
         expect(connectText).toContain('Availability measured');
         expect(connectText).not.toContain('Source icap');
+        const cnameText = root.get('[data-timeline-event="2"]').text();
+        expect(cnameText).toContain('Source TLS forwarder');
+        expect(cnameText).not.toContain('unknown (tls-forwarder)');
+        const answerText = root.get('[data-timeline-event="3"]').text();
+        expect(answerText).toContain('Source QUIC proxy');
+        expect(answerText).not.toContain('unknown (quic-proxy)');
         const abortText = root.get('[data-timeline-event="7"]').text();
         expect(abortText).toContain('Source unknown (mystery-source)');
         expect(abortText).toContain('Availability privacy disabled');

@@ -3183,6 +3183,8 @@
                         "ICAP": "ICAP pipeline",
                         "TOR_PROBE": "Tor probe",
                         "RUN_API": "run API",
+                        "TLS_FORWARDER": "TLS forwarder",
+                        "QUIC_PROXY": "QUIC proxy",
                         "UNKNOWN_VALUE": "unknown ({value})"
                     }
             }
