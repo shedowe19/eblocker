@@ -31,6 +31,7 @@ public class Rule {
 
     private String inputInterface, outputInterface;
     private String sourceIp, destinationIp, sourceMac;
+    private Integer sourcePort;
     private Integer destinationPort;
     private Protocol protocol;
 
@@ -55,6 +56,7 @@ public class Rule {
             sourceIp = template.sourceIp;
             destinationIp = template.destinationIp;
             sourceMac = template.sourceMac;
+            sourcePort = template.sourcePort;
             destinationPort = template.destinationPort;
             protocol = template.protocol;
             matchSet = template.matchSet;
@@ -142,6 +144,11 @@ public class Rule {
 
     public Rule doq() {
         return udp().destinationPort(DOT_PORT);
+    }
+
+    public Rule sourcePort(int port) {
+        this.sourcePort = port;
+        return this;
     }
 
     public Rule destinationPort(int port) {
@@ -257,6 +264,10 @@ public class Rule {
         return destinationIp;
     }
 
+    public Integer getSourcePort() {
+        return sourcePort;
+    }
+
     public Integer getDestinationPort() {
         return destinationPort;
     }
@@ -301,12 +312,17 @@ public class Rule {
         if (protocol != null) {
             appendOption(result, "-p", protocol.getLabel());
         }
-        if (destinationPort != null) {
+        if (sourcePort != null || destinationPort != null) {
             if (protocol == null) {
-                throw new IllegalArgumentException("Option destinationPort needs option protocol to be set");
+                throw new IllegalArgumentException("Option sourcePort/destinationPort needs option protocol to be set");
             }
             appendOption(result, "-m", protocol.getLabel());
-            appendOption(result, "--dport", Integer.toString(destinationPort));
+            if (sourcePort != null) {
+                appendOption(result, "--sport", Integer.toString(sourcePort));
+            }
+            if (destinationPort != null) {
+                appendOption(result, "--dport", Integer.toString(destinationPort));
+            }
         }
         if (matchSet != null) {
             ensureSpace(result);

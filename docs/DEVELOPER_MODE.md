@@ -1182,7 +1182,10 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   `vpn-router`: IPv4 known device addresses get IP-specific ACTIVE UDP/443
   drop + RETURN, OUTAGE/UNKNOWN DNS-to-eBlocker RETURN then DROP; IPv4 MAC
   DROP rules for strict devices fail-close every other/secondary/spoofed
-  IPv4 in all states incl. LAN/admin, with DNS kept IP-keyed; IPv6 in every
+  IPv4 in all states incl. LAN/admin, with DNS kept IP-keyed; the sole
+  ACTIVE exception before the MAC DROP is DHCP client traffic (UDP source
+  68 to destination 67 from 0.0.0.0 to 255.255.255.255, subnet broadcast,
+  eBlocker or gateway; OUTAGE keeps drop-all so no DHCP during outage); IPv6 in every
   state allows DNS to eBlocker only for known device IPv6 addresses, allows
   ICMPv6 ND/RS/NA 133–136 by MAC and known IPv6 only to link-local,
   link-local multicast `ff02::/16` or eBlocker destinations, then DROPs
@@ -1213,8 +1216,12 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   real `supported/available/enabled/enforced/failClosed/state/reason/
   outageSince/lastTransitionAt/appliedAt/generation/blocks`,
   `plannedBlocks=[]`, `capabilities.strictModeEnforcement=true`, note
-  `strict_mode_enforced`; `isEnabled`/`isEnforced` require the verified
-  `tor` resolver mapping. Strict-abort precondition: target must be
+  `strict_mode_enforced`; the resolver invariant uses the effective resolver
+  (`assigned override ?? default resolver`) in normalization, verification,
+  signature and live `isEnforcedFor` (global default resolver `tor` without
+  per-device override enforces normally with no pending/reapply loop), and
+  resolver normalization/validation runs before the firewall apply.
+  Strict-abort precondition: target must be
   strict-enabled, enforced and global state `ACTIVE` before any control
   command/`SETCONF`, otherwise it no-ops with `strict_mode_not_enabled` /
   `strict_enforcement_not_applied`; restore verification requires applied
@@ -1222,6 +1229,20 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   were added so the delivered Doctor Tor card shows enabled/disabled/pending/
   failed honest labels instead of the old deferred fallback;
   `deviceBoundLeakProbe`/`torTcpEgressProbe` stay false in this slice.
+* **Known strict-mode identity/reload residuals:** MAC randomization or a
+  MAC change plus a new IP makes the client indistinguishable from a new
+  device (new device ID without `torStrictMode`), so it is not protected by
+  the previous strict setting. CoreDNS strict blocking remains IP-keyed and
+  an unlisted client falls through to its global default resolver; the
+  firewall MAC/IP DROP is therefore the fail-closed boundary, leaving a
+  narrow config-reload window when a newly learned IPv6/IPv4 address is
+  allowed through the firewall before the asynchronous CoreDNS reload
+  completes. Slice B/follow-up may defer the firewall DNS allowance until
+  DNS config is applied or add CoreDNS fail-closed handling for strict
+  deployments. ACTIVE-only DHCP exception keeps leases renewing; an expired
+  lease in OUTAGE or a DHCP server reachable only by unicast outside
+  broadcast/eBlocker/gateway destinations remains blocked (documented
+  tradeoff).
 * **Config/ops:** four new keys at P3 (total **453** then; P4.2 later adds
   two keys, then strict mode adds two, reference now **457**):
   `tor.status.cache.seconds=3` (1..60),

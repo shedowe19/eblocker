@@ -209,8 +209,12 @@ class TorStrictAbortVerifierStrictServiceTest {
         assertFalse(outcome.strictModeEnforced);
         assertFalse(outcome.passed);
         assertEquals("strict_mode_not_enforced", outcome.result);
+        assertTrue(outcome.interrupted);
         assertTrue(outcome.restored);
-        assertTrue(control.commands.stream().noneMatch(c -> c.equals("SETCONF DisableNetwork=1") && false));
+        assertTrue(outcome.restoreVerified);
+        assertTrue(control.commands.contains("SETCONF DisableNetwork=1"), control.commands.toString());
+        assertTrue(control.commands.contains("RESETCONF DisableNetwork"), control.commands.toString());
+        assertFalse(control.present);
     }
 
     @Test

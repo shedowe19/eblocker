@@ -147,10 +147,21 @@ class TableGeneratorTorStrictTest extends TableGeneratorTestBase {
         assertFalse(rules.stream().anyMatch(r -> r.contains(NON_STRICT_TOR_IP4)), rules.toString());
         assertFalse(rules.stream().anyMatch(r -> r.contains(NON_STRICT_TOR_MAC)), rules.toString());
         assertFalse(rules.stream().anyMatch(r -> r.contains("-i ")), rules.toString());
+        String dhcpRule = "-s 0.0.0.0 -d 255.255.255.255 -m mac --mac-source " + STRICT_MAC
+                + " -p udp -m udp --sport 68 --dport 67 -j RETURN";
+        assertTrue(rules.contains(dhcpRule), rules.toString());
+        assertTrue(rules.contains("-s 0.0.0.0 -d 192.168.1.255 -m mac --mac-source " + STRICT_MAC
+                + " -p udp -m udp --sport 68 --dport 67 -j RETURN"), rules.toString());
+        assertTrue(rules.contains("-s 0.0.0.0 -d 192.168.1.1 -m mac --mac-source " + STRICT_MAC
+                + " -p udp -m udp --sport 68 --dport 67 -j RETURN"), rules.toString());
+        assertTrue(rules.contains("-s 0.0.0.0 -d 192.168.1.2 -m mac --mac-source " + STRICT_MAC
+                + " -p udp -m udp --sport 68 --dport 67 -j RETURN"), rules.toString());
         int lastIpRule = Math.max(rules.indexOf("-s " + STRICT_IP4 + " -j RETURN"),
                 rules.indexOf("-s " + STRICT_SSL_IP4 + " -j RETURN"));
+        int firstDhcp = rules.indexOf(dhcpRule);
         int firstMacDrop = rules.indexOf("-m mac --mac-source " + STRICT_MAC + " -j DROP");
-        assertTrue(lastIpRule < firstMacDrop, "known-IP rules must precede MAC drops: " + rules);
+        assertTrue(lastIpRule < firstDhcp && firstDhcp < firstMacDrop,
+                "known-IP rules then DHCP exception then MAC drops: " + rules);
 
         Simulator sim = new Simulator(mangle.chain("PREROUTING"));
         sim.addSubChain(strict);
@@ -167,6 +178,14 @@ class TableGeneratorTorStrictTest extends TableGeneratorTestBase {
         assertEquals(Action.drop(), sim.tcpPacket("192.168.1.222", EBLOCKER_IP4, 443, STRICT_MAC));
         assertEquals(Action.drop(), sim.udpPacket("192.168.1.222", EBLOCKER_IP4, 53, STRICT_MAC));
         assertEquals(Action.returnFromChain(), sim.tcpPacket("192.168.1.222", EXTERNAL_IP4, 443, NON_STRICT_TOR_MAC));
+        // ACTIVE-only DHCP client exception opens only UDP 68->67 from 0.0.0.0 to DHCP destinations.
+        assertEquals(Action.returnFromChain(), sim.udpPacket("0.0.0.0", "255.255.255.255", 67, 68, STRICT_MAC));
+        assertEquals(Action.returnFromChain(), sim.udpPacket("0.0.0.0", "192.168.1.255", 67, 68, STRICT_MAC));
+        assertEquals(Action.returnFromChain(), sim.udpPacket("0.0.0.0", "192.168.1.1", 67, 68, STRICT_MAC));
+        assertEquals(Action.returnFromChain(), sim.udpPacket("0.0.0.0", "192.168.1.2", 67, 68, STRICT_MAC));
+        assertEquals(Action.drop(), sim.udpPacket("0.0.0.0", EXTERNAL_IP4, 67, 68, STRICT_MAC));
+        assertEquals(Action.drop(), sim.udpPacket("0.0.0.0", "255.255.255.255", 67, 69, STRICT_MAC));
+        assertEquals(Action.returnFromChain(), sim.udpPacket("0.0.0.0", "255.255.255.255", 67, 68, NON_STRICT_TOR_MAC));
     }
 
     @Test
@@ -185,6 +204,7 @@ class TableGeneratorTorStrictTest extends TableGeneratorTestBase {
         assertTrue(dnsUdp >= 0 && dnsTcp >= 0 && drop >= 0, rules.toString());
         assertTrue(dnsUdp < drop && dnsTcp < drop, "DNS exceptions must precede the strict drop");
         assertTrue(rules.contains("-m mac --mac-source " + STRICT_MAC + " -j DROP"), rules.toString());
+        assertFalse(rules.stream().anyMatch(r -> r.contains("--sport 68")), "no DHCP exception in OUTAGE: " + rules);
         assertFalse(rules.stream().anyMatch(r -> r.contains(NON_STRICT_TOR_IP4)), rules.toString());
         assertFalse(rules.stream().anyMatch(r -> r.contains(NON_STRICT_TOR_MAC)), rules.toString());
         assertFalse(rules.stream().anyMatch(r -> r.contains("-i ")), rules.toString());
@@ -205,6 +225,8 @@ class TableGeneratorTorStrictTest extends TableGeneratorTestBase {
         assertEquals(Action.drop(), sim.tcpPacket("192.168.1.222", OTHER_IP4, 80, STRICT_MAC));
         assertEquals(Action.drop(), sim.tcpPacket("192.168.1.222", EBLOCKER_IP4, 443, STRICT_MAC));
         assertEquals(Action.returnFromChain(), sim.udpPacket("192.168.1.222", EBLOCKER_IP4, 53, NON_STRICT_TOR_MAC));
+        // OUTAGE drop-all includes DHCP (no DHCP exception per Q1).
+        assertEquals(Action.drop(), sim.udpPacket("0.0.0.0", "255.255.255.255", 67, 68, STRICT_MAC));
     }
 
     private String outageRules(TorPathState state) {

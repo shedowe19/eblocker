@@ -224,7 +224,7 @@ public class TorStrictModeService {
         }
         if (dnsServer != null) {
             try {
-                if (!"tor".equals(dnsServer.getAssignedResolver(deviceId))) {
+                if (!"tor".equals(effectiveResolver(device))) {
                     return false;
                 }
             } catch (RuntimeException e) {
@@ -535,6 +535,22 @@ public class TorStrictModeService {
     private void applyEnforcement(String reason, Set<Device> strictDevices, String signature) {
         long nextGeneration = generation + 1;
         try {
+            // Validate/normalize the effective resolver invariant BEFORE the
+            // (expensive) firewall apply so a resolver failure does not
+            // regenerate firewall rules on every retry poll.
+            if (dnsServer == null) {
+                throw new ApplyFailureException("dns_unavailable");
+            }
+            for (Device device : strictDevices) {
+                if (!"tor".equals(effectiveResolver(device))) {
+                    dnsServer.useTorResolver(device);
+                }
+            }
+            for (Device device : strictDevices) {
+                if (!"tor".equals(effectiveResolver(device))) {
+                    throw new ApplyFailureException("resolver_not_tor");
+                }
+            }
             NetworkStateMachine stateMachine = networkStateMachineProvider != null
                     ? networkStateMachineProvider.get() : null;
             if (stateMachine == null) {
@@ -542,19 +558,6 @@ public class TorStrictModeService {
             }
             stateMachine.updateFirewall();
 
-            if (dnsServer == null) {
-                throw new ApplyFailureException("dns_unavailable");
-            }
-            for (Device device : strictDevices) {
-                if (!"tor".equals(dnsServer.getAssignedResolver(device.getId()))) {
-                    dnsServer.useTorResolver(device);
-                }
-            }
-            for (Device device : strictDevices) {
-                if (!"tor".equals(dnsServer.getAssignedResolver(device.getId()))) {
-                    throw new ApplyFailureException("resolver_not_tor");
-                }
-            }
             List<String> blocked = new ArrayList<>();
             if (healthState != TorPathState.ACTIVE) {
                 for (Device device : strictDevices) {
@@ -603,7 +606,7 @@ public class TorStrictModeService {
             // DNS-over-Tor mapping and failure cannot leave a stale signature.
             String verifiedSignature = buildSignature(healthState, strictDevices);
             for (Device device : strictDevices) {
-                if (!"tor".equals(dnsServer.getAssignedResolver(device.getId()))) {
+                if (!"tor".equals(effectiveResolver(device))) {
                     throw new ApplyFailureException("resolver_not_tor");
                 }
             }
@@ -726,13 +729,26 @@ public class TorStrictModeService {
         return sb.toString();
     }
 
+    private String effectiveResolver(Device device) {
+        if (dnsServer == null || device == null || device.getId() == null) {
+            return null;
+        }
+        String assigned = dnsServer.getAssignedResolver(device.getId());
+        if (assigned != null && !assigned.trim().isEmpty()) {
+            return assigned.trim();
+        }
+        String defaultResolver = dnsServer.getDefaultResolver();
+        return defaultResolver != null && !defaultResolver.trim().isEmpty()
+                ? defaultResolver.trim() : null;
+    }
+
     private String resolverToken(Device device) {
         if (dnsServer == null || device == null || device.getId() == null) {
             return "missing";
         }
         try {
-            String assigned = dnsServer.getAssignedResolver(device.getId());
-            return assigned == null || assigned.trim().isEmpty() ? "default" : assigned.trim();
+            String effective = effectiveResolver(device);
+            return effective == null ? "missing" : effective;
         } catch (RuntimeException e) {
             return "error";
         }

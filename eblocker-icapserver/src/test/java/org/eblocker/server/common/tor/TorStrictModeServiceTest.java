@@ -407,6 +407,7 @@ class TorStrictModeServiceTest {
         assertFalse(pending.isEnforcedFor("device:112233445566"));
         assertFalse(pending.isEnforced());
         assertEquals("resolver_not_tor", pending.getLastApplyFailureReason());
+        Mockito.verify(networkStateMachine, Mockito.never()).updateFirewall();
         TorStatusService status = new TorStatusService(control, Mockito.mock(org.eblocker.server.common.network.TorController.class),
                 null, deviceService, dnsServer, Mockito.mock(TorDisturbanceRing.class), new TorProbeHistory(),
                 clock, 3L, 9053, pending);
@@ -417,6 +418,35 @@ class TorStrictModeServiceTest {
         pending.reconcileAll("retry");
         assertTrue(pending.isEnforcedFor("device:112233445566"));
         assertEquals(null, pending.getLastApplyFailureReason());
+    }
+
+    @Test
+    void defaultTorResolverWithoutOverrideEnforcesWithoutPendingOrReapplyLoop() {
+        when(dnsServer.getDefaultResolver()).thenReturn("tor");
+        when(dnsServer.getAssignedResolver(anyString())).thenReturn(null);
+        TorStrictModeService defaultTor = newService(2, 3);
+        defaultTor.evaluateNow();
+        assertFalse(defaultTor.isApplyFailed());
+        assertEquals(null, defaultTor.getLastApplyFailureReason());
+        assertTrue(defaultTor.isEnforcedFor("device:112233445566"));
+        assertEquals("active", defaultTor.getState().token());
+        assertEquals(1, defaultTor.getGeneration());
+        verify(networkStateMachine, times(1)).updateFirewall();
+
+        // Subsequent polls with the same effective resolver must not re-apply.
+        defaultTor.evaluateNow();
+        defaultTor.evaluateNow();
+        verify(networkStateMachine, times(1)).updateFirewall();
+        assertEquals(1, defaultTor.getGeneration());
+        assertTrue(defaultTor.isEnforcedFor("device:112233445566"));
+
+        // Restore-style reconcile with default resolver tor and no override works too.
+        Mockito.clearInvocations(networkStateMachine);
+        TorStrictModeService restored = newService(2, 3);
+        restored.reconcileAll("restore");
+        verify(networkStateMachine, times(1)).updateFirewall();
+        assertTrue(restored.isEnforcedFor("device:112233445566"));
+        assertEquals(null, restored.getLastApplyFailureReason());
     }
 
     @Test

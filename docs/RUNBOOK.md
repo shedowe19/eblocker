@@ -1295,14 +1295,33 @@ separately.
   device's known IP addresses (same set feeding DNS resolver/REFUSED
   mapping) plus MAC fail-closed rules. A not-yet-known/secondary IPv4 of a
   strict device is dropped by the MAC rule in every state incl. LAN/admin
-  (no MAC-based DNS); a not-yet-known/rotating IPv6 address can still use
-  destination-restricted ND/RS/NA but cannot use IPv6 DNS and is otherwise
-  dropped. Ensure DHCP/device refresh learns the address; the device-change
-  listener reconciles firewall/DNS/state file immediately when learned. In
-  ACTIVE, IPv4 DNS via the known IPv4 works; during outage DNS to eBlocker
-  answers REFUSED for external names while local names/zones continue.
-  Resolver state is re-asserted and verified (`tor` mapping) before
-  `enforced=true`; a pending/unverified resolver reports
+  (no MAC-based DNS), with one ACTIVE-only exception: DHCP client traffic
+  (UDP source port 68 → destination port 67 from source 0.0.0.0 to
+  255.255.255.255, subnet broadcast, eBlocker or gateway) passes before the
+  MAC DROP so lease obtain/renew works; OUTAGE keeps drop-all (no DHCP
+  during outage per Q1). A DHCP server reachable only via a unicast address
+  outside those destinations is not covered (use broadcast/DHCP on
+  eBlocker/gateway or static lease). A not-yet-known/rotating IPv6 address
+  can still use destination-restricted ND/RS/NA but cannot use IPv6 DNS and
+  is otherwise dropped. Ensure DHCP/device refresh learns the address; the
+  device-change listener reconciles firewall/DNS/state file immediately when
+  learned. In ACTIVE, IPv4 DNS via the known IPv4 works; during outage DNS
+  to eBlocker answers REFUSED for external names while local names/zones
+  continue. **MAC randomization / new identity:** if a device randomizes or
+  changes its MAC and takes a new IP it no longer matches the strict MAC/IP
+  rules and appears to eBlocker as a new device (new device ID without
+  `torStrictMode`), so strict protection must be enabled again for it.
+  **CoreDNS reload-lag residual:** CoreDNS strict REFUSED/resolver mapping
+  is IP-keyed and unlisted clients fall through to the global default
+  resolver; the fail-closed guard is the firewall MAC/IP DROP. On learning a
+  new address the firewall is updated before CoreDNS reloads asynchronously,
+  leaving a narrow window where a new IP is firewall-allowed but not yet in
+  the CoreDNS view (slice-B/follow-up may defer that allowance or make
+  CoreDNS fail closed for strict deployments).
+  Resolver state is re-asserted and verified using the effective resolver
+  (`assigned override ?? default resolver`, so global default `tor` works
+  without an override) before `enforced=true`; normalization/validation runs
+  before the firewall apply, and a pending/unverified resolver reports
   `enforcement_pending`. Squid ACL update/reload is verified (last reload
   unknown/failed forces synchronous reload); a failed reload leaves strict
   `enforcement_failed`/retrying rather than reported enforced. **Apply

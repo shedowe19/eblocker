@@ -11,6 +11,22 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Tor strict mode round-2 review fixes (PR #173 / #92):** resolver
+  invariant now uses the effective resolver (assigned per-device override ??
+  global default resolver) consistently in normalization, verification,
+  applied signature and live enforcement, so global default resolver `tor`
+  without an override enforces normally without a pending/re-apply loop;
+  resolver normalization/validation runs before the IPv4/IPv6 firewall apply
+  so resolver failures do not regenerate firewall rules on retry. Added an
+  ACTIVE-only IPv4 DHCP client exception before the strict MAC DROP (UDP
+  source port 68 → destination port 67 from 0.0.0.0 to 255.255.255.255,
+  subnet broadcast, eBlocker or gateway; OUTAGE keeps drop-all) with golden
+  rules/simulator tests; `Rule`/`Simulator` gained minimal source-port
+  matching. Removed a vacuous verifier test assertion (now asserts SETCONF
+  and restore). Documented MAC-randomization/new-device identity and the
+  CoreDNS unlisted-client/firewall-primary reload-lag residual plus DHCP
+  tradeoff in RUNBOOK/DEVELOPER_MODE; contract/design/REPORT updated. No new
+  config keys (reference stays 457).
 - **Tor strict mode security review fixes (PR #173 / #92):** fail-closed
   identity model tightened: IPv6 DNS-to-eBlocker mangle exceptions are
   IP-keyed to the device's known IPv6 addresses (same set as
