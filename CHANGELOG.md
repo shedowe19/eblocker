@@ -30,6 +30,25 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   and search terms are echoed as provided without leading-dot rewriting; new
   DE/EN strings live under `ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.*`. No
   backend/Java or configuration changes (reference stays 457).
+- **PF decisions: resolve filter-list jump ids to Blocker API ids and normalize leading-dot targets (#97, VM106 QA findings 1–2):**
+  `DecisionQueryService` now resolves `jump.listId` for `filterList` jumps to
+  the Blocker API id exposed by `/api/blockers/`, computed at read time via
+  `BlockerService` (`ExternalDefinition`-backed lists use the definition id;
+  built-in domain/pattern/malware/content lists use the process-local
+  `BlockerIdTypeIdCache` pseudo id assigned consistently with
+  `BlockerService.getBlockers()`; unknown/unexposed lists omit the jump).
+  Stored `event.rule.listId` and API `rule.listId` keep the underlying
+  filter-list reference. `DeviceEventSanitizer.normalizeDomain` strips leading
+  dots in addition to trailing dots, so `HostnameFilter` matched `.domain`
+  values become normalized targets (`list-alpha.example`) in
+  `FilterDecisionEvent`, persistent decision rows and #99 device events;
+  legacy persisted dotted rows normalize on
+  deserialization and exact-target filters match them. Added unit coverage
+  for `BlockerService`/`BlockerIdTypeIdCache` id resolution against
+  `getBlockers()`, `DecisionQueryService` jump and target filtering,
+  sanitizer/schema/recorder and hook paths. Updated `docs/DEVELOPER_MODE.md`
+  and `docs/RUNBOOK.md`; no UI or configuration changes (reference remains 457
+  keys).
 
 - **UI follow-ups: localized history errors and PF rule-jump handoff polish (#134/#97):**
   map the backend history error keys `historyUnavailable`/`historyProtected`

@@ -62,6 +62,15 @@ public class PatternBlockerService {
                 .collect(Collectors.toList());
     }
 
+    boolean hasPatternFilter(int id) {
+        return filterManager.getFilterStoreConfigurationById(id) != null;
+    }
+
+    boolean isBlockerMappable(int id) {
+        FilterStoreConfiguration configuration = filterManager.getFilterStoreConfigurationById(id);
+        return configuration != null && BlockerUtils.mapPatternFilterCategory(configuration.getCategory()) != null;
+    }
+
     Blocker enablePatternFilter(int id, ExternalDefinition definition, boolean enabled) {
         FilterStoreConfiguration configuration = filterManager.getFilterStoreConfigurationById(id);
         if (configuration.isEnabled() != enabled) {

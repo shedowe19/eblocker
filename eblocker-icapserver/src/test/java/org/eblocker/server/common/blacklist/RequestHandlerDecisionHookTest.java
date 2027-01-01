@@ -110,6 +110,31 @@ class RequestHandlerDecisionHookTest {
     }
 
     @Test
+    void leadingDotHostnameFilterDomainIsForwardedToRecordersWhichNormalizeIt() {
+        when(blockingService.isBlocked(any(Device.class), anyString()))
+                .thenReturn(new DomainBlockingService.Decision(true, ".list-alpha.example", 1, 100, 1,
+                        "target", "list", null, null));
+
+        String response = request("10.10.10.99 dns list-alpha.example -");
+        assertEquals("OK message=1,100,.list-alpha.example,1,target", response);
+
+        ArgumentCaptor<DeviceEventRule> ruleCaptor = ArgumentCaptor.forClass(DeviceEventRule.class);
+        verify(decisionRecorder).recordDecision(org.mockito.ArgumentMatchers.eq(DEVICE_ID),
+                org.mockito.ArgumentMatchers.eq(".list-alpha.example"),
+                org.mockito.ArgumentMatchers.eq("DNS"), org.mockito.ArgumentMatchers.eq("blocked"),
+                ruleCaptor.capture(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("request-handler"));
+        assertEquals("list", ruleCaptor.getValue().getType());
+        assertNull(ruleCaptor.getValue().getRuleId());
+        assertEquals(100, ruleCaptor.getValue().getListId());
+        verify(eventRecorder, times(1)).recordDnsQuery(DEVICE_ID, ".list-alpha.example", null, "request-handler");
+        verify(eventRecorder, times(1)).recordFilterDecision(DEVICE_ID, ".list-alpha.example", "blocked",
+                "list", null, 100, null, 1, "target", "request-handler");
+        verify(eventRecorder, times(1)).recordAbort(DEVICE_ID, ".list-alpha.example", "blocked",
+                "request-handler");
+    }
+
+    @Test
     void temporaryExceptionRecordsExceptionProvenanceAndAclLayerForHttps() {
         when(blockingService.isBlocked(any(Device.class), anyString()))
                 .thenReturn(new DomainBlockingService.Decision(false, "exempt.example", null, null, 1,

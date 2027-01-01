@@ -84,6 +84,12 @@ class FilterDecisionSchemaTest {
         assertEquals("DNS", sanitized.getLayer());
         assertNull(sanitized.getRuleScope());
 
+        FilterDecisionEvent dotted = new FilterDecisionEvent(1, 2L,
+                Instant.parse("2027-01-01T09:00:00Z"), "device:010203040506",
+                ".list-alpha.example", "DNS", "request-handler", "blocked",
+                new DeviceEventRule("list", null, 7, "List", 2), null);
+        assertEquals("list-alpha.example", dotted.getTarget());
+
         Instant ts = Instant.parse("2027-01-01T09:00:00Z");
         assertThrows(IllegalArgumentException.class, () -> new FilterDecisionEvent(2, 1L, ts,
                 "device:1", "example.com", "DNS", "src", "blocked", null, null));
@@ -108,6 +114,19 @@ class FilterDecisionSchemaTest {
                 "device:1", "example.com", "DNS", "src", "blocked", null, null));
         assertThrows(IllegalArgumentException.class, () -> new FilterDecisionEvent(1, 1L, ts,
                 "bad device id", "example.com", "DNS", "src", "blocked", null, null));
+    }
+
+    @Test
+    void legacyPersistedEventWithLeadingDotTargetIsNormalizedOnDeserialization() throws Exception {
+        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        String legacy = "{\"v\":1,\"seq\":3,\"ts\":\"2027-01-01T09:00:00Z\","
+                + "\"deviceId\":\"device:010203040506\",\"target\":\".list-alpha.example\","
+                + "\"layer\":\"DNS\",\"source\":\"request-handler\",\"decision\":\"blocked\","
+                + "\"rule\":{\"type\":\"list\",\"ruleId\":null,\"listId\":7,"
+                + "\"listName\":\"List\",\"profileId\":2},\"ruleScope\":null}";
+        FilterDecisionEvent event = mapper.readValue(legacy, FilterDecisionEvent.class);
+        assertEquals("list-alpha.example", event.getTarget());
+        assertEquals(7, event.getRule().getListId());
     }
 
     @Test

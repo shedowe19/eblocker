@@ -7,6 +7,9 @@ import org.eblocker.server.common.analysis.AnalysisContext;
 import org.eblocker.server.common.analysis.AnalysisContextRequest;
 import org.eblocker.server.common.analysis.AnalysisSource;
 import org.eblocker.server.common.analysis.AnalysisWindow;
+import org.eblocker.server.common.blocker.BlockerService;
+import org.eblocker.server.common.blocker.Type;
+import org.eblocker.server.common.blocker.TypeId;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.diagnostics.RuleReferenceResolver;
 import org.eblocker.server.common.recorder.DeviceEventRule;
@@ -32,6 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -93,6 +97,7 @@ public class DecisionQueryService {
     private final DeviceService deviceService;
     private final FilterDecisionRecorder recorder;
     private final RuleReferenceResolver ruleResolver;
+    private final BlockerService blockerService;
     private final long retentionSeconds;
     private final int scanBudget;
 
@@ -102,8 +107,10 @@ public class DecisionQueryService {
                                 DeviceService deviceService,
                                 FilterDecisionRecorder recorder,
                                 RuleReferenceResolver ruleResolver,
+                                BlockerService blockerService,
                                 @Named("domainRecorder.binLifetimeInSeconds") long retentionSeconds) {
-        this(clock, analysisWindow, deviceService, recorder, ruleResolver, retentionSeconds, DEFAULT_SCAN_BUDGET);
+        this(clock, analysisWindow, deviceService, recorder, ruleResolver, blockerService, retentionSeconds,
+                DEFAULT_SCAN_BUDGET);
     }
 
     public DecisionQueryService(Clock clock,
@@ -113,11 +120,23 @@ public class DecisionQueryService {
                                 RuleReferenceResolver ruleResolver,
                                 long retentionSeconds,
                                 int scanBudget) {
+        this(clock, analysisWindow, deviceService, recorder, ruleResolver, null, retentionSeconds, scanBudget);
+    }
+
+    public DecisionQueryService(Clock clock,
+                                AnalysisWindow analysisWindow,
+                                DeviceService deviceService,
+                                FilterDecisionRecorder recorder,
+                                RuleReferenceResolver ruleResolver,
+                                BlockerService blockerService,
+                                long retentionSeconds,
+                                int scanBudget) {
         this.clock = clock;
         this.analysisWindow = analysisWindow;
         this.deviceService = deviceService;
         this.recorder = recorder;
         this.ruleResolver = ruleResolver;
+        this.blockerService = blockerService;
         this.retentionSeconds = retentionSeconds > 0 ? retentionSeconds : 86400L;
         this.scanBudget = scanBudget > 0 ? scanBudget : DEFAULT_SCAN_BUDGET;
     }
@@ -430,9 +449,10 @@ public class DecisionQueryService {
                 ? new ArrayList<>(matching.subList(0, limit)) : matching;
 
         Map<RuleCacheKey, RuleReferenceResolver.RuleResolution> resolutionCache = new HashMap<>();
+        BlockerIdLookup blockerIds = new BlockerIdLookup();
         for (FilterDecisionEvent event : pageEvents) {
             response.items.add(buildItem(event, targetStats.get(event.getTarget()), devicesById,
-                    resolutionCache));
+                    resolutionCache, blockerIds));
         }
         response.page.limit = limit;
         response.page.hasMore = hasMore;
@@ -444,7 +464,8 @@ public class DecisionQueryService {
 
     private FirewallDecisionsResponse.Item buildItem(FilterDecisionEvent event, TargetStats stats,
                                                      Map<String, Device> devicesById,
-                                                     Map<RuleCacheKey, RuleReferenceResolver.RuleResolution> cache) {
+                                                     Map<RuleCacheKey, RuleReferenceResolver.RuleResolution> cache,
+                                                     BlockerIdLookup blockerIds) {
         FirewallDecisionsResponse.Item item = new FirewallDecisionsResponse.Item();
         item.id = event.getDeviceId() + ":" + event.getSeq();
         item.ts = event.getTs();
@@ -509,19 +530,22 @@ public class DecisionQueryService {
             ruleState = resolution.ruleState();
         }
         item.ruleState = ruleState;
-        item.jump = buildJump(event, type, ruleState, resolution);
+        item.jump = buildJump(event, type, ruleState, resolution, blockerIds);
         return item;
     }
 
     private FirewallDecisionsResponse.Jump buildJump(FilterDecisionEvent event, String type, String ruleState,
-                                                      RuleReferenceResolver.RuleResolution resolution) {
+                                                      RuleReferenceResolver.RuleResolution resolution,
+                                                      BlockerIdLookup blockerIds) {
         FirewallDecisionsResponse.Jump jump = new FirewallDecisionsResponse.Jump();
         jump.kind = "none";
         if ("list".equals(type) || "pattern".equals(type)) {
             Integer listId = event.getRule() != null ? event.getRule().getListId() : null;
-            if (listId != null && RuleReferenceResolver.isListJumpAllowed(ruleState)) {
+            Integer blockerId = listId != null && RuleReferenceResolver.isListJumpAllowed(ruleState)
+                    ? blockerIds.resolve(type, listId) : null;
+            if (blockerId != null) {
                 jump.kind = "filterList";
-                jump.listId = listId;
+                jump.listId = blockerId;
                 jump.ruleId = event.getRule().getRuleId();
                 if ("pattern".equals(type) && event.getRule().getRuleId() != null) {
                     jump.highlight = event.getRule().getRuleId();
@@ -760,6 +784,48 @@ public class DecisionQueryService {
             return -1;
         }
         return b.compareTo(a);
+    }
+
+    /**
+     * Per-query resolution of underlying filter-list references to the Blocker
+     * API id exposed by {@code /api/blockers/}. Pseudo ids are process-local, so
+     * resolution happens on every query against a fresh definition snapshot and
+     * distinct list references are cached only within this response.
+     */
+    private final class BlockerIdLookup {
+        private final Map<TypeId, Integer> resolved = new HashMap<>();
+        private Function<TypeId, Integer> lookup;
+
+        Integer resolve(String type, Integer listId) {
+            if (blockerService == null || type == null || listId == null) {
+                return null;
+            }
+            Type blockerType;
+            if ("list".equals(type)) {
+                blockerType = Type.DOMAIN;
+            } else if ("pattern".equals(type)) {
+                blockerType = Type.PATTERN;
+            } else {
+                return null;
+            }
+            TypeId typeId = new TypeId(blockerType, listId);
+            if (resolved.containsKey(typeId)) {
+                return resolved.get(typeId);
+            }
+            Integer id = null;
+            try {
+                if (lookup == null) {
+                    lookup = blockerService.blockerIdLookup();
+                }
+                if (lookup != null) {
+                    id = lookup.apply(typeId);
+                }
+            } catch (RuntimeException e) {
+                id = null;
+            }
+            resolved.put(typeId, id);
+            return id;
+        }
     }
 
     private record RuleCacheKey(String type, String ruleId, Integer listId, String scope) {

@@ -1161,6 +1161,17 @@ latest in-memory ring ≤200 events).
 | `pf:decisions:{deviceId}:meta` | JSON metadata `{epoch,dropped,bytes,count,lastSeq,firstEventAt}` | same expiry as list | same as list |
 | `pf:decisions:index` | Set of device ids with decision data (entries are not individually pruned on expiry/TTL) | refreshed with writes; expires after retention | same as list |
 
+* **Rule jumps / target normalization:** `filterList` jumps carry
+  `jump.listId` as the Blocker API id exposed by `/api/blockers/` (resolved at
+  read time: ExternalDefinition-backed lists use the definition id, built-in
+  domain/pattern/malware/content lists use the process-local
+  `BlockerIdTypeIdCache` pseudo id; unknown/unexposed lists omit the jump).
+  Stored `event.rule.listId` and API `rule.listId` remain the underlying
+  filter-list reference (`Type.DOMAIN` metadata id / `Type.PATTERN`
+  `FilterStoreConfiguration` id). Hostname targets are normalized (lowercase,
+  leading/trailing dots stripped) on write and read; legacy persisted rows
+  with a leading-dot target normalize on deserialization until TTL expiry, so
+  exact-target queries match them without migration.
 * **Auth/API:** decisions are admin-only. Statistics endpoint
   `GET /api/adminconsole/developer/statistics/firewall/decisions` requires
   admin-console JWT + active Developer Mode (403
