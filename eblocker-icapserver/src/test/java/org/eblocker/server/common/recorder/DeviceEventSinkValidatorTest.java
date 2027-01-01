@@ -86,6 +86,9 @@ class DeviceEventSinkValidatorTest {
                 "{\"v\":1,\"source\":\"tls-forwarder\",\"deviceId\":\"device-1\",\"events\":["
                         + "{\"ts\":\"2027-01-01T12:00:00.000Z\",\"stage\":\"TLS_HANDSHAKE\",\"domain\":\"example.com\","
                         + "\"port\":443,\"transport\":\"tcp\",\"decision\":\"allowed\"}]}",
+                "{\"v\":1,\"source\":\"quic-proxy\",\"clientIp\":\"203.0.113.5\",\"events\":["
+                        + "{\"ts\":\"2027-01-01T12:00:00.000Z\",\"stage\":\"QUIC\",\"domain\":\"example.com\","
+                        + "\"port\":443,\"transport\":\"quic\",\"decision\":\"fallback\"}]}",
                 "{\"v\":1,\"source\":\"quic-proxy\",\"clientIp\":\"not-an-ip\",\"events\":["
                         + "{\"ts\":\"2027-01-01T12:00:00.000Z\",\"stage\":\"QUIC\",\"domain\":\"example.com\","
                         + "\"port\":443,\"transport\":\"quic\",\"decision\":\"allowed\"}]}",

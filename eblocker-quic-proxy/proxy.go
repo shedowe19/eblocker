@@ -86,6 +86,9 @@ type Proxy struct {
 	quicDial  func(ctx context.Context, addr string, tlsCfg *tls.Config, quicCfg *quic.Config) (*quic.Conn, error)
 	events    *deviceEventSink
 
+	tlsRejectMu   sync.Mutex
+	tlsRejections map[string]time.Time
+
 	mu   sync.Mutex
 	conn net.PacketConn
 }
@@ -240,19 +243,76 @@ func (p *Proxy) connContext(ctx context.Context, conn *quic.Conn) context.Contex
 	return ctx
 }
 
+const tlsRejectionDedupeWindow = 5 * time.Second
+
+func (p *Proxy) noteTLSRejection(ch *tls.ClientHelloInfo) {
+	if ch == nil || ch.Conn == nil || ch.Conn.RemoteAddr() == nil {
+		return
+	}
+	key := ch.Conn.RemoteAddr().String()
+	now := time.Now()
+	p.tlsRejectMu.Lock()
+	defer p.tlsRejectMu.Unlock()
+	if p.tlsRejections == nil {
+		p.tlsRejections = make(map[string]time.Time)
+	}
+	for k, at := range p.tlsRejections {
+		if now.Sub(at) > tlsRejectionDedupeWindow {
+			delete(p.tlsRejections, k)
+		}
+	}
+	if len(p.tlsRejections) >= 256 {
+		var oldestKey string
+		var oldest time.Time
+		for k, at := range p.tlsRejections {
+			if oldestKey == "" || at.Before(oldest) {
+				oldestKey, oldest = k, at
+			}
+		}
+		if oldestKey != "" {
+			delete(p.tlsRejections, oldestKey)
+		}
+	}
+	p.tlsRejections[key] = now
+}
+
+// takeTLSRejection reports whether a ClientHello rejection decision was already
+// emitted for this connection address and consumes the marker so the
+// ConnContext close path does not emit a duplicate failed TLS_HANDSHAKE event.
+func (p *Proxy) takeTLSRejection(remoteAddr string) bool {
+	now := time.Now()
+	p.tlsRejectMu.Lock()
+	defer p.tlsRejectMu.Unlock()
+	if p.tlsRejections == nil {
+		return false
+	}
+	at, ok := p.tlsRejections[remoteAddr]
+	if !ok {
+		return false
+	}
+	delete(p.tlsRejections, remoteAddr)
+	return now.Sub(at) <= tlsRejectionDedupeWindow
+}
+
 func (p *Proxy) recordQuicTLSHandshake(conn *quic.Conn) {
-	clientIP, err := clientIPFromRemoteAddr(conn.RemoteAddr().String())
+	remote := conn.RemoteAddr().String()
+	clientIP, err := clientIPFromRemoteAddr(remote)
 	if err != nil {
 		return
 	}
 	select {
 	case <-conn.HandshakeComplete():
+		p.takeTLSRejection(remote)
 		p.emitTLSHandshake(clientIP, conn.ConnectionState().TLS.ServerName, "quic", "ok", nil)
 	case <-conn.Context().Done():
 		select {
 		case <-conn.HandshakeComplete():
+			p.takeTLSRejection(remote)
 			p.emitTLSHandshake(clientIP, conn.ConnectionState().TLS.ServerName, "quic", "ok", nil)
 		default:
+			if p.takeTLSRejection(remote) {
+				return
+			}
 			p.emitTLSHandshake(clientIP, "", "quic", "failed", nil)
 		}
 	}
@@ -302,6 +362,7 @@ func (p *Proxy) getConfigForClient(ch *tls.ClientHelloInfo) (*tls.Config, error)
 			category = "legacy_ech"
 		}
 		p.rejectLog.logReject(category, detail)
+		p.noteTLSRejection(ch)
 		clientIP, rawHost := clientHelloAttribution(ch)
 		p.emitTLSHandshake(clientIP, rawHost, "quic", "blocked", nil)
 		return nil, fmt.Errorf("rejecting QUIC connection: %w", err)
@@ -309,6 +370,7 @@ func (p *Proxy) getConfigForClient(ch *tls.ClientHelloInfo) (*tls.Config, error)
 	cert, err := p.auth.LeafForSNI(sni)
 	if err != nil {
 		p.rejectLog.logReject("certificate", "cannot issue leaf certificate for requested SNI")
+		p.noteTLSRejection(ch)
 		clientIP, _ := clientHelloAttribution(ch)
 		p.emitTLSHandshake(clientIP, sni, "quic", "failed", nil)
 		return nil, fmt.Errorf("issuing certificate for SNI: %w", err)

@@ -25,7 +25,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   handshake attempts, attributed via the local `X-eBlocker-Device-Id` header
   set by `UpstreamTlsForwarderProcessor` and scrubbed before upstream
   requests (client-spoofed header rejected); QUIC-proxy emits `QUIC`
-  (`allowed|blocked|fallback|error|unsupported`, host-only SNI, port 443,
+  (`allowed|blocked|error|unsupported`, host-only SNI, port 443,
   transport `quic`, latencyMs) for HTTP/3 policy outcomes and inner
   `TLS_HANDSHAKE` (`ok|failed|blocked`) for QUIC TLS handshake results
   (`source:"quic-proxy"`), with client IP resolved to the device at ingest
@@ -42,8 +42,10 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   (1024) into the existing single-worker recorder; ingest/sender drops are
   accounted in run `dropped` (progress/summary/SYSTEM marker), preserving
   seq ordering/final snapshots/markers. Availability semantics: `measured`
-  with real events, `no_data` while the sink heartbeat is fresh (registered),
-  `not_instrumented` when no sink is registered (service down/not started);
+  with real events, `no_data` while the stage source heartbeat is fresh
+  (tls-forwarder for `TLS_HANDSHAKE`, quic-proxy for `QUIC`),
+  `not_instrumented` when that source is not registered (service down/not
+  started);
   `TLS_HANDSHAKE`/`QUIC` timeline groups now include `connections` entries
   with `stage`/`decision`, summary counts/sources reflect conditional
   availability, and comparison exposes measured `tls`/`quic` metrics when
@@ -62,6 +64,23 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `RUNBOOK`, evidence contract) updated. Remaining deferrals: `DNS_CNAME`/
   per-query resolver attribution, Vue Device Analysis UI, preparing-phase
   pre-roll buffer, PF packet-filter exception override, opt-in report export.
+- **P4.2 review round 1 fixes (PR #167):** F1 provision the default runtime
+  directory in production using systemd `RuntimeDirectory=eblocker-icap` +
+  `RuntimeDirectoryMode=0700` on `icapserver.service` (packaging test asserts
+  unit + default config paths), and surface sink startup failures via a
+  `startupFailures` counter plus warning log instead of a silent disable;
+  F2 never chmod existing/shared parent directories (only a leaf directory
+  created by the sink gets 0700; socket/state files stay 0600; tests cover
+  shared 0755 parent vs created dedicated dir and startup failure); F3
+  deduplicate rejected QUIC handshake `TLS_HANDSHAKE` events so each
+  handshake outcome emits exactly one event (ClientHello rejection marker
+  consumed by the ConnContext close path; e2e tests for rejected/allowed/
+  failed paths); F4 track sink registration per service/stage (`TLS_HANDSHAKE`
+  requires tls-forwarder heartbeat, `QUIC` requires quic-proxy; quic-proxy
+  inner TLS events still measured when present) with updated tests/docs; F5
+  null-recorder events fallback uses registered sink heartbeats; F6 remove
+  unused `fallback` QUIC decision from allowlists/docs; F7 pre-existing
+  tls-forwarder `-race` test note unchanged. Config reference stays 455 keys.
 - **Tor-Doktor UI (#92, PR follow-up):** the Doctor's `Tor` view is now a real
   per-device read model view instead of a placeholder: device selector/context
   inherited from URL/statistics, `GET /api/adminconsole/doctor/tor/status?deviceId=…`

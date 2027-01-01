@@ -595,10 +595,12 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   CNAME data; packet capture is forbidden by design). No CNAME or resolver
   values are fabricated. `TLS_HANDSHAKE` and `QUIC` are conditionally
   instrumented by the P4.2 local sinks in `eblocker-tls-forwarder` and
-  `eblocker-quic-proxy` (see P4.2 section below): `measured` when real
-  events exist, `no_data` while the local sink heartbeat is registered and
-  `not_instrumented` when no sink heartbeat is fresh (service down or sink
-  not registered). `EXCEPTION` is instrumented by the P4 run API; `TOR` is
+  `eblocker-quic-proxy` (see P4.2 section below): registration is tracked
+  per service/stage (`TLS_HANDSHAKE` requires the tls-forwarder heartbeat,
+  `QUIC` requires the quic-proxy heartbeat); `measured` when real events
+  exist (including quic-proxy inner TLS events), `no_data` while the
+  stage's source heartbeat is fresh and `not_instrumented` when that
+  source is not registered (service down or sink not configured). `EXCEPTION` is instrumented by the P4 run API; `TOR` is
   instrumented by P3 (reports `no_data` when no TOR summary event exists and
   `measured` after a TOR_PROBE summary event; see the P3 section below).
 * **Storage/caps/queue:** active runs keep a bounded in-memory ring
@@ -639,9 +641,9 @@ not_instrumented, no_data, dropped, expired, privacy_disabled`.
   403 `adminconsole.developer.error.inactive` for `DEVICE_ANALYSIS` runs.
   `availability[]` lists every expected stage of a `DEVICE_ANALYSIS` run as
   `{stage, availability, count?}`; `DNS_CNAME` is always `not_instrumented`,
-  `TLS_HANDSHAKE` and `QUIC` are `measured` when present, `no_data` while a
-  fresh local sink heartbeat is registered and `not_instrumented` otherwise
-  (P4.2), `EXCEPTION` is instrumented by the P4 run API, and `TOR` reports
+  `TLS_HANDSHAKE` and `QUIC` are `measured` when present, `no_data` while
+  their stage source heartbeat is fresh (`TLS_HANDSHAKE` tls-forwarder,
+  `QUIC` quic-proxy) and `not_instrumented` otherwise (P4.2), `EXCEPTION` is instrumented by the P4 run API, and `TOR` reports
   `no_data` until a P3 TOR_PROBE summary event is recorded (`measured`
   afterwards). Non-`DEVICE_ANALYSIS` runs return an empty
   event page, empty availability, `dropped: 0`, and never create event
@@ -779,8 +781,9 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   instrumented by the run API (exception created/expired/ended events, still
   metadata-only). `TLS_HANDSHAKE` and `QUIC` events are delivered by the
   P4.2 local sinks in `eblocker-tls-forwarder`/`eblocker-quic-proxy`
-  (`measured` with events, `no_data` while the sink heartbeat is registered,
-  `not_instrumented` when no sink is registered); `DNS_CNAME` stays honestly
+  (`measured` with events, `no_data` while the stage source heartbeat is
+  registered — tls-forwarder for `TLS_HANDSHAKE`, quic-proxy for `QUIC` —
+  `not_instrumented` when not registered); `DNS_CNAME` stays honestly
   `not_instrumented` (per-query CNAME/resolver not observable without packet
   capture); `TOR` is `measured` when the P3 Tor-Doktor hook emits `TOR`
   summary events (for example `TOR_PROBE`), otherwise reported missing with
@@ -932,6 +935,13 @@ metadata-only `TLS_HANDSHAKE` / `QUIC` events to `icapserver` for active
   `/run/eblocker-icap/device-events.sock`, mode `0600` `icapd:icapd`). Both Go
   services run as `icapd` and connect locally; there is no TCP port, no HTTP
   filter/route, no external ICAP client and no credential/token to leak.
+  The default `/run/eblocker-icap` directory is provisioned by systemd via
+  `RuntimeDirectory=eblocker-icap` + `RuntimeDirectoryMode=0700` on
+  `icapserver.service` (owned `icapd:icapd`); the sink never changes
+  permissions of existing/shared parent directories (only a leaf directory
+  it creates itself gets 0700, files are always 0600), and a startup failure
+  increments a visible startup-failure counter and logs a warning (sources
+  stay honestly `not_instrumented`).
   Message format is strict JSON (size cap 64 KiB, max 32 events/message,
   per-source rate cap, connection cap/timeout); the sink re-validates every
   field against its own allowlist (never trusting the sender to sanitize):
@@ -947,9 +957,12 @@ metadata-only `TLS_HANDSHAKE` / `QUIC` events to `icapserver` for active
   startup. The Go services poll it (freshness 15 s), stay completely inert
   without capture (TLS-forwarder also checks the exact device id), and send
   content-free `{v:1,source,type:"heartbeat"}` heartbeats only while capture
-  is active. Heartbeat freshness (10 s TTL) drives conditional availability:
-  `measured` with real events, `no_data` while registered with no events,
-  `not_instrumented` when no sink is registered (service down/old binary).
+  is active. Heartbeat freshness (10 s TTL) drives conditional availability
+  per service/stage: `measured` with real events, `no_data` while the stage
+  source is registered with no events (`TLS_HANDSHAKE` requires the
+  tls-forwarder heartbeat, `QUIC` requires quic-proxy; quic-proxy-only
+  heartbeat does not claim TCP TLS coverage), `not_instrumented` when that
+  source is not registered (service down/old binary).
   The receiver only ingests events for a device with an active analysis run;
   everything else is dropped silently without leaking.
 * **Metadata-only payload:** TLS-forwarder emits `TLS_HANDSHAKE` events for
@@ -961,10 +974,12 @@ metadata-only `TLS_HANDSHAKE` / `QUIC` events to `icapserver` for active
   values are rejected/removed). QUIC-proxy emits `QUIC` events for HTTP/3
   requests/Extended CONNECT policy outcomes (`source:"quic-proxy"`, SNI host
   only, port 443, `transport:"quic"`, request latency, decisions
-  `allowed|blocked|fallback|error|unsupported`) and `TLS_HANDSHAKE` events for
-  the inner QUIC TLS handshake outcome (`ok` after handshake completion,
+  `allowed|blocked|error|unsupported`) and `TLS_HANDSHAKE` events for the
+  inner QUIC TLS handshake outcome (`ok` after handshake completion,
   `failed` when the connection closes before completion, `blocked`/`failed`
-  for invalid SNI/legacy ECH/certificate rejection); client attribution uses
+  for invalid SNI/legacy ECH/certificate rejection; exactly one event per
+  handshake — ClientHello rejections are deduplicated from the connection
+  close path); client attribution uses
   the client IP only inside the local envelope, is resolved to the device id
   at ingest and is never stored, logged, audited or put into Redis. No URL
   paths/queries, headers, cookies, bodies, payloads, keys/certificates or
@@ -994,9 +1009,12 @@ metadata-only `TLS_HANDSHAKE` / `QUIC` events to `icapserver` for active
   avoided.
 * **Config/ops:** two new keys (`analysis.eventSink.socketPath`,
   `analysis.eventSink.statePath`; config reference **455 keys**), no new
-  Redis keys, no new ports. Runbook troubleshooting covers socket/state file
-  permissions, `systemctl status` of both Go services and heartbeat-driven
-  `not_instrumented`/`no_data` explanations.
+  Redis keys, no new ports; `/run/eblocker-icap` is provisioned by systemd
+  `RuntimeDirectory` on `icapserver.service` (packaging test asserted) and
+  existing/shared parent directories are never chmodded. Startup failures
+  are logged and counted (`startupFailures`). Runbook troubleshooting covers
+  socket/state file permissions, `systemctl status` of both Go services and
+  heartbeat-driven `not_instrumented`/`no_data` explanations.
 ### P3 Tor-Doktor backend (issue #92)
 
 The P3 (#92) backend adds a Tor read model, a proper control-protocol client

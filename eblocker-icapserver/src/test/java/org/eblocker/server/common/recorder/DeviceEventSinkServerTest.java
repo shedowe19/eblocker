@@ -250,8 +250,15 @@ class DeviceEventSinkServerTest {
         assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED, availabilityOf(before, DeviceEventStage.QUIC));
         assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED, availabilityOf(before, DeviceEventStage.DNS_CNAME));
 
-        send("{\"v\":1,\"source\":\"tls-forwarder\",\"type\":\"heartbeat\"}");
         send("{\"v\":1,\"source\":\"quic-proxy\",\"type\":\"heartbeat\"}");
+        waitUntil(() -> server.getHeartbeats() == 1);
+        DeviceEventQueryResult quicOnly = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED,
+                availabilityOf(quicOnly, DeviceEventStage.TLS_HANDSHAKE),
+                "quic-proxy-only heartbeat must not claim TCP TLS_HANDSHAKE coverage");
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(quicOnly, DeviceEventStage.QUIC));
+
+        send("{\"v\":1,\"source\":\"tls-forwarder\",\"type\":\"heartbeat\"}");
         waitUntil(() -> server.getHeartbeats() == 2);
         DeviceEventQueryResult registered = recorder.queryEvents(run, 0, null, null, 100);
         assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(registered, DeviceEventStage.TLS_HANDSHAKE));
@@ -380,6 +387,61 @@ class DeviceEventSinkServerTest {
         assertTrue(Files.exists(statePath));
         recorder.onRunRemoved(first.getId());
         assertFalse(Files.exists(statePath));
+    }
+
+    @Test
+    void existingSharedParentDirectoryIsNeverChmoddedButDedicatedCreatedDirectoryIs0700() throws Exception {
+        Path shared = tempDir.resolve("shared");
+        Files.createDirectory(shared);
+        Files.setPosixFilePermissions(shared, PosixFilePermissions.fromString("rwxr-xr-x"));
+        Path sharedSock = shared.resolve("events.sock");
+        Path sharedState = shared.resolve("active.json");
+        DeviceEventSinkServer sharedServer = new DeviceEventSinkServer(recorder, deviceService, registry, mapper, clock,
+                sharedSock.toString(), sharedState.toString(), 16);
+        try {
+            assertTrue(sharedServer.start());
+            assertEquals("rwxr-xr-x", PosixFilePermissions.toString(Files.getPosixFilePermissions(shared)),
+                    "existing shared parent directory must never be chmodded");
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(sharedSock)));
+            DiagnosticRun run = activeRun("run-sink-0000000000000000000007", "device-1");
+            recorder.onRunStarted(run);
+            assertTrue(Files.exists(sharedState));
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(sharedState)));
+            recorder.onRunFinished(run);
+        } finally {
+            sharedServer.stop();
+        }
+        assertTrue(Files.isDirectory(shared), "shared directory must survive shutdown");
+        assertFalse(Files.exists(sharedSock));
+
+        Path dedicated = tempDir.resolve("dedicated");
+        Path dedicatedSock = dedicated.resolve("events.sock");
+        Path dedicatedState = dedicated.resolve("active.json");
+        DeviceEventSinkServer dedicatedServer = new DeviceEventSinkServer(recorder, deviceService, registry, mapper,
+                clock, dedicatedSock.toString(), dedicatedState.toString(), 16);
+        try {
+            assertFalse(Files.exists(dedicated));
+            assertTrue(dedicatedServer.start());
+            assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(dedicated)),
+                    "a leaf directory created by the sink must be 0700");
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(dedicatedSock)));
+        } finally {
+            dedicatedServer.stop();
+        }
+    }
+
+    @Test
+    void startupFailureIsCountedAndLeavesParentUntouched() throws Exception {
+        Path blocker = tempDir.resolve("not-a-directory");
+        Files.writeString(blocker, "file");
+        Files.setPosixFilePermissions(blocker, PosixFilePermissions.fromString("rw-r--r--"));
+        DeviceEventSinkServer failing = new DeviceEventSinkServer(recorder, deviceService, registry, mapper, clock,
+                blocker.resolve("events.sock").toString(), blocker.resolve("active.json").toString(), 16);
+        assertFalse(failing.start());
+        assertFalse(failing.isRunning());
+        assertEquals(1, failing.getStartupFailures(), "startup failure must be visible via counter/health");
+        assertEquals("rw-r--r--", PosixFilePermissions.toString(Files.getPosixFilePermissions(blocker)));
+        assertFalse(Files.exists(blocker.resolve("events.sock")));
     }
 
     private static DeviceEventAvailability availabilityOf(DeviceEventQueryResult result, DeviceEventStage stage) {

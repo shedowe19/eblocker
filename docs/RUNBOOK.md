@@ -862,8 +862,10 @@ statistics and filter caches and are never touched by unrelated cleanup.
   `availability` (`DNS_CNAME` is always `not_instrumented` — per-query
   CNAME/resolver attribution is not observable in icapserver without packet
   capture; `TLS_HANDSHAKE`/`QUIC` are `measured` with P4.2 sink events,
-  `no_data` while the local sink heartbeat is registered and
-  `not_instrumented` when no sink is registered; `EXCEPTION` is instrumented
+  `no_data` while their stage source heartbeat is fresh (`TLS_HANDSHAKE`
+  requires tls-forwarder, `QUIC` requires quic-proxy; quic-proxy inner TLS
+  events still count as measured when present) and `not_instrumented` when
+  that source is not registered; `EXCEPTION` is instrumented
   by the P4 run API; `TOR` is `no_data` until a P3 TOR_PROBE summary is
   recorded, then `measured`) and `dropped` counts.
 * **Recorder caps/ops (F2/#97):** only active `DEVICE_ANALYSIS` runs capture
@@ -1055,14 +1057,18 @@ removed.
   `PLAYBACK_MARKER`/`EXCEPTION` events. P4.2 local Unix-socket sinks in
   `eblocker-tls-forwarder` (`TLS_HANDSHAKE`: ok/failed/timeout/blocked,
   device attributed via the scrubbed local `X-eBlocker-Device-Id` header)
-  and `eblocker-quic-proxy` (`QUIC`: allowed/blocked/fallback/error/
-  unsupported and inner `TLS_HANDSHAKE`: ok/failed/blocked; client IP is
-  resolved to the device at ingest and never stored) deliver metadata-only
-  events (`source` `tls-forwarder`/`quic-proxy`). Availability: `measured`
-  with events, `no_data` while the corresponding source heartbeat is fresh
-  (registered), `not_instrumented` when no sink is registered (service down/
-  not started; check `systemctl status eblocker-tls-forwarder
-  eblocker-quic-proxy`, socket `/run/eblocker-icap/device-events.sock` mode
+  and `eblocker-quic-proxy` (`QUIC`: allowed/blocked/error/unsupported and
+  inner `TLS_HANDSHAKE`: ok/failed/blocked, exactly one event per handshake;
+  client IP is resolved to the device at ingest and never stored) deliver
+  metadata-only events (`source` `tls-forwarder`/`quic-proxy`).
+  Availability: `measured` with events, `no_data` while the corresponding
+  stage source heartbeat is fresh (tls-forwarder for `TLS_HANDSHAKE`,
+  quic-proxy for `QUIC`; quic-proxy inner TLS events report measured when
+  present), `not_instrumented` when the stage source is not registered
+  (service down/not started; check `systemctl status eblocker-tls-forwarder
+  eblocker-quic-proxy`, `/run/eblocker-icap` provisioned by systemd
+  `RuntimeDirectory=eblocker-icap` mode 0700 `icapd:icapd` on
+  `icapserver.service`, socket `/run/eblocker-icap/device-events.sock` mode
   0600 `icapd:icapd`, and the active-run file
   `/run/eblocker-icap/device-analysis-active.json` which only exists while a
   `DEVICE_ANALYSIS` run is active and contains device ids only, refreshed
@@ -1134,7 +1140,9 @@ removed.
   icapd:icapd; state file only while capture is active, device ids only,
   removed on run end/cancel/expire/remove/clear/Developer Mode deactivation/
   shutdown) and `journalctl -u icapserver` for the rate-limited sink
-  availability warning; never log payloads or enable packet capture.
+  availability warning / startup failure counter (`DeviceEventSinkServer`
+  never chmods existing/shared parent dirs, only a leaf directory it creates
+  itself); never log payloads or enable packet capture.
   After an icapserver restart active runs become `INTERRUPTED`, persisted
   exception metadata is marked `ENDED` with `endReason:"restart"` and the
   in-memory override is gone (verify with `GET …/runs/{id}/exceptions`).

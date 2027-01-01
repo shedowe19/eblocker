@@ -5,6 +5,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.eblocker.server.common.TestRedisServer;
 import org.eblocker.server.common.analysis.AnalysisWindow;
 import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.recorder.DeviceEventInstrumentationRegistry;
 import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.recorder.DeviceEventStage;
 import org.eblocker.server.http.service.DeveloperModeService;
@@ -471,6 +472,36 @@ class DiagnosticRunEventsServiceTest {
             }
             return super.recordPlaybackMarkerForActiveRun(run, marker);
         }
+    }
+
+    @Test
+    void nullRecorderFallbackAvailabilityUsesRegisteredSinkHeartbeats() {
+        DiagnosticRunService recorderless = new DiagnosticRunService(registry, store, analysisWindow, deviceService,
+                modeService, new DiagnosticRunAuditLog(), auditStore, clock, TTL, 2, 30L, 20, 120L, scheduler);
+        DeviceEventInstrumentationRegistry sinkRegistry = new DeviceEventInstrumentationRegistry(clock);
+        sinkRegistry.recordHeartbeat(DeviceEventInstrumentationRegistry.SOURCE_QUIC_PROXY, clock.millis());
+        recorderless.setInstrumentationRegistry(sinkRegistry);
+        DiagnosticRun run = recorderless.startRun(
+                new DiagnosticRunRequest("DEVICE_ANALYSIS", "device-1", null, null),
+                DiagnosticActor.adminconsole());
+        DiagnosticEventsResponse response = recorderless.listEvents(run.getId(),
+                new DiagnosticEventQuery(0L, null, null, 100));
+        assertEquals("not_instrumented", response.getAvailability().stream()
+                .filter(a -> a.getStage() == DeviceEventStage.TLS_HANDSHAKE)
+                .findFirst().orElseThrow().getAvailability().getValue());
+        assertEquals("no_data", response.getAvailability().stream()
+                .filter(a -> a.getStage() == DeviceEventStage.QUIC)
+                .findFirst().orElseThrow().getAvailability().getValue());
+
+        sinkRegistry.recordHeartbeat(DeviceEventInstrumentationRegistry.SOURCE_TLS_FORWARDER, clock.millis());
+        DiagnosticEventsResponse both = recorderless.listEvents(run.getId(),
+                new DiagnosticEventQuery(0L, null, null, 100));
+        assertEquals("no_data", both.getAvailability().stream()
+                .filter(a -> a.getStage() == DeviceEventStage.TLS_HANDSHAKE)
+                .findFirst().orElseThrow().getAvailability().getValue());
+        assertEquals("not_instrumented", both.getAvailability().stream()
+                .filter(a -> a.getStage() == DeviceEventStage.DNS_CNAME)
+                .findFirst().orElseThrow().getAvailability().getValue());
     }
 
     private String stageOf(String json) {

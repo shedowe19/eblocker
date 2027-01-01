@@ -91,7 +91,7 @@ public class DeviceEventRecorder {
             DeviceEventStage.QUIC));
 
     private static final Set<String> TLS_DECISIONS = Set.of("ok", "failed", "timeout", "blocked");
-    private static final Set<String> QUIC_DECISIONS = Set.of("allowed", "blocked", "fallback", "error", "unsupported");
+    private static final Set<String> QUIC_DECISIONS = Set.of("allowed", "blocked", "error", "unsupported");
 
     private static final Logger log = LoggerFactory.getLogger(DeviceEventRecorder.class);
 

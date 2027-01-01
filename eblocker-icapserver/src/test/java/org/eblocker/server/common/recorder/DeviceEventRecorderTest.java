@@ -628,6 +628,22 @@ class DeviceEventRecorderTest {
     }
 
     @Test
+    void quicProxyHeartbeatAloneMarksOnlyQuicInstrumentedNotTlsHandshake() {
+        DeviceEventInstrumentationRegistry registry = new DeviceEventInstrumentationRegistry(clock);
+        recorder.setInstrumentationRegistry(registry);
+        DiagnosticRun run = run("run-000000000000000000000026", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        registry.recordHeartbeat(DeviceEventInstrumentationRegistry.SOURCE_QUIC_PROXY, clock.millis());
+        DeviceEventQueryResult quicOnly = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED, availabilityOf(quicOnly, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(quicOnly, DeviceEventStage.QUIC));
+        registry.recordHeartbeat(DeviceEventInstrumentationRegistry.SOURCE_TLS_FORWARDER, clock.millis());
+        DeviceEventQueryResult both = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(both, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(both, DeviceEventStage.QUIC));
+    }
+
+    @Test
     void externalDroppedEventsAreAccountedInProgressAndSystemMarker() {
         DiagnosticRun run = run("run-000000000000000000000023", "device-1", DiagnosticRunState.RUNNING, clock.instant());
         recorder.onRunStarted(run);

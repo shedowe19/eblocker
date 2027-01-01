@@ -39,7 +39,7 @@ public final class DeviceEventSinkValidator {
     private static final Set<String> EVENT_FIELDS = Set.of(
             "ts", "stage", "domain", "port", "transport", "latencyMs", "decision");
     private static final Set<String> TLS_DECISIONS = Set.of("ok", "failed", "timeout", "blocked");
-    private static final Set<String> QUIC_DECISIONS = Set.of("allowed", "blocked", "fallback", "error", "unsupported");
+    private static final Set<String> QUIC_DECISIONS = Set.of("allowed", "blocked", "error", "unsupported");
 
     private final ObjectMapper objectMapper;
 

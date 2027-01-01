@@ -64,14 +64,21 @@ public class DeviceEventInstrumentationRegistry {
 
     /**
      * Returns the conditional stages whose local instrumentation is currently
-     * registered (fresh heartbeat). Always-instrumented and never-instrumented
-     * stages are not part of this set.
+     * registered (fresh heartbeat). Registration is tracked per service/stage:
+     * {@code TLS_HANDSHAKE} requires the tls-forwarder heartbeat and
+     * {@code QUIC} requires the quic-proxy heartbeat (quic-proxy inner TLS
+     * events still count as measured when events are present, but a
+     * quic-proxy-only heartbeat does not claim TCP TLS coverage). A fresh
+     * quic-proxy heartbeat also implies the quic-proxy can emit
+     * {@code TLS_HANDSHAKE} for QUIC connections only; the stage-level
+     * registration flag deliberately stays tied to tls-forwarder so a
+     * TCP-only device with tls-forwarder down reports
+     * {@code not_instrumented} rather than {@code no_data}.
      */
     public Set<DeviceEventStage> instrumentedStages(Instant now) {
         long nowMillis = now != null ? now.toEpochMilli() : clock.millis();
         EnumSet<DeviceEventStage> stages = EnumSet.noneOf(DeviceEventStage.class);
-        if (isSourceRegistered(SOURCE_TLS_FORWARDER, nowMillis)
-                || isSourceRegistered(SOURCE_QUIC_PROXY, nowMillis)) {
+        if (isSourceRegistered(SOURCE_TLS_FORWARDER, nowMillis)) {
             stages.add(DeviceEventStage.TLS_HANDSHAKE);
         }
         if (isSourceRegistered(SOURCE_QUIC_PROXY, nowMillis)) {

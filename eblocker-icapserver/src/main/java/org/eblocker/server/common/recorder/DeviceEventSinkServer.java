@@ -94,6 +94,7 @@ public class DeviceEventSinkServer {
     private final AtomicLong ignoredMessages = new AtomicLong();
     private final AtomicLong rateLimited = new AtomicLong();
     private final AtomicLong heartbeats = new AtomicLong();
+    private final AtomicLong startupFailures = new AtomicLong();
     private final Runnable captureStateListener = this::refreshStateFile;
 
     private volatile boolean running;
@@ -153,11 +154,8 @@ public class DeviceEventSinkServer {
                 return true;
             }
             try {
-                Path dir = socketPath.toAbsolutePath().getParent();
-                if (dir != null) {
-                    Files.createDirectories(dir);
-                    setPermissionsQuietly(dir, "rwx------");
-                }
+                ensureDirectory(socketPath.toAbsolutePath().getParent());
+                ensureDirectory(statePath.toAbsolutePath().getParent());
                 Files.deleteIfExists(socketPath);
                 Files.deleteIfExists(statePath);
                 serverChannel = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
@@ -167,8 +165,9 @@ public class DeviceEventSinkServer {
                 selector = Selector.open();
                 serverChannel.register(selector, SelectionKey.OP_ACCEPT);
             } catch (IOException | RuntimeException e) {
-                log.warn("Device event sink unavailable ({}); device analysis capture stays internal and TLS/QUIC sources report not_instrumented",
-                        e.getClass().getSimpleName());
+                startupFailures.incrementAndGet();
+                log.warn("Device event sink unavailable ({}); device analysis capture stays internal and TLS/QUIC sources report not_instrumented (startup failures: {})",
+                        e.getClass().getSimpleName(), startupFailures.get());
                 closeChannelsQuietly();
                 deleteFilesQuietly();
                 return false;
@@ -276,6 +275,10 @@ public class DeviceEventSinkServer {
 
     public long getHeartbeats() {
         return heartbeats.get();
+    }
+
+    public long getStartupFailures() {
+        return startupFailures.get();
     }
 
     private void runIoLoop() {
@@ -500,10 +503,7 @@ public class DeviceEventSinkServer {
                 document.put("devices", sorted);
                 byte[] bytes = objectMapper.writeValueAsBytes(document);
                 Path dir = statePath.toAbsolutePath().getParent();
-                if (dir != null) {
-                    Files.createDirectories(dir);
-                    setPermissionsQuietly(dir, "rwx------");
-                }
+                ensureDirectory(dir);
                 Path temp = Files.createTempFile(dir != null ? dir : Paths.get("."), ".device-analysis-", ".tmp");
                 try {
                     setPermissionsQuietly(temp, "rw-------");
@@ -557,6 +557,31 @@ public class DeviceEventSinkServer {
         } catch (IOException | RuntimeException ignored) {
             // best effort
         }
+    }
+
+    /**
+     * Ensures a parent directory exists without ever changing permissions of
+     * an existing/shared directory (e.g. /run, cwd or /opt/eblocker-icap).
+     * Production uses systemd {@code RuntimeDirectory=eblocker-icap}
+     * (0700 icapd) for the default path; only a leaf directory actually
+     * created by the sink gets 0700 applied, and the socket/state files are
+     * always created 0600.
+     */
+    private void ensureDirectory(Path dir) throws IOException {
+        if (dir == null) {
+            return;
+        }
+        if (Files.exists(dir)) {
+            if (!Files.isDirectory(dir)) {
+                throw new IOException("device event sink parent is not a directory");
+            }
+            return;
+        }
+        if (dir.getNameCount() == 0) {
+            throw new IOException("refusing filesystem root as device event sink parent");
+        }
+        Files.createDirectories(dir);
+        setPermissionsQuietly(dir, "rwx------");
     }
 
     private void setPermissionsQuietly(Path path, String permissions) {

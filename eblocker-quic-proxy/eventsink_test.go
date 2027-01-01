@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/quic-go/quic-go"
 )
 
 type qReceivedEnvelope struct {
@@ -121,6 +123,23 @@ func collectQEvents(t *testing.T, f *qFakeEventSink, timeout time.Duration, done
 	}
 }
 
+func drainQEventsFor(t *testing.T, f *qFakeEventSink, duration time.Duration) []qReceivedEnvelope {
+	t.Helper()
+	var events []qReceivedEnvelope
+	deadline := time.After(duration)
+	for {
+		select {
+		case got := <-f.ch:
+			if got.env.Type == "heartbeat" {
+				continue
+			}
+			events = append(events, got)
+		case <-deadline:
+			return events
+		}
+	}
+}
+
 func allEventPayloads(envelopes []qReceivedEnvelope) []sinkEventPayload {
 	var events []sinkEventPayload
 	for _, env := range envelopes {
@@ -178,7 +197,21 @@ func TestQuicProxyEventSinkE2EAllowsAndEmitsQuicAndTlsMetadataOnly(t *testing.T)
 		}
 		return seenQuic && seenTLS
 	})
+	envelopes = append(envelopes, drainQEventsFor(t, sinkSrv, 250*time.Millisecond)...)
 	events := allEventPayloads(envelopes)
+	quicAllowedCount, tlsOkCount := 0, 0
+	for _, ev := range events {
+		if ev.Stage == "QUIC" && ev.Decision == "allowed" {
+			quicAllowedCount++
+		}
+		if ev.Stage == "TLS_HANDSHAKE" && ev.Decision == "ok" {
+			tlsOkCount++
+		}
+	}
+	if quicAllowedCount != 1 || tlsOkCount != 1 {
+		t.Fatalf("expected exactly one QUIC allowed and one TLS ok event, got quic=%d tls=%d (%+v)",
+			quicAllowedCount, tlsOkCount, events)
+	}
 	var quicEv, tlsEv *sinkEventPayload
 	for i := range events {
 		ev := events[i]
@@ -410,6 +443,92 @@ func TestQuicProxyEventSinkOverflowCountsDropsWithoutBlocking(t *testing.T) {
 	case <-done:
 	case <-time.After(3 * time.Second):
 		t.Fatal("Close blocked")
+	}
+}
+
+func TestQuicProxyEventSinkRejectedHandshakeEmitsExactlyOneTLSHandshake(t *testing.T) {
+	ca := newTestCA(t, time.Now().Add(90*24*time.Hour), "E2E Sink Reject CA")
+	sinkSrv := startQFakeEventSink(t)
+	statePath := filepath.Join(t.TempDir(), "active.json")
+	writeQGateFile(t, statePath, []string{"device-1"}, time.Now())
+	sink := newDeviceEventSink("quic-proxy", sinkSrv.path, statePath)
+	t.Cleanup(sink.Close)
+	icap := newFakeICAP(t, func(c capturedICAP) []byte { return icap204Response() })
+	_, proxyAddr := startProxy(t, ca, icap.addr, "127.0.0.1:1", func(cfg *Config) {
+		cfg.deviceEvents = sink
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	tlsCfg := &tls.Config{
+		InsecureSkipVerify: true,
+		NextProtos:         []string{"h3"},
+		ServerName:         "127.0.0.1",
+	}
+	if conn, err := quic.DialAddr(ctx, proxyAddr, tlsCfg, &quic.Config{HandshakeIdleTimeout: 500 * time.Millisecond}); err == nil {
+		_ = conn.CloseWithError(0, "")
+		t.Fatal("QUIC handshake with IP-literal SNI unexpectedly succeeded")
+	}
+	envelopes := drainQEventsFor(t, sinkSrv, 700*time.Millisecond)
+	events := allEventPayloads(envelopes)
+	tlsBlocked := 0
+	for _, ev := range events {
+		if ev.Stage == "TLS_HANDSHAKE" && ev.Decision == "blocked" {
+			tlsBlocked++
+		}
+		if ev.Stage == "TLS_HANDSHAKE" && ev.Decision == "failed" {
+			t.Fatalf("duplicate/extra failed TLS_HANDSHAKE for rejected handshake: %+v", events)
+		}
+		if ev.Stage == "QUIC" {
+			t.Fatalf("rejected handshake must not emit QUIC request event: %+v", events)
+		}
+	}
+	if tlsBlocked != 1 {
+		t.Fatalf("expected exactly one blocked TLS_HANDSHAKE event, got %d (%+v)", tlsBlocked, events)
+	}
+	if icap.hits() != 0 {
+		t.Fatalf("rejected handshake reached ICAP: %d", icap.hits())
+	}
+}
+
+func TestQuicProxyEventSinkFailedHandshakeEmitsExactlyOneTLSHandshake(t *testing.T) {
+	ca := newTestCA(t, time.Now().Add(90*24*time.Hour), "E2E Sink Fail CA")
+	otherCA := newTestCA(t, time.Now().Add(90*24*time.Hour), "E2E Sink Other CA")
+	sinkSrv := startQFakeEventSink(t)
+	statePath := filepath.Join(t.TempDir(), "active.json")
+	writeQGateFile(t, statePath, []string{"device-1"}, time.Now())
+	sink := newDeviceEventSink("quic-proxy", sinkSrv.path, statePath)
+	t.Cleanup(sink.Close)
+	icap := newFakeICAP(t, func(c capturedICAP) []byte { return icap204Response() })
+	_, proxyAddr := startProxy(t, ca, icap.addr, "127.0.0.1:1", func(cfg *Config) {
+		cfg.deviceEvents = sink
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	// Valid SNI succeeds in getConfigForClient, but the client rejects the
+	// dynamically issued cert (wrong trusted CA) and aborts before Finished.
+	tlsCfg := &tls.Config{
+		RootCAs:    otherCA.pool(t),
+		ServerName: "www.example.test",
+		NextProtos: []string{"h3"},
+		MinVersion: tls.VersionTLS13,
+	}
+	if conn, err := quic.DialAddr(ctx, proxyAddr, tlsCfg, &quic.Config{HandshakeIdleTimeout: 500 * time.Millisecond}); err == nil {
+		_ = conn.CloseWithError(0, "")
+		t.Fatal("QUIC handshake with untrusted cert unexpectedly succeeded")
+	}
+	envelopes := drainQEventsFor(t, sinkSrv, 900*time.Millisecond)
+	events := allEventPayloads(envelopes)
+	tlsFailed := 0
+	for _, ev := range events {
+		if ev.Stage == "TLS_HANDSHAKE" && ev.Decision == "failed" {
+			tlsFailed++
+		}
+	}
+	if tlsFailed != 1 {
+		t.Fatalf("expected exactly one failed TLS_HANDSHAKE event, got %d (%+v)", tlsFailed, events)
+	}
+	if icap.hits() != 0 {
+		t.Fatalf("failed handshake reached ICAP: %d", icap.hits())
 	}
 }
 
