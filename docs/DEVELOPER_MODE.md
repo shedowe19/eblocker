@@ -1172,9 +1172,12 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   `abortSupported:true`, `paramFields:["mode","confirm"]`). `mode:"path"`
   (default) probes eBlocker-owned endpoints `ipv4.eblocker.org`/
   `ipv6.eblocker.org` only: `tor_dns` via Tor DNSPort (`scope:"tor_path"`),
-  `tor_transport` TCP-over-Tor via Tor TransPort CONNECT
-  (`127.0.0.1:12346`, `scope:"tor_path"`, `over_tor` only on 2xx CONNECT,
-  `blocked` on refused/501/502/timeout, no payload) and `direct_host` TCP
+  `tor_transport` TCP-over-Tor via Tor's loopback HTTPTunnelPort CONNECT
+  (`127.0.0.1:12347` from `torrc.template`, `scope:"tor_path"`, `over_tor`
+  only on 2xx CONNECT, `blocked` on refused/501/502/timeout, resets/EOF
+  `failed`, no payload; Tor's TransPort 12346 only accepts NAT original-destination
+  traffic and resets direct HTTP CONNECT, so the loopback HTTPTunnelPort is
+  used) and `direct_host` TCP
   connect from the host (`scope:"host"`); rows carry outcome
   `over_tor|direct|blocked|unsupported|failed`, target, timestamp, latency
   and method; IPv6 unavailable is `unsupported`; TLS/QUIC bypass note
@@ -1322,13 +1325,23 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   `TorDeviceProbeService` invokes the packaged root helper
   `/opt/eblocker-icap/scripts/eblocker-tor-probe` through the existing
   ScriptRunner/`ScriptRunnerUnix` sudo wrapper: lazy idempotent `setup`
-  creates netns `eb-tor-probe` + veth pair (`ebtorp0`/`ebtorp1`, host side
-  has no IP, no packet capture) and self-tests netns/link presence; `probe-v4`
-  / `probe-v6` inject packets with the device source IP (temporary host /32
-  or /128 route + permanent neighbor to the veth peer, cleaned up on exit;
-  no LAN ARP/ND), strict argument validation, bounded timeout, one-line JSON
-  result (`connected|refused|timeout|no_route|answer|refused_dns|servfail|
-  timeout_dns` + latency/addresses); `teardown` removes netns/veth.
+  starts a small long-lived holder process with `unshare -n` (falling back
+  to `unshare -Urn`) plus a veth pair (`ebtorp0`/`ebtorp1`, host side has no
+  IP, no packet capture) and configures/runs probes through `nsenter -t
+  <pid> [-U] -n`; this avoids `/run/netns` mount propagation/CAP_SYS_ADMIN
+  and works under the `icapserver.service` sandbox. Self-test verifies
+  holder/netns/link presence and UP; `probe-v4`/`probe-v6` inject packets
+  with the device source IP (temporary host /32 or /128 route + permanent
+  neighbor to the veth peer, cleaned up on exit; no LAN ARP/ND), strict
+  argument validation, bounded timeout, one-line JSON result
+  (`connected|refused|timeout|no_route|send_failed|answer|refused_dns|
+  servfail|timeout_dns|unexpected_answer|unexpected_response` +
+  latency/addresses); `teardown` kills the holder process, removes veth/
+  routes/neighbors/state/pid file. Startup (`@SubSystemInit`) and teardown
+  reconcile stale holder/veth/route/neighbor artifacts after SIGKILL/crash.
+  Endpoint literals are resolved and the icapd allowlist is written before
+  `SETCONF DisableNetwork=1`/helper use. Dependencies: `iproute2`, `python3`
+  and util-linux (`unshare`, `nsenter`, `setsid`).
   `TorDeviceLeakProbeService` builds the four device rows; helper setup is
   triggered lazily inside the developer-gated `TOR_PROBE` (status before
   first successful setup reports the capability false with the honest
@@ -1364,6 +1377,14 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   `strictAbort.deviceBoundLeakProbe`, `ipv6Unsupported` and rows with
   `scope:"device"`. No new config keys (reference stays 457); helper path is
   the fixed packaged script. UI labels for these new tokens remain slice C.
+* **Control client reliability:** `TorControlClient` consumes the trailing
+  same-code final status line (`250 OK`/`650 OK`) after every `+` data block
+  in commands and events, validates multiline continuation codes/terminators
+  and rejects malformed/truncated replies as `protocol_error`/`eof`; raw
+  byte-level Tor control server tests cover `GETINFO circuit-status` data
+  block + trailing `250 OK` with sequential commands, multiline/data/error
+  forms and malformed/truncated cases (prevents persistent-connection
+  desync seen on Tor 0.4.9.18).
 * **Known strict-mode identity/reload residuals:** MAC randomization or a
   MAC change plus a new IP makes the client indistinguishable from a new
   device (new device ID without `torStrictMode`), so it is not protected by

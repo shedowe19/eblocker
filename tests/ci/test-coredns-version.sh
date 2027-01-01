@@ -17,8 +17,8 @@ DROPIN_SOURCE="$REPO_ROOT/subprojects/eblocker-coredns/debian/unbound.service.d/
 RPI_SCRIPT="$REPO_ROOT/tools/rpi/build-rpi-image.sh"
 RELEASE_TEST="$REPO_ROOT/tests/ci/test-release-assets.sh"
 
-EXPECTED_VERSION="0.9-13"
-EXPECTED_PREVIOUS="0.9-12"
+EXPECTED_VERSION="0.9-14"
+EXPECTED_PREVIOUS="0.9-13"
 
 PASS_COUNT=0
 

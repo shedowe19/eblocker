@@ -76,7 +76,8 @@ class TorTcpEgressProbeServiceTest {
     void classifies2xxAsOverTorAndSendsOnlyConnectForEblockerEndpoint() throws Exception {
         try (FakeTransPort transport = new FakeTransPort(socket -> {
             OutputStream out = socket.getOutputStream();
-            out.write("HTTP/1.1 200 Connection established\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+            out.write("HTTP/1.0 200 OK\r\nTor-Capabilities: \r\nVia: tor/1.0 tor-network (tor 0.4.9.18)\r\n\r\n"
+                    .getBytes(StandardCharsets.US_ASCII));
             out.flush();
         })) {
             TorTcpEgressProbeService service = new TorTcpEgressProbeService("127.0.0.1", transport.port());
@@ -89,6 +90,28 @@ class TorTcpEgressProbeServiceTest {
             assertNotNull(request);
             assertTrue(request.startsWith("CONNECT ipv4.eblocker.org:443 HTTP/1.1\n"), request);
             assertFalse(request.contains("GET "), request);
+        }
+    }
+
+    @Test
+    void classifiesResetAndEofFromTunnelAsFailedHonestly() throws Exception {
+        try (FakeTransPort transport = new FakeTransPort(socket -> {
+            socket.setSoLinger(true, 0);
+            socket.close();
+        })) {
+            TorTcpEgressProbeService service = new TorTcpEgressProbeService("127.0.0.1", transport.port());
+            TorPathProbeService.TcpProbeResult reset = service.probe("ipv4.eblocker.org", 443, 500);
+            assertFalse(reset.connected);
+            assertEquals("failed", reset.outcome);
+            assertTrue("connection_error".equals(reset.reason) || "invalid_response".equals(reset.reason),
+                    reset.reason);
+        }
+        try (FakeTransPort transport = new FakeTransPort(socket -> socket.close())) {
+            TorTcpEgressProbeService service = new TorTcpEgressProbeService("127.0.0.1", transport.port());
+            TorPathProbeService.TcpProbeResult eof = service.probe("ipv4.eblocker.org", 443, 500);
+            assertFalse(eof.connected);
+            assertEquals("failed", eof.outcome);
+            assertEquals("invalid_response", eof.reason);
         }
     }
 

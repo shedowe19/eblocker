@@ -29,8 +29,8 @@ systemctl status icapserver eblocker-tls-forwarder eblocker-quic-proxy certvalid
 | `eblocker-network-config-import.service` | this repo | Network config import from USB backup before network starts. |
 | `eblocker-usb-detect@.service`, `eblocker-usb-mount.service` | this repo + udev | USB vfat/exfat automount for backups/reset triggers. |
 | `squid` | distribution/eBlocker Squid package | Proxy 3128/3130; config `/etc/squid/squid.conf` generated and copied by `squid_reconfigure` (uses `systemctl is-active/reload` + pidfile/service fallback since 4.6.10, no `pidof`/procfs); `NoNewPrivileges=true`/sandbox via source unit and baseconfig drop-in, version-hiding enabled; `wait-for-certvalidator` waits up to 240 s and `TimeoutStartSec=300s` covers slow certvalidator cold starts (package `7.8-1+eblocker4`). |
-| `eblocker-coredns` | eblocker-coredns package `0.9-13` | DNS on 5300 including `localzones` for local DNS zones and `cachestats` for DNS cache hit/miss/restart statistics (see `docs/ARCHITECTURE.md`); hardened unit (`NoNewPrivileges=true`, `ProtectSystem=strict`). |
-| `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-13) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf` (`hide-identity`/`hide-version` yes), hardened drop-in from `eblocker-coredns`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
+| `eblocker-coredns` | eblocker-coredns package `0.9-14` | DNS on 5300 including `localzones`, `strictrefuse` (strict Tor outage REFUSED view) and `cachestats`/windowed `dns_cache_bins` for DNS cache hit/miss/restart statistics (see `docs/ARCHITECTURE.md`; 0.9-14 is required for strict Tor and cache bins); hardened unit (`NoNewPrivileges=true`, `ProtectSystem=strict`). |
+| `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-14) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf` (`hide-identity`/`hide-version` yes), hardened drop-in from `eblocker-coredns`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
 | `redis-server` | Debian package | Redis on 127.0.0.1:6379; data in `/var/lib/redis`. |
 | `tor@eblocker` | Debian Tor + eblocker-baseconfig postinst | Uses `/etc/tor/torrc-eblocker`; control 9051, DNS 9053, TransPort 12346. |
 | `openvpn@eblocker` | Debian OpenVPN + eBlocker Mobile | Config `/etc/openvpn/eblocker.conf` (symlink to packaged config), UDP 1194, `tun33`. |
@@ -57,7 +57,7 @@ proxy UDP 3140, Squid
 3128/3130/3132 (`macssl`), cert-validator 7443, CoreDNS 5300, Redis 6379, domain blocking
 service 7777, plus optional
 internal listeners 3001/3002 (SSL tests), 3003/3004 (parental-control
-redirect), 9051/9053/12346 (Tor), 1194/udp (OpenVPN), 9000 (LED), and
+redirect), 9051/9053/12346 plus loopback 127.0.0.1:12347 (Tor HTTPTunnelPort for TOR_PROBE `tor_transport`), 1194/udp (OpenVPN), 9000 (LED), and
 51820/udp only while the developer WireGuard Lite/Full (Phase 2b) experiment is active.
 See [ARCHITECTURE.md](ARCHITECTURE.md) for evidence and source paths.
 
@@ -1252,9 +1252,11 @@ separately.
   and address remain visible.
 * **Probes and honest limits:** `mode:"path"` probes only eBlocker-owned
   `ipv4.eblocker.org`/`ipv6.eblocker.org`: Tor DNSPort
-  (`127.0.0.1:tor.dns.port`, `scope:"tor_path"`), Tor TransPort CONNECT
-  (`127.0.0.1:tor.port`, `method:"tor_transport"`, `scope:"tor_path"`; 2xx
-  `over_tor`, refused/501/502/timeout `blocked`, no payload) and host TCP
+  (`127.0.0.1:tor.dns.port`, `scope:"tor_path"`), Tor loopback
+  HTTPTunnelPort CONNECT (`127.0.0.1:12347`, `method:"tor_transport"`,
+  `scope:"tor_path"`; 2xx `over_tor`, refused/501/502/timeout `blocked`,
+  resets/EOF `failed`, no payload; Tor's TransPort 12346 does not implement
+  HTTP CONNECT and resets direct attempts) and host TCP
   connect port 443 (`scope:"host"`). Rows use
   `over_tor|direct|blocked|unsupported|failed` with timestamps/latency; IPv6
   unavailable is `unsupported`; per-probe timeout
@@ -1267,11 +1269,17 @@ separately.
   capture; teardown on shutdown/abort plus startup stale cleanup; check
   `ip netns list`). Before the first successful setup the capability is
   false with the honest note; a failed setup is retried on the next probe.
-  Helper dependencies: Debian 12 `iproute2` and `python3`. Helper invocation
-  is restricted by real UID (`root`/`icapd`), source IP from
+  Helper dependencies: Debian 12 `iproute2`, `python3` and util-linux
+  (`unshare`/`nsenter`/`setsid`). `setup` uses a long-lived `unshare -n`
+  holder (fallback `unshare -Urn`) and runs probes via
+  `nsenter -t <pid> [-U] -n`, so it works under `icapserver.service`
+  without `/run/netns` mount propagation or `CAP_SYS_ADMIN`; the pid file is
+  `/run/eblocker-tor-probe.netns`. Helper invocation is restricted by real
+  UID (`root`/`icapd`), source IP from
   `/opt/eblocker-icap/network/tor-strict.state`, destination allowlist
-  `/opt/eblocker-icap/network/tor-probe-targets.json` (eBlocker DNS IP for
-  UDP/53, resolved endpoint literal for TCP/443), and a serialization lock.
+  `/opt/eblocker-icap/network/tor-probe-targets.json` (written by icapd
+  before Tor interrupt/helper use; eBlocker DNS IP for UDP/53, resolved
+  endpoint literal for TCP/443), and a serialization lock.
   Local send/no-route errors (`send_failed`/`no_route`), SERVFAIL and
   unexpected DNS answers map to `failed` rows, never valid blocked evidence;
   only observed timeout/refused outcomes count. Endpoint literals are
@@ -1431,10 +1439,13 @@ separately.
   `tor.strict.recovery.stable-polls=3` (1..10, 0 → default), reference now
   **457**): `tor.status.cache.seconds=3` (1..60), `tor.geoip.v4.file`,
   `tor.geoip.v6.file`, `tor.probe.timeout.millis=2000` (250..10000).
-  Device-bound leak probes (`eblocker-tor-probe` netns/veth helper) and
-  `tor_transport` are active without new config keys; slice C UI is in
-  #176. Helper requires `iproute2` + `python3`; route/neighbor conflicts fail
-  closed and crash residue is cleaned by watchdog/startup/reconcile.
+  Device-bound leak probes (`eblocker-tor-probe` unshare/nsenter holder +
+  veth helper) and `tor_transport` (HTTPTunnelPort 12347) are active without
+  new config keys; slice C UI is in #176. Helper requires `iproute2`,
+  `python3` and util-linux (`unshare`/`nsenter`/`setsid`); route/neighbor
+  conflicts fail closed and crash residue is cleaned by
+  watchdog/startup/reconcile. `eblocker-coredns` 0.9-14 is required for the
+  `strictrefuse` view and windowed `dns_cache_bins` counters.
 
 ### Developer statistics hub backend (P1, issue #95)
 
@@ -1588,8 +1599,12 @@ Redis hash `dns_cache_bins` (legacy `dns_cache_stats` semantics unchanged).
   `/etc/tor/instances/eblocker/torrc` is a symlink to it.
 * Ports: control 9051 (cookie auth enabled; cookie at
   `/run/tor-instances/eblocker/control.authcookie`, group `_tor-eblocker`
-  with `icapd` as member), DNSPort 9053, TransPort 12346 (IPv4/IPv6).
-  Verify listeners with `ss -lntup | grep -E '9051|9053|12346'` and check
+  with `icapd` as member), DNSPort 9053, TransPort 12346 (IPv4/IPv6) and
+  loopback HTTPTunnelPort 12347 (used by `tor_transport`; Tor's TransPort
+  resets direct HTTP CONNECT). `TorController` writes `torrc` from
+  `torrc.template` and sends `signal reload`; check that 12347 is listening
+  after config reload. Verify listeners with
+  `ss -lntup | grep -E '9051|9053|12346|12347'` and check
   `id icapd` / `namei -l /run/tor-instances/eblocker/control.authcookie` if
   Tor control fails. A healthy backend holds an established connection
   (`ss -ntp | grep 9051`); `TorController` authenticates with unquoted

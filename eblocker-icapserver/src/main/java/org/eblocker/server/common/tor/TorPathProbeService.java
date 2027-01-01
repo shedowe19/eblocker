@@ -29,7 +29,7 @@ import java.util.function.BooleanSupplier;
  *
  * <p>Scope markers are honest: DNS is probed over Tor's local DNSPort
  * ({@code 127.0.0.1:9053}, {@code scope=tor_path}); TCP-over-Tor is probed via
- * the Tor TransPort CONNECT interface ({@code method=tor_transport},
+ * Tor's loopback HTTPTunnelPort CONNECT interface ({@code method=tor_transport},
  * {@code scope=tor_path}) when configured; direct TCP connectivity is probed
  * from the eBlocker host itself ({@code scope=host}). Device-bound egress
  * probing uses the dedicated netns/veth helper in strict-abort mode and is

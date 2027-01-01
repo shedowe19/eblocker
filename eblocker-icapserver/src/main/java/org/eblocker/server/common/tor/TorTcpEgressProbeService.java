@@ -2,7 +2,6 @@ package org.eblocker.server.common.tor;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import com.google.inject.name.Named;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,17 +15,22 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Local Tor TCP egress probe against the configured Tor TransPort
- * ({@code 127.0.0.1:<tor.port>}). It issues a minimal HTTP CONNECT request
- * for the eBlocker-owned IPv4 endpoint only; no payload, no user data and no
- * third-party destinations are involved. A 2xx CONNECT response means the
- * TCP stream is carried over Tor ({@code over_tor}); refused connections,
- * non-2xx responses and timeouts are reported as {@code blocked}.
+ * Local Tor TCP egress probe against Tor's loopback HTTPTunnelPort
+ * ({@code 127.0.0.1:12347}). Tor's TransPort does not implement HTTP CONNECT
+ * (it requires a NAT original destination and resets direct CONNECT
+ * attempts); HTTPTunnelPort is Tor's documented HTTP CONNECT listener. It
+ * issues a minimal HTTP CONNECT request for the eBlocker-owned IPv4 endpoint
+ * only; no payload, no user data and no third-party destinations are
+ * involved. A 2xx CONNECT response means the TCP stream is accepted for the
+ * Tor path ({@code over_tor}); refused connections, non-2xx responses and
+ * timeouts are reported as {@code blocked}; resets/EOF/malformed replies are
+ * {@code failed}.
  */
 @Singleton
 public class TorTcpEgressProbeService {
 
     public static final String TRANSPORT_HOST = "127.0.0.1";
+    public static final int HTTP_TUNNEL_PORT = 12347;
     private static final int MAX_STATUS_LINE_BYTES = 1024;
     private static final Pattern STATUS_LINE =
             Pattern.compile("^HTTP/\\d+(?:\\.\\d+)?\\s+(\\d{3})(?:\\s.*)?$");
@@ -35,8 +39,12 @@ public class TorTcpEgressProbeService {
     private final int torPort;
 
     @Inject
-    public TorTcpEgressProbeService(@Named("tor.port") int torPort) {
-        this(TRANSPORT_HOST, torPort);
+    public TorTcpEgressProbeService() {
+        this(TRANSPORT_HOST, HTTP_TUNNEL_PORT);
+    }
+
+    public TorTcpEgressProbeService(int tunnelPort) {
+        this(TRANSPORT_HOST, tunnelPort);
     }
 
     public TorTcpEgressProbeService(String host, int torPort) {

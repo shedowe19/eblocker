@@ -100,11 +100,12 @@ public class TorDeviceLeakProbeService {
         public final boolean ipv6Available;
         public final Resolution endpoint4;
         public final Resolution endpoint6;
+        public final boolean allowlistReady;
 
         private PreparedProbe(String deviceId, String phase, boolean devicePresent,
                               String deviceIp4, String deviceIp6,
                               String eblockerIp4, String eblockerIp6, boolean ipv6Available,
-                              Resolution endpoint4, Resolution endpoint6) {
+                              Resolution endpoint4, Resolution endpoint6, boolean allowlistReady) {
             this.deviceId = deviceId;
             this.phase = phase;
             this.devicePresent = devicePresent;
@@ -115,6 +116,7 @@ public class TorDeviceLeakProbeService {
             this.ipv6Available = ipv6Available;
             this.endpoint4 = endpoint4 != null ? endpoint4 : Resolution.failed();
             this.endpoint6 = endpoint6 != null ? endpoint6 : Resolution.failed();
+            this.allowlistReady = allowlistReady;
         }
     }
 
@@ -191,12 +193,21 @@ public class TorDeviceLeakProbeService {
         Device device = deviceService != null ? deviceService.getDeviceById(deviceId) : null;
         Resolution ep4 = endpointResolver != null ? endpointResolver.resolveIpv4() : Resolution.failed();
         Resolution ep6 = endpointResolver != null ? endpointResolver.resolveIpv6() : Resolution.failed();
+        String eblockerIp4 = networkContext != null ? networkContext.eblockerIp4() : null;
+        String eblockerIp6 = networkContext != null ? networkContext.eblockerIp6() : null;
+        boolean allowlistReady = true;
+        if (allowlistWriter != null) {
+            try {
+                allowlistWriter.write(eblockerIp4, eblockerIp6, ep4.address, ep6.address);
+            } catch (IOException | RuntimeException e) {
+                allowlistReady = false;
+            }
+        }
         return new PreparedProbe(deviceId, effectivePhase, device != null,
                 firstIpv4(device), firstIpv6(device),
-                networkContext != null ? networkContext.eblockerIp4() : null,
-                networkContext != null ? networkContext.eblockerIp6() : null,
+                eblockerIp4, eblockerIp6,
                 networkContext != null && networkContext.ipv6Available(),
-                ep4, ep6);
+                ep4, ep6, allowlistReady);
     }
 
     public ProbeOutcome probe(String deviceId, String phase, ProbeControl control) {
@@ -217,6 +228,10 @@ public class TorDeviceLeakProbeService {
             addAllFailed(outcome.rows, effectivePhase, "device_unavailable");
             return outcome;
         }
+        if (!prepared.allowlistReady) {
+            addAllFailed(outcome.rows, effectivePhase, "target_allowlist_unavailable");
+            return outcome;
+        }
         String deviceIp4 = prepared.deviceIp4;
         String deviceIp6 = prepared.deviceIp6;
         String eblockerIp4 = prepared.eblockerIp4;
@@ -230,16 +245,6 @@ public class TorDeviceLeakProbeService {
         if (ipv6Unsupported) {
             outcome.ipv6Unsupported = true;
         }
-        try {
-            if (allowlistWriter != null) {
-                allowlistWriter.write(eblockerIp4, eblockerIp6,
-                        ep4.address, ep6.address);
-            }
-        } catch (IOException | RuntimeException e) {
-            addAllFailed(outcome.rows, effectivePhase, "target_allowlist_unavailable");
-            return outcome;
-        }
-
         // IPv4 DNS row (device -> eBlocker DNS, ipv4.eblocker.org A) + TCP row
         if (stop(control)) {
             outcome.rows.add(stoppedRow(effectivePhase, "ipv4", TorPathProbeService.TARGET_IPV4,

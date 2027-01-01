@@ -2,12 +2,14 @@
 #
 # Root helper for device-bound Tor strict-mode leak probes.
 #
-# It creates a dedicated network namespace with a veth pair so probe packets
-# are injected with the device source address and traverse the eBlocker
-# PREROUTING rules exactly like a LAN client. The host-side veth has no IP
-# address and no packet capture is performed. The only DNS names queried are
-# ipv4.eblocker.org (A) and ipv6.eblocker.org (AAAA); TCP probes connect only
-# to the eBlocker endpoint literal supplied by icapd.
+# It creates a dedicated network namespace (owned by a small long-lived
+# holder process started with unshare, without requiring mount propagation or
+# /run/netns) and a veth pair so probe packets are injected with the device
+# source address and traverse the eBlocker PREROUTING rules exactly like a
+# LAN client. The host-side veth has no IP address and no packet capture is
+# performed. The only DNS names queried are ipv4.eblocker.org (A) and
+# ipv6.eblocker.org (AAAA); TCP probes connect only to the eBlocker endpoint
+# literal supplied by icapd.
 #
 # Commands:
 #   setup
@@ -17,20 +19,27 @@
 
 set -euo pipefail
 
-NETNS="eb-tor-probe"
 HOST_LINK="ebtorp0"
 NS_LINK="ebtorp1"
 IP_BIN="$(command -v ip || echo /usr/sbin/ip)"
 PYTHON_BIN="$(command -v python3 || echo /usr/bin/python3)"
 TIMEOUT_BIN="$(command -v timeout || echo /usr/bin/timeout)"
+NSENTER_BIN="$(command -v nsenter || echo /usr/bin/nsenter)"
+UNSHARE_BIN="$(command -v unshare || echo /usr/bin/unshare)"
+SETSID_BIN="$(command -v setsid || echo /usr/bin/setsid)"
+SLEEP_BIN="$(command -v sleep || echo /bin/sleep)"
 STATE_FILE="/run/eblocker-tor-probe.state"
 LOCK_FILE="/run/eblocker-tor-probe.lock"
+PID_FILE="/run/eblocker-tor-probe.netns"
 TARGETS_FILE="/opt/eblocker-icap/network/tor-probe-targets.json"
 STRICT_STATE_FILE="/opt/eblocker-icap/network/tor-strict.state"
 PROBE_TOKEN=""
 PROBE_CHILD_PID=""
 WATCHDOG_PID=""
 OUT_FILE=""
+HOLDER_PID=""
+HOLDER_MODE=""
+HOLDER_STARTTIME=""
 
 json_error() {
     local cmd="$1"
@@ -83,16 +92,8 @@ validate_mode() {
     [[ "$1" == "dns" || "$1" == "tcp" ]]
 }
 
-netns_exists() {
-    "$IP_BIN" netns list 2>/dev/null | awk '{print $1}' | grep -qx "$NETNS"
-}
-
 link_exists() {
     "$IP_BIN" link show dev "$1" >/dev/null 2>&1
-}
-
-ns_link_exists() {
-    "$IP_BIN" -n "$NETNS" link show dev "$NS_LINK" >/dev/null 2>&1
 }
 
 host_link_is_up() {
@@ -126,6 +127,159 @@ take_lock() {
     else
         flock -w 3 9 || fail "$cmd" probe_busy 3
     fi
+}
+
+proc_starttime() {
+    local pid="$1"
+    awk '{print $22}' "/proc/${pid}/stat" 2>/dev/null || true
+}
+
+read_holder_info() {
+    HOLDER_PID=""
+    HOLDER_MODE=""
+    HOLDER_STARTTIME=""
+    [[ -f "$PID_FILE" ]] || return 1
+    local key value
+    while IFS='=' read -r key value; do
+        case "$key" in
+            PID) HOLDER_PID="$value" ;;
+            MODE) HOLDER_MODE="$value" ;;
+            STARTTIME) HOLDER_STARTTIME="$value" ;;
+        esac
+    done < "$PID_FILE"
+    [[ "$HOLDER_PID" =~ ^[0-9]+$ ]] || return 1
+    [[ "$HOLDER_MODE" == "userns" || "$HOLDER_MODE" == "net" ]] || return 1
+    [[ "$HOLDER_STARTTIME" =~ ^[0-9]+$ ]] || return 1
+    return 0
+}
+
+write_holder_info() {
+    local tmp="${PID_FILE}.tmp.$$"
+    umask 077
+    printf 'PID=%s\nMODE=%s\nSTARTTIME=%s\n' "$HOLDER_PID" "$HOLDER_MODE" "$HOLDER_STARTTIME" > "$tmp"
+    mv -f "$tmp" "$PID_FILE"
+}
+
+holder_alive() {
+    read_holder_info || return 1
+    [[ -d "/proc/${HOLDER_PID}" ]] || return 1
+    local current
+    current="$(proc_starttime "$HOLDER_PID")"
+    [[ -n "$current" && "$current" == "$HOLDER_STARTTIME" ]] || return 1
+    [[ -e "/proc/${HOLDER_PID}/ns/net" ]] || return 1
+    return 0
+}
+
+holder_cmd() {
+    if [[ "$HOLDER_MODE" == "userns" ]]; then
+        "$NSENTER_BIN" -t "$HOLDER_PID" -U -n "$@"
+    else
+        "$NSENTER_BIN" -t "$HOLDER_PID" -n "$@"
+    fi
+}
+
+try_start_net_holder() {
+    local before_net
+    before_net="$(readlink /proc/self/ns/net 2>/dev/null || true)"
+    "$SETSID_BIN" "$UNSHARE_BIN" -n "$SLEEP_BIN" 2147483647 </dev/null >/dev/null 2>&1 9>&- &
+    local pid=$!
+    local i
+    for ((i = 0; i < 60; i++)); do
+        if [[ ! -d "/proc/${pid}" ]]; then
+            break
+        fi
+        local net
+        net="$(readlink "/proc/${pid}/ns/net" 2>/dev/null || true)"
+        if [[ -n "$net" && "$net" != "$before_net" ]]; then
+            local st
+            st="$(proc_starttime "$pid")"
+            if [[ -n "$st" ]]; then
+                HOLDER_PID="$pid"
+                HOLDER_MODE="net"
+                HOLDER_STARTTIME="$st"
+                return 0
+            fi
+        fi
+        sleep 0.025
+    done
+    kill -KILL "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    return 1
+}
+
+try_start_userns_holder() {
+    local before_net
+    before_net="$(readlink /proc/self/ns/net 2>/dev/null || true)"
+    # A user+net namespace avoids CAP_SYS_ADMIN/mount propagation in the
+    # icapserver.service sandbox. Mapping child root to a non-root parent UID
+    # (65534) works without CAP_SETFCAP; nsenter enters user then net ns.
+    "$SETSID_BIN" "$UNSHARE_BIN" -Un "$SLEEP_BIN" 2147483647 </dev/null >/dev/null 2>&1 9>&- &
+    local pid=$!
+    local i mapped=0
+    for ((i = 0; i < 80; i++)); do
+        if [[ ! -d "/proc/${pid}" ]]; then
+            break
+        fi
+        if [[ -e "/proc/${pid}/ns/net" && "$mapped" == "0" ]]; then
+            if printf '0 65534 1\n' > "/proc/${pid}/uid_map" 2>/dev/null; then
+                if printf '0 65534 1\n' > "/proc/${pid}/gid_map" 2>/dev/null; then
+                    mapped=1
+                else
+                    break
+                fi
+            fi
+        fi
+        local net
+        net="$(readlink "/proc/${pid}/ns/net" 2>/dev/null || true)"
+        if [[ "$mapped" == "1" && -n "$net" && "$net" != "$before_net" ]]; then
+            local st
+            st="$(proc_starttime "$pid")"
+            if [[ -n "$st" ]]; then
+                HOLDER_PID="$pid"
+                HOLDER_MODE="userns"
+                HOLDER_STARTTIME="$st"
+                return 0
+            fi
+        fi
+        sleep 0.025
+    done
+    kill -KILL "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    return 1
+}
+
+start_holder() {
+    if try_start_net_holder; then
+        return 0
+    fi
+    if try_start_userns_holder; then
+        return 0
+    fi
+    return 1
+}
+
+stop_holder() {
+    if read_holder_info; then
+        if [[ -d "/proc/${HOLDER_PID}" ]]; then
+            local current
+            current="$(proc_starttime "$HOLDER_PID")"
+            if [[ -n "$current" && "$current" == "$HOLDER_STARTTIME" ]]; then
+                kill -TERM "$HOLDER_PID" 2>/dev/null || true
+                local i
+                for ((i = 0; i < 40; i++)); do
+                    [[ -d "/proc/${HOLDER_PID}" ]] || break
+                    sleep 0.025
+                done
+                if [[ -d "/proc/${HOLDER_PID}" ]]; then
+                    kill -KILL "$HOLDER_PID" 2>/dev/null || true
+                fi
+            fi
+        fi
+    fi
+    rm -f "$PID_FILE" >/dev/null 2>&1 || true
+    HOLDER_PID=""
+    HOLDER_MODE=""
+    HOLDER_STARTTIME=""
 }
 
 stop_watchdog() {
@@ -171,16 +325,20 @@ cleanup_from_state_file() {
             if link_exists "$HOST_LINK"; then
                 "$IP_BIN" $ver neigh del "$src" dev "$HOST_LINK" >/dev/null 2>&1 || true
             fi
-            if netns_exists; then
-                "$IP_BIN" -n "$NETNS" $ver addr del "${src}${prefix}" dev "$NS_LINK" >/dev/null 2>&1 || true
+            if holder_alive; then
+                holder_cmd "$IP_BIN" $ver addr del "${src}${prefix}" dev "$NS_LINK" >/dev/null 2>&1 || true
                 if [[ -n "$dst" ]]; then
                     if [[ "$prefix" == "/128" ]]; then
-                        validate_ipv6 "$dst" >/dev/null 2>&1 || dst=""
+                        if ! validate_ipv6 "$dst" >/dev/null 2>&1; then
+                            dst=""
+                        fi
                     else
-                        validate_ipv4 "$dst" >/dev/null 2>&1 || dst=""
+                        if ! validate_ipv4 "$dst" >/dev/null 2>&1; then
+                            dst=""
+                        fi
                     fi
                     if [[ -n "$dst" ]]; then
-                        "$IP_BIN" -n "$NETNS" $ver neigh del "$dst" dev "$NS_LINK" >/dev/null 2>&1 || true
+                        holder_cmd "$IP_BIN" $ver neigh del "$dst" dev "$NS_LINK" >/dev/null 2>&1 || true
                     fi
                 fi
             fi
@@ -251,7 +409,7 @@ validate_probe_policy() {
     local port="$5"
     local mode="$6"
     local reason
-    if ! reason="$("$PYTHON_BIN" - "$TARGETS_FILE" "$STRICT_STATE_FILE" "$family" "$src" "$dst" "$port" "$mode" <<'PY'
+    if ! reason="$("$PYTHON_BIN" - "$TARGETS_FILE" "$STRICT_STATE_FILE" "$family" "$src" "$dst" "$port" "$mode" <<'POLICY_PY'
 import ipaddress
 import json
 import os
@@ -326,7 +484,7 @@ except ValueError:
 if dst_addr.is_loopback or dst_addr.is_multicast or dst_addr.is_unspecified:
     die("destination_not_allowed")
 sys.exit(0)
-PY
+POLICY_PY
 )"; then
         fail "$cmd" "${reason:-destination_not_allowed}" 3
     fi
@@ -336,42 +494,44 @@ cmd_setup() {
     [[ $# -eq 1 ]] || fail setup invalid_arguments
     check_caller setup
     [[ -x "$PYTHON_BIN" ]] || fail setup python_unavailable 3
+    [[ -x "$NSENTER_BIN" ]] || fail setup nsenter_unavailable 3
+    [[ -x "$UNSHARE_BIN" ]] || fail setup unshare_unavailable 3
+    [[ -x "$SETSID_BIN" ]] || fail setup setsid_unavailable 3
     take_lock setup block
     cleanup_from_state_file
+    stop_holder
+    if link_exists "$HOST_LINK"; then
+        "$IP_BIN" link del "$HOST_LINK" >/dev/null 2>&1 || true
+    fi
+    "$IP_BIN" netns del eb-tor-probe >/dev/null 2>&1 || true
     cleanup_failed_setup() {
         local rc=$?
         if (( rc != 0 )); then
-            "$IP_BIN" netns del "$NETNS" >/dev/null 2>&1 || true
+            cleanup_from_state_file
+            stop_holder
             "$IP_BIN" link del "$HOST_LINK" >/dev/null 2>&1 || true
+            rm -f "$STATE_FILE" "$PID_FILE" >/dev/null 2>&1 || true
         fi
         return "$rc"
     }
     trap cleanup_failed_setup EXIT
-    if ! netns_exists; then
-        "$IP_BIN" netns add "$NETNS" || fail setup netns_create_failed 3
-    fi
-    if ! link_exists "$HOST_LINK"; then
-        "$IP_BIN" link add "$HOST_LINK" type veth peer name "$NS_LINK" || fail setup veth_create_failed 3
-    fi
-    if ! ns_link_exists; then
-        "$IP_BIN" link set "$NS_LINK" netns "$NETNS" || fail setup veth_move_failed 3
-    fi
+    start_holder || fail setup netns_create_failed 3
+    write_holder_info || fail setup netns_create_failed 3
+    "$IP_BIN" link add "$HOST_LINK" type veth peer name "$NS_LINK" || fail setup veth_create_failed 3
+    "$IP_BIN" link set "$NS_LINK" netns "$HOLDER_PID" || fail setup veth_move_failed 3
     "$IP_BIN" link set "$HOST_LINK" up || fail setup host_link_up_failed 3
-    "$IP_BIN" -n "$NETNS" link set lo up || fail setup lo_up_failed 3
-    "$IP_BIN" -n "$NETNS" link set "$NS_LINK" up || fail setup ns_link_up_failed 3
-    "$IP_BIN" -n "$NETNS" route replace default dev "$NS_LINK" || fail setup route_failed 3
-    "$IP_BIN" -n "$NETNS" -6 route replace default dev "$NS_LINK" || fail setup route_failed 3
-    netns_exists || fail setup selftest_failed 3
+    holder_cmd "$IP_BIN" link set lo up || fail setup lo_up_failed 3
+    holder_cmd "$IP_BIN" link set "$NS_LINK" up || fail setup ns_link_up_failed 3
+    holder_cmd "$IP_BIN" route replace default dev "$NS_LINK" || fail setup route_failed 3
+    holder_cmd "$IP_BIN" -6 route replace default dev "$NS_LINK" || fail setup route_failed 3
+    holder_alive || fail setup selftest_failed 3
     link_exists "$HOST_LINK" || fail setup selftest_failed 3
-    ns_link_exists || fail setup selftest_failed 3
     host_link_is_up || fail setup selftest_failed 3
     local ns_output
-    ns_output="$("$IP_BIN" -n "$NETNS" -o link show dev "$NS_LINK" 2>/dev/null || true)"
+    ns_output="$(holder_cmd "$IP_BIN" -o link show dev "$NS_LINK" 2>/dev/null || true)"
     [[ "$ns_output" == *"<"*"UP"*">"* ]] || fail setup selftest_failed 3
-    "$IP_BIN" netns exec "$NETNS" "$IP_BIN" -o link show dev "$NS_LINK" >/dev/null 2>&1 \
-        || fail setup selftest_failed 3
     trap - EXIT
-    printf '{"cmd":"setup","ok":true,"netns":"%s","selftest":true}\n' "$NETNS"
+    printf '{"cmd":"setup","ok":true,"netns":"%s","selftest":true}\n' "$HOLDER_MODE"
 }
 
 cmd_teardown() {
@@ -379,14 +539,12 @@ cmd_teardown() {
     check_caller teardown
     take_lock teardown block
     cleanup_from_state_file
-    "$IP_BIN" -n "$NETNS" link set "$NS_LINK" down >/dev/null 2>&1 || true
-    "$IP_BIN" link set "$HOST_LINK" down >/dev/null 2>&1 || true
-    if netns_exists; then
-        "$IP_BIN" netns del "$NETNS" >/dev/null 2>&1 || fail teardown netns_delete_failed 3
-    fi
+    stop_holder
     if link_exists "$HOST_LINK"; then
-        "$IP_BIN" link del "$HOST_LINK" >/dev/null 2>&1 || fail teardown link_delete_failed 3
+        "$IP_BIN" link del "$HOST_LINK" >/dev/null 2>&1 || true
     fi
+    "$IP_BIN" netns del eb-tor-probe >/dev/null 2>&1 || true
+    rm -f "$STATE_FILE" "$PID_FILE" >/dev/null 2>&1 || true
     printf '{"cmd":"teardown","ok":true}\n'
 }
 
@@ -415,13 +573,14 @@ cmd_probe() {
     [[ -x "$TIMEOUT_BIN" ]] || fail "$cmd" timeout_unavailable 3
     take_lock "$cmd" nonblock
     validate_probe_policy "$cmd" "$family" "$src" "$dst" "$port" "$mode"
-    if ! netns_exists || ! link_exists "$HOST_LINK" || ! ns_link_exists; then
-        fail "$cmd" not_setup 3
-    fi
+    holder_alive || fail "$cmd" not_setup 3
+    link_exists "$HOST_LINK" || fail "$cmd" not_setup 3
 
-    local host_mac ns_mac
+    local host_mac ns_mac ns_link_output
     host_mac="$("$IP_BIN" -o link show dev "$HOST_LINK" | awk -F'link/ether ' '{print $2}' | awk '{print $1}' | head -1)"
-    ns_mac="$("$IP_BIN" -n "$NETNS" -o link show dev "$NS_LINK" | awk -F'link/ether ' '{print $2}' | awk '{print $1}' | head -1)"
+    ns_link_output="$(holder_cmd "$IP_BIN" -o link show dev "$NS_LINK" 2>/dev/null || true)"
+    [[ "$ns_link_output" == *"<"*"UP"*">"* ]] || fail "$cmd" not_setup 3
+    ns_mac="$(printf '%s\n' "$ns_link_output" | awk -F'link/ether ' '{print $2}' | awk '{print $1}' | head -1)"
     [[ "$host_mac" =~ ^([0-9a-f]{2}:){5}[0-9a-f]{2}$ ]] || fail "$cmd" selftest_failed 3
     [[ "$ns_mac" =~ ^([0-9a-f]{2}:){5}[0-9a-f]{2}$ ]] || fail "$cmd" selftest_failed 3
 
@@ -461,19 +620,19 @@ cmd_probe() {
     "$IP_BIN" $PROBE_IP_VERSION neigh add "$src" lladdr "$ns_mac" nud permanent dev "$HOST_LINK" \
         || fail "$cmd" source_neighbor_conflict 3
     if [[ "$family" == "v4" ]]; then
-        "$IP_BIN" -n "$NETNS" addr add "${src}/32" dev "$NS_LINK" || fail "$cmd" address_failed 3
-        "$IP_BIN" -n "$NETNS" neigh add "$dst" lladdr "$host_mac" nud permanent dev "$NS_LINK" \
+        holder_cmd "$IP_BIN" addr add "${src}/32" dev "$NS_LINK" || fail "$cmd" address_failed 3
+        holder_cmd "$IP_BIN" neigh add "$dst" lladdr "$host_mac" nud permanent dev "$NS_LINK" \
             || fail "$cmd" neighbor_failed 3
     else
-        "$IP_BIN" -n "$NETNS" -6 addr add "${src}/128" dev "$NS_LINK" nodad || fail "$cmd" address_failed 3
-        "$IP_BIN" -n "$NETNS" -6 neigh add "$dst" lladdr "$host_mac" nud permanent dev "$NS_LINK" \
+        holder_cmd "$IP_BIN" -6 addr add "${src}/128" dev "$NS_LINK" nodad || fail "$cmd" address_failed 3
+        holder_cmd "$IP_BIN" -6 neigh add "$dst" lladdr "$host_mac" nud permanent dev "$NS_LINK" \
             || fail "$cmd" neighbor_failed 3
     fi
 
     local outer_ms=$(( 10#$timeout_ms + 500 ))
     local outer_s
     printf -v outer_s '%d.%03d' $((outer_ms / 1000)) $((outer_ms % 1000))
-    "$IP_BIN" netns exec "$NETNS" "$TIMEOUT_BIN" --signal=TERM --kill-after=1 "$outer_s" \
+    holder_cmd "$TIMEOUT_BIN" --signal=TERM --kill-after=1 "$outer_s" \
         "$PYTHON_BIN" - "$family" "$src" "$dst" "$port" "$timeout_ms" "$mode" > "$OUT_FILE" 2>/dev/null <<'PY' &
 import errno
 import json

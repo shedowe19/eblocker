@@ -41,7 +41,7 @@ class TorDeviceProbeServiceTest {
 
     private TorDeviceProbeService readyService(ScriptRunner runner) throws Exception {
         LoggingProcess setup = process(0,
-                "{\"cmd\":\"setup\",\"ok\":true,\"netns\":\"eb-tor-probe\",\"selftest\":true}");
+                "{\"cmd\":\"setup\",\"ok\":true,\"netns\":\"userns\",\"selftest\":true}");
         when(runner.startScript(eq("eblocker-tor-probe"), eq("setup"))).thenReturn(setup);
         TorDeviceProbeService service = new TorDeviceProbeService(runner);
         assertTrue(service.ensureReady());
@@ -183,11 +183,23 @@ class TorDeviceProbeServiceTest {
         assertFalse(service.isAvailable());
 
         LoggingProcess setupAgain = process(0,
-                "{\"cmd\":\"setup\",\"ok\":true,\"netns\":\"eb-tor-probe\",\"selftest\":true}");
+                "{\"cmd\":\"setup\",\"ok\":true,\"netns\":\"userns\",\"selftest\":true}");
         when(runner.startScript(eq("eblocker-tor-probe"), eq("setup"))).thenReturn(setupAgain);
         assertTrue(service.ensureReady());
         service.shutdown();
         verify(runner, times(2)).startScript(eq("eblocker-tor-probe"), eq("teardown"));
         assertEquals(TorDeviceProbeService.State.UNINITIALIZED, service.getState());
     }
+
+    @Test
+    void startupInitRunsStaleCleanupTeardownBestEffort() throws Exception {
+        ScriptRunner runner = mock(ScriptRunner.class);
+        LoggingProcess teardown = process(0, "{\"cmd\":\"teardown\",\"ok\":true}");
+        when(runner.startScript(eq("eblocker-tor-probe"), eq("teardown"))).thenReturn(teardown);
+        TorDeviceProbeService service = new TorDeviceProbeService(runner);
+        service.init();
+        verify(runner).startScript("eblocker-tor-probe", "teardown");
+        assertEquals(TorDeviceProbeService.State.UNINITIALIZED, service.getState());
+    }
+
 }

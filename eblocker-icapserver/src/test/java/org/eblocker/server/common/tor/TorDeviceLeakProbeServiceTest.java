@@ -397,6 +397,8 @@ class TorDeviceLeakProbeServiceTest {
                 CLOCK, 500);
         TorDeviceLeakProbeService.PreparedProbe prepared = service.prepare("device-1", "strict_abort");
         assertEquals(1, calls.get());
+        assertEquals("192.0.2.10|2001:db8::20", writtenEndpoint.get(),
+                "allowlist must be written during prepare before interrupt/helper use");
         TorDeviceLeakProbeService.ProbeOutcome outcome = service.probe(prepared, control());
         assertEquals(1, calls.get(), "probe must use the pre-resolved snapshot");
         assertEquals("192.0.2.10|2001:db8::20", writtenEndpoint.get());
