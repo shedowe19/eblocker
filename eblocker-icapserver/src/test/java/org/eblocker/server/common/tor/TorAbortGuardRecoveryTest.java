@@ -55,9 +55,13 @@ class TorAbortGuardRecoveryTest {
         }
     }
 
+    private TorAbortGuardStore previousProcessStore() {
+        return new TorAbortGuardStore(pool, new ObjectMapper(), CLOCK, "previous-process");
+    }
+
     @Test
     void retriesWithBackoffWhileControlIsDownRefreshesTtlAndRecoversWhenUp() throws Exception {
-        assertTrue(store.begin("run-r", "device-1", new TorControlClient.ConfResult(true, false, null)));
+        assertTrue(previousProcessStore().begin("run-r", "device-1", new TorControlClient.ConfResult(true, false, null)));
         FakeControl control = new FakeControl(CLOCK);
         control.present = true;
         control.value = "1";
@@ -95,7 +99,7 @@ class TorAbortGuardRecoveryTest {
 
     @Test
     void failedAttemptRefreshesExpiringGuardTtlSoMarkerCannotSilentlyExpire() {
-        assertTrue(store.begin("run-t", "device-1", new TorControlClient.ConfResult(true, false, null)));
+        assertTrue(previousProcessStore().begin("run-t", "device-1", new TorControlClient.ConfResult(true, false, null)));
         try (Jedis jedis = pool.getResource()) {
             jedis.expire(TorAbortGuardStore.KEY, 5);
             assertTrue(jedis.ttl(TorAbortGuardStore.KEY) <= 5);
@@ -114,27 +118,139 @@ class TorAbortGuardRecoveryTest {
     }
 
     @Test
-    void monitorStartsRecoveryLoopAndStopsItOnDeactivationAndShutdown() {
+    void monitorStartsRecoveryAndRestartsItOnReactivationAndStopsOnShutdown() {
         TorControlClient control = org.mockito.Mockito.mock(TorControlClient.class);
         TorDisturbanceRing ring = org.mockito.Mockito.mock(TorDisturbanceRing.class);
         TorAbortGuardStore guardStore = org.mockito.Mockito.mock(TorAbortGuardStore.class);
         TorAbortGuardRecovery recovery = org.mockito.Mockito.mock(TorAbortGuardRecovery.class);
         org.eblocker.server.http.service.DeveloperModeService modeService =
                 org.mockito.Mockito.mock(org.eblocker.server.http.service.DeveloperModeService.class);
-        java.util.concurrent.atomic.AtomicReference<Runnable> listener = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<Runnable> teardown = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<Runnable> activation = new java.util.concurrent.atomic.AtomicReference<>();
         org.mockito.Mockito.doAnswer(invocation -> {
-            listener.set(invocation.getArgument(0));
+            teardown.set(invocation.getArgument(0));
             return null;
         }).when(modeService).addTeardownListener(org.mockito.ArgumentMatchers.any(Runnable.class));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            activation.set(invocation.getArgument(0));
+            return null;
+        }).when(modeService).addActivationListener(org.mockito.ArgumentMatchers.any(Runnable.class));
         TorDisturbanceMonitor monitor = new TorDisturbanceMonitor(control, ring, guardStore, recovery, modeService);
         monitor.init();
-        org.mockito.Mockito.verify(recovery).start();
+        org.mockito.Mockito.verify(recovery, org.mockito.Mockito.times(1)).start();
         org.mockito.Mockito.verify(control).startEventMonitor(org.mockito.ArgumentMatchers.any());
-        listener.get().run();
+        teardown.get().run();
         org.mockito.Mockito.verify(recovery, org.mockito.Mockito.never()).attemptOnce();
         org.mockito.Mockito.verify(recovery).stop();
+        activation.get().run();
+        org.mockito.Mockito.verify(recovery, org.mockito.Mockito.times(2)).start();
         monitor.shutdown();
         org.mockito.Mockito.verify(control).shutdown();
+        org.mockito.Mockito.verify(recovery, org.mockito.Mockito.times(2)).stop();
+    }
+
+    @Test
+    void realRecoveryRestartsAfterDeveloperModeReactivationAndRecoversGuard() throws Exception {
+        assertTrue(previousProcessStore().begin("run-re", "device-1", new TorControlClient.ConfResult(true, false, null)));
+        FakeControl control = new FakeControl(CLOCK);
+        control.present = true;
+        control.value = "1";
+        control.failAll = true;
+        TorAbortGuardRecovery recovery = new TorAbortGuardRecovery(store, control, 25, 50);
+        org.eblocker.server.http.service.DeveloperModeService modeService =
+                org.mockito.Mockito.mock(org.eblocker.server.http.service.DeveloperModeService.class);
+        java.util.concurrent.atomic.AtomicReference<Runnable> teardown = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<Runnable> activation = new java.util.concurrent.atomic.AtomicReference<>();
+        org.mockito.Mockito.doAnswer(inv -> {
+            teardown.set(inv.getArgument(0));
+            return null;
+        }).when(modeService).addTeardownListener(org.mockito.ArgumentMatchers.any(Runnable.class));
+        org.mockito.Mockito.doAnswer(inv -> {
+            activation.set(inv.getArgument(0));
+            return null;
+        }).when(modeService).addActivationListener(org.mockito.ArgumentMatchers.any(Runnable.class));
+        TorDisturbanceMonitor monitor = new TorDisturbanceMonitor(
+                org.mockito.Mockito.mock(TorControlClient.class),
+                org.mockito.Mockito.mock(TorDisturbanceRing.class), store, recovery, modeService);
+        monitor.init();
+        try {
+            long deadline = System.currentTimeMillis() + 2000;
+            while (recovery.getAttempts() < 1 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(15);
+            }
+            assertTrue(recovery.getAttempts() >= 1);
+            Thread.sleep(50);
+            teardown.get().run();
+            long attemptsStopped = recovery.getAttempts();
+            Thread.sleep(150);
+            assertEquals(attemptsStopped, recovery.getAttempts(), "recovery must stay stopped after deactivation");
+            assertTrue(store.hasPendingGuard());
+            assertTrue(control.present);
+            control.failAll = false;
+            Thread.sleep(100);
+            assertEquals(attemptsStopped, recovery.getAttempts(), "stopped recovery must not attempt even when Tor is reachable");
+            assertTrue(store.hasPendingGuard());
+
+            activation.get().run();
+            deadline = System.currentTimeMillis() + 3000;
+            while (store.hasPendingGuard() && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20);
+            }
+            assertFalse(store.hasPendingGuard(), "reactivated recovery must restore and clear stale guard");
+            assertFalse(control.present);
+        } finally {
+            monitor.shutdown();
+        }
+    }
+
+    @Test
+    void activeStrictAbortProbeGuardIsNotRestoredOrClearedByRecoveryLoop() throws Exception {
+        FakeControl control = new FakeControl(CLOCK);
+        control.present = false;
+        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        TorPathProbeService blockingProbe = new TorPathProbeService((name, type, timeout) -> {
+            entered.countDown();
+            try {
+                release.await(3, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return "error: timeout";
+        }, (target, port, family, timeout) -> new TorPathProbeService.TcpProbeResult(false, "blocked", "timeout"),
+                () -> true, 500, CLOCK, "ipv4.eblocker.org", "ipv6.eblocker.org");
+        TorStrictAbortVerifier verifier = new TorStrictAbortVerifier(control, blockingProbe, store);
+        ProbeControl probeControl = new ProbeControl(CLOCK, CLOCK.millis() + 30_000);
+        java.util.concurrent.atomic.AtomicReference<TorProbeExecution.StrictAbortOutcome> outcome =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Thread verifierThread = new Thread(() -> outcome.set(verifier.verify("run-active", "device-1", probeControl, true)));
+        verifierThread.start();
+        assertTrue(entered.await(3, TimeUnit.SECONDS));
+        assertTrue(control.present);
+        assertEquals("1", control.value);
+        assertTrue(store.hasPendingGuard());
+
+        TorAbortGuardRecovery recovery = new TorAbortGuardRecovery(store, control, 25, 50);
+        recovery.start();
+        try {
+            long deadline = System.currentTimeMillis() + 2000;
+            while (recovery.getAttempts() < 3 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(15);
+            }
+            assertTrue(recovery.getAttempts() >= 3);
+            assertTrue(control.present, "recovery must not re-enable Tor mid-probe");
+            assertEquals("1", control.value);
+            assertTrue(store.hasPendingGuard(), "recovery must not clear active probe guard");
+            assertEquals(TorAbortGuardStore.RecoveryStatus.SKIPPED_ACTIVE, store.recoverStaleStatus(control));
+        } finally {
+            release.countDown();
+            verifierThread.join(3000);
+            recovery.stop();
+        }
+        assertFalse(control.present, "verifier finally restore must restore Tor");
+        assertFalse(store.hasPendingGuard(), "verifier must clear its own guard after verified restore");
+        assertTrue(outcome.get().restored);
+        assertTrue(outcome.get().restoreVerified);
     }
 
     static final class FakeControl extends TorControlClient {

@@ -1086,11 +1086,14 @@ separately.
   restored/verified after `GETCONF` confirms. A crash or failed restore
   leaves the Redis guard `tor:status:abort-guard` (TTL 24 h, refreshed while
   retrying) that a periodic bounded-backoff recovery loop
-  (`TorAbortGuardRecovery`) retries on startup and while running, stopping
-  on shutdown/Developer Mode deactivation (check
+  (`TorAbortGuardRecovery`) retries on startup and while running, skipping
+  guards owned by an active current run, stopping on shutdown/Developer Mode
+  deactivation and restarting on reactivation (wired into production
+  `BackgroundServices.shutdown()`; check
   `redis-cli exists tor:status:abort-guard`; recovered restores emit a
-  content-free AUDIT line `event=tor_abort_guard_recovered`; after a normal
-  verified restore the key is deleted). Strict abort interrupts Tor globally
+  content-free AUDIT line `event=tor_abort_guard_recovered`, malformed entries
+  are discarded after at most 3 attempts with `event=tor_abort_guard_malformed_removed`;
+  after a normal verified restore the key is deleted). Strict abort interrupts Tor globally
   and reports `strictAbort.interruptScope:"global"`/note
   `strict_abort_interrupts_tor_globally`. Single concurrency slot only (second start → 409
   `conflictActiveTorProbe`, reason `torProbe`); Developer Mode only.

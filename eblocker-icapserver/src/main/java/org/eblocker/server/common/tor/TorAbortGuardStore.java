@@ -10,15 +10,20 @@ import redis.clients.jedis.JedisPool;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Short-lived safety guard for the confirmation-gated strict-mode abort check.
- * Before disabling Tor's network at runtime the previous {@code DisableNetwork}
- * value is stored under {@code tor:status:abort-guard} (TTL 120 s, no secrets);
- * it is deleted only after a verified restore and recovered on startup if the
- * icapserver stopped mid-check. Runtime-only Tor configuration is touched via
- * RESETCONF/SETCONF; saved Tor settings (torrc/Redis exit countries) are never
- * edited.
+ * Safety guard for the confirmation-gated strict-mode abort check. Before any
+ * strict-abort SETCONF attempt the previous {@code DisableNetwork} value,
+ * owning process instance and run id are stored under
+ * {@code tor:status:abort-guard} (TTL 24 h, no secrets). It is cleared only
+ * after a verified restore; a periodic recovery loop restores stale guards
+ * from previous process instances or inactive runs, while guards owned by an
+ * active run of the current process are never touched. Runtime-only Tor
+ * configuration is touched via RESETCONF/SETCONF; saved Tor settings
+ * (torrc/Redis exit countries) are never edited.
  */
 @Singleton
 public class TorAbortGuardStore {
@@ -39,7 +44,27 @@ public class TorAbortGuardStore {
         this.jedisPool = jedisPool;
         this.objectMapper = objectMapper;
         this.clock = clock;
+        this.instanceId = UUID.randomUUID().toString();
     }
+
+    public TorAbortGuardStore(JedisPool jedisPool, ObjectMapper objectMapper, Clock clock, String instanceId) {
+        this.jedisPool = jedisPool;
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+        this.instanceId = instanceId != null && !instanceId.trim().isEmpty()
+                ? instanceId.trim() : UUID.randomUUID().toString();
+    }
+
+    public enum RecoveryStatus {
+        NONE,
+        SKIPPED_ACTIVE,
+        RECOVERED,
+        FAILED,
+        MALFORMED
+    }
+
+    private final String instanceId;
+    private final Set<String> activeRuns = ConcurrentHashMap.newKeySet();
 
     public static class GuardEntry {
         public String runId;
@@ -47,9 +72,17 @@ public class TorAbortGuardStore {
         public String previousValue;
         public boolean previousPresent;
         public String startedAt;
+        public String ownerInstanceId;
     }
 
-    public boolean begin(String runId, String deviceId, TorControlClient.ConfResult previous) {
+    public String getInstanceId() {
+        return instanceId;
+    }
+
+    public synchronized boolean begin(String runId, String deviceId, TorControlClient.ConfResult previous) {
+        if (runId != null) {
+            activeRuns.add(runId);
+        }
         if (jedisPool == null) {
             return false;
         }
@@ -59,6 +92,7 @@ public class TorAbortGuardStore {
         entry.previousPresent = previous != null && previous.isSuccess() && previous.isPresent();
         entry.previousValue = entry.previousPresent ? previous.getValue() : null;
         entry.startedAt = clock.instant().toString();
+        entry.ownerInstanceId = instanceId;
         try (Jedis jedis = jedisPool.getResource()) {
             jedis.setex(KEY, TTL_SECONDS, objectMapper.writeValueAsString(entry));
             return true;
@@ -68,21 +102,46 @@ public class TorAbortGuardStore {
         }
     }
 
-    public void clear(String runId) {
+    public synchronized void endActiveRun(String runId) {
+        if (runId != null) {
+            activeRuns.remove(runId);
+        }
+    }
+
+    public boolean isActiveRun(String runId) {
+        return runId != null && activeRuns.contains(runId);
+    }
+
+    private boolean isOwnedByActiveCurrentRun(GuardEntry entry) {
+        return entry != null && entry.runId != null
+                && instanceId.equals(entry.ownerInstanceId)
+                && activeRuns.contains(entry.runId);
+    }
+
+    public synchronized void clear(String runId) {
         if (jedisPool == null) {
             return;
         }
         try (Jedis jedis = jedisPool.getResource()) {
             String raw = jedis.get(KEY);
             if (raw == null) {
+                if (runId != null) {
+                    activeRuns.remove(runId);
+                }
                 return;
             }
             GuardEntry entry = objectMapper.readValue(raw, GuardEntry.class);
             if (entry == null || runId == null || runId.equals(entry.runId)) {
                 jedis.del(KEY);
+                if (entry != null && entry.runId != null) {
+                    activeRuns.remove(entry.runId);
+                }
             }
         } catch (Exception e) {
             log.warn("Could not clear Tor abort guard: {}", e.getClass().getSimpleName());
+        }
+        if (runId != null) {
+            activeRuns.remove(runId);
         }
     }
 
@@ -125,36 +184,75 @@ public class TorAbortGuardStore {
     }
 
     /**
-     * Restores a stale guard after an interrupted icapserver process. Returns
-     * true when a guard was found and restore was attempted and verified.
+     * Restores a stale guard after an interrupted icapserver process or a
+     * failed restore of an inactive run. Guards owned by an active run of
+     * this process instance are never restored or cleared here.
      */
-    public boolean recoverStale(TorControlClient controlClient) {
+    public synchronized RecoveryStatus recoverStaleStatus(TorControlClient controlClient) {
         if (jedisPool == null || controlClient == null) {
-            return false;
+            return RecoveryStatus.NONE;
         }
         GuardEntry entry;
         try (Jedis jedis = jedisPool.getResource()) {
             String raw = jedis.get(KEY);
             if (raw == null) {
-                return false;
+                return RecoveryStatus.NONE;
             }
-            entry = objectMapper.readValue(raw, GuardEntry.class);
+            try {
+                entry = objectMapper.readValue(raw, GuardEntry.class);
+            } catch (Exception e) {
+                return RecoveryStatus.MALFORMED;
+            }
         } catch (Exception e) {
             log.warn("Could not read stale Tor abort guard: {}", e.getClass().getSimpleName());
-            return false;
+            return RecoveryStatus.FAILED;
         }
-        if (entry == null) {
-            return false;
+        if (entry == null || entry.runId == null || entry.runId.trim().isEmpty()) {
+            return RecoveryStatus.MALFORMED;
+        }
+        if (isOwnedByActiveCurrentRun(entry)) {
+            return RecoveryStatus.SKIPPED_ACTIVE;
         }
         boolean restored = restore(controlClient, entry.previousPresent, entry.previousValue);
         if (restored) {
             clear(entry.runId);
             AUDIT.info("event=tor_abort_guard_recovered runId={} deviceId={}",
                     cleanToken(entry.runId), cleanToken(entry.deviceId));
-        } else {
-            log.warn("Stale Tor abort guard restore failed");
+            return RecoveryStatus.RECOVERED;
         }
-        return restored;
+        log.warn("Stale Tor abort guard restore failed");
+        return RecoveryStatus.FAILED;
+    }
+
+    public boolean recoverStale(TorControlClient controlClient) {
+        return recoverStaleStatus(controlClient) == RecoveryStatus.RECOVERED;
+    }
+
+    /**
+     * Removes a malformed guard entry after bounded retries, attempting a
+     * best-effort reset to Tor's default DisableNetwork value (0/unset) so a
+     * corrupt key can neither leave Tor permanently disabled nor be refreshed
+     * forever. Emits a content-free AUDIT line.
+     */
+    public synchronized boolean discardMalformed(TorControlClient controlClient) {
+        if (jedisPool == null) {
+            return false;
+        }
+        boolean resetOk = false;
+        if (controlClient != null) {
+            try {
+                resetOk = controlClient.resetConf("DisableNetwork");
+            } catch (RuntimeException e) {
+                resetOk = false;
+            }
+        }
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.del(KEY);
+        } catch (Exception e) {
+            return false;
+        }
+        AUDIT.info("event=tor_abort_guard_malformed_removed resetOk={}", resetOk);
+        return true;
     }
 
     private static String cleanToken(String value) {
@@ -175,15 +273,20 @@ public class TorAbortGuardStore {
         if (control == null) {
             return false;
         }
-        boolean commandOk;
-        if (!previousPresent || previousValue == null || previousValue.isEmpty()) {
-            commandOk = control.resetConf("DisableNetwork");
-        } else {
-            commandOk = control.setConfValue("DisableNetwork", previousValue);
+        try {
+            boolean commandOk;
+            if (!previousPresent || previousValue == null || previousValue.isEmpty()) {
+                commandOk = control.resetConf("DisableNetwork");
+            } else {
+                commandOk = control.setConfValue("DisableNetwork", previousValue);
+            }
+            TorControlClient.ConfResult after = control.getConf("DisableNetwork");
+            boolean verified = after != null && after.isSuccess()
+                    && matches(after, previousPresent, previousValue);
+            return commandOk && verified;
+        } catch (RuntimeException e) {
+            return false;
         }
-        TorControlClient.ConfResult after = control.getConf("DisableNetwork");
-        boolean verified = after.isSuccess() && matches(after, previousPresent, previousValue);
-        return commandOk && verified;
     }
 
     static boolean matches(TorControlClient.ConfResult after, boolean previousPresent, String previousValue) {

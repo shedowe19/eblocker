@@ -23,6 +23,7 @@ import org.eblocker.server.common.network.DhcpListener;
 import org.eblocker.server.common.network.Ip6AddressMonitor;
 import org.eblocker.server.common.network.NetworkInterfaceWatchdog;
 import org.eblocker.server.common.network.TorController;
+import org.eblocker.server.common.tor.TorDisturbanceMonitor;
 import org.eblocker.server.common.network.ZeroconfRegistrationService;
 import org.eblocker.server.common.scheduler.AppModuleServiceScheduler;
 import org.eblocker.server.common.scheduler.BlockedDomainsWriteScheduler;
@@ -90,6 +91,7 @@ class BackgroundServicesTest {
         Ip6MulticastPingScheduler ip6MulticastPingScheduler = Mockito.mock(Ip6MulticastPingScheduler.class);
         Ip6RouterAdvertiserScheduler ip6RouterAdvertiserScheduler = Mockito.mock(Ip6RouterAdvertiserScheduler.class);
         torController = Mockito.mock(TorController.class);
+        TorDisturbanceMonitor torDisturbanceMonitor = Mockito.mock(TorDisturbanceMonitor.class);
         ip6AddressMonitor = Mockito.mock(Ip6AddressMonitor.class);
         PCAccessRestrictionsServiceScheduler contingentEnforcerScheduler = Mockito.mock(PCAccessRestrictionsServiceScheduler.class);
         OpenVpnServiceScheduler openVpnServiceScheduler = Mockito.mock(OpenVpnServiceScheduler.class);
@@ -128,6 +130,7 @@ class BackgroundServicesTest {
                 dhcpListener,
                 dhcpBindListener,
                 torController,
+                torDisturbanceMonitor,
                 ip6AddressMonitor,
                 sessionPurgerScheduler,
                 startupTaskScheduler,

@@ -288,7 +288,7 @@ class TorControlClientTest {
         long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         assertEquals(TorControlReply.TRANSPORT_FAILURE, reply.getCode());
         assertEquals(TorControlClient.ERROR_TIMEOUT, reply.getErrorKey());
-        assertTrue(elapsedMillis < 700, "deadline must cap total attempt+retry: " + elapsedMillis);
+        assertTrue(elapsedMillis < 450, "deadline must cap each stage and total attempt+retry: " + elapsedMillis);
     }
 
     @Test

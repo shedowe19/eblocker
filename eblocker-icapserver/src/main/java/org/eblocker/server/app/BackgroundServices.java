@@ -28,6 +28,7 @@ import org.eblocker.server.common.network.Ip6AddressMonitor;
 import org.eblocker.server.common.network.NeighborDiscoveryListener;
 import org.eblocker.server.common.network.NetworkInterfaceWatchdog;
 import org.eblocker.server.common.network.TorController;
+import org.eblocker.server.common.tor.TorDisturbanceMonitor;
 import org.eblocker.server.common.network.ZeroconfRegistrationService;
 import org.eblocker.server.common.openvpn.server.OpenVpnAddressListener;
 import org.eblocker.server.common.scheduler.AppModuleServiceScheduler;
@@ -93,6 +94,7 @@ public class BackgroundServices {
     private final DhcpListener dhcpListener;
     private final DhcpBindListener dhcpBindListener;
     private final TorController torController;
+    private final TorDisturbanceMonitor torDisturbanceMonitor;
     private final Ip6AddressMonitor ip6AddressMonitor;
 
     private final long torConnectionCheckDelay;
@@ -129,6 +131,7 @@ public class BackgroundServices {
             DhcpListener dhcpListener,
             DhcpBindListener dhcpBindListener,
             TorController torController,
+            TorDisturbanceMonitor torDisturbanceMonitor,
             Ip6AddressMonitor ip6AddressMonitor,
             SessionPurgerScheduler sessionPurgerScheduler,
             StartupTaskScheduler startupTaskScheduler,
@@ -195,6 +198,7 @@ public class BackgroundServices {
         this.dhcpListener = dhcpListener;
         this.dhcpBindListener = dhcpBindListener;
         this.torController = torController;
+        this.torDisturbanceMonitor = torDisturbanceMonitor;
         this.ip6AddressMonitor = ip6AddressMonitor;
 
         this.torConnectionCheckDelay = torDelay;
@@ -289,6 +293,9 @@ public class BackgroundServices {
         recordedDomainsWriteScheduler.shutdown();
         ip6AddressMonitor.shutdown();
         torController.shutdown();
+        if (torDisturbanceMonitor != null) {
+            torDisturbanceMonitor.shutdown();
+        }
         STATUS.info("Background services shut down.");
     }
 }

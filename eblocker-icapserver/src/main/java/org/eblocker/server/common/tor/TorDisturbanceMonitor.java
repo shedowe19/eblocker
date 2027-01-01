@@ -32,6 +32,7 @@ public class TorDisturbanceMonitor {
         this.abortGuardRecovery = abortGuardRecovery;
         if (developerModeService != null) {
             developerModeService.addTeardownListener(this::onDeveloperModeDeactivated);
+            developerModeService.addActivationListener(this::onDeveloperModeActivated);
         }
     }
 
@@ -61,6 +62,12 @@ public class TorDisturbanceMonitor {
         // background retry loop so no extra control traffic races them.
         if (abortGuardRecovery != null) {
             abortGuardRecovery.stop();
+        }
+    }
+
+    private void onDeveloperModeActivated() {
+        if (initialized && abortGuardRecovery != null) {
+            abortGuardRecovery.start();
         }
     }
 

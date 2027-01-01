@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -65,13 +66,15 @@ class TorAbortGuardStoreTest {
             assertFalse(raw.toLowerCase().contains("authenticate"));
         }
 
-        // Simulate an icapserver crash while DisableNetwork=1 was active.
+        // Simulate an icapserver crash while DisableNetwork=1 was active: a new
+        // process instance recovers the previous process's guard.
         TorStrictAbortVerifierTest.FakeControl control = new TorStrictAbortVerifierTest.FakeControl(CLOCK);
         control.present = true;
         control.value = "1";
-        assertTrue(store.recoverStale(control));
+        TorAbortGuardStore restarted = new TorAbortGuardStore(pool, new ObjectMapper(), CLOCK);
+        assertTrue(restarted.recoverStale(control));
         assertFalse(control.present, "stale guard must reset runtime DisableNetwork");
-        assertFalse(store.hasPendingGuard());
+        assertFalse(restarted.hasPendingGuard());
         assertTrue(control.commands.contains("RESETCONF DisableNetwork"));
     }
 
@@ -94,6 +97,36 @@ class TorAbortGuardStoreTest {
     }
 
     @Test
+    void activeGuardOfSameProcessIsNeverRecoveredUntilRunEnds() {
+        assertTrue(store.begin("run-active", "device-1", new TorControlClient.ConfResult(true, false, null)));
+        TorStrictAbortVerifierTest.FakeControl control = new TorStrictAbortVerifierTest.FakeControl(CLOCK);
+        control.present = true;
+        control.value = "1";
+        assertEquals(TorAbortGuardStore.RecoveryStatus.SKIPPED_ACTIVE, store.recoverStaleStatus(control));
+        assertTrue(control.present, "active guard must not be restored");
+        assertTrue(store.hasPendingGuard(), "active guard must not be cleared");
+        assertTrue(control.commands.isEmpty());
+
+        store.endActiveRun("run-active");
+        assertEquals(TorAbortGuardStore.RecoveryStatus.RECOVERED, store.recoverStaleStatus(control));
+        assertFalse(control.present);
+        assertFalse(store.hasPendingGuard());
+    }
+
+    @Test
+    void malformedGuardIsNotRefreshedAndDiscardedAfterBoundedAttempts() throws Exception {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.setex(TorAbortGuardStore.KEY, 30, "not-json");
+        }
+        TorAbortGuardRecovery recovery = new TorAbortGuardRecovery(
+                store, new TorStrictAbortVerifierTest.FakeControl(CLOCK), 25, 50);
+        for (int i = 1; i <= TorAbortGuardRecovery.MAX_MALFORMED_ATTEMPTS; i++) {
+            assertEquals(TorAbortGuardStore.RecoveryStatus.MALFORMED, recovery.attemptOnceStatus());
+        }
+        assertFalse(store.hasPendingGuard(), "malformed guard must be removed after bounded attempts");
+    }
+
+    @Test
     void recoversPreviousZeroValueAndClearOnlyDeletesMatchingRun() {
         assertTrue(store.begin("run-2", "device-1", new TorControlClient.ConfResult(true, true, "0")));
         store.clear("other-run");
@@ -101,8 +134,9 @@ class TorAbortGuardStoreTest {
         TorStrictAbortVerifierTest.FakeControl control = new TorStrictAbortVerifierTest.FakeControl(CLOCK);
         control.present = true;
         control.value = "1";
-        assertTrue(store.recoverStale(control));
+        TorAbortGuardStore restarted = new TorAbortGuardStore(pool, new ObjectMapper(), CLOCK);
+        assertTrue(restarted.recoverStale(control));
         assertTrue(control.commands.contains("SETCONF DisableNetwork=0"));
-        assertFalse(store.hasPendingGuard());
+        assertFalse(restarted.hasPendingGuard());
     }
 }

@@ -836,13 +836,21 @@ Tor UI follows separately.
   `tor:status:abort-guard` (TTL 24 h, refreshed while retrying) is cleared
   only then. A periodic bounded-backoff recovery loop
   (`TorAbortGuardRecovery`, 2 s..60 s, stops on shutdown/Developer Mode
-  deactivation) retries pending restores and emits a content-free AUDIT line
-  (`event=tor_abort_guard_recovered`) on success. Strict abort interrupts Tor
+  deactivation and restarts on reactivation; wired into production
+  `BackgroundServices.shutdown()`) retries pending restores and emits a
+  content-free AUDIT line (`event=tor_abort_guard_recovered`) on success.
+  Guards carry the owning process instance and run id: the recovery loop
+  skips guards owned by an active run of the current process (never
+  restores/clears/logs them mid-probe) and recovers only stale guards from
+  previous instances or inactive runs; malformed guards are retried at most
+  3 times then discarded with a best-effort default reset and audit
+  (`event=tor_abort_guard_malformed_removed`). Strict abort interrupts Tor
   globally (`DisableNetwork=1`) and reports `strictAbort.interruptScope:"global"`
-  plus note `strict_abort_interrupts_tor_globally`. Probe/restore total is
-  bounded by a hard monotonic deadline with remaining-budget control calls
-  and probe timeouts, and restore completes before the strict slot is
-  released. Because
+  plus note `strict_abort_interrupts_tor_globally`. Probe control calls are
+  bounded by a hard monotonic probe deadline (remaining-budget per
+  connect/auth/read/retry stage) and probe timeouts are clamped to the
+  remaining budget; restore uses its own bounded 15 s restore deadline and
+  completes before the strict slot is released. Because
   fail-closed strict-mode routing is deferred, the result honestly reports
   `strictModeEnforced:false`, `passed:false`,
   `result:"strict_mode_not_enforced"` (or `failed` on direct answer, `timeout`,

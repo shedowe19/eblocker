@@ -27,6 +27,8 @@ public class TorStrictAbortVerifier {
 
     private static final Logger log = LoggerFactory.getLogger(TorStrictAbortVerifier.class);
 
+    public static final long RESTORE_BUDGET_SECONDS = 15L;
+
     private final TorControlClient controlClient;
     private final TorPathProbeService pathProbeService;
     private final TorAbortGuardStore guardStore;
@@ -134,8 +136,13 @@ public class TorStrictAbortVerifier {
         } finally {
             if (setAttempted) {
                 RestoreResult[] holder = new RestoreResult[1];
-                TorControlClient.runWithoutDeadline(
-                        () -> holder[0] = restorePrevious(previousPresent, previousValue));
+                long restoreDeadline = System.nanoTime()
+                        + java.util.concurrent.TimeUnit.SECONDS.toNanos(RESTORE_BUDGET_SECONDS);
+                TorControlClient.withDeadlineNanos(restoreDeadline,
+                        () -> {
+                            holder[0] = restorePrevious(previousPresent, previousValue);
+                            return null;
+                        });
                 RestoreResult restore = holder[0] != null ? holder[0] : new RestoreResult();
                 outcome.restored = restore.verified;
                 outcome.restoreVerified = restore.verified;
@@ -144,6 +151,9 @@ public class TorStrictAbortVerifier {
                     log.warn("Strict-mode abort verification could not verify Tor state restore");
                 } else if (guardStore != null) {
                     guardStore.clear(runId);
+                }
+                if (guardStore != null) {
+                    guardStore.endActiveRun(runId);
                 }
             }
         }

@@ -21,11 +21,14 @@ public class TorAbortGuardRecovery {
     private final TorControlClient controlClient;
     private final long initialDelayMillis;
     private final long maxDelayMillis;
+    public static final int MAX_MALFORMED_ATTEMPTS = 3;
+
     private final Object lock = new Object();
     private volatile boolean running;
     private volatile boolean stopped;
     private Thread thread;
     private long attempts;
+    private int malformedAttempts;
 
     @Inject
     public TorAbortGuardRecovery(TorAbortGuardStore guardStore, TorControlClient controlClient) {
@@ -76,37 +79,50 @@ public class TorAbortGuardRecovery {
     }
 
     /**
+     * Single synchronous recovery attempt. Returns the store status so callers
+     * can distinguish an active owned guard (never touched) from failures.
+     */
+    public TorAbortGuardStore.RecoveryStatus attemptOnceStatus() {
+        if (guardStore == null || controlClient == null) {
+            return TorAbortGuardStore.RecoveryStatus.NONE;
+        }
+        try {
+            attempts++;
+            TorAbortGuardStore.RecoveryStatus status = guardStore.recoverStaleStatus(controlClient);
+            if (status == TorAbortGuardStore.RecoveryStatus.FAILED) {
+                guardStore.refreshTtl(null);
+                malformedAttempts = 0;
+            } else if (status == TorAbortGuardStore.RecoveryStatus.MALFORMED) {
+                malformedAttempts++;
+                if (malformedAttempts >= MAX_MALFORMED_ATTEMPTS) {
+                    guardStore.discardMalformed(controlClient);
+                    malformedAttempts = 0;
+                }
+            } else {
+                malformedAttempts = 0;
+            }
+            return status;
+        } catch (RuntimeException e) {
+            return TorAbortGuardStore.RecoveryStatus.FAILED;
+        }
+    }
+
+    /**
      * Single synchronous recovery attempt for tests or teardown.
      */
     public boolean attemptOnce() {
-        if (guardStore == null || controlClient == null) {
-            return false;
-        }
-        try {
-            if (!guardStore.hasPendingGuard()) {
-                return false;
-            }
-            attempts++;
-            boolean restored = guardStore.recoverStale(controlClient);
-            if (!restored) {
-                guardStore.refreshTtl(null);
-            }
-            return restored;
-        } catch (RuntimeException e) {
-            return false;
-        }
+        return attemptOnceStatus() == TorAbortGuardStore.RecoveryStatus.RECOVERED;
     }
 
     private void loop() {
         long delay = initialDelayMillis;
         while (!stopped) {
+            TorAbortGuardStore.RecoveryStatus status = TorAbortGuardStore.RecoveryStatus.NONE;
             try {
-                if (guardStore.hasPendingGuard()) {
-                    if (attemptOnce()) {
-                        delay = initialDelayMillis;
-                    } else {
-                        delay = Math.min(maxDelayMillis, Math.max(initialDelayMillis, delay * 2L));
-                    }
+                status = attemptOnceStatus();
+                if (status == TorAbortGuardStore.RecoveryStatus.FAILED
+                        || status == TorAbortGuardStore.RecoveryStatus.MALFORMED) {
+                    delay = Math.min(maxDelayMillis, Math.max(initialDelayMillis, delay * 2L));
                 } else {
                     delay = initialDelayMillis;
                 }

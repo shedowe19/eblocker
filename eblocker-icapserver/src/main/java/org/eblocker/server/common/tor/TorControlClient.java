@@ -144,14 +144,9 @@ public class TorControlClient {
     }
 
     /**
-     * Executes a single command on the shared request connection. The command
-     * is sent synchronised and a transport failure is retried once after
-     * reconnecting. A server error reply (5xx) is returned as-is.
-     */
-    /**
      * Runs an action with a hard monotonic control-command deadline. Nested
-     * {@link #execute(String)} calls on this thread cap connect/read timeouts
-     * and retries to the remaining budget (non-extendable total).
+     * {@link #execute(String)} calls on this thread cap each connect/auth/read
+     * stage and retry to the remaining budget (non-extendable total).
      */
     public static <T> T withDeadlineNanos(long deadlineNanos, java.util.function.Supplier<T> action) {
         Long previous = DEADLINE_NANOS.get();
@@ -168,8 +163,9 @@ public class TorControlClient {
     }
 
     /**
-     * Runs an action without the probe deadline (used for the bounded
-     * strict-abort restore guard, which must still run after a probe timeout).
+     * Runs an action without the probe deadline. Kept for callers that need
+     * to clear the thread-local deadline explicitly; the strict-abort restore
+     * uses its own bounded restore deadline via {@link #withDeadlineNanos}.
      */
     public static void runWithoutDeadline(Runnable action) {
         Long previous = DEADLINE_NANOS.get();
@@ -192,6 +188,11 @@ public class TorControlClient {
         return remainingNanos <= 0 ? 0L : Math.max(1L, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remainingNanos));
     }
 
+    /**
+     * Executes a single command on the shared request connection. The command
+     * is sent synchronised and a transport failure is retried once after
+     * reconnecting. A server error reply (5xx) is returned as-is.
+     */
     public TorControlReply execute(String command) {
         validateCommand(command);
         synchronized (requestLock) {
@@ -225,15 +226,23 @@ public class TorControlClient {
         lastAttemptAt = now;
         try {
             if (requestConnection == null || !requestConnection.isUsable()) {
+                long stage = stageBudgetMillis(budgetMillis);
+                if (stage == 0L) {
+                    throw new TorControlException(ERROR_TIMEOUT);
+                }
                 closeRequestConnectionLocked();
-                requestConnection = openAuthenticatedConnection(budgetMillis);
+                requestConnection = openAuthenticatedConnection(stage > 0L ? stage : null);
                 requestConnected = true;
                 lastConnectedAt = now;
                 lastError = null;
             }
+            long stage = stageBudgetMillis(budgetMillis);
+            if (stage == 0L) {
+                throw new TorControlException(ERROR_TIMEOUT);
+            }
             int readTimeout = readTimeoutMillis;
-            if (budgetMillis != null) {
-                readTimeout = (int) Math.max(1L, Math.min((long) readTimeoutMillis, budgetMillis));
+            if (stage > 0L) {
+                readTimeout = (int) Math.max(1L, Math.min((long) readTimeoutMillis, stage));
             }
             TorControlReply reply = requestConnection.request(command, readTimeout);
             requestConnected = true;
@@ -250,17 +259,41 @@ public class TorControlClient {
         }
     }
 
+    private long stageBudgetMillis(Long budgetMillis) {
+        long remaining = remainingDeadlineMillis();
+        if (remaining == 0L) {
+            return 0L;
+        }
+        if (budgetMillis == null) {
+            return remaining;
+        }
+        if (remaining > 0L) {
+            return Math.min(budgetMillis, remaining);
+        }
+        return budgetMillis;
+    }
+
     private Connection openAuthenticatedConnection(Long budgetMillis) throws IOException {
+        long connectStage = stageBudgetMillis(budgetMillis);
+        if (connectStage == 0L) {
+            throw new TorControlException(ERROR_TIMEOUT);
+        }
         int connectBudget = connectTimeoutMillis;
-        int readBudget = readTimeoutMillis;
-        if (budgetMillis != null) {
-            connectBudget = (int) Math.max(1L, Math.min((long) connectTimeoutMillis, budgetMillis));
-            readBudget = (int) Math.max(1L, Math.min((long) readTimeoutMillis, budgetMillis));
+        if (connectStage > 0L) {
+            connectBudget = (int) Math.max(1L, Math.min((long) connectTimeoutMillis, connectStage));
         }
         byte[] cookie = readCookie();
-        Connection connection = new Connection(host, port, connectBudget, readBudget, maxLineLength);
+        Connection connection = new Connection(host, port, connectBudget, readTimeoutMillis, maxLineLength);
         try {
             connection.connect();
+            long authStage = stageBudgetMillis(budgetMillis);
+            if (authStage == 0L) {
+                throw new TorControlException(ERROR_TIMEOUT);
+            }
+            int readBudget = readTimeoutMillis;
+            if (authStage > 0L) {
+                readBudget = (int) Math.max(1L, Math.min((long) readTimeoutMillis, authStage));
+            }
             TorControlReply authReply = connection.authenticate(cookie, readBudget);
             if (authReply.getCode() != 250) {
                 throw new TorControlException(ERROR_AUTH_FAILED);
