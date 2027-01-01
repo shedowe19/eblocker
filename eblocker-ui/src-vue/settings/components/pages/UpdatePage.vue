@@ -6,6 +6,14 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import { formatLocaleDate } from '../../services/utils';
+import {
+    QUIET_UPDATE_DEFAULTS,
+    QUIET_UPDATE_MAX,
+    QUIET_UPDATE_MIN,
+    getQuietUpdateSettings,
+    validateQuietUpdateValues,
+    type QuietUpdateSettings
+} from '../../services/update';
 import HelpIcon from '../HelpIcon.vue';
 
 const ctx = inject(settingsContextKey)!;
@@ -32,6 +40,28 @@ const packageUpdates = ref<string[]>([]);
 const alreadyCheckedForUpdates = ref(false);
 const waitingForUpdateToStart = ref(false);
 const update = ref<{ beginTime: Date; endTime: Date }>({ beginTime: new Date(), endTime: new Date() });
+const statusLoaded = ref(false);
+const statusLoadFailed = ref(false);
+const statusLoading = ref(false);
+
+const quietSaved = ref<QuietUpdateSettings>({ ...QUIET_UPDATE_DEFAULTS });
+const quietUpdateEnabled = ref<boolean>(QUIET_UPDATE_DEFAULTS.enabled);
+const quietMaxWait = ref<number | string>(QUIET_UPDATE_DEFAULTS.maxWait);
+const quietWindow = ref<number | string>(QUIET_UPDATE_DEFAULTS.quietWindow);
+const quietInterval = ref<number | string>(QUIET_UPDATE_DEFAULTS.interval);
+const quietThresholdKib = ref<number | string>(QUIET_UPDATE_DEFAULTS.thresholdKib);
+const quietDirty = ref(false);
+const quietSaving = ref(false);
+const quietShowValidation = ref(false);
+const quietError = ref('');
+const quietSavedMessage = ref('');
+const quietValidation = computed(() => validateQuietUpdateValues({
+    maxWait: quietMaxWait.value,
+    quietWindow: quietWindow.value,
+    interval: quietInterval.value,
+    thresholdKib: quietThresholdKib.value
+}));
+const quietValid = computed(() => Object.values(quietValidation.value).every(Boolean));
 
 let statusInterval: ReturnType<typeof setInterval> | undefined;
 let startUpdateInterval: ReturnType<typeof setInterval> | undefined;
@@ -61,6 +91,69 @@ function evaluateAutomaticUpdates(status: Record<string, any>): void {
     endDate.setHours(status.endHour !== undefined ? status.endHour : 4);
     endDate.setMinutes(status.endMin !== undefined ? status.endMin : 30);
     update.value = { beginTime: beginDate, endTime: endDate };
+}
+
+function applyQuietDraft(settings: QuietUpdateSettings): void {
+    quietUpdateEnabled.value = settings.enabled;
+    quietMaxWait.value = settings.maxWait;
+    quietWindow.value = settings.quietWindow;
+    quietInterval.value = settings.interval;
+    quietThresholdKib.value = settings.thresholdKib;
+}
+
+function markQuietDirty(): void {
+    quietDirty.value = true;
+    quietError.value = '';
+    quietSavedMessage.value = '';
+}
+
+async function saveQuietUpdateSettings(): Promise<void> {
+    if (quietSaving.value || !statusLoaded.value) {
+        return;
+    }
+    quietShowValidation.value = true;
+    quietError.value = '';
+    quietSavedMessage.value = '';
+    if (!quietValid.value) {
+        return;
+    }
+    quietSaving.value = true;
+    const submitted: QuietUpdateSettings = {
+        enabled: quietUpdateEnabled.value,
+        maxWait: Number(quietMaxWait.value),
+        quietWindow: Number(quietWindow.value),
+        interval: Number(quietInterval.value),
+        thresholdKib: Number(quietThresholdKib.value)
+    };
+    try {
+        const response = await ctx.update.setAutoUpdateConfig({
+            beginHour: update.value.beginTime.getHours(),
+            beginMin: update.value.beginTime.getMinutes(),
+            endHour: update.value.endTime.getHours(),
+            endMin: update.value.endTime.getMinutes(),
+            quietUpdateEnabled: submitted.enabled,
+            quietUpdateMaxWait: submitted.maxWait,
+            quietUpdateWindow: submitted.quietWindow,
+            quietUpdateInterval: submitted.interval,
+            quietUpdateThresholdKib: submitted.thresholdKib
+        });
+        if (!response || !response.data) {
+            throw new Error('Quiet-network configuration was not accepted');
+        }
+        quietDirty.value = false;
+        quietSaved.value = submitted;
+        applyQuietDraft(submitted);
+        quietShowValidation.value = false;
+        evaluateStatus((response && response.data ? response.data : {}) as Record<string, any>);
+        quietSavedMessage.value = i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.SAVED');
+    } catch (e) {
+        quietDirty.value = false;
+        quietShowValidation.value = false;
+        applyQuietDraft(quietSaved.value);
+        quietError.value = i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.ERROR_SAVE');
+    } finally {
+        quietSaving.value = false;
+    }
 }
 
 function registrationStateKey(): string {
@@ -119,16 +212,39 @@ function evaluateStatus(status: Record<string, any>): void {
         nextUpdate.value = '-';
     }
     evaluateAutomaticUpdates(status);
+    const quietSettings = getQuietUpdateSettings(status, quietSaved.value);
+    quietSaved.value = quietSettings;
+    if (!quietDirty.value) {
+        applyQuietDraft(quietSettings);
+    }
 }
 
 function getUpdateStatus(): Promise<void> {
+    statusLoading.value = true;
     return ctx.update.getStatus().then((response) => {
-        evaluateStatus(response.data as Record<string, any>);
+        const data = response && response.data;
+        if (!data || typeof data !== 'object') {
+            throw new Error('Invalid update status response');
+        }
+        evaluateStatus(data as Record<string, any>);
+        statusLoaded.value = true;
+        statusLoadFailed.value = false;
     }).catch((response) => {
         ctx.logger.error('Unable to check for update status ', response);
         isChecking.value = false;
         isPreparingToCheck.value = false;
+        statusLoaded.value = false;
+        statusLoadFailed.value = true;
+    }).finally(() => {
+        statusLoading.value = false;
     });
+}
+
+function retryLoadStatus(): void {
+    if (statusLoading.value) {
+        return;
+    }
+    getUpdateStatus();
 }
 
 function stopStatusScan(): void {
@@ -190,12 +306,18 @@ function checkForUpdates(): void {
 }
 
 function setAutomaticUpdateStatus(): void {
+    if (!statusLoaded.value) {
+        return;
+    }
     ctx.update.setAutoUpdateStatus(automaticUpdates.value).then((response) => {
         evaluateStatus(response.data as Record<string, any>);
     }).catch(() => undefined);
 }
 
 function openSetUpdateTimeDialog(): void {
+    if (!statusLoaded.value) {
+        return;
+    }
     ctx.dialogService.openSetUpdateTime(update.value, updateIntervalHours).then((result: any) => {
         if (result && typeof result === 'object') {
             evaluateStatus(result);
@@ -283,6 +405,12 @@ onBeforeUnmount(() => {
 <template>
     <div class="settings-child-view settings-update-view">
         <HelpIcon template="app/components/home/update/help-update.template.html" />
+        <div v-if="statusLoadFailed" class="config-frame settings-update-load-error">
+            <p class="settings-field-error" role="alert">{{ i18n.t('ADMINCONSOLE.UPDATE.LOAD_ERROR.TEXT') }}</p>
+            <button type="button" class="eb-button eb-button-secondary" :disabled="statusLoading" @click="retryLoadStatus">
+                {{ i18n.t('ADMINCONSOLE.UPDATE.LOAD_ERROR.RETRY') }}
+            </button>
+        </div>
         <div v-if="lastUpdateAttemptFailed" class="config-frame">
             <h4>{{ i18n.t('ADMINCONSOLE.UPDATE.UPDATES_FAILED.HEADER') }}</h4>
             <p>{{ i18n.t('ADMINCONSOLE.UPDATE.UPDATES_FAILED.TEXT') }}</p>
@@ -323,12 +451,12 @@ onBeforeUnmount(() => {
         <div v-if="!hasLicenseExpired" class="config-frame">
             <h4>{{ i18n.t('ADMINCONSOLE.UPDATE.LABEL_HEADER_AUTO_UPDATE') }}</h4>
             <label class="settings-switch-row">
-                <input v-model="automaticUpdates" type="checkbox" :disabled="!automaticUpdatesAllowed" @change="setAutomaticUpdateStatus">
+                <input v-model="automaticUpdates" type="checkbox" :disabled="!automaticUpdatesAllowed || !statusLoaded" @change="setAutomaticUpdateStatus">
                 <span>{{ i18n.t(automaticUpdates
                     ? 'ADMINCONSOLE.UPDATE.ACTION.AUTO_UPDATE_ENABLED'
                     : 'ADMINCONSOLE.UPDATE.ACTION.AUTO_UPDATE_DISABLED') }}</span>
             </label>
-            <button v-if="automaticUpdates" type="button" class="settings-auto-update-edit" @click="openSetUpdateTimeDialog">
+            <button v-if="automaticUpdates" type="button" class="settings-auto-update-edit" :disabled="!statusLoaded" @click="openSetUpdateTimeDialog">
                 <span>{{ beginTimeDisplay }} {{ i18n.t('ADMINCONSOLE.UPDATE.AUTO_UPDATE_EDIT.CONJ') }} {{ endTimeDisplay }} {{ i18n.t('ADMINCONSOLE.UPDATE.AUTO_UPDATE_EDIT.OCLOCK') }}</span>
                 <img src="/img/icons/ic_edit_black.svg" alt="" aria-hidden="true">
             </button>
@@ -336,6 +464,64 @@ onBeforeUnmount(() => {
                :href="i18n.t('ADMINCONSOLE.UPDATE.DONATE.URL')" target="_blank" rel="noopener noreferrer">
                 {{ i18n.t('ADMINCONSOLE.UPDATE.DONATE.LABEL') }}
             </a>
+            <form class="settings-quiet-update" novalidate @submit.prevent="saveQuietUpdateSettings">
+                <h4>{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.HEADER') }}</h4>
+                <label class="settings-switch-row">
+                    <input id="update-quiet-enabled" v-model="quietUpdateEnabled" type="checkbox"
+                           :disabled="quietSaving || !statusLoaded" @change="markQuietDirty">
+                    <span>{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.ENABLED_LABEL') }}</span>
+                </label>
+                <p class="settings-quiet-update-help">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.ENABLED_HELP') }}</p>
+                <div class="settings-quiet-update-grid">
+                    <div class="settings-field">
+                        <label class="settings-field-label" for="update-quiet-max-wait">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.MAX_WAIT_LABEL') }}</label>
+                        <input id="update-quiet-max-wait" v-model.number="quietMaxWait" class="settings-input settings-input-small"
+                               type="number" inputmode="numeric" :min="QUIET_UPDATE_MIN" :max="QUIET_UPDATE_MAX" step="1"
+                               :disabled="quietSaving || !statusLoaded" :aria-invalid="(quietShowValidation && !quietValidation.maxWait) ? 'true' : 'false'"
+                               :aria-describedby="'update-quiet-max-wait-help' + ((quietShowValidation && !quietValidation.maxWait) ? ' update-quiet-max-wait-error' : '')"
+                               @input="markQuietDirty">
+                        <span id="update-quiet-max-wait-help" class="settings-quiet-update-help">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.MAX_WAIT_HELP') }}</span>
+                        <span v-if="quietShowValidation && !quietValidation.maxWait" id="update-quiet-max-wait-error" class="settings-field-error" role="alert">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.ERROR_RANGE') }}</span>
+                    </div>
+                    <div class="settings-field">
+                        <label class="settings-field-label" for="update-quiet-window">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.WINDOW_LABEL') }}</label>
+                        <input id="update-quiet-window" v-model.number="quietWindow" class="settings-input settings-input-small"
+                               type="number" inputmode="numeric" :min="QUIET_UPDATE_MIN" :max="QUIET_UPDATE_MAX" step="1"
+                               :disabled="quietSaving || !statusLoaded" :aria-invalid="(quietShowValidation && !quietValidation.quietWindow) ? 'true' : 'false'"
+                               :aria-describedby="'update-quiet-window-help' + ((quietShowValidation && !quietValidation.quietWindow) ? ' update-quiet-window-error' : '')"
+                               @input="markQuietDirty">
+                        <span id="update-quiet-window-help" class="settings-quiet-update-help">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.WINDOW_HELP') }}</span>
+                        <span v-if="quietShowValidation && !quietValidation.quietWindow" id="update-quiet-window-error" class="settings-field-error" role="alert">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.ERROR_RANGE') }}</span>
+                    </div>
+                    <div class="settings-field">
+                        <label class="settings-field-label" for="update-quiet-interval">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.INTERVAL_LABEL') }}</label>
+                        <input id="update-quiet-interval" v-model.number="quietInterval" class="settings-input settings-input-small"
+                               type="number" inputmode="numeric" :min="QUIET_UPDATE_MIN" :max="QUIET_UPDATE_MAX" step="1"
+                               :disabled="quietSaving || !statusLoaded" :aria-invalid="(quietShowValidation && !quietValidation.interval) ? 'true' : 'false'"
+                               :aria-describedby="'update-quiet-interval-help' + ((quietShowValidation && !quietValidation.interval) ? ' update-quiet-interval-error' : '')"
+                               @input="markQuietDirty">
+                        <span id="update-quiet-interval-help" class="settings-quiet-update-help">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.INTERVAL_HELP') }}</span>
+                        <span v-if="quietShowValidation && !quietValidation.interval" id="update-quiet-interval-error" class="settings-field-error" role="alert">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.ERROR_RANGE') }}</span>
+                    </div>
+                    <div class="settings-field">
+                        <label class="settings-field-label" for="update-quiet-threshold">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.THRESHOLD_LABEL') }}</label>
+                        <input id="update-quiet-threshold" v-model.number="quietThresholdKib" class="settings-input settings-input-small"
+                               type="number" inputmode="numeric" :min="QUIET_UPDATE_MIN" :max="QUIET_UPDATE_MAX" step="1"
+                               :disabled="quietSaving || !statusLoaded" :aria-invalid="(quietShowValidation && !quietValidation.thresholdKib) ? 'true' : 'false'"
+                               :aria-describedby="'update-quiet-threshold-help' + ((quietShowValidation && !quietValidation.thresholdKib) ? ' update-quiet-threshold-error' : '')"
+                               @input="markQuietDirty">
+                        <span id="update-quiet-threshold-help" class="settings-quiet-update-help">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.THRESHOLD_HELP') }}</span>
+                        <span v-if="quietShowValidation && !quietValidation.thresholdKib" id="update-quiet-threshold-error" class="settings-field-error" role="alert">{{ i18n.t('ADMINCONSOLE.UPDATE.QUIET_UPDATE.ERROR_RANGE') }}</span>
+                    </div>
+                </div>
+                <div class="settings-quiet-update-actions">
+                    <button type="submit" class="eb-button eb-button-primary" :disabled="quietSaving || !statusLoaded">
+                        {{ i18n.t(quietSaving ? 'ADMINCONSOLE.UPDATE.QUIET_UPDATE.SAVING' : 'ADMINCONSOLE.UPDATE.QUIET_UPDATE.SAVE') }}
+                    </button>
+                </div>
+                <p v-if="quietError" class="settings-field-error" role="alert">{{ quietError }}</p>
+                <p v-if="quietSavedMessage" class="settings-quiet-update-saved" role="status">{{ quietSavedMessage }}</p>
+            </form>
             <div class="settings-definition-grid">
                 <div class="settings-label-value">
                     <span class="settings-label">{{ i18n.t('ADMINCONSOLE.UPDATE.LAST_UPDATE.LABEL') }}</span>
