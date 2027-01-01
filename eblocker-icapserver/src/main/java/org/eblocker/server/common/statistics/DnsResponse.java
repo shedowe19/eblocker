@@ -6,6 +6,7 @@ import java.util.List;
 public class DnsResponse extends StatisticsEnvelope {
 
     public List<ResolverEntry> resolvers = new ArrayList<>();
+    public List<CompareSeries> compareSeries = new ArrayList<>();
     public CacheBlock cache = new CacheBlock();
     public List<LocalZoneEntry> localZones = new ArrayList<>();
     public boolean localZonesTruncated;
@@ -18,6 +19,7 @@ public class DnsResponse extends StatisticsEnvelope {
         public String captureStart;
         public ResolverSummary summary = new ResolverSummary();
         public StatisticsEnvelope.Comparison aggregateComparison;
+        public TimeoutBreakdown timeouts = new TimeoutBreakdown();
         public List<NameServerEntry> nameservers = new ArrayList<>();
     }
 
@@ -42,9 +44,50 @@ public class DnsResponse extends StatisticsEnvelope {
         public String name;
         public ResolverSummary summary = new ResolverSummary();
         public ComparisonSummary comparison = new ComparisonSummary();
+        public TimeoutBreakdown timeouts = new TimeoutBreakdown();
         public String seriesId;
+        public String compareSeriesId;
         public String status;
         public String reason;
+    }
+
+    /**
+     * Additive P1.5 (#96) timeout breakdown for a resolver or nameserver.
+     * Counts/rates are derived from the existing NameServerStats timeout and
+     * total counters; rates are only emitted with a known denominator.
+     */
+    public static class TimeoutBreakdown {
+        public Long count;
+        public Long total;
+        public Double ratePercent;
+        public String rateStatus;
+        public String rateReason;
+        public Long compareCount;
+        public Long compareTotal;
+        public Double compareRatePercent;
+        public StatisticsEnvelope.Comparison comparison;
+        public StatisticsEnvelope.Comparison rateComparison;
+    }
+
+    /**
+     * Additive P1.5 (#96) aligned comparison series for a nameserver. Points
+     * mirror the existing series.comparePoints structure and stay within
+     * [compareFrom, compareTo] (≤240 points).
+     */
+    public static class CompareSeries {
+        public String id;
+        public String windowSeriesId;
+        public String resolver;
+        public String nameServer;
+        public String unit;
+        public String scope = "compare";
+        public String status;
+        public String reason;
+        public String from;
+        public String to;
+        public String captureStart;
+        public Long resolutionSeconds;
+        public List<java.util.Map<String, Object>> points = new ArrayList<>();
     }
 
     public static class ComparisonSummary {
@@ -73,6 +116,31 @@ public class DnsResponse extends StatisticsEnvelope {
         public String windowReason;
         public StatisticsEnvelope.Comparison comparison;
         public CacheSinceBoot sinceBoot = new CacheSinceBoot();
+        public Boolean windowScoped;
+        public String windowScopedReason;
+        public String windowScopedNote;
+        public WindowCacheCounters windowCounters = new WindowCacheCounters();
+    }
+
+    /**
+     * Additive P1.5 (#96) UI model for analysis-window filtered cache counters.
+     * CoreDNS cachestats only stores one cumulative counter window in the
+     * dns_cache_stats hash (no time bins/history), so these counters are
+     * honestly reported unavailable until a timestamped cache source exists.
+     */
+    public static class WindowCacheCounters {
+        public String status;
+        public String reason;
+        public String captureStart;
+        public String from;
+        public String to;
+        public Long hits;
+        public Long misses;
+        public Long totalLookups;
+        public Double hitRate;
+        public String hitRateStatus;
+        public String hitRateReason;
+        public StatisticsEnvelope.Comparison comparison;
     }
 
     public static class CacheSinceBoot {

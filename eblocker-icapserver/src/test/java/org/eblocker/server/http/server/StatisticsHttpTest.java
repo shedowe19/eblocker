@@ -28,6 +28,7 @@ import org.eblocker.server.common.network.TorController;
 import org.eblocker.server.common.openvpn.OpenVpnService;
 import org.eblocker.server.common.openvpn.server.VpnServerStatus;
 import org.eblocker.server.common.recorder.DomainRequestRecorder;
+import org.eblocker.server.common.recorder.RecordedDomainBin;
 import org.eblocker.server.common.recorder.RecordedDomainCounter;
 import org.eblocker.server.common.service.FilterStatisticsService;
 import org.eblocker.server.common.squid.FailedConnection;
@@ -146,6 +147,9 @@ class StatisticsHttpTest {
         RecordedDomainCounter counter = new RecordedDomainCounter();
         counter.update(true, false);
         when(domainRequestRecorder.getRecordedDomainRequests("device-1")).thenReturn(Map.of("blocked.example", counter));
+        RecordedDomainBin recordedBin = new RecordedDomainBin(NOW.minus(Duration.ofHours(1)), NOW);
+        recordedBin.update("blocked.example", true, false);
+        when(domainRequestRecorder.getRecordedDomainBins("device-1")).thenReturn(List.of(recordedBin));
         when(domainRequestRecorder.getRecordingStart("device-1")).thenReturn(NOW.minus(Duration.ofMinutes(20)));
         when(domainRequestRecorder.getRecordingEnd("device-1")).thenReturn(NOW);
 
@@ -609,12 +613,56 @@ class StatisticsHttpTest {
         assertTrue(series.get("points").isArray());
         assertTrue(series.get("points").size() <= 240);
         assertEquals("ok", series.get("compareStatus").asText());
+        assertEquals(11L, series.get("points").get(0).get("total").asLong());
+        assertEquals(9.09, series.get("points").get(0).get("timeoutRatePercent").asDouble());
+        assertEquals(5L, series.get("comparePoints").get(0).get("total").asLong());
+        assertEquals(20.0, series.get("comparePoints").get(0).get("timeoutRatePercent").asDouble());
+
+        // P1.5 (#96): timeout breakdown + aligned compareSeries.
+        JsonNode timeouts = resolver.get("timeouts");
+        assertEquals(1L, timeouts.get("count").asLong());
+        assertEquals(11L, timeouts.get("total").asLong());
+        assertEquals(9.09, timeouts.get("ratePercent").asDouble());
+        assertEquals("measured", timeouts.get("rateStatus").asText());
+        assertEquals(1L, timeouts.get("compareCount").asLong());
+        assertEquals(5L, timeouts.get("compareTotal").asLong());
+        assertEquals(20.0, timeouts.get("compareRatePercent").asDouble());
+        assertEquals("ok", timeouts.get("comparison").get("status").asText());
+        assertEquals("ok", timeouts.get("rateComparison").get("status").asText());
+        assertEquals(1L, ns.get("timeouts").get("count").asLong());
+        assertEquals(9.09, ns.get("timeouts").get("ratePercent").asDouble());
+        assertTrue(root.get("compareSeries").isArray());
+        assertEquals(1, root.get("compareSeries").size());
+        JsonNode compareSeries = root.get("compareSeries").get(0);
+        assertEquals(series.get("id").asText() + ".compare", compareSeries.get("id").asText());
+        assertEquals(series.get("id").asText(), compareSeries.get("windowSeriesId").asText());
+        assertEquals(ns.get("compareSeriesId").asText(), compareSeries.get("id").asText());
+        assertEquals("compare", compareSeries.get("scope").asText());
+        assertEquals("ok", compareSeries.get("status").asText());
+        assertEquals("2027-01-01T08:00:00Z", compareSeries.get("from").asText());
+        assertEquals("2027-01-01T09:00:00Z", compareSeries.get("to").asText());
+        assertEquals(15L, compareSeries.get("resolutionSeconds").asLong());
+        assertEquals(1, compareSeries.get("points").size());
+        assertEquals(5L, compareSeries.get("points").get(0).get("total").asLong());
+        assertEquals(20.0, compareSeries.get("points").get(0).get("timeoutRatePercent").asDouble());
+
         assertEquals(70L, root.get("cache").get("hits").asLong());
         assertEquals(30L, root.get("cache").get("misses").asLong());
         assertEquals(70.0, root.get("cache").get("hitRate").asDouble());
         assertEquals("partial", root.get("cache").get("status").asText());
         assertEquals("not_window_scoped", root.get("cache").get("reason").asText());
         assertEquals("insufficientData", root.get("cache").get("comparison").get("status").asText());
+        assertFalse(root.get("cache").get("windowScoped").asBoolean());
+        assertEquals("no_time_dimension", root.get("cache").get("windowScopedReason").asText());
+        assertTrue(root.get("cache").get("windowScopedNote").asText().contains("dns_cache_stats"));
+        assertEquals("missing", root.get("cache").get("windowCounters").get("status").asText());
+        assertEquals("no_time_dimension", root.get("cache").get("windowCounters").get("reason").asText());
+        assertEquals("2027-01-01T09:00:00Z", root.get("cache").get("windowCounters").get("from").asText());
+        assertFalse(root.get("cache").get("windowCounters").has("hits"));
+        assertEquals("insufficientData",
+                root.get("cache").get("windowCounters").get("comparison").get("status").asText());
+        assertEquals("not_window_scoped",
+                root.get("cache").get("windowCounters").get("comparison").get("reason").asText());
     }
 
     private void assertFirewall(JsonNode root) {
@@ -629,6 +677,31 @@ class StatisticsHttpTest {
         assertEquals("blocked", root.get("topDomains").get(0).get("status").asText());
         assertEquals("measured", root.get("series").get(0).get("status").asText());
         assertTrue(root.get("recording").get("enabled").asBoolean());
+
+        // P1.5 (#96): bin-windowed domain aggregate from recorder bins.
+        JsonNode windowDomains = root.get("windowDomains");
+        assertEquals("partial", windowDomains.get("status").asText());
+        assertEquals("bin_resolution", windowDomains.get("reason").asText());
+        assertEquals(3600L, windowDomains.get("resolutionSeconds").asLong());
+        assertEquals(1, windowDomains.get("binsIncluded").asInt());
+        assertEquals(0, windowDomains.get("boundaryBins").asInt());
+        assertFalse(windowDomains.get("boundaryPartial").asBoolean());
+        assertEquals("2027-01-01T09:00:00Z", windowDomains.get("coveredFrom").asText());
+        assertEquals("2027-01-01T10:00:00Z", windowDomains.get("coveredTo").asText());
+        assertEquals(1L, windowDomains.get("domains").get("total").asLong());
+        assertEquals(1L, windowDomains.get("domains").get("blocked").asLong());
+        assertEquals(1, windowDomains.get("topDomains").size());
+        assertEquals("blocked.example", windowDomains.get("topDomains").get(0).get("domain").asText());
+        assertEquals("blocked", windowDomains.get("topDomains").get(0).get("status").asText());
+        JsonNode windowSource = null;
+        for (JsonNode source : root.get("sources")) {
+            if ("domain.recorder.window".equals(source.path("id").asText())) {
+                windowSource = source;
+            }
+        }
+        assertNotNull(windowSource);
+        assertEquals("partial", windowSource.get("status").asText());
+        assertEquals("bin_resolution", windowSource.get("reason").asText());
     }
 
     private long findSinceBootValue(JsonNode root, String id) {
@@ -653,6 +726,30 @@ class StatisticsHttpTest {
         assertEquals("ok", root.get("comparison").get("status").asText());
         assertEquals(2, root.get("links").size());
         assertTrue(root.get("snapshotOnlyFields").isArray());
+
+        // P1.5 (#96): bucketed window/compare failure series.
+        assertEquals(1, root.get("series").size());
+        JsonNode series = root.get("series").get(0);
+        assertEquals("https.failures", series.get("id").asText());
+        assertEquals("window", series.get("scope").asText());
+        assertEquals("measured", series.get("status").asText());
+        assertEquals(15L, series.get("resolutionSeconds").asLong());
+        assertEquals(240, series.get("points").size());
+        assertEquals(240, series.get("comparePoints").size());
+        assertEquals("ok", series.get("compareStatus").asText());
+        assertEquals("2027-01-01T09:00:00Z", series.get("points").get(0).get("from").asText());
+        assertEquals("2027-01-01T09:00:15Z", series.get("points").get(0).get("to").asText());
+        assertEquals("2027-01-01T10:00:00Z", series.get("points").get(239).get("to").asText());
+        long count = 0;
+        long cert = 0;
+        for (JsonNode point : series.get("points")) {
+            count += point.get("count").asLong();
+            cert += point.get("certError").asLong();
+        }
+        assertEquals(1L, count);
+        assertEquals(1L, cert);
+        assertEquals(1L, series.get("comparePoints").findValues("count").stream()
+                .mapToLong(JsonNode::asLong).sum());
     }
 
     private void assertVpnTor(JsonNode root) {

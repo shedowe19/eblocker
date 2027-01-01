@@ -25,10 +25,15 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -96,6 +101,33 @@ public class DomainRequestRecorder {
         Map<String, RecordedDomainCounter> result = new HashMap<>();
         bins.forEach(bin -> merge(result, bin.getRequests()));
         return result;
+    }
+
+    /**
+     * Returns persisted and in-memory bins (deduplicated by begin, sorted by
+     * begin) for a device. Callers must treat the returned bins as read-only
+     * snapshots; used by the statistics hub for bin-resolution windowing.
+     */
+    public synchronized List<RecordedDomainBin> getRecordedDomainBins(String deviceId) {
+        if (deviceId == null) {
+            return Collections.emptyList();
+        }
+        Map<Instant, RecordedDomainBin> byBegin = new LinkedHashMap<>();
+        Set<RecordedDomainBin> stored = dataSource.getBins(deviceId);
+        if (stored != null) {
+            for (RecordedDomainBin bin : stored) {
+                if (bin != null && bin.getBegin() != null && bin.getEnd() != null) {
+                    byBegin.put(bin.getBegin(), bin);
+                }
+            }
+        }
+        RecordedDomainBin current = currentBins.get(deviceId);
+        if (current != null && !isExpired(current) && current.getBegin() != null && current.getEnd() != null) {
+            byBegin.put(current.getBegin(), current);
+        }
+        List<RecordedDomainBin> bins = new ArrayList<>(byBegin.values());
+        bins.sort(Comparator.comparing(RecordedDomainBin::getBegin));
+        return bins;
     }
 
     private boolean isExpired(RecordedDomainBin bin) {
