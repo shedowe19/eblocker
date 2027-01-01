@@ -69,3 +69,14 @@ The relevant classes in the ICAP server are:
 
 * [JediDnsDataSource](https://github.com/eblocker/eblocker/blob/develop/eblocker-icapserver/src/main/java/org/eblocker/server/common/data/dns/JedisDnsDataSource.java)
 * [DnsStatisticsService](https://github.com/eblocker/eblocker/blob/develop/eblocker-icapserver/src/main/java/org/eblocker/server/http/service/DnsStatisticsService.java)
+
+## History handoff
+
+The last 25,000 events per key remain available in the active list.
+The oldest excess events move to `dns_stats_pending:<name>` in batches of
+at most 512, oldest first, retaining the exact payload and occurrence count.
+The ICAP archive worker must drain this FIFO after durable storage.
+Deploy the consumer first and monitor queue length and available space.
+If the handoff fails, the active list is left over its usual limit and
+the next successful append retries. This is a local Redis operation.
+It does not recover observations lost before they reached Redis.

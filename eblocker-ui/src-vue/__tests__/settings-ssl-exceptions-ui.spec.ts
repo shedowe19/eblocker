@@ -1508,7 +1508,7 @@ describe('HTTPS suggested exceptions UI', () => {
         expect(openItem.attributes('disabled')).toBeDefined();
     });
 
-    it('clears recordings without touching exceptions and revokes temporary tests when recording is disabled', async () => {
+    it('preserves recordings outside developer settings and revokes temporary tests when recording is disabled', async () => {
         const temp = {
             id: 'tmp-1', host: 'api.example-app.com', scope: 'DEVICES', deviceIds: ['device:1'],
             createdAt: NOW_S - 60, expiresAt: NOW_S + 240, state: 'ACTIVE', source: 'ADMINCONSOLE',
@@ -1522,18 +1522,14 @@ describe('HTTPS suggested exceptions UI', () => {
         const backend = makeSslBackend({ temp: [temp], exact, audit });
         const mock = await start('#!/https/fails', backend);
         expect(domainRow('api.example-app.com').find('.ssl-row-active-test').exists()).toBe(true);
-        expect(wrapper!.find('.ssl-clear-errors').text()).toBe('Delete all Recordings');
-        expect(wrapper!.get('.ssl-clear-errors-hint').text()).toContain('HTTPS exceptions, hidden suggestions and the audit log remain');
-
-        await wrapper!.get('.ssl-clear-errors').trigger('click');
-        await settleSettings();
-        expect(mock.count('DELETE', '/api/adminconsole/ssl/errors')).toBe(1);
-        expect(wrapper!.find('.settings-ssl-fails').text()).toContain('No HTTPS communication failures recorded so far.');
-        expect(wrapper!.get('.ssl-fails-notice').text()).toContain('Recorded failures were deleted. HTTPS exceptions, hidden suggestions and the audit log remain.');
+        expect(wrapper!.find('.ssl-clear-errors').exists()).toBe(false);
+        expect(wrapper!.get('.history-notice').text()).toContain('Developer Mode');
+        expect(mock.count('DELETE', '/api/adminconsole/ssl/errors')).toBe(0);
+        expect(wrapper!.find('.settings-ssl-fails').text()).toContain('api.example-app.com');
         expect(backend.state.exact).toHaveLength(1);
         expect(backend.state.temp).toHaveLength(1);
         expect(backend.state.audit).toHaveLength(2);
-        expect(mock.count('GET', '/api/adminconsole/ssl/exceptions')).toBeGreaterThanOrEqual(2);
+        expect(mock.count('GET', '/api/adminconsole/ssl/exceptions')).toBeGreaterThanOrEqual(1);
 
         // recording off: backend revokes temp test with RECORDING_DISABLED audit and UI refreshes overview
         const backend2 = makeSslBackend({ temp: [clone(temp)], exact, audit: clone(audit) });
@@ -1918,7 +1914,7 @@ describe('HTTPS suggested exceptions UI', () => {
         expect(wrapper!.find('.settings-trusted-app-dialog').exists()).toBe(false);
     });
 
-    it('ignores a stale suggestion load that resolves after clearError invalidates it', async () => {
+    it('ignores a stale suggestion load that resolves after the recording toggle invalidates it', async () => {
         const deferred = <T,>() => {
             let resolve!: (value: T) => void;
             const promise = new Promise<T>((res) => { resolve = res; });
@@ -1945,11 +1941,10 @@ describe('HTTPS suggested exceptions UI', () => {
         expect(wrapper!.findAll('.ssl-domain-row')).toHaveLength(1);
         await chooseMenuAction('api.example-app.com', 'Hide');
         expect(errorsCalls).toBe(2);
-        await wrapper!.get('.ssl-clear-errors').trigger('click');
+        const recordingToggle = wrapper!.get('.settings-ssl-fails .config-frame .settings-switch-row input[type="checkbox"]');
+        await recordingToggle.setValue(false);
         await settleSettings();
-        expect(mock.count('DELETE', '/api/adminconsole/ssl/errors')).toBe(1);
-        expect(wrapper!.findAll('.ssl-domain-row')).toHaveLength(0);
-        expect(wrapper!.find('.ssl-fails-apps-table').exists()).toBe(false);
+        expect(mock.count('DELETE', '/api/adminconsole/ssl/errors')).toBe(0);
         stale.resolve({ body: initialBody });
         await settleSettings();
         expect(wrapper!.findAll('.ssl-domain-row')).toHaveLength(0);

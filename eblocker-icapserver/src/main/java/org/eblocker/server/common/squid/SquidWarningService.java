@@ -23,6 +23,7 @@ import com.google.inject.name.Named;
 import org.eblocker.crypto.CryptoException;
 import org.eblocker.crypto.pki.PKI;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.HistoryArchive;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.executor.RetryingRunnable;
@@ -71,6 +72,8 @@ public class SquidWarningService {
     private final List<FailedConnectionsListener> listeners = new ArrayList<>();
     private final List<java.util.function.Consumer<Boolean>> recordingStateListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
+    private final HistoryArchive archive;
+    private List<FailedConnectionLogEntry> pending = Collections.emptyList();
     private Future<?> updateTask;
 
     @Inject
@@ -84,7 +87,8 @@ public class SquidWarningService {
                                DeviceService deviceService,
                                @Named("lowPrioScheduledExecutor") ScheduledExecutorService executorService,
                                SquidCacheLogReader cacheLogReader,
-                               SquidConfigController squidConfigController) {
+                               SquidConfigController squidConfigController,
+                               HistoryArchive archive) {
         this.backlogMaxAgeInDays = backlogMaxAgeInDays;
         this.ignoredErrors = splitAndTrim(ignoredErrors);
         this.updateTaskInitialDelay = updateTaskInitialDelay;
@@ -97,28 +101,7 @@ public class SquidWarningService {
         this.cacheLogReader = cacheLogReader;
         this.squidConfigController = squidConfigController;
 
-        deviceService.addListener(new DeviceService.DeviceChangeListener() {
-            @Override
-            public void onChange(Device device) {
-                checkFailedConnectionSettings(device);
-            }
-
-            @Override
-            public void onDelete(Device device) {
-                checkFailedConnectionSettings(device);
-            }
-
-            private void checkFailedConnectionSettings(Device device) {
-                if (!device.isSslRecordErrorsEnabled()) {
-                    clearFailedConnections(device);
-                }
-            }
-
-            @Override
-            public void onReset(Device device) {
-                // Nothing to do here
-            }
-        });
+        this.archive = archive;
     }
 
     @SubSystemInit
@@ -145,25 +128,9 @@ public class SquidWarningService {
     public synchronized void clearFailedConnections() {
         log.debug("removing all failed connections");
         cacheLogReader.pollFailedConnections();
+        pending = Collections.emptyList();
         dataSource.delete(FailedConnectionsEntity.class);
         notifyFailedConnectionListenersOnReset();
-    }
-
-    public synchronized void clearFailedConnections(Device device) {
-        log.debug("removing all failed connections for {}", device.getId());
-
-        List<FailedConnection> connections = load();
-        connections = connections.stream()
-                .map(c -> {
-                    List<String> filteredDeviceIds = c.getDeviceIds().stream()
-                            .filter(id -> !id.equals(device.getId()))
-                            .collect(Collectors.toList());
-                    return new FailedConnection(filteredDeviceIds, c.getDomains(), c.getErrors(), c.getLastOccurrence(),
-                    c.getOccurrences(), c.getTotalCount(), c.getFirstOccurrence());
-                })
-                .filter(c -> !c.getDeviceIds().isEmpty())
-                .collect(Collectors.toList());
-        save(connections);
     }
 
     public synchronized void setRecordingFailedConnectionsEnabled(boolean enabled) throws IOException {
@@ -206,11 +173,11 @@ public class SquidWarningService {
         log.info("canceling update task");
         updateTask.cancel(false);
 
-        log.info("deleting all logged connections");
-        clearFailedConnections();
+        // Stopping recording does not revoke access to previously collected evidence.
+        updateFailedConnections();
     }
 
-    private void updateFailedConnections() {
+    private synchronized void updateFailedConnections() {
         List<FailedConnectionLogEntry> failedConnectionLogEntries = fetchFailedConnectionLogEntries();
         if (failedConnectionLogEntries.isEmpty()) {
             log.debug("No new failed connections");
@@ -227,6 +194,10 @@ public class SquidWarningService {
 
         log.debug("running update");
 
+        // Retry an uncommitted batch before polling more events.
+        if (!pending.isEmpty()) {
+            return pending;
+        }
         List<FailedConnectionLogEntry> newFailedConnections = cacheLogReader.pollFailedConnections();
         if (newFailedConnections.isEmpty()) {
             log.debug("No new failed connections");
@@ -235,10 +206,19 @@ public class SquidWarningService {
     }
 
     private synchronized List<FailedConnection> mergeInNewFailedConnections(List<FailedConnectionLogEntry> failedConnectionLogEntries) {
-        List<FailedConnection> failedConnections = load();
-
-        boolean modified = insertUpdateNewEntries(failedConnections, failedConnectionLogEntries);
-        modified |= removeOldEntries(failedConnections);
+        pending = failedConnectionLogEntries;
+        List<FailedConnection> failedConnections = new ArrayList<>(load());
+        List<FailedConnection> retired = new ArrayList<>();
+        // Retire stale evidence before merging new failures for the same domain.
+        retireOldEntries(failedConnections, retired);
+        boolean modified = insertUpdateNewEntries(failedConnections, failedConnectionLogEntries, retired);
+        retireOldEntries(failedConnections, retired);
+        if (!retired.isEmpty()) {
+            // On failure do not overwrite the source or discard the polled batch.
+            archive.append("https", retired);
+            modified = true;
+        }
+        failedConnections.sort(Comparator.comparing(FailedConnection::getLastOccurrence));
         if (modified) {
             log.debug("update finished - writing changes to db");
             save(failedConnections);
@@ -247,10 +227,11 @@ public class SquidWarningService {
             log.debug("update finished - no changes");
         }
 
+        pending = Collections.emptyList();
         return failedConnections;
     }
 
-    public List<FailedConnection> updatedFailedConnections() {
+    public synchronized List<FailedConnection> updatedFailedConnections() {
         List<FailedConnectionLogEntry> failedConnectionLogEntries = fetchFailedConnectionLogEntries();
 
         return mergeInNewFailedConnections(failedConnectionLogEntries);
@@ -276,7 +257,8 @@ public class SquidWarningService {
         });
     }
 
-    private boolean insertUpdateNewEntries(List<FailedConnection> failedConnections, List<FailedConnectionLogEntry> polledFailedConnections) {
+    private boolean insertUpdateNewEntries(List<FailedConnection> failedConnections, List<FailedConnectionLogEntry> polledFailedConnections,
+                                           List<FailedConnection> retired) {
         boolean modified = false;
         for (FailedConnectionLogEntry entry : polledFailedConnections) {
             List<String> domains = getDomains(entry);
@@ -291,8 +273,8 @@ public class SquidWarningService {
             }
 
             Device device = deviceService.getDeviceById(entry.getDeviceId());
-            if (!device.isSslRecordErrorsEnabled()) {
-                log.info("error recording for {} is disabled", device.getId());
+            if (device == null || !device.isSslRecordErrorsEnabled()) {
+                log.debug("Error recording disabled or device removed");
                 continue;
             }
 
@@ -300,9 +282,14 @@ public class SquidWarningService {
             ListIterator<FailedConnection> i = findFailedConnections(failedConnections, domains);
             if (i != null) {
                 FailedConnection failedConnection = i.previous();
-                List<String> deviceIds = addIfNotExists(entry.getDeviceId(), failedConnection.getDeviceIds());
-                List<String> errors = addIfNotExists(entry.getError(), failedConnection.getErrors());
+                List<String> deviceIds = addIfNotExists(entry.getDeviceId(), new ArrayList<>(failedConnection.getDeviceIds()));
+                List<String> errors = addIfNotExists(entry.getError(), new ArrayList<>(failedConnection.getErrors()));
                 List<Instant> occurrences = new ArrayList<>(failedConnection.getOccurrences());
+                if (occurrences.size() == FailedConnection.MAX_OCCURRENCES) {
+                    Instant oldest = occurrences.remove(0);
+                    retired.add(new FailedConnection(failedConnection.getDeviceIds(), failedConnection.getDomains(),
+                            failedConnection.getErrors(), oldest));
+                }
                 occurrences.add(entry.getInstant());
                 Instant firstOccurrence = failedConnection.getFirstOccurrence() != null
                         && failedConnection.getFirstOccurrence().isBefore(entry.getInstant())
@@ -329,11 +316,13 @@ public class SquidWarningService {
         return list;
     }
 
-    private boolean removeOldEntries(List<FailedConnection> failedConnections) {
-        Instant maxAge = ZonedDateTime.now(clock).minusDays(backlogMaxAgeInDays).toInstant();
-        boolean modified = failedConnections.removeIf(c -> !maxAge.isBefore(c.getLastOccurrence()));
-        failedConnections.sort(Comparator.comparing(FailedConnection::getLastOccurrence));
-        return modified;
+    private void retireOldEntries(List<FailedConnection> active, List<FailedConnection> retired) {
+        Instant cutoff = ZonedDateTime.now(clock).minusDays(backlogMaxAgeInDays).toInstant();
+        active.removeIf(connection -> {
+            if (connection.getLastOccurrence().isAfter(cutoff)) return false;
+            retired.add(connection);
+            return true;
+        });
     }
 
     private List<FailedConnection> load() {
@@ -346,7 +335,9 @@ public class SquidWarningService {
 
     private void save(List<FailedConnection> failedConnections) {
         FailedConnectionsEntity entity = new FailedConnectionsEntity(failedConnections);
-        dataSource.save(entity);
+        if (dataSource.save(entity) == null) {
+            throw new IllegalStateException("Could not save HTTPS failure history");
+        }
     }
 
     private List<String> getDomains(FailedConnectionLogEntry entry) {

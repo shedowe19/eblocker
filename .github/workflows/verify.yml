@@ -129,6 +129,7 @@ jobs:
           bash tests/ci/test-security-hardening.sh
           bash tests/ci/test-developer-scripts.sh
           bash tests/ci/test-apply-network-configuration.sh
+          bash tests/ci/test-history-usb.sh
 
       - name: Test tor-probe helper watchdog ownership
         shell: bash
@@ -212,6 +213,7 @@ jobs:
             opt/eblocker-icap/scripts/developer_shadow_lock \
             opt/eblocker-icap/scripts/developer-signing-public.pem \
             lib/tmpfiles.d/eblocker-developer.conf \
+            lib/tmpfiles.d/eblocker-history.conf \
             opt/eblocker-icap/developer/ \
             opt/eblocker-icap/updater/ \
             etc/default/eblocker-updater \
@@ -224,6 +226,8 @@ jobs:
             || { echo "::error::/opt/eblocker-icap/developer must be 0700 icapd:icapd in ${deb}"; exit 1; }
           grep -qE '^-rw-r--r-- root/root .* \./lib/tmpfiles\.d/eblocker-developer\.conf$' <<< "$contents" \
             || { echo "::error::/lib/tmpfiles.d/eblocker-developer.conf must be 0644 root:root in ${deb}"; exit 1; }
+          grep -qE '^-rw-r--r-- root/root .* \./lib/tmpfiles\.d/eblocker-history\.conf$' <<< "$contents" \
+            || { echo "::error::/lib/tmpfiles.d/eblocker-history.conf must be 0644 root:root in ${deb}"; exit 1; }
           grep -qE '^drwxr-x--- icapd/icapd .* \./opt/eblocker-icap/updater/$' <<< "$contents" \
             || { echo "::error::/opt/eblocker-icap/updater must be 0750 icapd:icapd in ${deb}"; exit 1; }
           grep -qE '^-rw-r--r-- root/root .* \./etc/default/eblocker-updater$' <<< "$contents" \

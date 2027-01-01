@@ -16,6 +16,16 @@ import org.eblocker.server.common.developer.DeveloperTokenException;
 import org.eblocker.server.common.squid.SquidConfigController;
 import org.eblocker.server.common.ssl.SslService;
 import org.eblocker.server.common.system.ScriptRunner;
+import org.eblocker.server.common.data.statistic.BlockedDomainsStatisticService;
+import org.eblocker.server.common.service.FilterStatisticsService;
+import org.eblocker.server.common.squid.SquidWarningService;
+import org.eblocker.server.http.service.EventService;
+import org.eblocker.server.common.recorder.DomainRequestRecorder;
+import org.eblocker.server.http.security.AppContext;
+import org.eblocker.server.http.security.SecurityProcessor;
+import org.eblocker.server.http.security.SecurityService;
+import org.eblocker.server.http.service.DeviceService;
+import org.eblocker.server.common.data.Device;
 import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
@@ -57,6 +67,13 @@ public class DeveloperControllerImplTest {
     private DeveloperModeService modeService;
     private DeveloperPrivilegedService privilegedService;
     private DeveloperControllerImpl controller;
+    private final SecurityService security = Mockito.mock(SecurityService.class);
+    private final DeviceService devices = Mockito.mock(DeviceService.class);
+    private final EventService events = Mockito.mock(EventService.class);
+    private final FilterStatisticsService filters = Mockito.mock(FilterStatisticsService.class);
+    private final BlockedDomainsStatisticService blockedDomains = Mockito.mock(BlockedDomainsStatisticService.class);
+    private final SquidWarningService warnings = Mockito.mock(SquidWarningService.class);
+    private final DomainRequestRecorder recorder = Mockito.mock(DomainRequestRecorder.class);
 
     @BeforeEach
     void setUp() {
@@ -67,11 +84,159 @@ public class DeveloperControllerImplTest {
                 Mockito.mock(SquidConfigController.class),
                 Mockito.mock(SslService.class),
                 Mockito.mock(ScriptRunner.class),
-                Mockito.mock(DeveloperDnsQueryService.class));
+                Mockito.mock(DeveloperDnsQueryService.class), security, devices, recorder, events, filters, blockedDomains, warnings);
     }
 
     private static Request request(HttpMethod method, String body) {
         return ControllerTestUtils.createRequest(body, method, "/api/adminconsole/developer/test");
+    }
+
+    private Request purgeRequest(AppContext context, String deviceId, String confirmation) {
+        Request request = request(HttpMethod.POST, """
+                {"deviceId":"%s","confirmedDeviceId":"%s"}
+                """.formatted(deviceId, confirmation));
+        request.putAttachment(SecurityProcessor.APP_CONTEXT_ATTACHMENT, context);
+        return request;
+    }
+
+    @Test
+    void purgeRequiresActiveDeveloperModeAndPasswordProtectedAdminConsole() {
+        String id = "device:001122334455";
+        Request admin = purgeRequest(AppContext.ADMINCONSOLE, id, id);
+        assertThrows(ForbiddenException.class, () -> controller.purgeFirewallHistory(admin, new Response()));
+        when(modeService.isActive()).thenReturn(true);
+        assertThrows(ForbiddenException.class, () -> controller.purgeFirewallHistory(admin, new Response()));
+        when(security.isPasswordRequired()).thenReturn(true);
+        for (AppContext context : AppContext.values()) {
+            if (context != AppContext.ADMINCONSOLE) {
+                Request other = purgeRequest(context, id, id);
+                assertThrows(ForbiddenException.class, () -> controller.purgeFirewallHistory(other, new Response()));
+            }
+        }
+        verifyNoInteractions(devices, recorder);
+    }
+
+    @Test
+    void purgeRejectsUnknownDevicesWildcardsAndMismatchedConfirmation() {
+        when(modeService.isActive()).thenReturn(true);
+        when(security.isPasswordRequired()).thenReturn(true);
+        String id = "device:001122334455";
+        for (Request bad : List.of(
+                purgeRequest(AppContext.ADMINCONSOLE, "device:*", "device:*"),
+                purgeRequest(AppContext.ADMINCONSOLE, id, "device:001122334456"),
+                purgeRequest(AppContext.ADMINCONSOLE, id, id))) {
+            assertThrows(BadRequestException.class, () -> controller.purgeFirewallHistory(bad, new Response()));
+        }
+        verifyNoInteractions(recorder);
+    }
+
+    @Test
+    void purgeRemovesOnlyTheConfirmedDevice() {
+        String id = "device:001122334455";
+        when(modeService.isActive()).thenReturn(true);
+        when(security.isPasswordRequired()).thenReturn(true);
+        when(devices.getDeviceById(id)).thenReturn(Mockito.mock(Device.class));
+        Response response = new Response();
+        controller.purgeFirewallHistory(purgeRequest(AppContext.ADMINCONSOLE, id, id), response);
+        verify(recorder).purgeHistory(id);
+        Mockito.verifyNoMoreInteractions(recorder);
+        assertEquals(HttpResponseStatus.NO_CONTENT, response.getResponseStatus());
+    }
+
+    private Request historyRequest(AppContext context, String body) {
+        Request request = request(HttpMethod.POST, body);
+        request.putAttachment(SecurityProcessor.APP_CONTEXT_ATTACHMENT, context);
+        return request;
+    }
+
+    @Test
+    void historySettingsRequireDeveloperAndProtectedAdmin() throws Exception {
+        Request valid = historyRequest(AppContext.ADMINCONSOLE, """
+                {"firewall":1,"events":6,"dns":12,"filter":24,"https":168,"usage":720,"reserveMiB":1024}
+                """);
+        assertThrows(ForbiddenException.class, () -> controller.historySettings(valid, new Response()));
+        when(modeService.isActive()).thenReturn(true);
+        assertThrows(ForbiddenException.class, () -> controller.configureHistory(valid, new Response()));
+        when(security.isPasswordRequired()).thenReturn(true);
+        for (AppContext context : AppContext.values()) {
+            if (context == AppContext.ADMINCONSOLE) continue;
+            Request other = historyRequest(context, "{}");
+            assertThrows(ForbiddenException.class, () -> controller.configureHistory(other, new Response()));
+        }
+        var archive = Mockito.mock(org.eblocker.server.common.data.HistoryArchive.class);
+        var field = DeveloperControllerImpl.class.getDeclaredField("history");
+        field.setAccessible(true);
+        field.set(controller, archive);
+        controller.configureHistory(valid, new Response());
+        verify(archive).configure(java.util.Map.of("firewall",1,"events",6,"dns",12,"filter",24,"https",168,"usage",720,"reserveMiB",1024));
+        assertThrows(BadRequestException.class, () -> controller.configureHistory(
+                historyRequest(AppContext.ADMINCONSOLE, "{\"firewall\":true}"), new Response()));
+    }
+
+    @Test
+    void refusesHistoryPurgeOutsideProtectedDeveloperSettings() {
+        String body = """
+                {"scope":"EVENTS","confirmedScope":"EVENTS"}
+                """;
+        Request admin = historyRequest(AppContext.ADMINCONSOLE, body);
+        assertThrows(ForbiddenException.class, () -> controller.purgeHistory(admin, new Response()));
+        when(modeService.isActive()).thenReturn(true);
+        assertThrows(ForbiddenException.class, () -> controller.purgeHistory(admin, new Response()));
+        when(security.isPasswordRequired()).thenReturn(true);
+        for (AppContext context : AppContext.values()) {
+            if (context != AppContext.ADMINCONSOLE) {
+                Request other = historyRequest(context, body);
+                assertThrows(ForbiddenException.class, () -> controller.purgeHistory(other, new Response()));
+            }
+        }
+        for (String invalid : List.of("{}", "{'scope':'HTTPS'}", "{'scope':'HTTPS','confirmedScope':'EVENTS'}",
+                "{'scope':'ALL','confirmedScope':'ALL'}", "{'scope':'DEVICE','confirmedScope':'DEVICE'}",
+                "{'scope':'TOTALS','confirmedScope':'TOTALS','deviceId':'device:001122334455'}")) {
+            Request bad = historyRequest(AppContext.ADMINCONSOLE, invalid.replace("'", "\""));
+            assertThrows(BadRequestException.class, () -> controller.purgeHistory(bad, new Response()));
+        }
+        verifyNoInteractions(events, warnings, filters, blockedDomains, recorder);
+    }
+
+    @Test
+    void handlesOnlyTheConfirmedScope() {
+        when(modeService.isActive()).thenReturn(true);
+        when(security.isPasswordRequired()).thenReturn(true);
+        String id = "device:001122334455";
+        when(devices.getDeviceById(id)).thenReturn(Mockito.mock(Device.class));
+        Request scoped = historyRequest(AppContext.ADMINCONSOLE, """
+                {"scope":"DEVICE","confirmedScope":"DEVICE","deviceId":"%s","confirmedDeviceId":"%s"}
+                """.formatted(id, id));
+        controller.purgeHistory(scoped, new Response());
+        verify(blockedDomains).resetStats(id);
+        Mockito.verifyNoMoreInteractions(blockedDomains);
+        verifyNoInteractions(filters, warnings, events, recorder);
+        for (String scope : List.of("HTTPS", "EVENTS", "TOTALS")) {
+            Response response = new Response();
+            controller.purgeHistory(historyRequest(AppContext.ADMINCONSOLE, """
+                    {"scope":"%s","confirmedScope":"%s"}
+                    """.formatted(scope, scope)), response);
+            assertEquals(HttpResponseStatus.NO_CONTENT, response.getResponseStatus());
+        }
+        verify(filters).resetTotalStatistics();
+        verify(blockedDomains).resetStats();
+        verify(events).deleteAllEvents();
+        verify(warnings).clearFailedConnections();
+        Mockito.verifyNoMoreInteractions(events, filters, blockedDomains, warnings, recorder);
+    }
+
+    @Test
+    void legacyHistoryDeleteActionsAlwaysRefuse() {
+        EventControllerImpl eventController = new EventControllerImpl(events);
+        FilterStatisticsControllerImpl stats = new FilterStatisticsControllerImpl(blockedDomains, devices, filters, null);
+        SSLControllerImpl sslController = Mockito.mock(SSLControllerImpl.class, Mockito.CALLS_REAL_METHODS);
+        Request request = emptyRequest();
+        Response response = new Response();
+        assertThrows(ForbiddenException.class, () -> eventController.deleteSeveralEvents(request, response));
+        assertThrows(ForbiddenException.class, () -> stats.resetTotalStats(request, response));
+        assertThrows(ForbiddenException.class, () -> stats.resetBlockedDomainsStats(request, response));
+        assertThrows(ForbiddenException.class, () -> sslController.clearFailedConnections(request, response));
+        verifyNoInteractions(events, filters, blockedDomains, warnings);
     }
 
     private static Request emptyRequest() {

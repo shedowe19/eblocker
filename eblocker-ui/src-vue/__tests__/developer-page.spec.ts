@@ -150,6 +150,22 @@ function makeDeveloperStub(overrides: Record<string, any> = {}) {
         dnsQuery: vi.fn(async (name: string, type: string) => ({
             data: name + '. 60 IN ' + type + ' 192.0.2.1'
         })),
+        historySettings: vi.fn(async (settings?: Record<string, number>) => ({
+            data: {
+                settings: settings ?? { firewall: 24, dns: 24, filter: 24, events: 24, https: 24, usage: 24, reserveMiB: 1024 },
+                warning: true, freeMiB: 1200,
+                statistics: {
+                    local: Object.fromEntries(['requests','patterns','resolver','hits','misses','filter','events','https','usage'].map(k => [k, 2])),
+                    restored: Object.fromEntries(['requests','patterns','resolver','hits','misses','filter','events','https','usage'].map(k => [k, 5])),
+                    total: Object.fromEntries(['requests','patterns','resolver','hits','misses','filter','events','https','usage'].map(k => [k, 7])),
+                    sources: 1, legacy: 0
+                },
+                volumes: { capture: { freeMiB: 70, warning: true }, redis: { freeMiB: 3700, warning: false } },
+                groupBytes: { capture: 123, redis: -1 }, measuredAt: 1700000000, checkedAt: 1700000001
+            }
+        })),
+        purgeFirewallHistory: vi.fn(async () => ({ data: null })),
+        purgeHistory: vi.fn(async () => ({ data: null })),
         getSystemInfo: vi.fn(async () => ({ data: SYSTEM_INFO })),
         getWireGuardStatus: vi.fn(async () => ({
             data: {
@@ -237,6 +253,7 @@ function makeSettingsContext(developer: Record<string, any>, options: {
         i18n,
         notifications,
         dialogService,
+        device: { getAll: vi.fn(async () => ({ data: [{ id: 'device:001122334455', name: 'Lab' }] })) },
         fileDownload,
         logger,
         developer,
@@ -426,6 +443,30 @@ describe('DeveloperService API methods', () => {
             body: 'adminconsole.developer.error.cacheClearFailed'
         });
         await expect(service.clearCertificateCache()).rejects.toBe('ADMINCONSOLE.DEVELOPER.ERROR.CACHE_CLEAR_FAILED');
+    });
+
+    it('posts the confirmed identifier and reports missing administrator protection', async () => {
+        const path = '/api/adminconsole/developer/firewall-history/purge';
+        const mock = createMockFetch({ ['POST ' + path]: { status: 204 } });
+        const { service } = makeService(mock);
+        const deviceId = 'device:001122334455';
+        await service.purgeFirewallHistory(deviceId);
+        expect(mock.find('POST', path)[0].body).toEqual({ deviceId, confirmedDeviceId: deviceId });
+        mock.route('POST', path, { status: 403, body: 'adminconsole.developer.error.adminPasswordRequired' });
+        await expect(service.purgeFirewallHistory(deviceId)).rejects.toBe('ADMINCONSOLE.DEVELOPER.ERROR.ADMIN_PASSWORD_REQUIRED');
+    });
+
+    it('posts the selected scope and confirms its device only when applicable', async () => {
+        const path = '/api/adminconsole/developer/history/purge';
+        const mock = createMockFetch({ ['POST ' + path]: { status: 204 } });
+        const { service } = makeService(mock);
+        const deviceId = 'device:001122334455';
+        await service.purgeHistory('DEVICE', deviceId);
+        await service.purgeHistory('EVENTS');
+        expect(mock.find('POST', path).map((request) => request.body)).toEqual([
+            { scope: 'DEVICE', confirmedScope: 'DEVICE', deviceId, confirmedDeviceId: deviceId },
+            { scope: 'EVENTS', confirmedScope: 'EVENTS' }
+        ]);
     });
 
     it('runs ping, traceroute, DNS and system info calls with plain-text results', async () => {
@@ -1261,6 +1302,69 @@ describe('DeveloperPage Tools tab', () => {
         await clickTab(wrapper, 'Tools');
         return { developer: dev, ...settings };
     }
+
+    it('changes archive rotation without purging history and shows the USB warning', async () => {
+        const { developer } = await openToolsTab();
+        const section = wrapper!.get('.settings-developer-rotation');
+        expect(section.get('[role="alert"]').text()).toContain('USB');
+        expect(wrapper!.findAll('.history-totals tbody tr')).toHaveLength(9);
+        expect(wrapper!.get('.history-totals tbody tr strong').text()).toBe('7');
+        expect(section.get('.history-storage').text()).toContain('123 B');
+        expect(section.get('.history-storage').text()).toContain('70 MiB');
+        expect(section.get('.history-storage').text()).toContain('?');
+        expect(section.get('.history-storage').text()).not.toContain('-1 B');
+        expect(section.findAll('select')).toHaveLength(7);
+        await section.get('select').setValue('6');
+        await section.get('.eb-button-primary').trigger('click');
+        await settle();
+        expect(developer.historySettings).toHaveBeenLastCalledWith({
+            firewall: 6, dns: 24, filter: 24, events: 24, https: 24, usage: 24, reserveMiB: 1024
+        });
+        expect(developer.purgeFirewallHistory).not.toHaveBeenCalled();
+        expect(developer.purgeHistory).not.toHaveBeenCalled();
+    });
+
+    it('requires a selected device and explicit confirmation before purging history', async () => {
+        const { developer, dialogService, notifications } = await openToolsTab();
+        const button = wrapper!.get<HTMLButtonElement>('.settings-developer-history button');
+        expect(button.element.disabled).toBe(true);
+        await wrapper!.get('#developer-firewall-device').setValue('device:001122334455');
+        dialogService.confirm.mockRejectedValueOnce(new Error('cancelled'));
+        await button.trigger('click');
+        await settle();
+        expect(developer.purgeFirewallHistory).not.toHaveBeenCalled();
+        expect(dialogService.confirm).toHaveBeenCalledWith(expect.objectContaining({
+            danger: true, textParams: { device: 'Lab · device:001122334455' }
+        }));
+        await button.trigger('click');
+        await settle();
+        expect(developer.purgeFirewallHistory).toHaveBeenCalledWith('device:001122334455');
+        expect(developer.purgeFirewallHistory).toHaveBeenCalledTimes(1);
+        expect(button.element.disabled).toBe(true);
+        expect(notifications.info).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.HISTORY.DELETED');
+    });
+
+    it('requires explicit scope and never reuses a stale device selection for a global operation', async () => {
+        const { developer, dialogService } = await openToolsTab();
+        const button = wrapper!.get<HTMLButtonElement>('.settings-developer-cleanup button');
+        expect(button.element.disabled).toBe(true);
+        const scope = wrapper!.get('#developer-cleanup-scope');
+        await scope.setValue('DEVICE');
+        expect(button.element.disabled).toBe(true);
+        await wrapper!.get('#developer-statistics-device').setValue('device:001122334455');
+        dialogService.confirm.mockRejectedValueOnce(new Error('cancelled'));
+        await button.trigger('click');
+        await settle();
+        expect(developer.purgeHistory).not.toHaveBeenCalled();
+        await button.trigger('click');
+        await settle();
+        expect(developer.purgeHistory).toHaveBeenCalledWith('DEVICE', 'device:001122334455');
+        await scope.setValue('TOTALS');
+        await button.trigger('click');
+        await settle();
+        expect(developer.purgeHistory).toHaveBeenLastCalledWith('TOTALS', undefined);
+        expect(button.element.disabled).toBe(true);
+    });
 
     it('validates and runs ping and traceroute, rendering their output', async () => {
         const { developer, notifications } = await openToolsTab();

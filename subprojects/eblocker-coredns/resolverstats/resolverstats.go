@@ -59,7 +59,7 @@ func NewResolverStats(next plugin.Handler, resolverName string, serverLabel ...s
 			eventChannel: make(chan string, bufferSize),
 			dbKey:        "dns_stats:" + resolverName,
 			db: &RedisDatabase{
-				client: *redis.NewClient(&redis.Options{
+				client: redis.NewClient(&redis.Options{
 					Addr: redisAddress,
 				}),
 			},
@@ -97,7 +97,7 @@ type Database interface {
 
 // RedisDatabase connects to Redis.
 type RedisDatabase struct {
-	client redis.Client
+	client *redis.Client
 }
 
 // Name implements plugin.Handler.
@@ -186,22 +186,40 @@ func (bglog *BackgroundLogger) start(ctx context.Context) {
 	}
 }
 
+// Transfer each excess prefix atomically. Redis scripts do not roll back:
+// copy to the pending FIFO first, so a failed RPUSH leaves the source intact.
+// Recompute the prefix in Redis because the Java archive worker may be draining
+// older entries concurrently. No timestamp parsing, sorting or deduplication.
+var moveOverflow = redis.NewScript(`
+local count = math.min(redis.call('LLEN', KEYS[1]) - tonumber(ARGV[1]), 512)
+if count <= 0 then return 0 end
+local entries = redis.call('LRANGE', KEYS[1], 0, count - 1)
+redis.call('RPUSH', KEYS[2], unpack(entries))
+redis.call('LTRIM', KEYS[1], count, -1)
+return count
+`)
+
 // append implements Database.
 func (rdb *RedisDatabase) append(ctx context.Context, key string, events []string) {
-	// Unfortunately, for the Redis API we must first convert events to a slice of interface{}
-	values := make([]interface{}, len(events))
-	for i := range events {
-		values[i] = events[i]
+	if len(events) == 0 {
+		return
 	}
-	// Append events:
-	err := rdb.client.RPush(ctx, key, values...).Err()
+	length, err := rdb.client.RPush(ctx, key, events).Result()
 	if err != nil {
-		log.Warningf("Dropping %d events for key '%s'. Could not write them to Redis: %v", len(events), key, err)
+		log.Warningf("Could not append %d resolver events for key '%s' in Redis: %v", len(events), key, err)
+		return
 	}
-	// Limit number of events to maxEvents (keeping the latest events):
-	err = rdb.client.LTrim(ctx, key, -maxEvents, -1).Err()
-	if err != nil {
-		log.Warningf("Could not trim events for key '%s' in Redis: %v", key, err)
+	pending := "dns_stats_pending:" + strings.TrimPrefix(key, "dns_stats:")
+	for length > maxEvents {
+		n, err := moveOverflow.Run(ctx, rdb.client, []string{key, pending}, maxEvents).Int64()
+		if err != nil {
+			log.Warningf("Cannot queue resolver history for key '%s'; retaining active events: %v", key, err)
+			return
+		}
+		if n == 0 {
+			return
+		}
+		length -= n
 	}
 }
 

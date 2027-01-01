@@ -136,7 +136,6 @@ public class RecordingServiceTest {
         // Mock ScriptRunner
         ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
         try {
-            when(scriptRunner.runScript("recording_start", "1.2.3.4")).thenReturn(0);
             when(scriptRunner.runScript("recording_status")).thenReturn(0, -1);
             when(scriptRunner.runScript("recording_stop", "")).thenReturn(0);
         } catch (Exception e) {
@@ -164,7 +163,7 @@ public class RecordingServiceTest {
         // Start recording
         boolean resultStartRecording = recService.recordingStartStop(reqStart);
         try {
-            verify(scriptRunner).runScript("recording_start", "ab:cd:ef:01:23:45");
+            verify(scriptRunner).runScript("recording_start", "ab:cd:ef:01:23:45", "1", "100");
         } catch (Exception e) {
         }
         assertTrue(resultStartRecording);
@@ -205,7 +204,6 @@ public class RecordingServiceTest {
         // Mock ScriptRunner
         ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
         try {
-            when(scriptRunner.runScript("recording_start", "1.2.3.4")).thenReturn(0);
             when(scriptRunner.runScript("recording_status")).thenReturn(0);
             when(scriptRunner.runScript("recording_stop", "")).thenReturn(0);
         } catch (Exception e) {
@@ -241,7 +239,7 @@ public class RecordingServiceTest {
         // Start recording
         boolean resultStartRecording = recService.recordingStartStop(reqStart);
         try {
-            verify(scriptRunner).runScript("recording_start", "ab:cd:ef:01:23:45");
+            verify(scriptRunner).runScript("recording_start", "ab:cd:ef:01:23:45", "1", "100");
         } catch (Exception e) {
         }
         assertTrue(resultStartRecording);
@@ -273,7 +271,6 @@ public class RecordingServiceTest {
         // Mock ScriptRunner
         ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
         try {
-            when(scriptRunner.runScript("recording_start", "1.2.3.4")).thenReturn(0);
             when(scriptRunner.runScript("recording_status")).thenReturn(0);
             when(scriptRunner.runScript("recording_stop", "")).thenReturn(0);
         } catch (Exception e) {
@@ -301,7 +298,7 @@ public class RecordingServiceTest {
         // Start recording
         boolean resultStartRecording = recService.recordingStartStop(reqStart);
         try {
-            verify(scriptRunner).runScript("recording_start", "ab:cd:ef:01:23:45");
+            verify(scriptRunner).runScript("recording_start", "ab:cd:ef:01:23:45", "10", "1");
         } catch (Exception e) {
         }
         assertTrue(resultStartRecording);
@@ -334,5 +331,27 @@ public class RecordingServiceTest {
         }
         verify(appModuleService).storeAndActivateEnabledState(anyInt(), anyBoolean());
 
+    }
+
+    @Test
+    public void analysisFailureDoesNotReadPreviousResults() throws Exception {
+        ScriptRunner runner = Mockito.mock(ScriptRunner.class);
+        TextLineProvider lines = Mockito.mock(TextLineProvider.class);
+        when(runner.runScript("processing-script.sh")).thenReturn(1);
+        RecordingService service = new RecordingService(100, 100, "capture", "headers", "data",
+                null, runner, null, lines, Clock.systemUTC());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, service::getRecordedDomainList);
+        Mockito.verifyNoInteractions(lines);
+    }
+
+    @Test
+    public void rejectedCaptureDoesNotReportSuccess() throws Exception {
+        ScriptRunner runner = Mockito.mock(ScriptRunner.class);
+        DataSource source = Mockito.mock(DataSource.class);
+        when(source.getDevice("1234")).thenReturn(device);
+        when(runner.runScript("recording_start", "ab:cd:ef:01:23:45", "1", "100")).thenReturn(1);
+        RecordingService service = new RecordingService(100, 100, "capture", "headers", "data",
+                source, runner, null, null, Clock.systemUTC());
+        assertFalse(service.recordingStartStop(new StartRecordingRequestData("start", "1234", 1, 100)));
     }
 }

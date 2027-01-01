@@ -20,6 +20,13 @@ import org.eblocker.server.common.ssl.PkiException;
 import org.eblocker.server.common.ssl.SslService;
 import org.eblocker.server.common.ssl.SslTestUtils;
 import org.eblocker.server.common.system.ScriptRunner;
+import org.eblocker.server.common.data.statistic.BlockedDomainsStatisticService;
+import org.eblocker.server.common.service.FilterStatisticsService;
+import org.eblocker.server.common.squid.SquidWarningService;
+import org.eblocker.server.http.service.EventService;
+import org.eblocker.server.common.recorder.DomainRequestRecorder;
+import org.eblocker.server.http.security.SecurityService;
+import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
@@ -84,7 +91,11 @@ public class DeveloperControllerToolsTest {
         eblockerCa = new EblockerCa(SslTestUtils.loadCertificateAndKey(
                 SslTestUtils.CA_RESOURCE, SslTestUtils.UNIT_TEST_CA_PASSWORD));
         controller = new DeveloperControllerImpl(modeService, privilegedService, debugSettings,
-                squidConfigController, sslService, scriptRunner, dnsQueryService);
+                squidConfigController, sslService, scriptRunner, dnsQueryService,
+                Mockito.mock(SecurityService.class), Mockito.mock(DeviceService.class),
+                Mockito.mock(DomainRequestRecorder.class), Mockito.mock(EventService.class),
+                Mockito.mock(FilterStatisticsService.class), Mockito.mock(BlockedDomainsStatisticService.class),
+                Mockito.mock(SquidWarningService.class));
     }
 
     @AfterEach

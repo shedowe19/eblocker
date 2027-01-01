@@ -126,16 +126,6 @@ function checkConfigChange(): void {
     }).catch(() => undefined);
 }
 
-function resetBlockedDomainsStatistic(): void {
-    const deviceId = getDeviceId();
-    if (deviceId === undefined) {
-        return;
-    }
-    void ctx.filterStatistics.resetBlockedDomainsStatistic(deviceId)
-        .then(updateBlockedDomains)
-        .catch(() => undefined);
-}
-
 const hasDomainsForCategory = computed(() => (category: string) => {
     const list = blockedDomainsStatistic.value[category];
     return Array.isArray(list) && list.length > 0;
@@ -217,9 +207,7 @@ onBeforeUnmount(() => {
                 <template v-if="!blockedDomainsStatisticEmpty">
                     <div class="stats-top-row">
                         <span>{{ t('BLOCKER_STATISTICS_TOTAL.CARD.LABELS.TOP_N', { number: blockedDomainsNumberEntries }) }}</span>
-                        <button type="button" class="eb-button eb-button-flat" @click="resetBlockedDomainsStatistic">
-                            {{ t('BLOCKER_STATISTICS_TOTAL.CARD.BUTTONS.RESET_TOP_N') }}
-                        </button>
+                        <small class="history-notice">{{ t('BLOCKER_STATISTICS_TOTAL.CARD.BUTTONS.HISTORY_NOTICE') }}</small>
                     </div>
                     <div class="statistics-tabs" role="tablist">
                         <button

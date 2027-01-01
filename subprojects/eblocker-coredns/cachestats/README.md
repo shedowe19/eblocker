@@ -32,11 +32,18 @@ In addition, unpublished hits/misses are accumulated per UTC minute bin
 
 Bins are retained for at least 24 hours (fields older than 24 h + one bin are
 trimmed on a once-per-minute schedule; the key carries a 26 h TTL refreshed
-when bins are written). The legacy `dns_cache_stats` hash keeps its existing
-flush/reset/restart semantics: a confirmed cache flush discards unpublished
-counters (at most 5 s of deltas can be lost on a crash or Redis error), while
-already published bins stay as historical coverage. Clock changes are handled
-by keying bins in UTC epoch minutes; events are merged into the matching bin.
+when bins are written). A confirmed cache flush includes unpublished deltas,
+writes the archive record described below and resets the active hash; failed
+writes retain their queued batch for retry while published bins stay as
+historical coverage. Clock changes are handled by keying bins in UTC epoch
+minutes; events are merged into the matching bin.
+
+Confirmed cache flushes archive the current window into the Redis FIFO
+`dns_cache_stats_pending` as one JSON record (`version`, `window_start`,
+`window_end`, `hits`, `misses`, `flushes`, `restarts`); unpublished deltas
+are included and the active hash is reset only after the FIFO append
+succeeds. Writes are idempotent (`last_batch`), failed batches stay queued
+and are retried, and per-minute bins are published in the same script.
 
 Local zones are answered by the *localzones* plugin before the cache and keep
 their own `dns_localzone_stats:*` counters. Upstream resolver statistics are

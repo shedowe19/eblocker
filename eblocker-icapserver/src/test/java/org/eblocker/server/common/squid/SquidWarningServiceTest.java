@@ -18,6 +18,7 @@ package org.eblocker.server.common.squid;
 
 import com.google.common.collect.Lists;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.HistoryArchive;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.common.TestClock;
@@ -53,6 +54,7 @@ public class SquidWarningServiceTest {
     private SquidCacheLogReader squidCacheLogReader;
     private SquidConfigController squidConfigController;
     private SquidWarningService squidWarningService;
+    private final HistoryArchive archive = Mockito.mock(HistoryArchive.class);
 
     @BeforeEach
     public void setUp() {
@@ -68,7 +70,8 @@ public class SquidWarningServiceTest {
 
         squidWarningService = new SquidWarningService(MAX_BACKLOG_DAYS, IGNORED_ERRORS,
                 UPDATE_TASK_INITIAL_DELAY, UPDATE_TASK_FIXED_RATE, UPDATE_TASK_MAX_RETRIES,
-                clock, dataSource, deviceService, scheduledExecutorService, squidCacheLogReader, squidConfigController);
+                clock, dataSource, deviceService, scheduledExecutorService, squidCacheLogReader, squidConfigController, archive);
+        Mockito.when(dataSource.save(Mockito.any(FailedConnectionsEntity.class))).thenAnswer(call -> call.getArgument(0));
     }
 
     @Test
@@ -122,11 +125,11 @@ public class SquidWarningServiceTest {
         Mockito.verify(dataSource).setSslRecordErrors(false);
         Mockito.verify(future).cancel(false);
         Mockito.verify(squidConfigController).updateSquidConfig();
-        Mockito.verify(dataSource).delete(FailedConnectionsEntity.class);
+        Mockito.verify(dataSource, Mockito.never()).delete(FailedConnectionsEntity.class);
     }
 
     @Test
-    public void testRemoveOldEntries() {
+    public void testArchiveOldEntries() {
         Mockito.when(dataSource.get(FailedConnectionsEntity.class)).thenReturn(new FailedConnectionsEntity(new ArrayList<>(Arrays.asList(
                 new FailedConnection(Arrays.asList("device:000000000000"), Arrays.asList("eblocker.com"), Arrays.asList("error:0"), ZonedDateTime.of(2018, 1, 10, 0, 0, 0, 0, ZoneId.systemDefault()).toInstant()),
                 new FailedConnection(Arrays.asList("device:000000000000"), Arrays.asList("etracker.com"), Arrays.asList("error:0"), ZonedDateTime.of(2018, 1, 14, 0, 0, 0, 0, ZoneId.systemDefault()).toInstant()),
@@ -141,6 +144,9 @@ public class SquidWarningServiceTest {
 
         FailedConnectionsEntity entity = captor.getValue();
         List<FailedConnection> connections = entity.getFailedConnections();
+        Mockito.verify(archive).append(Mockito.eq("https"), Mockito.argThat(data ->
+                data instanceof List<?> list && list.size() == 1
+                        && ((FailedConnection) list.get(0)).getDomains().equals(List.of("eblocker.com"))));
         Assertions.assertEquals(2, connections.size());
         Assertions.assertEquals("etracker.com", connections.get(0).getDomains().get(0));
         Assertions.assertEquals("random.com", connections.get(1).getDomains().get(0));
@@ -155,57 +161,39 @@ public class SquidWarningServiceTest {
     }
 
     @Test
-    public void testDeviceChange() {
-        Device device = setupMocksForFailedConnectionsDevice();
-
-        ArgumentCaptor<DeviceService.DeviceChangeListener> captor = ArgumentCaptor.forClass(DeviceService.DeviceChangeListener.class);
-        Mockito.verify(deviceService).addListener(captor.capture());
-        DeviceService.DeviceChangeListener listener = captor.getValue();
-        Assertions.assertNotNull(listener);
-
-        listener.onChange(device);
-
-        assertFailedConnectionsDeleted();
+    public void deviceChangesCannotDiscardEvidence() {
+        Mockito.verify(deviceService, Mockito.never()).addListener(Mockito.any());
     }
 
     @Test
-    public void testDeviceDelete() {
-        Device device = setupMocksForFailedConnectionsDevice();
-
-        ArgumentCaptor<DeviceService.DeviceChangeListener> captor = ArgumentCaptor.forClass(DeviceService.DeviceChangeListener.class);
-        Mockito.verify(deviceService).addListener(captor.capture());
-        DeviceService.DeviceChangeListener listener = captor.getValue();
-        Assertions.assertNotNull(listener);
-
-        listener.onDelete(device);
-
-        assertFailedConnectionsDeleted();
+    public void archiveFailureLeavesSourceIntactAndRetriesPolledBatch() {
+        String id = "device:000000000000";
+        Mockito.when(deviceService.getDeviceById(id)).thenReturn(createDevice(id, true, true, true));
+        FailedConnection expired = new FailedConnection(List.of(id), List.of("lab.example"), List.of("old"),
+                clock.instant().minusSeconds(10 * 86400));
+        Mockito.when(dataSource.get(FailedConnectionsEntity.class)).thenReturn(new FailedConnectionsEntity(List.of(expired)));
+        Mockito.when(squidCacheLogReader.pollFailedConnections()).thenReturn(List.of(
+                new FailedConnectionLogEntry(clock.instant(), "new", id, null, "lab.example", null)));
+        Mockito.doThrow(new IllegalStateException("full")).doNothing()
+                .when(archive).append(Mockito.eq("https"), Mockito.any());
+        Assertions.assertThrows(IllegalStateException.class, squidWarningService::updatedFailedConnections);
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(FailedConnectionsEntity.class));
+        List<FailedConnection> active = squidWarningService.updatedFailedConnections();
+        Assertions.assertEquals(List.of("new"), active.get(0).getErrors());
+        Mockito.verify(squidCacheLogReader).pollFailedConnections();
     }
 
     @Test
-    public void testClearFailedConnectionsForDevice() {
-        Device device = setupMocksForFailedConnectionsDevice();
-        squidWarningService.clearFailedConnections(device);
-        assertFailedConnectionsDeleted();
-    }
-
-    private Device setupMocksForFailedConnectionsDevice() {
-        Device device = createDevice("device:000000000000", true, true, false);
-        Mockito.when(dataSource.get(FailedConnectionsEntity.class)).thenReturn(new FailedConnectionsEntity(Lists.newArrayList(
-                new FailedConnection(Lists.newArrayList("device:000000000000"), Lists.newArrayList("eblocker.com"), Lists.newArrayList("error:0"), clock.instant()),
-                new FailedConnection(Lists.newArrayList("device:000000000000", "device:000000000001"), Lists.newArrayList("random.com"), Lists.newArrayList("error:0"), clock.instant()))));
-        return device;
-    }
-
-    private void assertFailedConnectionsDeleted() {
-        ArgumentCaptor<FailedConnectionsEntity> captor = ArgumentCaptor.forClass(FailedConnectionsEntity.class);
-        Mockito.verify(dataSource).save(captor.capture());
-        List<FailedConnection> connections = captor.getValue().getFailedConnections();
-        Assertions.assertEquals(1, connections.size());
-        Assertions.assertEquals(Lists.newArrayList("device:000000000001"), connections.get(0).getDeviceIds());
-        Assertions.assertEquals(Lists.newArrayList("random.com"), connections.get(0).getDomains());
-        Assertions.assertEquals(Lists.newArrayList("error:0"), connections.get(0).getErrors());
-        Assertions.assertEquals(clock.instant(), connections.get(0).getLastOccurrence());
+    public void archiveOccurrencesBeyondActiveLimit() {
+        String id = "device:000000000000";
+        Mockito.when(deviceService.getDeviceById(id)).thenReturn(createDevice(id, true, true, true));
+        Mockito.when(squidCacheLogReader.pollFailedConnections()).thenReturn(Collections.nCopies(
+                FailedConnection.MAX_OCCURRENCES + 1,
+                new FailedConnectionLogEntry(clock.instant(), "failure", id, null, "lab.example", null)));
+        List<FailedConnection> active = squidWarningService.updatedFailedConnections();
+        Assertions.assertEquals(FailedConnection.MAX_OCCURRENCES, active.get(0).getOccurrences().size());
+        Mockito.verify(archive).append(Mockito.eq("https"), Mockito.argThat(data ->
+                data instanceof List<?> list && list.size() == 1));
     }
 
     @Test
@@ -308,6 +296,7 @@ public class SquidWarningServiceTest {
 
     private void run(boolean host, boolean sni, boolean certificate) {
         Mockito.reset(dataSource);
+        Mockito.when(dataSource.save(Mockito.any(FailedConnectionsEntity.class))).thenAnswer(call -> call.getArgument(0));
         Mockito.when(squidCacheLogReader.pollFailedConnections()).thenReturn(Collections.singletonList(new FailedConnectionLogEntry(clock.instant(), "error:0", "device:000000000000",
                 host ? "host.com" : null,
                 sni ? "sni.com" : null,

@@ -18,7 +18,7 @@
 
 MOUNTPOINT="/opt/eblocker-icap/mnt"
 DETECT_SERVICE="eblocker-usb-detect@"
-MOUNT_OPTIONS="uid=icapd,gid=icapd"
+MOUNT_OPTIONS="uid=icapd,gid=icapd,nosuid,nodev,noexec"
 
 function usage() {
     echo "usage: $0 start|stop" >&2

@@ -127,4 +127,49 @@ public class TransactionRecorderTest {
         when(transaction.getResponse()).thenReturn(response);
         return transaction;
     }
+
+    @Test
+    public void missingRecordPreventsReplacement(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) {
+        TransactionRecorder next = new TransactionRecorder(executor, dataSource, baseURLs,
+                100, 300, 1024, 7200, new TransactionHistory(root.resolve("transactions")));
+        when(dataSource.getIds(RecordedTransaction.class)).thenReturn(new java.util.TreeSet<>(java.util.Set.of("RecordedTransaction:1")));
+        assertThrows(ConflictException.class, () -> next.activate(
+                new TransactionRecorderInfo(deviceA.getId(), 300L, 100L, false, 0L, 0L, 0)));
+        assertFalse(next.getInfo().isActive());
+        Mockito.verify(dataSource, Mockito.never()).deleteAll(RecordedTransaction.class);
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.LINUX)
+    public void previousResultsArchivedBeforeReplacement(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root)
+            throws java.io.IOException {
+        var dir = root.resolve("transactions");
+        TransactionRecorder next = new TransactionRecorder(executor, dataSource, baseURLs,
+                100, 300, 1024, 7200, new TransactionHistory(dir));
+        when(dataSource.getIds(RecordedTransaction.class)).thenReturn(new java.util.TreeSet<>(java.util.Set.of("RecordedTransaction:1")));
+        when(dataSource.get(RecordedTransaction.class, 1)).thenReturn(new RecordedTransaction(
+                1, new java.util.Date(456), "secret-session", "GET", "https://example.test/secret?key=secret",
+                "example.test", "secret-referrer", "ALLOWED", "secret-rule",
+                java.util.Map.of("Cookie", java.util.List.of("secret-cookie"))));
+        Mockito.doAnswer(call -> {
+            try (var files = java.nio.file.Files.list(dir)) {
+                var entries = files.toList();
+                assertEquals(1, entries.size());
+                var path = entries.get(0);
+                assertTrue(path.toString().endsWith(".json"));
+                var json = java.nio.file.Files.readString(path);
+                assertTrue(json.contains("example.test"));
+                assertTrue(json.contains("ALLOWED"));
+                assertTrue(json.contains("456"));
+                assertFalse(json.contains("secret"));
+                assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                        java.nio.file.Files.getPosixFilePermissions(path)));
+            }
+            return null;
+        }).when(dataSource).deleteAll(RecordedTransaction.class);
+        next.activate(new TransactionRecorderInfo(deviceA.getId(), 300L, 100L, false, 0L, 0L, 0));
+        Mockito.verify(dataSource).deleteAll(RecordedTransaction.class);
+        assertTrue(next.getInfo().isActive());
+    }
+
 }

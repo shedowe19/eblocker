@@ -1,5 +1,6 @@
 package org.eblocker.server.http.controller.impl;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.inject.Inject;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.logging.log4j.Level;
@@ -30,6 +31,15 @@ import org.eblocker.server.common.ssl.PkiException;
 import org.eblocker.server.common.ssl.SslService;
 import org.eblocker.server.common.system.ScriptRunner;
 import org.eblocker.server.http.controller.DeveloperController;
+import org.eblocker.server.common.data.statistic.BlockedDomainsStatisticService;
+import org.eblocker.server.common.service.FilterStatisticsService;
+import org.eblocker.server.common.squid.SquidWarningService;
+import org.eblocker.server.http.service.EventService;
+import org.eblocker.server.common.recorder.DomainRequestRecorder;
+import org.eblocker.server.http.security.AppContext;
+import org.eblocker.server.http.security.SecurityProcessor;
+import org.eblocker.server.http.security.SecurityService;
+import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
@@ -45,6 +55,9 @@ import java.util.List;
 import java.util.Map;
 
 public class DeveloperControllerImpl implements DeveloperController {
+    @Inject
+    private com.google.inject.Provider<org.eblocker.server.common.data.HistoryStatistics> statistics;
+
 
     private static final int MIN_PASSWORD_LENGTH = 8;
     private static final int MIN_LOG_LINES = 50;
@@ -59,6 +72,13 @@ public class DeveloperControllerImpl implements DeveloperController {
     private final SslService sslService;
     private final ScriptRunner scriptRunner;
     private final DeveloperDnsQueryService dnsQueryService;
+    private final SecurityService securityService;
+    private final DeviceService deviceService;
+    private final DomainRequestRecorder recorder;
+    private final EventService events;
+    private final FilterStatisticsService filters;
+    private final BlockedDomainsStatisticService blockedDomains;
+    private final SquidWarningService warnings;
 
     @Inject
     public DeveloperControllerImpl(DeveloperModeService modeService,
@@ -67,7 +87,14 @@ public class DeveloperControllerImpl implements DeveloperController {
                                    SquidConfigController squidConfigController,
                                    SslService sslService,
                                    ScriptRunner scriptRunner,
-                                   DeveloperDnsQueryService dnsQueryService) {
+                                   DeveloperDnsQueryService dnsQueryService,
+                                   SecurityService securityService,
+                                   DeviceService deviceService,
+                                   DomainRequestRecorder recorder,
+                                   EventService events,
+                                   FilterStatisticsService filters,
+                                   BlockedDomainsStatisticService blockedDomains,
+                                   SquidWarningService warnings) {
         this.modeService = modeService;
         this.privilegedService = privilegedService;
         this.debugSettings = debugSettings;
@@ -75,6 +102,13 @@ public class DeveloperControllerImpl implements DeveloperController {
         this.sslService = sslService;
         this.scriptRunner = scriptRunner;
         this.dnsQueryService = dnsQueryService;
+        this.securityService = securityService;
+        this.deviceService = deviceService;
+        this.recorder = recorder;
+        this.events = events;
+        this.filters = filters;
+        this.blockedDomains = blockedDomains;
+        this.warnings = warnings;
     }
 
     @Override
@@ -349,6 +383,104 @@ public class DeveloperControllerImpl implements DeveloperController {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ConflictException("adminconsole.developer.error.cacheClearFailed", e);
+        }
+        response.setResponseNoContent();
+    }
+
+    @Inject
+    private org.eblocker.server.common.data.HistoryArchive history;
+
+    @Override
+    public Map<String, Object> historySettings(Request request, Response response) {
+        requireHistoryAdmin(request);
+        try {
+            Map<String, Object> status = new java.util.LinkedHashMap<>(history.status());
+            if (statistics != null) {
+                try {
+                    status.put("statistics", statistics.get().status());
+                } catch (IOException | RuntimeException e) {
+                    status.put("statisticsUnavailable", true);
+                }
+            }
+            return status;
+        } catch (IOException e) {
+            throw new ConflictException("adminconsole.developer.error.historyUnavailable", e);
+        }
+    }
+
+    @Override
+    public Map<String, Object> configureHistory(Request request, Response response) {
+        requireHistoryAdmin(request);
+        JsonNode body = request.getBodyAs(JsonNode.class);
+        if (body == null || !body.isObject()) throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        Map<String, Integer> selected = new java.util.LinkedHashMap<>();
+        body.fields().forEachRemaining(entry -> {
+            if (!entry.getValue().isInt()) throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+            selected.put(entry.getKey(), entry.getValue().intValue());
+        });
+        try {
+            history.configure(selected);
+            Map<String, Object> status = new java.util.LinkedHashMap<>(history.status());
+            if (statistics != null) {
+                try {
+                    status.put("statistics", statistics.get().status());
+                } catch (IOException | RuntimeException e) {
+                    status.put("statisticsUnavailable", true);
+                }
+            }
+            return status;
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        } catch (IOException e) {
+            throw new ConflictException("adminconsole.developer.error.historyUnavailable", e);
+        }
+    }
+
+    private void requireHistoryAdmin(Request request) {
+        requireActive();
+        // SecurityProcessor validates the session. Without a configured password,
+        // however, even an ADMINCONSOLE session may be issued anonymously.
+        if (request.getAttachment(SecurityProcessor.APP_CONTEXT_ATTACHMENT) != AppContext.ADMINCONSOLE
+                || !securityService.isPasswordRequired()) {
+            throw new ForbiddenException("adminconsole.developer.error.adminPasswordRequired");
+        }
+    }
+
+    private String confirmedDevice(JsonNode body) {
+        String deviceId = body == null ? null : body.path("deviceId").textValue();
+        if (deviceId == null || !deviceId.matches("device:[a-fA-F0-9]{12}")
+                || !deviceId.equals(body.path("confirmedDeviceId").textValue())
+                || deviceService.getDeviceById(deviceId) == null) {
+            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        }
+        return deviceId;
+    }
+
+    @Override
+    public void purgeFirewallHistory(Request request, Response response) {
+        requireHistoryAdmin(request);
+        recorder.purgeHistory(confirmedDevice(request.getBodyAs(JsonNode.class)));
+        response.setResponseNoContent();
+    }
+
+    @Override
+    public void purgeHistory(Request request, Response response) {
+        requireHistoryAdmin(request);
+        JsonNode body = request.getBodyAs(JsonNode.class);
+        String scope = body == null ? null : body.path("scope").textValue();
+        if (scope == null || !scope.equals(body.path("confirmedScope").textValue())
+                || (!"DEVICE".equals(scope) && (body.has("deviceId") || body.has("confirmedDeviceId")))) {
+            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        }
+        switch (scope) {
+            case "EVENTS" -> events.deleteAllEvents();
+            case "HTTPS" -> warnings.clearFailedConnections();
+            case "TOTALS" -> {
+                filters.resetTotalStatistics();
+                blockedDomains.resetStats();
+            }
+            case "DEVICE" -> blockedDomains.resetStats(confirmedDevice(body));
+            default -> throw new BadRequestException("adminconsole.developer.error.invalidRequest");
         }
         response.setResponseNoContent();
     }

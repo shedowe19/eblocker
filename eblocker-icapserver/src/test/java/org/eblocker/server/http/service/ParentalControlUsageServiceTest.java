@@ -19,6 +19,7 @@ package org.eblocker.server.http.service;
 import org.eblocker.server.common.TestClock;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.data.HistoryArchive;
 import org.eblocker.server.common.data.TrafficAccount;
 import org.eblocker.server.common.data.UsageChangeEvent;
 import org.eblocker.server.common.data.UsageChangeEvents;
@@ -54,6 +55,7 @@ public class ParentalControlUsageServiceTest {
     private ParentalControlService parentalControlService;
     private TrafficAccounter trafficAccounter;
     private UserService userService;
+    private final HistoryArchive archive = Mockito.mock(HistoryArchive.class);
     private Device device;
     private UserModule user;
 
@@ -94,7 +96,51 @@ public class ParentalControlUsageServiceTest {
         Mockito.when(userService.getUserById(0)).thenReturn(user);
 
         // setup parentcontrolservice usage service
-        service = new ParentalControlUsageService(5, 5, clock, dataSource, parentalControlService, trafficAccounter, userService);
+        service = new ParentalControlUsageService(5, 5, clock, dataSource, parentalControlService, trafficAccounter, userService, archive);
+    }
+
+    @Test
+    public void archivesOnlyPriorTransitionsAndPersistsMidnightCarry() {
+        service.init();
+        clock.setZonedDateTime(ZonedDateTime.parse("2017-03-06T23:57:00+01:00[Europe/Berlin]"));
+        service.startUsage(device);
+        Mockito.clearInvocations(dataSource);
+        clock.setZonedDateTime(ZonedDateTime.parse("2017-03-07T00:02:00+01:00[Europe/Berlin]"));
+        UsageAccount account = service.getUsageAccount(0);
+        Assertions.assertTrue(account.isActive());
+        Assertions.assertEquals(Duration.ofMinutes(2), account.getUsedTime());
+        Assertions.assertEquals(Duration.ofMinutes(5), account.getAccountedTime());
+        InOrder order = Mockito.inOrder(archive, dataSource);
+        order.verify(archive).append("usage", Map.of("accountId", 0, "before", "2017-03-06T23:00:00Z",
+                "events", Collections.singletonList(Map.of("at", "2017-03-06T22:57:00Z", "active", true))));
+        var saved = org.mockito.ArgumentCaptor.forClass(UsageChangeEvents.class);
+        order.verify(dataSource).save(saved.capture(), Mockito.eq(0));
+        Assertions.assertEquals(1, saved.getValue().getEvents().size());
+        Assertions.assertEquals("2017-03-06T23:00:00Z", saved.getValue().getEvents().peek().getInstant().toString());
+        Mockito.when(dataSource.getAll(UsageChangeEvents.class)).thenReturn(Collections.singletonList(saved.getValue()));
+        service.init();
+        service.getUsageAccount(0);
+        Mockito.verifyNoMoreInteractions(archive);
+    }
+
+    @Test
+    public void unavailableArchiveRetainsCompletedDayWithoutChargingToday() {
+        service.init();
+        clock.setLocalDateTime(LocalDateTime.of(2017, 3, 6, 12, 0));
+        service.startUsage(device);
+        clock.setLocalDateTime(LocalDateTime.of(2017, 3, 6, 14, 0));
+        service.stopUsage(device);
+        Assertions.assertFalse(service.getUsageAccount(0).isAllowed());
+        Mockito.clearInvocations(dataSource);
+        Mockito.doThrow(new IllegalStateException()).doNothing().when(archive).append(Mockito.eq("usage"), Mockito.any());
+        clock.setLocalDateTime(LocalDateTime.of(2017, 3, 7, 0, 0));
+        Assertions.assertTrue(service.getUsageAccount(0).isAllowed());
+        Mockito.verifyNoInteractions(dataSource);
+        Assertions.assertEquals(Duration.ZERO, service.getUsageAccount(0).getUsedTime());
+        var batches = org.mockito.ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(archive, Mockito.times(2)).append(Mockito.eq("usage"), batches.capture());
+        Assertions.assertEquals(batches.getAllValues().get(0), batches.getAllValues().get(1));
+        Mockito.verify(dataSource).save(Mockito.any(UsageChangeEvents.class), Mockito.eq(0));
     }
 
     @Test
@@ -379,7 +425,7 @@ public class ParentalControlUsageServiceTest {
 
         // init service
         clock.setLocalDateTime(LocalDateTime.of(2017, 3, 7, 0, 1, 0, 0));
-        service = new ParentalControlUsageService(5, 5, clock, dataSource, parentalControlService, trafficAccounter, userService);
+        service = new ParentalControlUsageService(5, 5, clock, dataSource, parentalControlService, trafficAccounter, userService, archive);
         service.init();
 
         // check profile has been restored properly

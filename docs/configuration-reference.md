@@ -115,11 +115,11 @@ generation time.
 | `squid.ssl.error.backlog.max.age.days` | `7` |  |
 | `squid.ssl.error.ignored` | `ssl:5:unexpected-eof` |  |
 | `squid.workers` | `auto` |  |
-| `recording.recording.file.path` | `/tmp/recording.pcap` | Recording |
+| `recording.recording.file.path` | `/var/lib/eblocker-history-capture/current/recording.pcap` | Recording |
 | `recording.default.size` | `100` |  |
 | `recording.default.time` | `10` |  |
-| `recording.analysis.handshakes.file.path` | `/tmp/recording_ssl_handshakes` |  |
-| `recording.analysis.data.file.path` | `/tmp/recording_ssl_data` |  |
+| `recording.analysis.handshakes.file.path` | `/var/lib/eblocker-history-capture/current/recording_ssl_handshakes` |  |
+| `recording.analysis.data.file.path` | `/var/lib/eblocker-history-capture/current/recording_ssl_data` |  |
 | `script.wrapper.path` | `/opt/eblocker-network/bin/script_wrapper` |  |
 | `kill.process.command` | `kill-process` |  |
 | `ping.process.command` | `ping` |  |

@@ -16,25 +16,22 @@
 # permissions and limitations under the License.
 #
 
-PCAP_FILE=/tmp/recording.pcap
-LOG_FILE=/tmp/processing.log
-
-HANDSHAKEFILE=/tmp/recording_ssl_handshakes
-APPDATAFILE=/tmp/recording_ssl_data
-
-tshark -r $PCAP_FILE \
-    -R "tls.handshake" \
-    -2 \
-    -T fields \
-    -e ip.dst \
-    -e ipv6.dst \
-    -e tls.handshake.extensions_server_name \
-    -e tcp.stream > $HANDSHAKEFILE 2>$LOG_FILE
-
-tshark -r $PCAP_FILE \
-    -R "tls.app_data" \
-    -2 \
-    -T fields \
-    -e ip.dst \
-    -e ipv6.dst \
-    -e tcp.stream > $APPDATAFILE 2>>$LOG_FILE
+set -eu
+umask 077
+exec 9>/run/eblocker-recording.lock
+flock -n 9 || exit 1
+cd /var/lib/eblocker-history-capture/current
+[[ -f recording.pcap ]] || exit 1
+# Only analysis results are readable by the service group. Raw packets and
+# error output stay private to the privileged capture helper.
+tshark -r recording.pcap -R "tls.handshake" -2 -T fields \
+    -e ip.dst -e ipv6.dst -e tls.handshake.extensions_server_name -e tcp.stream \
+    > recording_ssl_handshakes.new 2>> processing.log
+tshark -r recording.pcap -R "tls.app_data" -2 -T fields \
+    -e ip.dst -e ipv6.dst -e tcp.stream \
+    > recording_ssl_data.new 2>> processing.log
+for target in recording_ssl_handshakes recording_ssl_data; do
+    chgrp icapd "$target.new"
+    chmod 0640 "$target.new"
+    mv -T "$target.new" "$target"
+done

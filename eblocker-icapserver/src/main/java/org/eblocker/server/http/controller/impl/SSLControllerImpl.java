@@ -70,6 +70,7 @@ import org.eblocker.server.http.service.UserService;
 import org.eblocker.server.http.ssl.Suggestions;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
+import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.NotFoundException;
 import org.eblocker.server.http.web.exception.ServiceException;
@@ -304,7 +305,6 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
             //Delete certificates and unbind HTTPS server?
             sslService.disableSsl();
             userAgentService.turnOffCloakingForAllDevices(deviceService.getDevices(false));
-            squidWarningService.clearFailedConnections();
         }
     }
 
@@ -590,7 +590,7 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
 
     @Override
     public void clearFailedConnections(Request request, Response response) {
-        squidWarningService.clearFailedConnections();
+        throw new ForbiddenException("adminconsole.developer.error.historyProtected");
     }
 
     @Override

@@ -62,6 +62,35 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   downloading/checking/recovery or other states. Adds DE/EN strings, Vitest
   component/service tests and browser checks at 1280 (EN) and 390 (DE).
 
+- **History archive, protected cleanup and USB-verified factory reset (#109 / PR #134):**
+  device history is preserved outside Redis under `/var/lib/eblocker-history`
+  (firewall bins, HTTPS failures, events, filter counters, resolver overflow
+  and confirmed cache windows; rotating 1/6/12/24 h and 1/7/30 day segments,
+  storage reserve warning, no automatic deletion). The legacy destructive
+  routes for events, HTTPS failures and total/device blocked-domain stats
+  return HTTP 403; clearing is only available in Developer Mode → Tools with
+  admin password and explicit confirmation. Factory reset requires active
+  Developer Mode, a password-protected administrator account, a verified
+  current V7 export and re-entered backup password/confirmation; a root
+  `history_usb` helper encrypts configuration and history to USB
+  (EBH1/AES-GCM), verifies read-back and stops writers in order before reset,
+  while direct legacy/USB-marker launch of `factory_reset` exits 77. Restored
+  USB history is imported separately under `/var/lib/eblocker-restored` and
+  counted apart from live data (`HistoryStatistics`, offline
+  `HistoryRecovery`). Recording files move to
+  `/var/lib/eblocker-history-capture/current/...` and `recording_start`
+  receives time/size limits; the configuration reference is regenerated
+  (457 keys). Adds history/USB/controller/CoreDNS regression tests; the
+  dashboard display-only reset from #111 is unchanged. Restore/import
+  directories `/var/lib/eblocker-restored` (`0700 root:root`) and
+  `/var/lib/eblocker-history-imports` (`0750 root:icapd`) are provisioned by
+  `/lib/tmpfiles.d/eblocker-history.conf`; root helpers verify owner/mode and
+  use no-follow secure directory handles, the helper lock is held through
+  finalize with a pinned `HISTORY_PROOF_ID`, restore enforces byte/entry caps
+  and cleans stale stages, password/key buffers are wiped, and archive
+  selection ignores symlinks/oversized files (`nosuid,nodev,noexec` USB mount).
+  CI now runs `tests/recording/history.sh` and `history_usb_media.sh` plus
+  packaging assertions via `tests/ci/test-history-usb.sh`.
 - **Personal firewall dashboard clear keeps recordings (#109 / PR #111):**
   clearing the device firewall card on the dashboard (`DELETE
   /api/dashboard/domain/recorder/{deviceId}`) now clears only that device's

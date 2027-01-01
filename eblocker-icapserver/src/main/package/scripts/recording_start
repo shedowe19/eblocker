@@ -15,23 +15,33 @@
 # implied. See the License for the specific language governing
 # permissions and limitations under the License.
 #
-if [ $# -ne 1 ]; then
-   echo "Usage: $0 <MAC>" >&2
-   exit 1
+
+set -eu
+umask 077
+if [[ $# != 3 || ! $1 =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ||
+      ! $2 =~ ^[1-9][0-9]{0,9}$ || ! $3 =~ ^[1-9][0-9]{0,9}$ ]]; then
+    echo "Usage: $0 <MAC> <seconds> <MiB>" >&2
+    exit 1
 fi
 
-PIDFILE_RECORDING=/var/run/recording.pid
-PCAP_FILE=/tmp/recording.pcap
-LOG_FILE=/tmp/recording.log
+# This helper runs as root. Never follow a service-writable directory for output.
+root=/var/lib/eblocker-history-capture
+pidfile=/run/recording.pid
+exec 9>/run/eblocker-recording.lock
+flock -n 9 || exit 1
+[[ ! -e $pidfile && ! -L $root ]] || exit 1
+install -d -o root -g icapd -m 0710 "$root"
+session=$(mktemp -d "$root/session-XXXXXXXXXXXX")
+chgrp icapd "$session"
+chmod 0710 "$session"
 
-if [ -e $PIDFILE_RECORDING ]
-then
-  echo "Recording already running with PID "`cat $PIDFILE_RECORDING`"?"
-  exit 1
-fi
-
-echo "Starting recording for $1 ..."
-rm -f $PCAP_FILE
-/usr/bin/tshark -i eth0 -f "tcp port 443 and ether host $1" -w $PCAP_FILE 1>$LOG_FILE 2>&1 &
-echo $! > $PIDFILE_RECORDING
-echo "... recording running with PID "`cat $PIDFILE_RECORDING`
+# Point only the UI at this run. The writer always targets a specific session,
+# including while a previous capture is still completing its shutdown.
+ln -s "$session" "$session/link"
+mv -Tf "$session/link" "$root/current"
+/usr/bin/tshark -i eth0 -f "tcp port 443 and ether host $1" \
+    -a "duration:$2" -a "filesize:$(($3 * 1024))" \
+    -w "$session/recording.pcap" 9>&- >"$session/recording.log" 2>&1 &
+pid=$!
+echo "$pid" > "$pidfile"
+echo "Recording started with PID $pid"

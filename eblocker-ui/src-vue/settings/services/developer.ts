@@ -565,6 +565,7 @@ const ERROR_SUFFIX_BY_CODE: Record<string, string> = {
     invalidsshkey: 'INVALID_SSH_KEY',
     passwordtooshort: 'PASSWORD_TOO_SHORT',
     credentialsrequired: 'CREDENTIALS_REQUIRED',
+    adminpasswordrequired: 'ADMIN_PASSWORD_REQUIRED',
     cagenerationfailed: 'CA_GENERATION_FAILED',
     cacheclearfailed: 'CACHE_CLEAR_FAILED',
     wireguardinvalidmode: 'WIREGUARD_INVALID_MODE',
@@ -2239,6 +2240,34 @@ export class DeveloperService {
         })).catch((error) => this.fail(error, 'Unable to regenerate eBlocker CA'));
     }
 
+    historySettings(settings?: Record<string, number>) {
+        const path = '/api/adminconsole/developer/history/settings';
+        type Result = {
+            settings: Record<string, number>; warning: boolean; freeMiB: number;
+            volumes?: Record<string, { freeMiB: number; warning: boolean }>;
+            statistics?: HistoryTotals;
+            statisticsUnavailable?: boolean;
+            groupBytes?: Record<string, number>; measuredAt?: number; checkedAt?: number;
+        };
+        return settings ? this.api.post<Result>(path, settings) : this.api.get<Result>(path);
+    }
+
+    purgeFirewallHistory(deviceId: string): Promise<ApiResponse<void>> {
+        return this.api.post<void>(
+            '/api/adminconsole/developer/firewall-history/purge',
+            { deviceId, confirmedDeviceId: deviceId },
+            { timeoutMs: ACTION_TIMEOUT_MS }
+        ).catch((error) => this.fail(error, 'Unable to purge firewall history'));
+    }
+
+    purgeHistory(scope: 'EVENTS' | 'HTTPS' | 'TOTALS' | 'DEVICE', deviceId?: string): Promise<ApiResponse<void>> {
+        return this.api.post<void>(
+            '/api/adminconsole/developer/history/purge',
+            { scope, confirmedScope: scope, ...(deviceId ? { deviceId, confirmedDeviceId: deviceId } : {}) },
+            { timeoutMs: ACTION_TIMEOUT_MS }
+        ).catch((error) => this.fail(error, 'Unable to purge the selected records'));
+    }
+
     clearCertificateCache(): Promise<ApiResponse<void>> {
         return this.api.post<void>(
             DEVELOPER_CERTIFICATES_CACHE_PATH,
@@ -2916,4 +2945,12 @@ export class DeveloperService {
             ? next.sshKeyCount
             : 0;
     }
+}
+
+export interface HistoryTotals {
+    local: Record<string, number>;
+    restored: Record<string, number>;
+    total: Record<string, number>;
+    sources: number;
+    legacy: number;
 }

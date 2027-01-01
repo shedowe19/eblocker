@@ -2,11 +2,11 @@ package cachestats
 
 import (
 	"context"
+	"crypto/rand"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/coredns/coredns/plugin"
@@ -92,6 +92,13 @@ type statsStore interface {
 	trimBins(ctx context.Context, trimBeforeMillis int64) error
 }
 
+// batchStore is an optional extension implemented by the Redis store so that
+// cache deltas, per-minute bins and the archival window record are written in
+// one idempotent script.
+type batchStore interface {
+	flushWindow(ctx context.Context, batch windowBatch) error
+}
+
 type redisStore struct {
 	client *redis.Client
 }
@@ -133,6 +140,26 @@ func (s *redisStore) flush(ctx context.Context, hits, misses, nowMillis int64, b
 	return err
 }
 
+func (s *redisStore) flushWindow(ctx context.Context, batch windowBatch) error {
+	args := []interface{}{batch.id, batch.end, batch.hits, batch.misses, batch.closed}
+	keys := []string{statsKey, pendingKey}
+	var fields []interface{}
+	for _, bin := range batch.bins {
+		if bin.hits > 0 {
+			fields = append(fields, binFieldName(bin.startMillis, "hits"), bin.hits)
+		}
+		if bin.misses > 0 {
+			fields = append(fields, binFieldName(bin.startMillis, "misses"), bin.misses)
+		}
+	}
+	if len(fields) > 0 {
+		keys = append(keys, binsKey)
+		args = append(args, int64(binKeyTTL/time.Second))
+		args = append(args, fields...)
+	}
+	return storeWindow.Run(ctx, s.client, keys, args...).Err()
+}
+
 func (s *redisStore) trimBins(ctx context.Context, trimBeforeMillis int64) error {
 	var cursor uint64
 	for i := 0; i < maxTrimScanIterations; i++ {
@@ -158,16 +185,23 @@ func (s *redisStore) trimBins(ctx context.Context, trimBeforeMillis int64) error
 // to the Redis hash dns_cache_stats. In addition, hits/misses are accumulated
 // per UTC minute bin and published to the Redis hash dns_cache_bins
 // (field "<binStartEpochMillis>:hits|misses") so the ICAP server can compute
-// windowed cache counters. Already published bins are kept on cache flush;
-// only unpublished deltas are discarded, matching the legacy hash reset.
+// windowed cache counters. A confirmed cache flush archives published and
+// unpublished counters together in the dns_cache_stats_pending FIFO. Failed
+// writes retain their batch until Redis confirms it; already acknowledged
+// batches are guarded by last_batch so a retry cannot duplicate them.
 type RedisRecorder struct {
-	store     statsStore
-	now       func() time.Time
-	hits      atomic.Int64
-	misses    atomic.Int64
-	mu        sync.Mutex
-	pending   map[int64]*binDelta
-	lastTrim  time.Time
+	client *redis.Client
+	store  statsStore
+	now    func() time.Time
+
+	mu       sync.Mutex
+	hits     int64
+	misses   int64
+	pending  map[int64]*binDelta
+	lastTrim time.Time
+
+	writer    sync.Mutex
+	queue     []windowBatch
 	startOnce sync.Once
 }
 
@@ -176,7 +210,10 @@ var DefaultRecorder = NewRedisRecorder()
 
 // NewRedisRecorder creates a recorder writing to the local Redis instance.
 func NewRedisRecorder() *RedisRecorder {
-	return newRedisRecorderWithStore(newRedisStore(redis.NewClient(&redis.Options{Addr: redisAddress})), time.Now)
+	client := redis.NewClient(&redis.Options{Addr: redisAddress})
+	r := newRedisRecorderWithStore(newRedisStore(client), time.Now)
+	r.client = client
+	return r
 }
 
 func newRedisRecorderWithStore(store statsStore, now func() time.Time) *RedisRecorder {
@@ -184,6 +221,23 @@ func newRedisRecorderWithStore(store statsStore, now func() time.Time) *RedisRec
 		now = time.Now
 	}
 	return &RedisRecorder{store: store, now: now}
+}
+
+func (r *RedisRecorder) storeOrDefault() statsStore {
+	if r.store != nil {
+		return r.store
+	}
+	if r.client != nil {
+		return newRedisStore(r.client)
+	}
+	return nil
+}
+
+func (r *RedisRecorder) clockNow() time.Time {
+	if r.now != nil {
+		return r.now()
+	}
+	return time.Now()
 }
 
 func (r *RedisRecorder) RecordHit() {
@@ -195,10 +249,10 @@ func (r *RedisRecorder) RecordMiss() {
 }
 
 func (r *RedisRecorder) record(hits, misses int64) {
-	start := binStartMillis(r.now())
+	start := binStartMillis(r.clockNow())
 	r.mu.Lock()
-	r.hits.Add(hits)
-	r.misses.Add(misses)
+	r.hits += hits
+	r.misses += misses
 	if r.pending == nil {
 		r.pending = make(map[int64]*binDelta)
 	}
@@ -233,8 +287,8 @@ func (r *RedisRecorder) evictOldestPendingLocked() {
 // Bins that were already flushed to Redis are kept as history.
 func (r *RedisRecorder) ResetCounters() {
 	r.mu.Lock()
-	r.hits.Store(0)
-	r.misses.Store(0)
+	r.hits = 0
+	r.misses = 0
 	r.pending = make(map[int64]*binDelta)
 	r.mu.Unlock()
 }
@@ -247,9 +301,11 @@ func ResetDefaultRecorderCounters() {
 // Start records a CoreDNS restart marker and starts the periodic flush loop.
 func (r *RedisRecorder) Start(ctx context.Context) {
 	r.startOnce.Do(func() {
-		now := r.now().UnixMilli()
-		if err := r.store.recordRestart(ctx, now); err != nil {
-			log.Warningf("Could not record cachestats restart: %v", err)
+		now := r.clockNow().UnixMilli()
+		if st := r.storeOrDefault(); st != nil {
+			if err := st.recordRestart(ctx, now); err != nil {
+				log.Warningf("Could not record cachestats restart: %v", err)
+			}
 		}
 		go r.run(ctx)
 	})
@@ -269,23 +325,142 @@ func (r *RedisRecorder) run(ctx context.Context) {
 	}
 }
 
-func (r *RedisRecorder) flush(ctx context.Context) {
-	now := r.now()
+// A failed or ambiguously acknowledged write retains its ID until Redis
+// confirms it. The recorder serializes writes, but never holds the counter
+// lock while waiting for Redis.
+type windowBatch struct {
+	id                string
+	end, hits, misses int64
+	bins              []binDelta
+	closed            bool
+}
+
+const pendingKey = "dns_cache_stats_pending"
+
+// This is a separate FIFO from DNS resolver samples: one JSON object per
+// completed cache window, with timestamps in Unix milliseconds. Validate
+// before writing and only reset the active hash after a successful RPUSH.
+// Optional KEYS[3] is dns_cache_bins; ARGV[6] is its TTL and ARGV[7..] are
+// field/delta pairs written in the same idempotent step.
+var storeWindow = redis.NewScript(`
+local key = KEYS[1]
+local pending = KEYS[2]
+local keyType = redis.call("TYPE", key).ok
+if keyType ~= "hash" and keyType ~= "none" then error("invalid cache statistic hash") end
+local pendingType = redis.call("TYPE", pending).ok
+if pendingType ~= "list" and pendingType ~= "none" then error("invalid cache history queue") end
+if redis.call("HGET", key, "last_batch") == ARGV[1] then return 0 end
+local function count(name, fallback)
+  local v = redis.call("HGET", key, name) or fallback
+  if not string.match(v, "^%d+$") then error("invalid cache statistic " .. name) end
+  return tonumber(v)
+end
+local function exact(n)
+  if n > 9007199254740991 then error("cache statistic exceeds safe range") end
+  return string.format("%.0f", n)
+end
+local hits = exact(count("hits", "0") + tonumber(ARGV[3]))
+local misses = exact(count("misses", "0") + tonumber(ARGV[4]))
+local start = exact(count("window_start", ARGV[2]))
+local hasBins = false
+if #KEYS >= 3 then
+  local binsType = redis.call("TYPE", KEYS[3]).ok
+  if binsType ~= "hash" and binsType ~= "none" then error("invalid cache bin hash") end
+  hasBins = #ARGV >= 8
+end
+local function publishBins()
+  if not hasBins then return end
+  for i = 7, #ARGV, 2 do
+    redis.call("HINCRBY", KEYS[3], ARGV[i], ARGV[i+1])
+  end
+  redis.call("EXPIRE", KEYS[3], ARGV[6])
+end
+if ARGV[5] == "1" then
+  local flushes = exact(count("flushes", "0") + 1)
+  local restarts = exact(count("restarts", "0"))
+  local record = '{"version":1,"window_start":' .. start .. ',"window_end":' .. ARGV[2]
+      .. ',"hits":' .. hits .. ',"misses":' .. misses .. ',"flushes":' .. flushes
+      .. ',"restarts":' .. restarts .. '}'
+  redis.call("RPUSH", pending, record)
+  publishBins()
+  redis.call("HSET", key, "last_batch", ARGV[1], "last_flush", ARGV[2],
+      "window_start", ARGV[2], "window_end", ARGV[2], "hits", 0, "misses", 0, "flushes", flushes)
+else
+  publishBins()
+  redis.call("HSET", key, "last_batch", ARGV[1], "window_start", start, "window_end", ARGV[2],
+      "hits", hits, "misses", misses)
+end
+return 1
+`)
+
+func (r *RedisRecorder) persist(ctx context.Context, closeWindow bool, now time.Time) error {
+	r.writer.Lock()
+	defer r.writer.Unlock()
+
+	st := r.storeOrDefault()
+	if st == nil {
+		return nil
+	}
+	// Preserve every explicit boundary, even during an outage. A failed
+	// periodic write is retried first so ticks do not grow the queue.
+	if !closeWindow && len(r.queue) > 0 {
+		if err := r.send(ctx, st); err != nil {
+			return err
+		}
+	}
 	r.mu.Lock()
-	hits := r.hits.Swap(0)
-	misses := r.misses.Swap(0)
-	bins := r.takePendingLocked()
+	batch := windowBatch{
+		id:     rand.Text(),
+		end:    now.UnixMilli(),
+		hits:   r.hits,
+		misses: r.misses,
+		bins:   r.takePendingLocked(),
+		closed: closeWindow,
+	}
+	r.hits, r.misses = 0, 0
+	r.queue = append(r.queue, batch)
+	r.mu.Unlock()
+	return r.send(ctx, st)
+}
+
+func (r *RedisRecorder) send(ctx context.Context, st statsStore) error {
+	for len(r.queue) != 0 {
+		batch := r.queue[0]
+		var err error
+		if batchSt, ok := st.(batchStore); ok {
+			err = batchSt.flushWindow(ctx, batch)
+		} else {
+			err = st.flush(ctx, batch.hits, batch.misses, batch.end, batch.bins)
+		}
+		if err != nil {
+			return err
+		}
+		r.queue = r.queue[1:]
+	}
+	return nil
+}
+
+// RecordConfirmedFlush is called only after the actual cache reload.
+func (r *RedisRecorder) RecordConfirmedFlush(ctx context.Context) error {
+	return r.persist(ctx, true, r.clockNow())
+}
+
+func (r *RedisRecorder) flush(ctx context.Context) {
+	now := r.clockNow()
+	r.mu.Lock()
 	trimDue := r.lastTrim.IsZero() || now.Sub(r.lastTrim) >= trimInterval
 	if trimDue {
 		r.lastTrim = now
 	}
 	r.mu.Unlock()
-	if err := r.store.flush(ctx, hits, misses, now.UnixMilli(), bins); err != nil {
-		log.Warningf("Could not write cachestats to Redis: %v", err)
+	if err := r.persist(ctx, false, now); err != nil {
+		log.Warningf("Could not write cache statistics; retaining pending data for retry: %v", err)
 	}
 	if trimDue {
-		if err := r.store.trimBins(ctx, retentionCutoffMillis(now)); err != nil {
-			log.Warningf("Could not trim cachestats time bins: %v", err)
+		if st := r.storeOrDefault(); st != nil {
+			if err := st.trimBins(ctx, retentionCutoffMillis(now)); err != nil {
+				log.Warningf("Could not trim cachestats time bins: %v", err)
+			}
 		}
 	}
 }

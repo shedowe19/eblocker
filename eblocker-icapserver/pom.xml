@@ -507,6 +507,14 @@
                             <snapshotExpand>true</snapshotExpand>
                             <dataSet>
                                 <data>
+                                    <src>${project.build.outputDirectory}/org/eblocker/server/history/</src>
+                                    <type>directory</type>
+                                    <mapper>
+                                        <type>perm</type>
+                                        <prefix>/usr/lib/eblocker-history/org/eblocker/server/history</prefix>
+                                    </mapper>
+                                </data>
+                                <data>
                                     <src>${project.build.directory}/${project.build.finalName}.jar</src>
                                     <type>file</type>
                                     <mapper>
@@ -615,6 +623,17 @@
                                 </data>
                                 <data>
                                     <src>${project.build.directory}/package/tmpfiles/eblocker-developer.conf</src>
+                                    <type>file</type>
+                                    <mapper>
+                                        <type>perm</type>
+                                        <prefix>/lib/tmpfiles.d</prefix>
+                                        <filemode>644</filemode>
+                                        <user>root</user>
+                                        <group>root</group>
+                                    </mapper>
+                                </data>
+                                <data>
+                                    <src>${project.build.directory}/package/tmpfiles/eblocker-history.conf</src>
                                     <type>file</type>
                                     <mapper>
                                         <type>perm</type>

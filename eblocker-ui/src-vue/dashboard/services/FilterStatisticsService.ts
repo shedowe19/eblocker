@@ -75,16 +75,4 @@ export class FilterStatisticsService {
             throw data !== undefined ? data : error;
         }
     }
-
-    async resetBlockedDomainsStatistic(deviceId: unknown): Promise<BlockedDomainsStatistic> {
-        try {
-            const response = await this.api.delete<BlockedDomainsStatistic>('/api/filter/blockeddomains/' + deviceId);
-            return response.data;
-        } catch (error) {
-            const status = error instanceof ApiError ? error.status : 0;
-            const data = error instanceof ApiError ? error.data : undefined;
-            this.logger.error('Resetting stats for blocked domains failed with status ' + status + ' - ' + String(data));
-            throw data !== undefined ? data : error;
-        }
-    }
 }
