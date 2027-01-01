@@ -92,6 +92,13 @@ function doctorHrefForRow(row: DeviceRowDto): string {
         deviceId
     });
 }
+
+function panelDoctorHref(): string {
+    return doctorHrefForStatistics('DEVICE_ANALYSIS', {
+        ...props.requestedContext,
+        range: { ...props.requestedContext.range }
+    });
+}
 </script>
 
 <template>
@@ -103,6 +110,16 @@ function doctorHrefForRow(row: DeviceRowDto): string {
                 :device-filter="props.data.deviceFilter"
                 :requested-context="props.requestedContext"
             />
+            <div class="settings-statistics-open-doctor-row">
+                <a
+                    class="settings-orange-link settings-statistics-open-doctor"
+                    :href="panelDoctorHref()"
+                    data-open-doctor="DEVICE_ANALYSIS"
+                    data-panel-doctor="DEVICE_ANALYSIS"
+                >
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.DEVICE_ANALYSIS_ACTION') }}
+                </a>
+            </div>
             <p v-if="props.data.truncated" class="settings-statistics-note" role="note">
                 {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DEVICES.TRUNCATED') }}
             </p>

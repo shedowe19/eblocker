@@ -4,12 +4,16 @@ import { settingsContextKey } from '../../context';
 import type { AnalysisContext } from '../../services/analysisContext';
 import { relativeCurrentRoute, isSafeReturnTo, sanitizeDoctorOriginUrl } from '../../services/analysisContext';
 import {
+    DEVICE_ANALYSIS_DEFAULT_DURATION_SECONDS,
+    DEVICE_ANALYSIS_DURATION_OPTIONS,
     DIAGNOSTIC_DNS_QUERY_TYPES,
     DIAGNOSTIC_REPORT_PROFILES,
     DiagnosticToolsService,
     MANUAL_RECORDING_DURATION_OPTIONS,
     MANUAL_RECORDING_SIZE_OPTIONS,
     buildDiagnosticStartParams,
+    deviceAnalysisNoteKey,
+    deviceAnalysisPreRollReasonKey,
     diagnosticActionError,
     diagnosticConflictReasonKey,
     diagnosticGatingLabelKey,
@@ -44,6 +48,7 @@ const emit = defineEmits<{
     (e: 'inactive'): void;
     (e: 'conflict', error: DiagnosticUserActionError): void;
     (e: 'showRun', runId: string): void;
+    (e: 'openAnalysis', runId: string): void;
     (e: 'update:deviceId', deviceId: string | undefined): void;
 }>();
 
@@ -78,6 +83,7 @@ const dnsTool = computed(() => toolId.value === 'DNS_QUERY');
 const reportTool = computed(() => toolId.value === 'DIAGNOSTICS_REPORT');
 const manualTool = computed(() => toolId.value === 'MANUAL_RECORDING');
 const pfTool = computed(() => toolId.value === 'PF_DOMAIN_RECORDING');
+const deviceAnalysisTool = computed(() => toolId.value === 'DEVICE_ANALYSIS');
 const torTool = computed(() => toolId.value === 'TOR_PROBE');
 const torMode = ref<'path' | 'strict-abort'>('path');
 const torHasMode = computed(() => torTool.value && hasParam('mode'));
@@ -92,6 +98,69 @@ const torStrictRiskItems = computed<string[]>(() => [
 
 const maxDuration = computed(() => props.descriptor.maxDurationSeconds || 0);
 const defaultDuration = computed(() => props.descriptor.defaultDurationSeconds || props.descriptor.maxDurationSeconds || 0);
+
+const deviceAnalysisDurations = computed<number[]>(() => {
+    const declared = Array.isArray(props.descriptor.allowedDurationsSeconds)
+        ? props.descriptor.allowedDurationsSeconds.filter((value) => typeof value === 'number' && value > 0)
+        : [];
+    if (declared.length > 0) {
+        return declared.slice().sort((a, b) => a - b);
+    }
+    return DEVICE_ANALYSIS_DURATION_OPTIONS.slice();
+});
+const deviceAnalysisDuration = ref<number>(DEVICE_ANALYSIS_DEFAULT_DURATION_SECONDS);
+
+watch(
+    () => [toolId.value, defaultDuration.value, deviceAnalysisDurations.value.join(',')],
+    () => {
+        if (!deviceAnalysisTool.value) {
+            return;
+        }
+        const allowed = deviceAnalysisDurations.value;
+        const preferred = defaultDuration.value > 0 ? defaultDuration.value : DEVICE_ANALYSIS_DEFAULT_DURATION_SECONDS;
+        if (allowed.includes(deviceAnalysisDuration.value)) {
+            if (deviceAnalysisDuration.value !== preferred && allowed.includes(preferred)) {
+                deviceAnalysisDuration.value = preferred;
+            }
+            return;
+        }
+        if (allowed.includes(preferred)) {
+            deviceAnalysisDuration.value = preferred;
+        } else if (allowed.includes(DEVICE_ANALYSIS_DEFAULT_DURATION_SECONDS)) {
+            deviceAnalysisDuration.value = DEVICE_ANALYSIS_DEFAULT_DURATION_SECONDS;
+        } else {
+            deviceAnalysisDuration.value = allowed[allowed.length - 1] || DEVICE_ANALYSIS_DEFAULT_DURATION_SECONDS;
+        }
+    },
+    { immediate: true }
+);
+
+const privacyNoteKey = computed(() => deviceAnalysisNoteKey(props.descriptor.privacyNoteKey, 'PRIVACY_NOTE'));
+const notRecordedNoteKey = computed(() => deviceAnalysisNoteKey(props.descriptor.notRecordedNoteKey, 'NOT_RECORDED_NOTE'));
+const visibilityNoteKey = computed(() => deviceAnalysisNoteKey(props.descriptor.visibilityNoteKey, 'VISIBILITY_NOTE'));
+const retentionNoteKey = computed(() => deviceAnalysisNoteKey(props.descriptor.retentionNoteKey, 'RETENTION_NOTE'));
+const privacyNoteText = computed(() => (i18n.has(privacyNoteKey.value)
+    ? i18n.t(privacyNoteKey.value)
+    : i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DEVICE_ANALYSIS.PRIVACY_NOTE')));
+const notRecordedNoteText = computed(() => (i18n.has(notRecordedNoteKey.value)
+    ? i18n.t(notRecordedNoteKey.value)
+    : i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DEVICE_ANALYSIS.NOT_RECORDED_NOTE')));
+const visibilityNoteText = computed(() => (i18n.has(visibilityNoteKey.value)
+    ? i18n.t(visibilityNoteKey.value)
+    : i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DEVICE_ANALYSIS.VISIBILITY_NOTE')));
+const retentionNoteText = computed(() => (i18n.has(retentionNoteKey.value)
+    ? i18n.t(retentionNoteKey.value)
+    : i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DEVICE_ANALYSIS.RETENTION_NOTE')));
+const preRollSeconds = computed(() => (typeof props.descriptor.preRollSeconds === 'number' ? props.descriptor.preRollSeconds : 120));
+const preRollReasonText = computed(() => i18n.t(deviceAnalysisPreRollReasonKey(props.descriptor.preRollReason)));
+const preRollNoteText = computed(() => i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_UNSUPPORTED', {
+    reason: preRollReasonText.value,
+    seconds: preRollSeconds.value
+}));
+const deviceAnalysisDialogPrivacy = computed(() => (deviceAnalysisTool.value
+    ? privacyNoteText.value + ' ' + notRecordedNoteText.value
+    : ''));
+const deviceAnalysisDialogRetention = computed(() => (deviceAnalysisTool.value ? retentionNoteText.value : ''));
 
 const selectedDeviceId = computed<string | undefined>(() => props.context.deviceId);
 const selectedDeviceLabel = computed(() => doctorDeviceLabel(props.devices, selectedDeviceId.value, i18n));
@@ -214,6 +283,12 @@ function validate(): boolean {
             return false;
         }
     }
+    if (deviceAnalysisTool.value) {
+        if (!deviceAnalysisDurations.value.includes(deviceAnalysisDuration.value)) {
+            formError.value = 'ADMINCONSOLE.DIAGNOSTICS.TOOLS.FORM_INVALID';
+            return false;
+        }
+    }
     return true;
 }
 
@@ -234,6 +309,9 @@ function toolParams(): Record<string, string | number | boolean> {
         if (hasParam('sizeLimit')) {
             params.sizeLimit = manualSize.value;
         }
+    }
+    if (deviceAnalysisTool.value) {
+        params.durationSeconds = deviceAnalysisDuration.value;
     }
     if (torTool.value) {
         if (torHasMode.value) {
@@ -481,6 +559,16 @@ function onDeviceSelect(event: Event): void {
                                 ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.STOP')
                                 : i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.END')) }}
                     </button>
+                    <button
+                        v-for="run in (deviceAnalysisTool ? activeForTool : [])"
+                        :key="'open-analysis-' + run.id"
+                        type="button"
+                        class="eb-button eb-button-primary"
+                        :data-tool-open-analysis="run.id"
+                        @click="emit('openAnalysis', run.id)"
+                    >
+                        {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.OPEN') }}
+                    </button>
                 </div>
             </div>
 
@@ -496,6 +584,29 @@ function onDeviceSelect(event: Event): void {
                         summary: doctorDeviceLabel(props.devices, selectedDeviceId, i18n) + ' · ' + rangeText
                     }) }}
                 </p>
+
+                <div v-if="deviceAnalysisTool" class="device-analysis-start-notes" data-device-analysis-notes>
+                    <p class="settings-info-text" role="note" data-device-analysis-privacy>
+                        {{ privacyNoteText }}
+                    </p>
+                    <p class="settings-info-text" role="note" data-device-analysis-not-recorded>
+                        {{ notRecordedNoteText }}
+                    </p>
+                    <p class="settings-info-text" role="note" data-device-analysis-visibility>
+                        {{ visibilityNoteText }}
+                    </p>
+                    <p class="settings-info-text" role="note" data-device-analysis-retention>
+                        {{ retentionNoteText }}
+                    </p>
+                    <p
+                        v-if="props.descriptor.preRollSupported === false"
+                        class="settings-info-text device-analysis-preroll-note"
+                        role="note"
+                        data-device-analysis-preroll
+                    >
+                        {{ preRollNoteText }}
+                    </p>
+                </div>
 
                 <label v-if="deviceRequired" class="settings-field" :for="'doctor-tool-device-' + toolId">
                     <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.FORM_DEVICE_LABEL') }}</span>
@@ -578,6 +689,23 @@ function onDeviceSelect(event: Event): void {
                         >
                             <option v-for="profile in DIAGNOSTIC_REPORT_PROFILES" :key="profile" :value="profile">
                                 {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.FORM_PROFILE_' + profile) }}
+                            </option>
+                        </select>
+                    </label>
+                </template>
+
+                <template v-if="deviceAnalysisTool">
+                    <label class="settings-field" :for="'doctor-tool-device-analysis-duration-' + toolId">
+                        <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.FORM_DURATION_LABEL') }}</span>
+                        <select
+                            :id="'doctor-tool-device-analysis-duration-' + toolId"
+                            v-model.number="deviceAnalysisDuration"
+                            name="durationSeconds"
+                            class="settings-select"
+                            :data-tool-duration-select="toolId"
+                        >
+                            <option v-for="seconds in deviceAnalysisDurations" :key="seconds" :value="seconds">
+                                {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.FORM_DURATION_MINUTES', { minutes: Math.round(seconds / 60) }) }}
                             </option>
                         </select>
                     </label>
@@ -689,6 +817,8 @@ function onDeviceSelect(event: Event): void {
             :device-name="selectedDeviceLabel"
             :range-text="rangeText"
             :params-summary="paramsSummary()"
+            :privacy-note="deviceAnalysisDialogPrivacy"
+            :retention-note="deviceAnalysisDialogRetention"
             :starting="starting"
             :risk-title="torStrictAbortSelected ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_TITLE') : undefined"
             :risk-text="torStrictAbortSelected ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_TEXT') : undefined"

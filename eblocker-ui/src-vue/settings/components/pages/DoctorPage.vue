@@ -30,6 +30,7 @@ import DoctorActiveIndicator from '../doctor/DoctorActiveIndicator.vue';
 import DoctorRunCard from '../doctor/DoctorRunCard.vue';
 import DoctorSslCard from '../doctor/DoctorSslCard.vue';
 import DoctorToolCard from '../doctor/DoctorToolCard.vue';
+import DeviceAnalysisWorkspace from '../doctor/device-analysis/DeviceAnalysisWorkspace.vue';
 import DoctorTorView from '../doctor/DoctorTorView.vue';
 import { useDiagnosticRunsPoller } from '../doctor/useDiagnosticRunsPoller';
 import {
@@ -45,7 +46,7 @@ import {
     type DoctorDevice
 } from '../doctor/doctorContext';
 
-type DoctorView = 'diagnose' | 'tools' | 'runs' | 'tor';
+type DoctorView = 'diagnose' | 'tools' | 'runs' | 'tor' | 'device-analysis';
 
 const TABS: Array<{ view: DoctorView; labelKey: string }> = [
     { view: 'diagnose', labelKey: 'ADMINCONSOLE.DIAGNOSTICS.TABS.DIAGNOSE' },
@@ -68,6 +69,7 @@ const requestedContext = computed(() => contextStore.context);
 
 const activeView = ref<DoctorView>('diagnose');
 const selectedTool = ref('');
+const selectedRunId = ref('');
 const returnTo = ref<string | null>(null);
 const devices = ref<DoctorDevice[]>([]);
 const tools = ref<DiagnosticToolDescriptor[]>([]);
@@ -179,6 +181,9 @@ function parseDoctorView(value: unknown): DoctorView | null {
     if (normalized === 'tor') {
         return 'tor';
     }
+    if (normalized === 'device-analysis' || normalized === 'deviceanalysis' || normalized === 'device_analysis') {
+        return 'device-analysis';
+    }
     return null;
 }
 
@@ -209,6 +214,10 @@ function applyRouteQuery(query: Record<string, string>, initial: boolean): void 
             activeView.value = 'tools';
         }
         selectedTool.value = tool;
+        selectedRunId.value = typeof query.runId === 'string' ? query.runId.trim() : '';
+        if (activeView.value === 'device-analysis' && !selectedRunId.value) {
+            activeView.value = 'runs';
+        }
         return;
     }
     if (query.view !== undefined || query.tab !== undefined) {
@@ -220,6 +229,10 @@ function applyRouteQuery(query: Record<string, string>, initial: boolean): void 
     if (query.tool !== undefined) {
         const raw = typeof query.tool === 'string' ? query.tool.trim() : '';
         selectedTool.value = raw ? (canonicalToolId(raw) || raw.toUpperCase()) : '';
+    }
+    selectedRunId.value = typeof query.runId === 'string' ? query.runId.trim() : '';
+    if (activeView.value === 'device-analysis' && !selectedRunId.value) {
+        activeView.value = 'runs';
     }
     returnTo.value = isSafeReturnTo(query.returnTo) ? query.returnTo : null;
     contextStore.hydrateFromQuery(query, 'doctor');
@@ -233,7 +246,11 @@ function syncViewUrl(view: DoctorView = activeView.value): void {
     if (hash && !/^#!?\/doctor/.test(hash)) {
         return;
     }
-    writeDoctorLocationQuery({ view, tool: selectedTool.value || null });
+    writeDoctorLocationQuery({
+        view,
+        tool: selectedTool.value || null,
+        runId: view === 'device-analysis' ? (selectedRunId.value || null) : null
+    });
 }
 
 function selectView(view: DoctorView): void {
@@ -241,6 +258,7 @@ function selectView(view: DoctorView): void {
         return;
     }
     activeView.value = view;
+    selectedRunId.value = '';
     syncViewUrl(view);
     void nextTick(() => {
         const element = document.getElementById('doctor-tab-' + view);
@@ -249,6 +267,10 @@ function selectView(view: DoctorView): void {
             element.focus();
         }
     });
+}
+
+function isTabActive(view: DoctorView): boolean {
+    return activeView.value === view || (activeView.value === 'device-analysis' && view === 'runs');
 }
 
 function onTabKeydown(event: KeyboardEvent, view: DoctorView): void {
@@ -268,6 +290,7 @@ function onTabKeydown(event: KeyboardEvent, view: DoctorView): void {
     event.preventDefault();
     const nextView = TABS[nextIndex].view;
     activeView.value = nextView;
+    selectedRunId.value = '';
     syncViewUrl(nextView);
     void nextTick(() => {
         const element = document.getElementById('doctor-tab-' + nextView);
@@ -484,6 +507,7 @@ function openCompletedNotice(): void {
     }
     const id = completedNotice.value.runId;
     activeView.value = 'runs';
+    selectedRunId.value = '';
     syncViewUrl('runs');
     expandedRecentId.value = id;
     completedNotice.value = null;
@@ -511,11 +535,62 @@ function onToolStarted(run: DiagnosticRun): void {
     } catch (e) {
         // notifications are optional
     }
-    void poller.refresh();
+    void poller.refresh().then(() => {
+        if (run.tool === 'DEVICE_ANALYSIS' && run.id) {
+            openDeviceAnalysis(run.id);
+        }
+    });
 }
 
 function onToolEnded(run: DiagnosticRun): void {
     void poller.refresh();
+}
+
+function onAnalysisChanged(): void {
+    void poller.refresh();
+}
+
+function openDeviceAnalysis(runId: string): void {
+    if (!runId) {
+        return;
+    }
+    selectedRunId.value = runId;
+    activeView.value = 'device-analysis';
+    syncViewUrl('device-analysis');
+    void nextTick(() => {
+        const panel = document.getElementById('doctor-panel-device-analysis');
+        if (panel instanceof HTMLElement && typeof panel.scrollIntoView === 'function') {
+            panel.scrollIntoView({ block: 'start' });
+        }
+    });
+}
+
+function closeDeviceAnalysis(): void {
+    selectedRunId.value = '';
+    activeView.value = 'runs';
+    syncViewUrl('runs');
+    void nextTick(() => {
+        const panel = document.getElementById('doctor-panel-runs');
+        if (panel instanceof HTMLElement && typeof panel.scrollIntoView === 'function') {
+            panel.scrollIntoView({ block: 'start' });
+        }
+    });
+}
+
+function onAnalysisDeleted(): void {
+    closeDeviceAnalysis();
+    void poller.refresh();
+}
+
+function onAnalysisBack(): void {
+    if (returnTo.value && isSafeReturnTo(returnTo.value)) {
+        const target = returnToHashTarget(returnTo.value);
+        if (target) {
+            navigateHash(target);
+            return;
+        }
+    }
+    closeDeviceAnalysis();
 }
 
 function onToolConflict(error: DiagnosticUserActionError): void {
@@ -531,6 +606,7 @@ function showRun(runId: string): void {
     }
     focusRunId.value = runId;
     activeView.value = 'runs';
+    selectedRunId.value = '';
     syncViewUrl('runs');
     if (recentRuns.value.some((run) => run.id === runId)) {
         expandedRecentId.value = runId;
@@ -826,10 +902,10 @@ onBeforeUnmount(() => {
                 type="button"
                 role="tab"
                 class="settings-tab doctor-tab"
-                :class="{ 'is-active': activeView === tab.view }"
-                :aria-selected="activeView === tab.view ? 'true' : 'false'"
+                :class="{ 'is-active': isTabActive(tab.view) }"
+                :aria-selected="isTabActive(tab.view) ? 'true' : 'false'"
                 :aria-controls="'doctor-panel-' + tab.view"
-                :tabindex="activeView === tab.view ? 0 : -1"
+                :tabindex="isTabActive(tab.view) ? 0 : -1"
                 :data-doctor-tab="tab.view"
                 @click="selectView(tab.view)"
                 @keydown="onTabKeydown($event, tab.view)"
@@ -942,6 +1018,7 @@ onBeforeUnmount(() => {
                             @inactive="handleInactive"
                             @conflict="onToolConflict"
                             @show-run="showRun"
+                            @open-analysis="openDeviceAnalysis"
                             @update:deviceId="onDeviceSelectFromCard"
                         />
                     </template>
@@ -1018,6 +1095,7 @@ onBeforeUnmount(() => {
                         @end="endRun"
                         @cancel="cancelRun"
                         @return="returnRun"
+                        @open-analysis="openDeviceAnalysis"
                     />
                 </div>
             </section>
@@ -1096,11 +1174,38 @@ onBeforeUnmount(() => {
                                 @return="returnRun"
                                 @end="endRun"
                                 @cancel="cancelRun"
+                                @open-analysis="openDeviceAnalysis"
                             />
                         </template>
                     </div>
                 </template>
             </section>
+        </div>
+
+        <div
+            v-else-if="activeView === 'device-analysis'"
+            id="doctor-panel-device-analysis"
+            role="tabpanel"
+            aria-labelledby="doctor-tab-runs"
+            tabindex="0"
+            class="doctor-panel doctor-panel-device-analysis"
+        >
+            <DeviceAnalysisWorkspace
+                v-if="selectedRunId"
+                :key="selectedRunId"
+                :run-id="selectedRunId"
+                :devices="deviceOptions"
+                :device-id="requestedContext.deviceId"
+                :return-to="returnTo"
+                :descriptor="tools.find((entry) => entry.id === 'DEVICE_ANALYSIS') || null"
+                @inactive="handleInactive"
+                @deleted="onAnalysisDeleted"
+                @back="onAnalysisBack"
+                @changed="onAnalysisChanged"
+            />
+            <div v-else class="settings-warning-banner" role="alert">
+                {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.MISSING_RUN') }}
+            </div>
         </div>
 
         <div

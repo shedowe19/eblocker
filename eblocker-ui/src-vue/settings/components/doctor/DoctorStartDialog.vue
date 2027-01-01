@@ -8,6 +8,8 @@ const props = defineProps<{
     deviceName: string;
     rangeText: string;
     paramsSummary?: string;
+    privacyNote?: string;
+    retentionNote?: string;
     starting?: boolean;
     riskTitle?: string;
     riskText?: string;
@@ -142,8 +144,8 @@ onBeforeUnmount(() => {
             </dl>
             <div class="doctor-dialog-privacy" role="note">
                 <strong>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_PRIVACY_TITLE') }}</strong>
-                <p data-doctor-confirm-privacy>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_PRIVACY_NOTE') }}</p>
-                <p data-doctor-confirm-retention>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_RETENTION_NOTE') }}</p>
+                <p data-doctor-confirm-privacy>{{ props.privacyNote || i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_PRIVACY_NOTE') }}</p>
+                <p data-doctor-confirm-retention>{{ props.retentionNote || i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_RETENTION_NOTE') }}</p>
             </div>
             <div v-if="props.riskTitle || props.riskText || (props.riskItems && props.riskItems.length > 0)" class="doctor-dialog-risk" role="alert" data-doctor-risk-warning>
                 <strong v-if="props.riskTitle" data-doctor-risk-title>{{ props.riskTitle }}</strong>

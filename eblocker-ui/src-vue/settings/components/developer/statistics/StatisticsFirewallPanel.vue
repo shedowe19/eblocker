@@ -152,6 +152,14 @@ const noTimeResolution = computed(() => {
                 >
                     {{ openInDoctorLabel(i18n) }}
                 </a>
+                <a
+                    class="settings-orange-link settings-statistics-open-doctor"
+                    :href="doctorHrefForStatistics('DEVICE_ANALYSIS', { ...props.requestedContext, range: { ...props.requestedContext.range } })"
+                    data-open-doctor="DEVICE_ANALYSIS"
+                    data-panel-doctor="DEVICE_ANALYSIS"
+                >
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.DEVICE_ANALYSIS_ACTION') }}
+                </a>
             </div>
             <p v-if="noTimeResolution" class="settings-statistics-note settings-statistics-no-time-resolution" role="note">
                 {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.NO_TIME_RESOLUTION') }}
