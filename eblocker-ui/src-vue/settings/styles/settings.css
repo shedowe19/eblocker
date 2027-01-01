@@ -4612,3 +4612,25 @@ pre.settings-eula-text {
         transition: none;
     }
 }
+
+/* Developer statistics hub P1.5 (#96) additions */
+.settings-statistics-timeout-breakdown,
+.settings-statistics-cache-window,
+.settings-statistics-window-domain-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-top: 1px solid var(--settings-border);
+    padding-top: 10px;
+    margin-top: 4px;
+    min-width: 0;
+}
+
+.settings-statistics-timeout-breakdown h6,
+.settings-statistics-cache-window h6 {
+    margin: 0;
+}
+
+.settings-statistics-window-domains h5 {
+    margin: 8px 0 0;
+}

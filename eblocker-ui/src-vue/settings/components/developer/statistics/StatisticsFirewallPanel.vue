@@ -35,6 +35,8 @@ const timezone = computed(() => props.data?.context?.timezone || undefined);
 
 const seriesList = computed<StatisticsSeriesDto[]>(() => (Array.isArray(props.data?.series) ? props.data!.series! : []));
 const topDomains = computed<TopDomainDto[]>(() => (Array.isArray(props.data?.topDomains) ? props.data!.topDomains! : []));
+const windowDomains = computed(() => props.data?.windowDomains || null);
+const windowTopDomains = computed<TopDomainDto[]>(() => (Array.isArray(windowDomains.value?.topDomains) ? windowDomains.value!.topDomains! : []));
 const sinceBoot = computed(() => (Array.isArray(props.data?.sinceBoot) ? props.data!.sinceBoot! : []));
 const deviceId = computed(() => props.requestedContext.deviceId || props.data?.deviceFilter?.requested || undefined);
 
@@ -90,6 +92,17 @@ function seriesTableRows(series: StatisticsSeriesDto): Array<{
         blocked: numberText(pointNumber(point, 'blocked')),
         allowed: numberText(pointNumber(point, 'allowed'))
     }));
+}
+
+function resolutionText(seconds: number | null | undefined): string {
+    if (seconds === undefined || seconds === null) {
+        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.NOT_AVAILABLE');
+    }
+    return formatBucketSeconds(seconds, i18n);
+}
+
+function windowDomainEmpty(): boolean {
+    return windowTopDomains.value.length === 0;
 }
 
 function openRecordingRouting(): void {
@@ -347,6 +360,140 @@ const noTimeResolution = computed(() => {
                             </tr>
                         </tbody>
                     </table>
+                </div>
+            </section>
+
+            <section
+                v-if="windowDomains"
+                class="settings-statistics-section settings-statistics-window-domains"
+                aria-labelledby="statistics-firewall-window-domains-title"
+                data-firewall-window-domains
+            >
+                <div class="settings-statistics-card-header">
+                    <h4 id="statistics-firewall-window-domains-title">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.WINDOW_DOMAINS_TITLE') }}
+                    </h4>
+                    <StatisticsStatusBadge :status="windowDomains.status" :reason="windowDomains.reason" />
+                </div>
+                <p class="settings-statistics-note" role="note">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.WINDOW_DOMAINS_NOTE') }}
+                </p>
+                <p
+                    v-if="windowDomains.boundaryPartial"
+                    class="settings-statistics-note settings-statistics-boundary-partial"
+                    role="note"
+                >
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.WINDOW_DOMAINS_BOUNDARY_PARTIAL') }}
+                </p>
+                <div class="config-frame settings-statistics-card">
+                    <p class="settings-statistics-cell-meta">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.WINDOW_DOMAINS_RESOLUTION', {
+                            resolution: resolutionText(windowDomains.resolutionSeconds)
+                        }) }}
+                    </p>
+                    <dl class="settings-statistics-dl">
+                        <div class="settings-statistics-dl-item">
+                            <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.WINDOW_DOMAINS_BINS', {
+                                included: numberText(windowDomains.binsIncluded),
+                                boundary: numberText(windowDomains.boundaryBins)
+                            }) }}</dt>
+                            <dd>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.CAPTURE_START_VALUE', {
+                                time: timestamp(windowDomains.captureStart || props.data.context?.captureStart)
+                            }) }}</dd>
+                        </div>
+                    </dl>
+                    <p class="settings-statistics-cell-meta">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.WINDOW_DOMAINS_RANGE', {
+                            from: timestamp(windowDomains.from || props.data.context?.from),
+                            to: timestamp(windowDomains.to || props.data.context?.to)
+                        }) }}
+                        · {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.WINDOW_DOMAINS_COVERED', {
+                            from: timestamp(windowDomains.coveredFrom),
+                            to: timestamp(windowDomains.coveredTo)
+                        }) }}
+                    </p>
+                    <p class="settings-statistics-cell-meta">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.WINDOW_DOMAINS_NO_COMPARISON') }}
+                    </p>
+                    <div v-if="windowDomains.domains" class="settings-statistics-window-domain-summary">
+                        <dl class="settings-statistics-dl">
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DOMAINS_TOTAL') }}</dt>
+                                <dd>{{ numberText(windowDomains.domains.total) }}</dd>
+                            </div>
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.ALLOWED') }}</dt>
+                                <dd>{{ numberText(windowDomains.domains.allowed) }}</dd>
+                            </div>
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.PARTIALLY_BLOCKED') }}</dt>
+                                <dd>{{ numberText(windowDomains.domains.partiallyBlocked) }}</dd>
+                            </div>
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.BLOCKED') }}</dt>
+                                <dd>{{ numberText(windowDomains.domains.blocked) }}</dd>
+                            </div>
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DNS_REQUESTS') }}</dt>
+                                <dd>{{ numberText(windowDomains.domains.dnsRequests) }}</dd>
+                            </div>
+                            <div class="settings-statistics-dl-item">
+                                <dt>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.PATTERN_DECISIONS') }}</dt>
+                                <dd>{{ numberText(windowDomains.domains.patternDecisions) }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                    <h5>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.TOP_DOMAINS_TITLE') }}</h5>
+                    <p class="settings-statistics-cell-meta">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.TOP_DOMAINS_COUNT', { count: numberText(windowDomains.totalDomains) }) }}
+                    </p>
+                    <p v-if="windowDomains.topDomainsTruncated" class="settings-statistics-note" role="note">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.TRUNCATED') }}
+                    </p>
+                    <div v-if="windowDomainEmpty()" class="settings-statistics-state settings-empty">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.WINDOW_DOMAINS_EMPTY') }}
+                    </div>
+                    <div v-else class="settings-table-scroll">
+                        <table class="settings-table settings-statistics-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_DOMAIN') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_STATUS') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_REQUESTS') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_DNS_PATTERN') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_BLOCKED_ALLOWED') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.COL_DEVICES') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="domain in windowTopDomains" :key="domain.domain" :data-window-domain="domain.domain">
+                                    <td class="settings-statistics-domain">{{ domain.domain }}</td>
+                                    <td>
+                                        <span class="settings-statistics-domain-status" :class="'is-' + (domain.status || 'unknown')">
+                                            {{ i18n.t(domainStatusKey(domain.status)) }}
+                                        </span>
+                                    </td>
+                                    <td>{{ numberText(domain.requests) }}</td>
+                                    <td>
+                                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DNS_PATTERN_COUNTS', {
+                                            dns: numberText(domain.dnsRequests),
+                                            pattern: numberText(domain.patternDecisions)
+                                        }) }}
+                                    </td>
+                                    <td>
+                                        {{ numberText(domain.blockedRequests) }} / {{ numberText(domain.allowedRequests) }}
+                                        <div class="settings-statistics-cell-meta">
+                                            {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.PATTERN_COUNTS', {
+                                                blocked: numberText(domain.patternBlocked),
+                                                passed: numberText(domain.patternPassed)
+                                            }) }}
+                                        </div>
+                                    </td>
+                                    <td class="settings-statistics-device-ids">{{ (domain.deviceIds || []).join(', ') || '—' }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
 

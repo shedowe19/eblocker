@@ -5,18 +5,22 @@ import type { AnalysisContext } from '../../../services/analysisContext';
 import type {
     HttpsFailureDto,
     HttpsResponseDto,
-    StatisticsLinkHintDto
+    StatisticsLinkHintDto,
+    StatisticsSeriesDto
 } from '../../../services/statistics';
 import {
+    formatBucketSeconds,
     formatStatisticsNumber,
     formatStatisticsTimestamp,
     httpsCategoryKey,
     reasonKey,
     snapshotFieldKey
 } from '../../../services/statisticsFormat';
+import ComparisonStatusBadge from './ComparisonStatusBadge.vue';
 import ComparisonValue from './ComparisonValue.vue';
 import EnvelopeNotices from './EnvelopeNotices.vue';
 import SinceBootStrip from './SinceBootStrip.vue';
+import StatisticsLineChart, { type StatisticsChartSeries } from './StatisticsLineChart.vue';
 import StatisticsPanelShell from './StatisticsPanelShell.vue';
 import StatisticsStatusBadge from './StatisticsStatusBadge.vue';
 
@@ -39,6 +43,15 @@ const categories = computed(() => (Array.isArray(props.data?.categories) ? props
 const snapshotFields = computed(() => (Array.isArray(props.data?.snapshotOnlyFields) ? props.data!.snapshotOnlyFields! : []));
 const links = computed<StatisticsLinkHintDto[]>(() => (Array.isArray(props.data?.links) ? props.data!.links! : []));
 const sinceBoot = computed(() => (Array.isArray(props.data?.sinceBoot) ? props.data!.sinceBoot! : []));
+const failureSeries = computed<StatisticsSeriesDto | null>(() => {
+    const list = Array.isArray(props.data?.series) ? props.data!.series! : [];
+    return list.find((entry) => entry.id === 'https.failures') || null;
+});
+const hasUntimedSnapshot = computed(() => snapshotFields.value.some((field) => field.id === 'ssl.failures.untimed'));
+const hasOccurrencesSnapshot = computed(() => snapshotFields.value.some((field) =>
+    field.id === 'ssl.failures.occurrences' || field.reason === 'occurrences_truncated'));
+const showUntimedSeriesNote = computed(() => (props.data?.untimedConnections || 0) > 0 || hasUntimedSnapshot.value);
+const showTruncatedSeriesNote = computed(() => failureSeries.value?.reason === 'occurrences_truncated' || hasOccurrencesSnapshot.value);
 
 function numberText(value: number | null | undefined): string {
     if (value === undefined || value === null) {
@@ -98,6 +111,71 @@ function snapshotFieldLabel(id: string | undefined): string {
 
 function reasonText(reason: string | null | undefined): string {
     return reason ? i18n.t(reasonKey(reason) || 'ADMINCONSOLE.DEVELOPER.STATISTICS.REASONS.UNKNOWN') : '';
+}
+
+function seriesNumber(point: Record<string, unknown>, key: string): number | null {
+    const value = point[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        return value;
+    }
+    if (typeof value === 'string' && value !== '' && Number.isFinite(Number(value))) {
+        return Number(value);
+    }
+    return null;
+}
+
+function seriesTableRows(points: Array<Record<string, unknown>> | undefined): Array<{
+    from: string;
+    to: string;
+    count: string;
+    certError: string;
+    tlsReset: string;
+    other: string;
+}> {
+    return (Array.isArray(points) ? points : []).map((point) => ({
+        from: timestamp(typeof point.from === 'string' ? point.from : undefined),
+        to: timestamp(typeof point.to === 'string' ? point.to : undefined),
+        count: numberText(seriesNumber(point, 'count')),
+        certError: numberText(seriesNumber(point, 'certError')),
+        tlsReset: numberText(seriesNumber(point, 'tlsReset')),
+        other: numberText(seriesNumber(point, 'other'))
+    }));
+}
+
+function failurePointLabels(points: Array<Record<string, unknown>> | undefined): string[] {
+    return (Array.isArray(points) ? points : []).map((point, index) => {
+        const from = typeof point.from === 'string' ? formatStatisticsTimestamp(point.from, timezone.value, locale.value) : '';
+        return from || '#' + (index + 1);
+    });
+}
+
+function failureChartSeries(points: Array<Record<string, unknown>>): StatisticsChartSeries[] {
+    return [
+        {
+            key: 'count',
+            label: i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.SERIES_TOTAL'),
+            values: points.map((point) => seriesNumber(point, 'count')),
+            color: '#2563eb'
+        },
+        {
+            key: 'certError',
+            label: categoryLabel('CERT_ERROR'),
+            values: points.map((point) => seriesNumber(point, 'certError')),
+            color: '#dc2626'
+        },
+        {
+            key: 'tlsReset',
+            label: categoryLabel('TLS_RESET'),
+            values: points.map((point) => seriesNumber(point, 'tlsReset')),
+            color: '#d97706'
+        },
+        {
+            key: 'other',
+            label: categoryLabel('OTHER'),
+            values: points.map((point) => seriesNumber(point, 'other')),
+            color: '#7c3aed'
+        }
+    ];
 }
 </script>
 
@@ -191,6 +269,111 @@ function reasonText(reason: string | null | undefined): string {
                     </li>
                 </ul>
             </div>
+
+            <section
+                v-if="failureSeries"
+                class="settings-statistics-section settings-statistics-https-series"
+                aria-labelledby="statistics-https-series-title"
+                data-https-series
+            >
+                <div class="settings-statistics-card-header">
+                    <h4 id="statistics-https-series-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.SERIES_TITLE') }}</h4>
+                    <StatisticsStatusBadge :status="failureSeries.status" :reason="failureSeries.reason" />
+                </div>
+                <p class="settings-statistics-cell-meta">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.BUCKET') }}:
+                    {{ formatBucketSeconds(failureSeries.resolutionSeconds, i18n) }}
+                    <template v-if="failureSeries.captureStart">
+                        · {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.CAPTURE_START_VALUE', { time: timestamp(failureSeries.captureStart) }) }}
+                    </template>
+                </p>
+                <p v-if="showUntimedSeriesNote" class="settings-statistics-note" role="note">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.SERIES_UNTIMED_NOTE', { count: numberText(props.data.untimedConnections) }) }}
+                </p>
+                <p v-if="showTruncatedSeriesNote" class="settings-statistics-note" role="note">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.SERIES_TRUNCATED_NOTE') }}
+                </p>
+                <template v-if="failureSeries.points && failureSeries.points.length > 0">
+                    <StatisticsLineChart
+                        :title="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.SERIES_CHART_TITLE')"
+                        :series="failureChartSeries(failureSeries.points)"
+                        :x-labels="failurePointLabels(failureSeries.points)"
+                    />
+                    <details class="settings-statistics-table-details">
+                        <summary>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.TABLE_DATA') }}</summary>
+                        <div class="settings-table-scroll">
+                            <table class="settings-table settings-statistics-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.COL_FROM') }}</th>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.COL_TO') }}</th>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.COL_COUNT') }}</th>
+                                        <th scope="col">{{ categoryLabel('CERT_ERROR') }}</th>
+                                        <th scope="col">{{ categoryLabel('TLS_RESET') }}</th>
+                                        <th scope="col">{{ categoryLabel('OTHER') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="(row, index) in seriesTableRows(failureSeries.points)" :key="index">
+                                        <td>{{ row.from }}</td>
+                                        <td>{{ row.to }}</td>
+                                        <td>{{ row.count }}</td>
+                                        <td>{{ row.certError }}</td>
+                                        <td>{{ row.tlsReset }}</td>
+                                        <td>{{ row.other }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                </template>
+                <p v-else class="settings-statistics-state settings-empty">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.SERIES_EMPTY') }}
+                </p>
+                <div class="settings-statistics-card-row">
+                    <span class="settings-statistics-comparison-label">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMPARISON.LABEL') }}:
+                    </span>
+                    <ComparisonStatusBadge :status="failureSeries.compareStatus" :reason="failureSeries.compareReason" />
+                </div>
+                <template v-if="failureSeries.comparePoints && failureSeries.comparePoints.length > 0">
+                    <StatisticsLineChart
+                        :title="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.SERIES_COMPARE_CHART_TITLE')"
+                        :series="failureChartSeries(failureSeries.comparePoints)"
+                        :x-labels="failurePointLabels(failureSeries.comparePoints)"
+                    />
+                    <details class="settings-statistics-table-details">
+                        <summary>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.TABLE_DATA') }}</summary>
+                        <div class="settings-table-scroll">
+                            <table class="settings-table settings-statistics-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.COL_FROM') }}</th>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.COL_TO') }}</th>
+                                        <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.COL_COUNT') }}</th>
+                                        <th scope="col">{{ categoryLabel('CERT_ERROR') }}</th>
+                                        <th scope="col">{{ categoryLabel('TLS_RESET') }}</th>
+                                        <th scope="col">{{ categoryLabel('OTHER') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="(row, index) in seriesTableRows(failureSeries.comparePoints)" :key="index">
+                                        <td>{{ row.from }}</td>
+                                        <td>{{ row.to }}</td>
+                                        <td>{{ row.count }}</td>
+                                        <td>{{ row.certError }}</td>
+                                        <td>{{ row.tlsReset }}</td>
+                                        <td>{{ row.other }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                </template>
+                <p v-else class="settings-statistics-cell-meta">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.SERIES_COMPARE_EMPTY') }}
+                </p>
+            </section>
 
             <section class="settings-statistics-section" aria-labelledby="statistics-https-failures-title">
                 <h4 id="statistics-https-failures-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.FAILURES_TITLE') }}</h4>

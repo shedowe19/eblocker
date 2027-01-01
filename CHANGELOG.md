@@ -40,6 +40,28 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `...conflictActiveDiagnosticsReport`; tests (command/snapshot/report/
   recording/PF runners, contract, HTTP P2, controlled helper, report cancel)
   and docs (`DEVELOPER_MODE`, `RUNBOOK`, evidence `api-contract.md`).
+- **Developer statistics hub frontend P1.5 (#96):** consumes the additive
+  backend P1.5 fields in the existing hub panels without changing legacy
+  fields: DNS/Resolver renders `resolvers[].timeouts`/`nameservers[].timeouts`
+  (count/total/rate, `no_denominator`, compare counts/rates and comparison
+  markers), per-point `total`/`timeoutRatePercent` columns and aligned
+  `compareSeries[]` charts/tables with `compareSeriesId` matching (legacy
+  `comparePoints` fallback kept); the DNS cache snapshot stays visible while
+  `cache.windowScoped:false`/`windowCounters` render the honest
+  "Fensterwerte nicht verfügbar: Cache-Statistik ohne Zeitdimension" note,
+  and the old #96 follow-up note is removed. Firewall renders additive
+  `windowDomains` (bin resolution, window/coverage/boundary markers,
+  `partial`/`bin_resolution`/`source_unavailable`/`no_data` states, unique
+  domain summary and top domains) clearly separated from legacy
+  full-recording blocks, making clear it is not per-request resolution and
+  has no comparison yet (#97). HTTPS charts the envelope `https.failures`
+  series (window + compare buckets for count/certError/tlsReset/other) with
+  text summaries, tables and untimed/truncated/device-filter/source-
+  unavailable/empty markers while legacy failure fields stay unchanged.
+  Adds DE/EN locale keys for the new UI states (exact parity), extends
+  `statistics-i18n.spec.ts` with the full backend labelKey set, adds P1.5
+  panel state/legacy-fallback tests and mocked Playwright EN 1280/DE 390
+  evidence.
 - **Developer statistics hub P1.5 review fixes (PR #159):** `DomainRequestRecorder.getRecordedDomainBins` now returns detached deep copies (current bin copied under the recorder monitor; persisted bins fetched outside the monitor so slow Redis reads cannot block `recordRequest`; bounded rotation race documented), eliminating concurrent-modification/500 risks while firewall reads recorder bins; adds snapshot/concurrency/slow-I/O tests and verifies the review race probe (0 CMEs). HTTPS `https.failures` bucketing is now one-pass O(occurrences + buckets) with a brute-force equivalence test. DNS timeout `rateReason` uses `no_data`/`source_unavailable` when the source is unavailable and only `no_denominator` when data is available with total 0; compare series ids use the collision-proof `dns.compare.<resolver>.<nameServer>` namespace; firewall `windowDomains` with a null recorder aligns with legacy `source_unavailable`; `api-contract.md`/docs updated.
 - **Developer statistics hub P1.5 / #96 DNS, cache, firewall and HTTPS
   windowed aggregates backend:** additive, backwards-compatible extension

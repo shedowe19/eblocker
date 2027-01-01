@@ -210,7 +210,7 @@ describe('StatisticsDnsPanel', () => {
         const text = flatText(mounted.wrapper);
         expect(text).toContain('unbound');
         expect(text).toContain('9.9.9.9');
-        expect(text).toContain('DNS comparison follows with #96');
+        expect(text).not.toContain('DNS comparison follows with #96');
         expect(text).toContain('partial');
         expect(text).toContain('no time resolution');
         expect(text).toContain('Cache counters are a snapshot');
