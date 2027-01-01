@@ -154,6 +154,23 @@ class TorProbePackagingTest {
     }
 
     @Test
+    void probeIngressFirewallSmokeTestIsExecutableAndWiredIntoCi() throws Exception {
+        Path smoke = projectRoot().resolve("tests/ci/test-tor-probe-ingress.sh");
+        assertTrue(Files.isRegularFile(smoke));
+        assertTrue(Files.isExecutable(smoke));
+        assertEquals(0, run("bash", "-n", smoke.toString()).exitCode);
+        String source = Files.readString(smoke, StandardCharsets.UTF_8);
+        assertTrue(source.startsWith("#!/usr/bin/env bash"));
+        assertTrue(source.contains("active device_dns reaches eBlocker DNS"));
+        assertTrue(source.contains("active device_tcp follows Tor DNAT"));
+        assertTrue(source.contains("ebtorp0 ingress is per-device scoped and fails closed"));
+        assertTrue(source.contains("outage device_dns still reaches CoreDNS"));
+        assertTrue(source.contains("-i ebtorp0"));
+        String verify = readProjectFile(".github/workflows/verify.yml");
+        assertTrue(verify.contains("sudo bash tests/ci/test-tor-probe-ingress.sh"));
+    }
+
+    @Test
     void helperRejectsInvalidArgumentsBeforeTouchingNetworkState() throws Exception {
         Path script = script();
         Result badSource = run("bash", script.toString(), "probe-v4", "bad", "192.168.1.1", "53", "100", "tcp");

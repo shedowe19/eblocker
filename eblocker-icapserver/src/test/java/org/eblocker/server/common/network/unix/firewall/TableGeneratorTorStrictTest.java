@@ -328,6 +328,202 @@ class TableGeneratorTorStrictTest extends TableGeneratorTestBase {
     }
 
     @Test
+    void ipv4ProbeIngressRedirectsOnlyStrictDeviceDnsAndTorTraffic() {
+        generatorIp4.setTorStrictState(snapshot(TorPathState.ACTIVE));
+        Table nat = generatorIp4.generateNatTable(filterIp4, Set.of());
+        Table filter = generatorIp4.generateFilterTable(filterIp4, Set.of());
+        String probeIf = TableGeneratorBase.TOR_PROBE_INTERFACE;
+
+        Simulator natProbe = new Simulator(nat.chain("PREROUTING"));
+        natProbe.setInput(probeIf);
+        // Known strict-device sources get the LAN-equivalent eBlocker DNS redirect.
+        assertEquals(Action.redirectTo(EBLOCKER_IP4, localDnsPort),
+                natProbe.udpPacket(STRICT_IP4, EBLOCKER_IP4, 53));
+        assertEquals(Action.redirectTo(EBLOCKER_IP4, localDnsPort),
+                natProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, 53));
+        assertEquals(Action.redirectTo(EBLOCKER_IP4, localDnsPort),
+                natProbe.udpPacket(STRICT_SSL_IP4, EBLOCKER_IP4, 53));
+        // TCP from strict devices enters the Tor path, never direct.
+        assertEquals(Action.redirectTo(EBLOCKER_IP4, torPort),
+                natProbe.tcpPacket(STRICT_IP4, EXTERNAL_IP4, 443));
+        assertEquals(Action.redirectTo(EBLOCKER_IP4, torPort),
+                natProbe.tcpPacket(STRICT_SSL_IP4, EXTERNAL_IP4, 443));
+        // Per-device scoping: non-strict devices and unknown/spoofed sources get no probe-ingress NAT.
+        assertEquals(Action.returnFromChain(), natProbe.tcpPacket(NON_STRICT_TOR_IP4, EXTERNAL_IP4, 443));
+        assertEquals(Action.returnFromChain(), natProbe.udpPacket(NON_STRICT_TOR_IP4, EBLOCKER_IP4, 53));
+        assertEquals(Action.returnFromChain(), natProbe.tcpPacket(OTHER_IP4, EXTERNAL_IP4, 443));
+        assertEquals(Action.returnFromChain(), natProbe.udpPacket("192.168.1.222", EXTERNAL_IP4, 53));
+        assertEquals(Action.returnFromChain(), natProbe.tcpPacket("192.168.1.222", EXTERNAL_IP4, 443));
+
+        // LAN interface behavior is unchanged (strict and non-strict Tor devices still use LAN rules).
+        natProbe.setInput(standardInterface);
+        assertEquals(Action.redirectTo(EBLOCKER_IP4, localDnsPort),
+                natProbe.udpPacket(STRICT_IP4, EXTERNAL_IP4, 53));
+        assertEquals(Action.redirectTo(EBLOCKER_IP4, torPort),
+                natProbe.tcpPacket(STRICT_IP4, EXTERNAL_IP4, 443));
+        assertEquals(Action.redirectTo(EBLOCKER_IP4, torPort),
+                natProbe.tcpPacket(NON_STRICT_TOR_IP4, EXTERNAL_IP4, 443));
+
+        Simulator inputProbe = new Simulator(filter.chain("INPUT"));
+        inputProbe.setInput(probeIf);
+        assertEquals(Action.accept(), inputProbe.udpPacket(STRICT_IP4, EBLOCKER_IP4, localDnsPort));
+        assertEquals(Action.accept(), inputProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, localDnsPort));
+        assertEquals(Action.accept(), inputProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, torPort));
+        assertEquals(Action.accept(), inputProbe.tcpPacket(STRICT_SSL_IP4, EBLOCKER_IP4, torPort));
+        // Probe ingress cannot reach admin/proxy/other local services.
+        assertEquals(Action.drop(), inputProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, 443));
+        assertEquals(Action.drop(), inputProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, httpsPort));
+        assertEquals(Action.drop(), inputProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, proxyPort));
+        assertEquals(Action.drop(), inputProbe.udpPacket(STRICT_IP4, EBLOCKER_IP4, 1234));
+        assertEquals(Action.drop(), inputProbe.udpPacket(NON_STRICT_TOR_IP4, EBLOCKER_IP4, localDnsPort));
+        assertEquals(Action.drop(), inputProbe.tcpPacket(NON_STRICT_TOR_IP4, EBLOCKER_IP4, torPort));
+        assertEquals(Action.drop(), inputProbe.tcpPacket("192.168.1.222", EBLOCKER_IP4, torPort));
+
+        Simulator forwardProbe = new Simulator(filter.chain("FORWARD"));
+        forwardProbe.setInput(probeIf);
+        assertEquals(Action.reject(), forwardProbe.tcpPacket(STRICT_IP4, EXTERNAL_IP4, 443),
+                "no direct forwarded leak from probe ingress in ACTIVE");
+        assertEquals(Action.reject(), forwardProbe.udpPacket(STRICT_IP4, EXTERNAL_IP4, 443));
+        assertEquals(Action.reject(), forwardProbe.tcpPacket(NON_STRICT_TOR_IP4, EXTERNAL_IP4, 443));
+        assertEquals(Action.reject(), forwardProbe.tcpPacket("192.168.1.222", EXTERNAL_IP4, 443));
+
+        List<String> natRules = nat.chain("PREROUTING").getRulesAsStrings();
+        assertTrue(natRules.contains("-i " + probeIf + " -s " + STRICT_IP4
+                + " -d " + EBLOCKER_IP4 + " -p udp -m udp --dport 53 -j DNAT --to-destination "
+                + EBLOCKER_IP4 + ":" + localDnsPort), natRules.toString());
+        assertTrue(natRules.contains("-i " + probeIf + " -s " + STRICT_IP4
+                + " -p tcp -j DNAT --to-destination "
+                + EBLOCKER_IP4 + ":" + torPort), natRules.toString());
+        assertFalse(natRules.stream().anyMatch(r -> r.contains("-i " + probeIf)
+                && r.contains(NON_STRICT_TOR_IP4)), natRules.toString());
+        assertFalse(natRules.stream().anyMatch(r -> r.contains("-i " + probeIf)
+                && r.contains("ACCEPT")), natRules.toString());
+    }
+
+    @Test
+    void ipv4ProbeIngressStrictActiveUsesTorAndOutageBlocksTcp() {
+        String probeIf = TableGeneratorBase.TOR_PROBE_INTERFACE;
+        for (TorPathState state : List.of(TorPathState.ACTIVE, TorPathState.OUTAGE, TorPathState.UNKNOWN)) {
+            generatorIp4.setTorStrictState(snapshot(state));
+            Table mangle = generatorIp4.generateMangleTable(filterIp4, Set.of());
+            Table nat = generatorIp4.generateNatTable(filterIp4, Set.of());
+            Table filter = generatorIp4.generateFilterTable(filterIp4, Set.of());
+
+            Simulator mangleProbe = new Simulator(mangle.chain("PREROUTING"));
+            mangleProbe.addSubChain(mangle.chain("TOR-STRICT"));
+            mangleProbe.addSubChain(mangle.chain("vpn-router"));
+            mangleProbe.setInput(probeIf);
+            Simulator natProbe = new Simulator(nat.chain("PREROUTING"));
+            natProbe.setInput(probeIf);
+            Simulator inputProbe = new Simulator(filter.chain("INPUT"));
+            inputProbe.setInput(probeIf);
+
+            if (state == TorPathState.ACTIVE) {
+                // Active: source IP returns from TOR-STRICT (only QUIC dropped), then NAT redirects to Tor.
+                assertEquals(Action.returnFromChain(), mangleProbe.tcpPacket(STRICT_IP4, EXTERNAL_IP4, 443));
+                assertEquals(Action.redirectTo(EBLOCKER_IP4, torPort),
+                        natProbe.tcpPacket(STRICT_IP4, EXTERNAL_IP4, 443));
+                assertEquals(Action.redirectTo(EBLOCKER_IP4, httpsPort),
+                        natProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, 443));
+                assertEquals(Action.accept(), inputProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, torPort));
+                assertEquals(Action.drop(), inputProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, httpsPort),
+                        "probe ingress cannot reach local admin");
+                assertEquals(Action.drop(), mangleProbe.udpPacket(STRICT_IP4, EXTERNAL_IP4, 443));
+            } else {
+                // Outage/unknown: TOR-STRICT drops all strict-device traffic except DNS to eBlocker.
+                assertEquals(Action.drop(), mangleProbe.tcpPacket(STRICT_IP4, EXTERNAL_IP4, 443));
+                assertEquals(Action.drop(), mangleProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, 443));
+                assertEquals(Action.drop(), mangleProbe.udpPacket(STRICT_IP4, EXTERNAL_IP4, 53));
+                assertEquals(Action.returnFromChain(), mangleProbe.udpPacket(STRICT_IP4, EBLOCKER_IP4, 53));
+                assertEquals(Action.returnFromChain(), mangleProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, 53));
+            }
+            // DNS to eBlocker reaches CoreDNS through the real redirect + input allow in every state.
+            assertEquals(Action.returnFromChain(), mangleProbe.udpPacket(STRICT_IP4, EBLOCKER_IP4, 53));
+            assertEquals(Action.redirectTo(EBLOCKER_IP4, localDnsPort),
+                    natProbe.udpPacket(STRICT_IP4, EBLOCKER_IP4, 53));
+            assertEquals(Action.accept(), inputProbe.udpPacket(STRICT_IP4, EBLOCKER_IP4, localDnsPort));
+            assertEquals(Action.returnFromChain(), mangleProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, 53));
+            assertEquals(Action.redirectTo(EBLOCKER_IP4, localDnsPort),
+                    natProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, 53));
+            assertEquals(Action.accept(), inputProbe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, localDnsPort));
+        }
+    }
+
+    @Test
+    void ipv6ProbeIngressRedirectsOnlyStrictDnsAndIsFailClosed() {
+        generatorIp6.setTorStrictState(snapshot(TorPathState.ACTIVE));
+        Table nat = generatorIp6.generateNatTable(filterIp6, Set.of());
+        Table filter = generatorIp6.generateFilterTable(filterIp6, Set.of());
+        Table mangle = generatorIp6.generateMangleTable(filterIp6, Set.of());
+        String probeIf = TableGeneratorBase.TOR_PROBE_INTERFACE;
+
+        Simulator natProbe = new Simulator(nat.chain("PREROUTING"));
+        natProbe.setInput(probeIf);
+        assertEquals(Action.redirectTo(localDnsPort), natProbe.udpPacket(STRICT_IP6, EBLOCKER_IP6, 53));
+        assertEquals(Action.redirectTo(localDnsPort), natProbe.tcpPacket(STRICT_IP6, EBLOCKER_IP6, 53));
+        assertEquals(Action.redirectTo(localDnsPort), natProbe.udpPacket(STRICT_LOCAL_IP6, EBLOCKER_IP6, 53));
+        assertEquals(Action.returnFromChain(), natProbe.udpPacket("2a00:1111::99", EBLOCKER_IP6, 53));
+        assertEquals(Action.returnFromChain(), natProbe.tcpPacket("2a00:1111::99", EXTERNAL_IP6, 443));
+        List<String> natRules = nat.chain("PREROUTING").getRulesAsStrings();
+        assertTrue(natRules.contains("-i " + probeIf + " -s " + STRICT_IP6
+                + " -p udp -m udp --dport 53 -j REDIRECT --to-ports " + localDnsPort), natRules.toString());
+        assertFalse(natRules.stream().anyMatch(r -> r.contains("-i " + probeIf) && r.contains("ACCEPT")));
+
+        Simulator inputProbe = new Simulator(filter.chain("INPUT"));
+        inputProbe.setInput(probeIf);
+        assertEquals(Action.accept(), inputProbe.udpPacket(STRICT_IP6, EBLOCKER_IP6, localDnsPort));
+        assertEquals(Action.accept(), inputProbe.tcpPacket(STRICT_IP6, EBLOCKER_IP6, localDnsPort));
+        assertEquals(Action.drop(), inputProbe.tcpPacket(STRICT_IP6, EBLOCKER_IP6, torPort));
+        assertEquals(Action.drop(), inputProbe.tcpPacket(STRICT_IP6, EBLOCKER_IP6, 443));
+        assertEquals(Action.drop(), inputProbe.udpPacket("2a00:1111::99", EBLOCKER_IP6, localDnsPort));
+
+        Simulator forwardProbe = new Simulator(filter.chain("FORWARD"));
+        forwardProbe.setInput(probeIf);
+        assertEquals(Action.reject(), forwardProbe.tcpPacket(STRICT_IP6, EXTERNAL_IP6, 443));
+        assertEquals(Action.reject(), forwardProbe.tcpPacket("2a00:1111::99", EXTERNAL_IP6, 443));
+
+        Simulator mangleProbe = new Simulator(mangle.chain("PREROUTING"));
+        mangleProbe.addSubChain(mangle.chain("TOR-STRICT"));
+        mangleProbe.addSubChain(mangle.chain("vpn-router"));
+        mangleProbe.setInput(probeIf);
+        assertEquals(Action.returnFromChain(), mangleProbe.udpPacket(STRICT_IP6, EBLOCKER_IP6, 53));
+        assertEquals(Action.drop(), mangleProbe.tcpPacket(STRICT_IP6, EXTERNAL_IP6, 443));
+        assertEquals(Action.drop(), mangleProbe.tcpPacket(STRICT_IP6, EBLOCKER_IP6, 443));
+    }
+
+    @Test
+    void probeIngressIsFailClosedWithoutStrictDevices() {
+        String probeIf = TableGeneratorBase.TOR_PROBE_INTERFACE;
+        generatorIp4.setTorStrictState(TorStrictFirewallSnapshot.empty());
+        Table nat4 = generatorIp4.generateNatTable(filterIp4, Set.of());
+        Table filter4 = generatorIp4.generateFilterTable(filterIp4, Set.of());
+        Simulator nat4Probe = new Simulator(nat4.chain("PREROUTING"));
+        nat4Probe.setInput(probeIf);
+        assertEquals(Action.returnFromChain(), nat4Probe.udpPacket(STRICT_IP4, EBLOCKER_IP4, 53));
+        assertEquals(Action.returnFromChain(), nat4Probe.tcpPacket(STRICT_IP4, EXTERNAL_IP4, 443));
+        Simulator input4Probe = new Simulator(filter4.chain("INPUT"));
+        input4Probe.setInput(probeIf);
+        assertEquals(Action.drop(), input4Probe.udpPacket(STRICT_IP4, EBLOCKER_IP4, localDnsPort));
+        assertEquals(Action.drop(), input4Probe.tcpPacket(STRICT_IP4, EBLOCKER_IP4, torPort));
+        Simulator forward4Probe = new Simulator(filter4.chain("FORWARD"));
+        forward4Probe.setInput(probeIf);
+        assertEquals(Action.reject(), forward4Probe.tcpPacket(STRICT_IP4, EXTERNAL_IP4, 443));
+
+        generatorIp6.setTorStrictState(TorStrictFirewallSnapshot.empty());
+        Table nat6 = generatorIp6.generateNatTable(filterIp6, Set.of());
+        Table filter6 = generatorIp6.generateFilterTable(filterIp6, Set.of());
+        Simulator nat6Probe = new Simulator(nat6.chain("PREROUTING"));
+        nat6Probe.setInput(probeIf);
+        assertEquals(Action.returnFromChain(), nat6Probe.udpPacket(STRICT_IP6, EBLOCKER_IP6, 53));
+        Simulator input6Probe = new Simulator(filter6.chain("INPUT"));
+        input6Probe.setInput(probeIf);
+        assertEquals(Action.drop(), input6Probe.udpPacket(STRICT_IP6, EBLOCKER_IP6, localDnsPort));
+        Simulator forward6Probe = new Simulator(filter6.chain("FORWARD"));
+        forward6Probe.setInput(probeIf);
+        assertEquals(Action.reject(), forward6Probe.tcpPacket(STRICT_IP6, EXTERNAL_IP6, 443));
+    }
+
+    @Test
     void noStrictDevicesProducesNoChainOrJump() {
         generatorIp4.setTorStrictState(TorStrictFirewallSnapshot.empty());
         Table mangle4 = generatorIp4.generateMangleTable(filterIp4, Set.of());

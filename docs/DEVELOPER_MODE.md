@@ -1342,7 +1342,17 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   routes/neighbors/state/pid file. Startup (`@SubSystemInit`) and teardown
   reconcile stale holder/veth/route/neighbor artifacts after SIGKILL/crash.
   Endpoint literals are resolved and the icapd allowlist is written before
-  `SETCONF DisableNetwork=1`/helper use. The probe watchdog/parent-death path
+  `SETCONF DisableNetwork=1`/helper use. The probe ingress veth `ebtorp0` is
+  not an interface-wide bypass: firewall generation adds strict-device-source
+  NAT rules there (eBlocker DNS UDP/TCP 53 -> CoreDNS local port and IPv4 TCP
+  -> Tor DNAT for known strict-device IPs; IPv6 strict DNS redirect) and
+  fail-closed filter rules that accept only the redirected CoreDNS/Tor local
+  ports for those sources, drop all other `ebtorp0` input and reject all
+  `ebtorp0` forwarding in every strict state (including no strict devices).
+  Thus `device_dns` reaches the real CoreDNS strict/Normal path (answer,
+  REFUSED or timeout, never local `send_failed`), `device_tcp` uses Tor in
+  strict ACTIVE and is blocked in OUTAGE, and no direct probe-ingress leak
+  path exists. The probe watchdog/parent-death path
   also kills the holder and removes veth/netns/state/pid file (and a failed
   PID-file write stops the just-started holder); its cleanup only runs after
   acquiring the helper command lock `/run/eblocker-tor-probe.lock` (0600)

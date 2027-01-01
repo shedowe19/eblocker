@@ -134,6 +134,10 @@ jobs:
         shell: bash
         run: sudo bash tests/ci/test-tor-probe-watchdog.sh
 
+      - name: Test tor-probe helper probe ingress firewall
+        shell: bash
+        run: sudo bash tests/ci/test-tor-probe-ingress.sh
+
       - name: Test updater scripts
         shell: bash
         run: |

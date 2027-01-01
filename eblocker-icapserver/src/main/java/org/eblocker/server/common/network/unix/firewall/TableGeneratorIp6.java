@@ -131,6 +131,19 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                 .rule(new Rule(standardInput).dns().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort))
                 .rule(new Rule(standardInput).dnsTcp().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort));
 
+        // Device-bound Tor probe DNS enters on the root-helper veth ebtorp0
+        // without a LAN MAC: redirect only known strict-device IPv6 sources
+        // to CoreDNS (probe target is eBlocker's global IPv6, while ownIpAddress
+        // here is link-local, so use port REDIRECT like LAN DNS). No interface-
+        // wide redirect.
+        if (torProbeIngressActive()) {
+            for (String ip : torStrictState.getIp6Addresses()) {
+                preRouting
+                        .rule(new Rule(probeInput).sourceIp(ip).dns().redirectTo(localDnsPort))
+                        .rule(new Rule(probeInput).sourceIp(ip).dnsTcp().redirectTo(localDnsPort));
+            }
+        }
+
         // Redirect port 80 & 443 to icapserver backend for user friendly URLs if not running in server mode
         if (serverEnvironment) {
             preRouting.rule(new Rule(standardInput).http().destinationIp(ownIpAddress).returnFromChain());
@@ -320,6 +333,21 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
         input
                 .rule(new Rule().dot().rejectWithTcpReset())
                 .rule(new Rule().doq().reject());
+
+        // Probe ingress (root-helper veth) is fail-closed: only redirected
+        // DNS to CoreDNS for known strict-device IPv6 sources may reach local
+        // services (strict IPv6 has no Tor path and other traffic is dropped
+        // in TOR-STRICT/filter); all other input is dropped and all
+        // forwarding rejected so ebtorp0 cannot bypass the firewall.
+        if (torProbeIngressActive()) {
+            for (String ip : torStrictState.getIp6Addresses()) {
+                input
+                        .rule(new Rule(probeInput).sourceIp(ip).udp().destinationPort(localDnsPort).accept())
+                        .rule(new Rule(probeInput).sourceIp(ip).tcp().destinationPort(localDnsPort).accept());
+            }
+        }
+        input.rule(new Rule(probeInput).drop());
+        forward.rule(new Rule(probeInput).reject());
 
         // Provider kill-switch guard and IPv6 fail-closed public block are
         // inserted after the DoT/DoQ rejects so DNS bypass attempts stay
