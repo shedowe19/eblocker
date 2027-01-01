@@ -108,17 +108,22 @@ function makeStatus(deviceId: string, overrides: Record<string, any> = {}): Reco
         },
         strictMode: {
             deviceId,
-            supported: false,
-            available: false,
+            supported: true,
+            available: true,
             enabled: false,
             enforced: false,
             failClosed: false,
-            reason: 'strict_mode_enforcement_deferred',
-            noteKey: 'adminconsole.doctor.tor.strictMode.deferred',
+            reason: 'strict_disabled',
+            noteKey: 'adminconsole.doctor.tor.strictMode.disabled',
+            state: 'disabled',
+            outageSince: null,
+            lastTransitionAt: null,
+            appliedAt: null,
+            generation: 0,
             torStrictNodes: true,
             exitNodesRestricted: true,
             blocks: { ipv4: false, ipv6: false, quic: false, lan: false },
-            plannedBlocks: ['ipv4', 'ipv6', 'quic', 'lan']
+            plannedBlocks: []
         },
         capabilities: {
             pathProbe: true,
@@ -127,9 +132,9 @@ function makeStatus(deviceId: string, overrides: Record<string, any> = {}): Reco
             controlProtocol: true,
             deviceBoundLeakProbe: false,
             torTcpEgressProbe: false,
-            strictModeEnforcement: false
+            strictModeEnforcement: true
         },
-        notes: ['tls_quic_bypass_not_inspected', 'ipv6_not_carried_by_tor', 'probes_host_scope_only', 'strict_mode_enforcement_deferred'],
+        notes: ['tls_quic_bypass_not_inspected', 'ipv6_not_carried_by_tor', 'probes_host_scope_only', 'strict_mode_enforced'],
         warnings: []
     };
     return {
@@ -176,17 +181,20 @@ function makeProbeResult(overrides: Record<string, any> = {}): Record<string, an
             controlProtocol: true,
             deviceBoundLeakProbe: false,
             torTcpEgressProbe: false,
-            strictModeEnforcement: false
+            strictModeEnforcement: true
         },
         strictMode: {
             deviceId: 'device:1',
-            supported: false,
-            available: false,
+            supported: true,
+            available: true,
             enabled: false,
             enforced: false,
             failClosed: false,
-            reason: 'strict_mode_enforcement_deferred',
-            noteKey: 'adminconsole.doctor.tor.strictMode.deferred'
+            reason: 'strict_disabled',
+            noteKey: 'adminconsole.doctor.tor.strictMode.disabled',
+            state: 'disabled',
+            blocks: { ipv4: false, ipv6: false, quic: false, lan: false },
+            plannedBlocks: []
         },
         latency: {
             measured: true,
@@ -476,13 +484,17 @@ describe('Doctor Tor view - status rendering', () => {
         expect(steps[4].text()).toContain('Tor exit circuit ready');
         expect(wrapper.find('[data-tor-dns-mismatch="false"]').exists()).toBe(true);
 
-        // Strict mode honestly not enforced
+        // Strict mode disabled (slice A model)
+        expect(wrapper.get('[data-tor-section="strict-mode"]').attributes('data-tor-strict-state')).toBe('disabled');
+        expect(wrapper.get('[data-tor-strict-state-badge]').text()).toBe('Disabled');
         expect(wrapper.get('[data-tor-strict-enforced]').attributes('data-tor-strict-enforced-state')).toBe('not-enforced');
         expect(wrapper.get('[data-tor-strict-enforced]').text()).toContain('Strict mode not enforced');
-        expect(wrapper.get('[data-tor-strict-note]').text()).toContain('not enforced in this version');
-        expect(wrapper.get('[data-tor-section="strict-mode"]').text()).toContain('Enabled');
+        expect(wrapper.get('[data-tor-strict-note]').text()).toContain('Strict mode disabled');
+        expect(wrapper.get('[data-tor-strict-reason]').text()).toBe('Strict mode disabled');
+        expect(wrapper.get('[data-tor-section="strict-mode"]').text()).toContain('Supported');
         expect(wrapper.findAll('[data-tor-strict-block]')).toHaveLength(4);
-        expect(wrapper.get('[data-tor-strict-planned]').text()).toContain('LAN / local network');
+        expect(wrapper.find('[data-tor-strict-planned]').exists()).toBe(false);
+        expect(wrapper.get('[data-tor-capability="strictModeEnforcement"]').text()).toContain('Yes');
 
         // Notes/capabilities translated, no raw tokens
         expect(wrapper.get('[data-tor-notes]').text()).toContain('TLS-forwarder and QUIC-proxy bypass paths are not inspected.');
@@ -809,6 +821,199 @@ describe('Doctor Tor view - status rendering', () => {
     });
 });
 
+describe('Doctor Tor view - strict mode states', () => {
+    it('renders active strict enforcement state, active blocks, timestamps and capabilities', async () => {
+        const status = makeStatus('device:1', {
+            strictMode: {
+                deviceId: 'device:1',
+                supported: true,
+                available: true,
+                enabled: true,
+                enforced: true,
+                failClosed: true,
+                reason: null,
+                noteKey: 'adminconsole.doctor.tor.strictMode.enforced',
+                state: 'active',
+                outageSince: null,
+                lastTransitionAt: '2027-01-01T09:55:00Z',
+                appliedAt: '2027-01-01T09:55:01Z',
+                generation: 7,
+                blocks: { ipv4: false, ipv6: true, quic: true, lan: false },
+                plannedBlocks: []
+            }
+        });
+        const mounted = mountTorDoctor({
+            query: '?view=tor&deviceId=device:1',
+            backendOverrides: { statusByDevice: { 'device:1': status } }
+        });
+        wrapper = mounted.wrapper;
+        await flush();
+        const section = wrapper.get('[data-tor-section="strict-mode"]');
+        expect(section.attributes('data-tor-strict-state')).toBe('active');
+        expect(section.get('[data-tor-strict-state-badge]').text()).toBe('Active (fail-closed)');
+        expect(section.get('[data-tor-strict-enforced]').attributes('data-tor-strict-enforced-state')).toBe('enforced');
+        expect(section.get('[data-tor-strict-enforced]').text()).toBe('Strict mode enforced (fail-closed)');
+        expect(section.get('[data-tor-strict-note]').text()).toBe('Strict mode enforced (fail-closed)');
+        expect(section.find('[data-tor-strict-reason]').exists()).toBe(false);
+        expect(section.find('[data-tor-strict-outage]').exists()).toBe(false);
+        expect(section.find('[data-tor-strict-unknown]').exists()).toBe(false);
+        expect(section.get('[data-tor-strict-block="ipv4"]').attributes('data-tor-strict-block-active')).toBe('false');
+        expect(section.get('[data-tor-strict-block="ipv4"]').text()).toContain('IPv4: No');
+        expect(section.get('[data-tor-strict-block="ipv6"]').attributes('data-tor-strict-block-active')).toBe('true');
+        expect(section.get('[data-tor-strict-block="ipv6"]').text()).toContain('IPv6: Yes');
+        expect(section.get('[data-tor-strict-block="quic"]').attributes('data-tor-strict-block-active')).toBe('true');
+        expect(section.get('[data-tor-strict-block="lan"]').attributes('data-tor-strict-block-active')).toBe('false');
+        expect(section.get('[data-tor-strict-generation]').text()).toBe('7');
+        expect(section.get('[data-tor-strict-applied-at]').text()).toContain('2027');
+        expect(section.get('[data-tor-strict-last-transition]').text()).toContain('2027');
+        expect(section.get('[data-tor-strict-enabled]').text()).toBe('Yes');
+        expect(section.get('[data-tor-strict-fail-closed]').text()).toBe('Yes');
+        expect(section.find('[data-tor-strict-planned]').exists()).toBe(false);
+        expect(wrapper.get('[data-tor-capability="strictModeEnforcement"]').text()).toContain('Yes');
+        expect(wrapper.text()).not.toContain('adminconsole.doctor.tor');
+    });
+
+    it('renders outage state with fail-closed warning, outage timestamp and all blocks active', async () => {
+        const status = makeStatus('device:1', {
+            strictMode: {
+                deviceId: 'device:1',
+                supported: true,
+                available: true,
+                enabled: true,
+                enforced: true,
+                failClosed: true,
+                reason: null,
+                noteKey: 'adminconsole.doctor.tor.strictMode.enforced',
+                state: 'outage',
+                outageSince: '2027-01-01T09:50:00Z',
+                lastTransitionAt: '2027-01-01T09:50:02Z',
+                appliedAt: '2027-01-01T09:50:02Z',
+                generation: 8,
+                blocks: { ipv4: true, ipv6: true, quic: true, lan: true },
+                plannedBlocks: []
+            }
+        });
+        const mounted = mountTorDoctor({
+            query: '?view=tor&deviceId=device:1',
+            backendOverrides: { statusByDevice: { 'device:1': status } }
+        });
+        wrapper = mounted.wrapper;
+        await flush();
+        const section = wrapper.get('[data-tor-section="strict-mode"]');
+        expect(section.attributes('data-tor-strict-state')).toBe('outage');
+        expect(section.get('[data-tor-strict-state-badge]').text()).toBe('Outage (fail-closed)');
+        const outage = section.get('[data-tor-strict-outage]');
+        expect(outage.text()).toContain('Tor outage');
+        expect(outage.text()).toContain('LAN and admin access');
+        expect(outage.text()).toContain('DNS');
+        expect(section.get('[data-tor-strict-outage-since]').text()).toContain('2027');
+        for (const block of ['ipv4', 'ipv6', 'quic', 'lan']) {
+            expect(section.get('[data-tor-strict-block="' + block + '"]').attributes('data-tor-strict-block-active')).toBe('true');
+        }
+        expect(section.get('[data-tor-strict-enforced]').text()).toBe('Strict mode enforced (fail-closed)');
+    });
+
+    it('renders pending/unknown enforcement honestly with warning and no enforced claim', async () => {
+        const status = makeStatus('device:1', {
+            strictMode: {
+                deviceId: 'device:1',
+                supported: true,
+                available: true,
+                enabled: true,
+                enforced: false,
+                failClosed: false,
+                reason: 'enforcement_pending',
+                noteKey: 'adminconsole.doctor.tor.strictMode.enforcementPending',
+                state: 'unknown',
+                generation: 3,
+                blocks: { ipv4: false, ipv6: false, quic: false, lan: false },
+                plannedBlocks: []
+            }
+        });
+        const mounted = mountTorDoctor({
+            query: '?view=tor&deviceId=device:1',
+            backendOverrides: { statusByDevice: { 'device:1': status } }
+        });
+        wrapper = mounted.wrapper;
+        await flush();
+        const section = wrapper.get('[data-tor-section="strict-mode"]');
+        expect(section.attributes('data-tor-strict-state')).toBe('unknown');
+        expect(section.get('[data-tor-strict-state-badge]').text()).toBe('Unknown (fail-closed)');
+        expect(section.get('[data-tor-strict-enforced]').attributes('data-tor-strict-enforced-state')).toBe('not-enforced');
+        expect(section.get('[data-tor-strict-unknown]').text()).toContain('Tor state is unknown');
+        expect(section.get('[data-tor-strict-reason]').text()).toBe('Enforcement pending');
+        expect(section.get('[data-tor-strict-note]').text()).toBe('Strict-mode enforcement pending');
+        expect(section.get('[data-tor-strict-enabled]').text()).toBe('Yes');
+        expect(section.get('[data-tor-strict-fail-closed]').text()).toBe('No');
+        expect(section.get('[data-tor-strict-block="ipv4"]').attributes('data-tor-strict-block-active')).toBe('false');
+    });
+
+    it('renders enforcement failure and device-disabled reasons with localized messages', async () => {
+        const failed = makeStatus('device:1', {
+            strictMode: {
+                deviceId: 'device:1',
+                supported: true,
+                available: true,
+                enabled: true,
+                enforced: false,
+                failClosed: false,
+                reason: 'enforcement_failed',
+                noteKey: 'adminconsole.doctor.tor.strictMode.enforcementFailed',
+                state: 'active',
+                generation: 4,
+                blocks: { ipv4: false, ipv6: false, quic: false, lan: false },
+                plannedBlocks: []
+            }
+        });
+        const mounted = mountTorDoctor({
+            query: '?view=tor&deviceId=device:1',
+            backendOverrides: { statusByDevice: { 'device:1': failed } }
+        });
+        wrapper = mounted.wrapper;
+        await flush();
+        let section = wrapper.get('[data-tor-section="strict-mode"]');
+        expect(section.attributes('data-tor-strict-state')).toBe('active');
+        expect(section.get('[data-tor-strict-reason]').text()).toBe('Enforcement failed');
+        expect(section.get('[data-tor-strict-note]').text()).toBe('Strict-mode enforcement failed');
+        expect(section.get('[data-tor-strict-enforced]').attributes('data-tor-strict-enforced-state')).toBe('not-enforced');
+        wrapper.unmount();
+        wrapper = undefined;
+
+        const disabled = makeStatus('device:2', {
+            usesTor: false,
+            deviceState: 'device_disabled',
+            status: 'device_disabled',
+            statusMessageKey: 'adminconsole.doctor.tor.status.deviceDisabled',
+            strictMode: {
+                deviceId: 'device:2',
+                supported: true,
+                available: false,
+                enabled: false,
+                enforced: false,
+                failClosed: false,
+                reason: 'device_disabled',
+                noteKey: 'adminconsole.doctor.tor.strictMode.deviceDisabled',
+                state: 'disabled',
+                blocks: { ipv4: false, ipv6: false, quic: false, lan: false },
+                plannedBlocks: []
+            }
+        });
+        const second = mountTorDoctor({
+            query: '?view=tor&deviceId=device:2',
+            backendOverrides: { statusByDevice: { 'device:2': disabled } }
+        });
+        wrapper = second.wrapper;
+        await flush();
+        section = wrapper.get('[data-tor-section="strict-mode"]');
+        expect(section.attributes('data-tor-strict-state')).toBe('disabled');
+        expect(section.get('[data-tor-strict-state-badge]').text()).toBe('Disabled');
+        expect(section.get('[data-tor-strict-reason]').text()).toBe('Device disabled');
+        expect(section.get('[data-tor-strict-note]').text()).toBe('Strict mode inactive: device is disabled');
+        expect(section.get('[data-tor-strict-supported]').text()).toBe('Yes');
+        expect(section.get('[data-tor-strict-available]').text()).toBe('No');
+    });
+});
+
 describe('Doctor Tor view - TOR_PROBE panel and tool card', () => {
     it('starts a path check from the Tor view after confirmation and shows the active run', async () => {
         const mounted = mountTorDoctor({
@@ -847,7 +1052,8 @@ describe('Doctor Tor view - TOR_PROBE panel and tool card', () => {
         await flush();
         await wrapper.get('[data-tor-probe-start-strict]').trigger('click');
         await flush(5);
-        expect(wrapper.get('[data-doctor-risk-warning]').text()).toContain('temporarily interrupts Tor for all devices');
+        expect(wrapper.get('[data-doctor-risk-warning]').text()).toContain('temporarily interrupts Tor globally for all devices');
+        expect(wrapper.get('[data-doctor-risk-warning]').text()).toContain('strict devices block fail-closed');
         expect(wrapper.findAll('[data-doctor-risk-item]').length).toBeGreaterThan(0);
         const confirm = wrapper.get('[data-doctor-confirm-start]');
         expect(confirm.attributes('disabled')).toBeDefined();
@@ -948,7 +1154,7 @@ describe('Doctor Tor view - TOR_PROBE panel and tool card', () => {
         expect(card.find('[data-tor-strict-warning]').exists()).toBe(false);
         await modeSelect.setValue('strict-abort');
         await flush(5);
-        expect(card.get('[data-tor-strict-warning]').text()).toContain('temporarily interrupts Tor for all devices');
+        expect(card.get('[data-tor-strict-warning]').text()).toContain('temporarily interrupts Tor globally for all devices');
         expect(card.get('[data-tor-strict-warning]').text()).toContain('Saved Tor settings');
 
         await card.get('[data-tool-start="TOR_PROBE"]').trigger('click');

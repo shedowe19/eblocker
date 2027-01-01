@@ -38,6 +38,30 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   result/capabilities and packaging/executable/whitelist; no new config keys
   (reference stays 457); UI labels remain slice C.
 
+- **Tor strict mode UI (slice C, #92):** device details now offer a "Strict
+  Tor mode" toggle (only for Tor-routed devices or a stored strict flag;
+  disabled when the device is not eligible) sending `PUT
+  /api/adminconsole/tor/strict/{deviceId}` with strict JSON
+  `{enabled:true,confirm:true}` after a Q1 confirmation dialog (IPv6/QUIC
+  always blocked, outage blocks all device traffic incl. LAN/admin except
+  DNS to eBlocker, remote/admin lockout and recovery, Tor/VPN-off clears
+  strict mode, fail-closed) and `{enabled:false}` immediately without a
+  dialog; stable 400/403/404/413/401/network error tokens are localized,
+  failures roll back the toggle, the card shows enabled/enforced/outage/
+  pending state from the Doctor Tor status, and turning Tor or VPN off
+  clears the flag locally with a notice. Doctor Tor strict-mode card renders
+  the real state badge, active blocks, pending/failed/disabled reasons,
+  outage/unknown warnings and timestamps/generation (no stale deferred
+  wording); statistics Tor card mirrors the state read-only. `TOR_PROBE`
+  UI handles additive slice-B fields/tokens (`strict_mode_not_enabled`,
+  `strict_enforcement_not_applied`, `device_probe_unavailable`,
+  `restore_unverified`, device-scope rows `device_dns`/`device_tcp`,
+  `tor_transport`, `directAnswer`, `strictState`, `strictRestoreVerified`,
+  `ipv6Unsupported`, `deviceBoundLeakProbe`, capabilities list, passed
+  badge only when passed) and updated strict-abort confirmation text
+  covering strict preconditions, global interrupt and strict devices
+  blocking during the check; DE/EN parity, Vitest specs and mocked
+  Playwright evidence updated.
 - **Device analysis UI follow-up for preparing phase, pre-roll and PF exception
   coverage (#99):** the Doctor device-analysis UI now renders `PENDING` runs
   as “Preparing”/“Wird vorbereitet” with an honest countdown from `endsAt`

@@ -18,6 +18,7 @@ import {
     torProbeScopeKey,
     torProbeStrictReasonKey,
     torProbeStrictResultKey,
+    torStrictStateKey,
     torFamilyKey,
     type TorProbeResultDto,
     type TorProbeRowDto
@@ -144,7 +145,11 @@ const strictResultTone = computed(() => {
         case 'restore_failed':
         case 'failed':
             return 'error';
+        case 'restore_unverified':
         case 'strict_mode_not_enforced':
+        case 'strict_mode_not_enabled':
+        case 'strict_enforcement_not_applied':
+        case 'device_probe_unavailable':
         case 'aborted':
         case 'timeout':
         case 'unsupported':
@@ -153,13 +158,57 @@ const strictResultTone = computed(() => {
             return 'neutral';
     }
 });
+const strictPreconditionRequired = computed(() => {
+    const result = strictAbort.value?.result;
+    return result === 'strict_mode_not_enforced'
+        || result === 'strict_mode_not_enabled'
+        || result === 'strict_enforcement_not_applied';
+});
+const strictDeviceProbeUnavailable = computed(() => strictAbort.value?.result === 'device_probe_unavailable');
 const strictNotEnforced = computed(() => {
-    if (!strictAbort.value) {
+    const strict = strictAbort.value;
+    if (!strict) {
         return false;
     }
-    return strictAbort.value.result === 'strict_mode_not_enforced'
-        || strictAbort.value.strictModeEnforced === false;
+    if (strictPreconditionRequired.value) {
+        return true;
+    }
+    return strict.strictModeEnforced === false && !strictDeviceProbeUnavailable.value;
 });
+const strictBannerText = computed(() => {
+    const result = strictAbort.value?.result;
+    if (result === 'strict_mode_not_enabled') {
+        return i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_MODE_NOT_ENABLED_BANNER');
+    }
+    if (result === 'strict_enforcement_not_applied') {
+        return i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_ENFORCEMENT_NOT_APPLIED_BANNER');
+    }
+    return i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_NOT_ENFORCED_BANNER');
+});
+const strictPassed = computed(() => strictAbort.value?.passed === true && strictAbort.value?.result === 'passed');
+const strictStateLabel = computed(() => {
+    const state = strictAbort.value?.strictState;
+    if (!state) {
+        return '';
+    }
+    return text(torStrictStateKey(state), 'ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.STATE.UNKNOWN');
+});
+const strictDeviceBoundProbe = computed(() => {
+    const explicit = strictAbort.value?.deviceBoundLeakProbe;
+    if (typeof explicit === 'boolean') {
+        return explicit;
+    }
+    return result.value.capabilities?.deviceBoundLeakProbe;
+});
+const PROBE_CAPABILITY_IDS: Array<{ id: keyof NonNullable<TorProbeResultDto['capabilities']>; key: string }> = [
+    { id: 'pathProbe', key: 'pathProbe' },
+    { id: 'strictAbortProbe', key: 'strictAbortProbe' },
+    { id: 'localGeoIp', key: 'localGeoIp' },
+    { id: 'controlProtocol', key: 'controlProtocol' },
+    { id: 'deviceBoundLeakProbe', key: 'deviceBoundLeakProbe' },
+    { id: 'torTcpEgressProbe', key: 'torTcpEgressProbe' },
+    { id: 'strictModeEnforcement', key: 'strictModeEnforcement' }
+];
 const restoreState = computed(() => {
     const strict = strictAbort.value;
     if (!strict) {
@@ -284,7 +333,15 @@ const safeTorLink = computed(() => {
             role="note"
             data-tor-strict-not-enforced
         >
-            {{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_NOT_ENFORCED_BANNER') }}
+            {{ strictBannerText }}
+        </div>
+        <div
+            v-if="strictDeviceProbeUnavailable"
+            class="doctor-run-banner doctor-run-banner-warning"
+            role="note"
+            data-tor-strict-device-probe-unavailable
+        >
+            {{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_DEVICE_PROBE_UNAVAILABLE_BANNER') }}
         </div>
         <div v-if="globalInterruptNote" class="doctor-run-banner doctor-run-banner-warning" role="note" data-tor-strict-global-note>
             {{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.NOTES.STRICT_ABORT_INTERRUPTS_TOR_GLOBALLY') }}
@@ -328,7 +385,12 @@ const safeTorLink = computed(() => {
         </dl>
 
         <div v-if="strictAbort" class="tor-probe-strict" data-tor-strict-summary>
-            <h6>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_TITLE') }}</h6>
+            <h6>
+                {{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_TITLE') }}
+                <span v-if="strictPassed" class="doctor-badge tor-outcome-ok tor-probe-passed-badge" data-tor-strict-passed-badge>
+                    {{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_PASSED') }}
+                </span>
+            </h6>
             <div
                 class="tor-probe-restore"
                 :class="'tor-probe-tone-' + (restoreState === 'verified' || restoreState === 'not-executed' ? 'ok' : restoreState === 'unverified' ? 'warn' : 'error')"
@@ -398,6 +460,22 @@ const safeTorLink = computed(() => {
                     <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_ENFORCED') }}</dt>
                     <dd data-tor-strict-mode-enforced>{{ bool(strictAbort.strictModeEnforced) }}</dd>
                 </div>
+                <div v-if="strictStateLabel" class="doctor-run-dl-row">
+                    <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_STATE') }}</dt>
+                    <dd data-tor-strict-state :data-tor-strict-state-value="strictAbort.strictState">{{ strictStateLabel }}</dd>
+                </div>
+                <div v-if="typeof strictAbort.strictRestoreVerified === 'boolean'" class="doctor-run-dl-row">
+                    <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_APPLIED_RESTORE_VERIFIED') }}</dt>
+                    <dd data-tor-strict-applied-restore-verified>{{ bool(strictAbort.strictRestoreVerified) }}</dd>
+                </div>
+                <div v-if="typeof strictAbort.ipv6Unsupported === 'boolean'" class="doctor-run-dl-row">
+                    <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_IPV6_UNSUPPORTED') }}</dt>
+                    <dd data-tor-strict-ipv6-unsupported>{{ bool(strictAbort.ipv6Unsupported) }}</dd>
+                </div>
+                <div v-if="typeof strictDeviceBoundProbe === 'boolean'" class="doctor-run-dl-row">
+                    <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_DEVICE_BOUND_PROBE') }}</dt>
+                    <dd data-tor-strict-device-bound-probe>{{ bool(strictDeviceBoundProbe) }}</dd>
+                </div>
                 <div class="doctor-run-dl-row">
                     <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.STRICT_PASSED') }}</dt>
                     <dd data-tor-strict-passed>{{ bool(strictAbort.passed) }}</dd>
@@ -457,6 +535,9 @@ const safeTorLink = computed(() => {
                                 <div v-if="row.directAnswer === true" class="tor-inline-warning" data-tor-row-direct-answer>
                                     {{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.UNEXPECTED_DIRECT_ANSWER') }}
                                 </div>
+                                <div v-else-if="row.directAnswer === false" class="settings-statistics-cell-meta" data-tor-row-no-direct-answer>
+                                    {{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.NO_DIRECT_ANSWER') }}
+                                </div>
                                 <div v-if="row.addresses && row.addresses.length > 0" class="settings-statistics-cell-meta" data-tor-row-addresses>
                                     {{ row.addresses.join(', ') }}
                                 </div>
@@ -488,6 +569,15 @@ const safeTorLink = computed(() => {
                 {{ text(torNoteKey(token), 'ADMINCONSOLE.DOCTOR.TOR.NOTES.UNKNOWN') }}
             </li>
         </ul>
+
+        <div v-if="result.capabilities" class="tor-probe-capabilities" data-tor-probe-capabilities>
+            <h6>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.CAPABILITIES.TITLE') }}</h6>
+            <ul class="tor-token-list">
+                <li v-for="capability in PROBE_CAPABILITY_IDS" :key="capability.id" :data-tor-probe-capability="capability.id">
+                    {{ text(torCapabilityKey(capability.key)) }}: {{ bool(result.capabilities?.[capability.id]) }}
+                </li>
+            </ul>
+        </div>
 
         <p v-if="limitations.length > 0" class="settings-info-text" role="note" data-tor-probe-limitations>
             {{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.PROBE.LIMITATIONS', { items: limitations.join(', ') }) }}

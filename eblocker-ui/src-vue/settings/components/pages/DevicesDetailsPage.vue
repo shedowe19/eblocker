@@ -16,6 +16,13 @@ import type {
     CentralProtectionRequirement
 } from '../../services/centralDomainRules';
 import { centralRuleErrorText } from '../../services/centralDomainRules';
+import {
+    TorStatusService,
+    torStrictEndpointErrorKey,
+    torStrictModeReasonKey,
+    torStrictStateKey,
+    type TorStatusResponseDto
+} from '../../services/torStatus';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -55,6 +62,15 @@ const vpnStatus = ref<Record<string, any> | undefined>(undefined);
 const vpnConnection = ref<{ profile: Record<string, any>; elapsed: number; status?: Record<string, any> } | null>(null);
 const vpnIsDisconnecting = ref(false);
 const updatingTor = ref(false);
+const strictStatus = ref<TorStatusResponseDto | null>(null);
+const strictStatusLoading = ref(false);
+const strictStatusFailed = ref(false);
+const updatingStrict = ref(false);
+const strictErrorKey = ref('');
+const strictNoticeKey = ref('');
+const torStatusService = new TorStatusService(ctx.api, ctx.logger);
+let strictStatusDeviceId: string | undefined;
+let strictStatusRequestId = 0;
 const startingPoller = ref(false);
 const selectedUserAgent = ref('');
 const customUserAgent = ref('');
@@ -73,6 +89,104 @@ const showFixedIpMultipleIpv4Warning = computed(() => dhcpActive.value === true 
         .filter((address) => typeof address === 'string' && isIpv4Address(address)).length > 1);
 const editable = computed(() => typeof device === 'object' && !device.isEblocker);
 const devicePausedOrEnabled = computed(() => device.enabled === true || device.paused === true);
+const isTorRouted = computed(() => isTorEnabled.value === true);
+const strictToggleVisible = computed(() => isTorRouted.value || device.torStrictMode === true);
+const strictEligible = computed(() => device.enabled === true && isTorRouted.value);
+const strictToggleDisabled = computed(() => updatingStrict.value
+    || (!strictEligible.value && device.torStrictMode !== true));
+const strictModeData = computed(() => strictStatus.value?.strictMode || null);
+const strictStateValue = computed(() => {
+    const mode = strictModeData.value;
+    if (!mode) {
+        if (device.torStrictMode !== true) {
+            return 'disabled';
+        }
+        return strictStatusFailed.value ? 'unavailable' : 'enabled';
+    }
+    if (typeof mode.state === 'string' && mode.state.length > 0) {
+        return mode.state;
+    }
+    if (mode.enabled !== true) {
+        return 'disabled';
+    }
+    return mode.enforced === true ? 'active' : 'unknown';
+});
+const strictStateTone = computed(() => {
+    switch (strictStateValue.value) {
+        case 'active':
+            return 'tor-status-badge-ok';
+        case 'outage':
+            return 'tor-status-badge-error';
+        case 'unknown':
+            return 'tor-status-badge-warn';
+        default:
+            return 'tor-status-badge-neutral';
+    }
+});
+const strictStateLabel = computed(() => {
+    if (!strictModeData.value) {
+        if (device.torStrictMode !== true) {
+            return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.FLAG_OFF');
+        }
+        if (strictStatusFailed.value) {
+            return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.STATE_UNAVAILABLE');
+        }
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.FLAG_ON');
+    }
+    const key = torStrictStateKey(strictStateValue.value);
+    return i18n.has(key) ? i18n.t(key) : i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.STATE.UNKNOWN');
+});
+const strictStateDetail = computed(() => {
+    const mode = strictModeData.value;
+    if (!mode) {
+        if (device.torStrictMode === true && strictStatusFailed.value) {
+            return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.STATE_UNAVAILABLE_DETAIL');
+        }
+        return '';
+    }
+    if (mode.enforced === true) {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.STATE_ENFORCED');
+    }
+    if (mode.reason) {
+        const key = torStrictModeReasonKey(mode.reason);
+        if (i18n.has(key)) {
+            return i18n.t(key);
+        }
+    }
+    if (mode.supported === false) {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.STATE_UNSUPPORTED');
+    }
+    if (mode.enabled === true) {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.STATE_PENDING');
+    }
+    return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.STATE_DISABLED');
+});
+const strictHint = computed(() => {
+    if (!strictEligible.value && device.torStrictMode !== true) {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_NOT_ELIGIBLE');
+    }
+    if (device.torStrictMode !== true) {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_ELIGIBLE');
+    }
+    const mode = strictModeData.value;
+    if (!mode) {
+        return i18n.t(strictStatusFailed.value
+            ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_STATUS_UNAVAILABLE'
+            : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_ENABLED');
+    }
+    if (mode.enforced === true) {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_ENFORCED');
+    }
+    if (mode.reason === 'enforcement_failed') {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_FAILED');
+    }
+    if (mode.reason === 'enforcement_pending' || mode.enabled === true) {
+        return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_PENDING');
+    }
+    return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_UNAVAILABLE');
+});
+const strictErrorText = computed(() => (strictErrorKey.value ? i18n.t(strictErrorKey.value) : ''));
+const strictNoticeText = computed(() => (strictNoticeKey.value ? i18n.t(strictNoticeKey.value) : ''));
 const deviceHeading = computed(() => device.name || device.displayName || '');
 const pauseLabel = computed(() => {
     if (!device.paused) {
@@ -149,6 +263,13 @@ function goBack(): void {
 }
 
 function onChangeDevice(entry: DeviceData): void {
+    strictStatusRequestId += 1;
+    strictStatus.value = null;
+    strictStatusDeviceId = undefined;
+    strictStatusFailed.value = false;
+    strictErrorKey.value = '';
+    strictNoticeKey.value = '';
+    updatingStrict.value = false;
     setupDevice(entry);
     initCentralRulesForDevice(entry);
     resetPauseTimer();
@@ -864,7 +985,152 @@ function updateAnonData(): void {
         if (torConfig.value && torConfig.value.sessionUseTor) {
             selectedProfile.value = torObject;
         }
+        if (!strictToggleVisible.value) {
+            strictStatusRequestId += 1;
+            strictStatus.value = null;
+            strictStatusDeviceId = undefined;
+            strictStatusLoading.value = false;
+            strictStatusFailed.value = false;
+        } else if (!strictStatus.value && !strictStatusLoading.value) {
+            loadStrictStatus();
+        }
     }).catch(() => undefined);
+}
+
+function loadStrictStatus(force: boolean = false): void {
+    if (device.id === undefined || !strictToggleVisible.value) {
+        strictStatusRequestId += 1;
+        strictStatus.value = null;
+        strictStatusDeviceId = undefined;
+        strictStatusLoading.value = false;
+        strictStatusFailed.value = false;
+        return;
+    }
+    const id = String(device.id);
+    if (!force && strictStatusDeviceId === id && strictStatus.value) {
+        return;
+    }
+    if (strictStatusDeviceId !== id) {
+        strictStatus.value = null;
+        strictStatusDeviceId = id;
+    }
+    const requestId = ++strictStatusRequestId;
+    strictStatusLoading.value = true;
+    strictStatusFailed.value = false;
+    torStatusService.getStatus(id).then((response) => {
+        if (requestId !== strictStatusRequestId || String(device.id) !== id) {
+            return;
+        }
+        strictStatus.value = response?.data && typeof response.data === 'object' ? response.data : null;
+        strictStatusFailed.value = false;
+    }).catch(() => {
+        if (requestId === strictStatusRequestId && String(device.id) === id) {
+            strictStatus.value = null;
+            strictStatusFailed.value = true;
+        }
+    }).finally(() => {
+        if (requestId === strictStatusRequestId) {
+            strictStatusLoading.value = false;
+        }
+    });
+}
+
+function clearStrictModeLocally(noticeKey: string): void {
+    if (device.torStrictMode !== true) {
+        return;
+    }
+    device.torStrictMode = false;
+    strictStatusRequestId += 1;
+    strictStatus.value = null;
+    strictStatusDeviceId = undefined;
+    strictStatusLoading.value = false;
+    strictStatusFailed.value = false;
+    strictErrorKey.value = '';
+    strictNoticeKey.value = noticeKey;
+    ctx.device.invalidateCache();
+}
+
+function strictSuccessNoticeKey(enabled: boolean): string {
+    return enabled
+        ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.NOTICE_ENABLED'
+        : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.NOTICE_DISABLED';
+}
+
+async function applyStrictMode(enabled: boolean): Promise<void> {
+    if (device.id === undefined || updatingStrict.value) {
+        return;
+    }
+    updatingStrict.value = true;
+    strictErrorKey.value = '';
+    strictNoticeKey.value = '';
+    try {
+        const response = await ctx.tor.setStrictMode(
+            device.id,
+            enabled ? { enabled: true, confirm: true } : { enabled: false }
+        );
+        const data = response?.data && typeof response.data === 'object'
+            ? response.data as Record<string, any>
+            : {};
+        if (data.device && typeof data.device === 'object') {
+            setupDevice(data.device as DeviceData, true);
+            if (typeof (data.device as DeviceData).torStrictMode !== 'boolean') {
+                device.torStrictMode = enabled;
+            }
+        } else {
+            device.torStrictMode = enabled;
+        }
+        if (data.strictMode && typeof data.strictMode === 'object') {
+            strictStatus.value = {
+                ...(strictStatus.value || {}),
+                deviceId: String(device.id),
+                strictMode: data.strictMode
+            };
+            strictStatusDeviceId = String(device.id);
+            strictStatusFailed.value = false;
+        } else {
+            loadStrictStatus(true);
+        }
+        strictNoticeKey.value = strictSuccessNoticeKey(enabled);
+        ctx.device.invalidateCache();
+    } catch (error) {
+        strictErrorKey.value = torStrictEndpointErrorKey(error);
+        ctx.logger.warn('Unable to update strict Tor mode', error);
+    } finally {
+        updatingStrict.value = false;
+    }
+}
+
+async function onStrictToggleChange(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const wasEnabled = device.torStrictMode === true;
+    input.checked = wasEnabled;
+    if (updatingStrict.value || device.id === undefined) {
+        return;
+    }
+    strictErrorKey.value = '';
+    strictNoticeKey.value = '';
+    if (wasEnabled) {
+        await applyStrictMode(false);
+        return;
+    }
+    if (!strictEligible.value) {
+        return;
+    }
+    try {
+        await ctx.dialogService.confirm({
+            titleKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.CONFIRM.TITLE',
+            textKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.CONFIRM.TEXT',
+            additionalTextKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.CONFIRM.WARN_BLOCKS',
+            moreAdditionalTextKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.CONFIRM.WARN_LOCKOUT_CLEAR',
+            okKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.CONFIRM.OK',
+            cancelKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.CONFIRM.CANCEL',
+            danger: true
+        });
+    } catch (cancelled) {
+        input.checked = false;
+        return;
+    }
+    await applyStrictMode(true);
 }
 
 function getVpnProfileById(profileId: unknown): Record<string, any> | undefined {
@@ -890,6 +1156,11 @@ function saveTorConfig(activate: boolean): Promise<void> {
             torConfig.value = {};
         }
         torConfig.value.sessionUseTor = activate;
+        if (!activate) {
+            clearStrictModeLocally('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.CLEARED_BY_TOR_OFF');
+        } else {
+            loadStrictStatus(true);
+        }
     }).catch((error) => {
         ctx.notifications.error('SHARED.ANONYMIZATION.NOTIFICATION.VPN_CONNECT_ERROR', error);
     }).finally(() => {
@@ -981,6 +1252,7 @@ function startVpnConnectionPoller(profile: Record<string, any>): void {
     vpnConnection.value = { profile, elapsed: 0 };
     ctx.vpn.setVpnDeviceStatus(profile as VpnProfile, device.id, true).then(() => {
         startingPoller.value = false;
+        clearStrictModeLocally('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.CLEARED_BY_VPN_ON');
         vpnPoller = setInterval(() => {
             if (!vpnConnection.value) {
                 return;
@@ -1442,6 +1714,55 @@ onBeforeUnmount(stopPollers);
                     <button v-if="isTorEnabled" type="button" class="eb-button eb-button-flat" @click="getNewTorIdentity">
                         {{ i18n.t('SHARED.ANONYMIZATION.IP_ANON.ACTION.RENEW_ID') }}
                     </button>
+
+                    <template v-if="strictToggleVisible">
+                        <hr class="settings-card-divider">
+                        <section
+                            class="settings-strict-tor-card"
+                            data-device-strict-card
+                            :data-device-strict-state="strictStateValue"
+                            :data-device-strict-enabled="device.torStrictMode === true ? 'true' : 'false'"
+                        >
+                            <h4>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.TITLE') }}</h4>
+                            <label class="settings-switch-row">
+                                <input
+                                    type="checkbox"
+                                    :checked="device.torStrictMode === true"
+                                    :disabled="strictToggleDisabled"
+                                    data-device-strict-toggle
+                                    @change="onStrictToggleChange"
+                                >
+                                <span>{{ i18n.t(device.torStrictMode === true
+                                    ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.LABEL_ON'
+                                    : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.LABEL_OFF') }}</span>
+                            </label>
+                            <span v-if="updatingStrict || strictStatusLoading" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+                            <p class="settings-info-text" data-device-strict-hint>{{ strictHint }}</p>
+                            <p class="settings-info-text" data-device-strict-state-line>
+                                <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.STATE_LABEL') }}:</span>
+                                <span
+                                    class="doctor-badge tor-status-badge"
+                                    :class="strictStateTone"
+                                    data-device-strict-state-badge
+                                    :data-device-strict-state-value="strictStateValue"
+                                >{{ strictStateLabel }}</span>
+                                <template v-if="strictStateDetail"> · {{ strictStateDetail }}</template>
+                            </p>
+                            <p v-if="strictStateValue === 'outage'" class="tor-inline-warning" role="alert" data-device-strict-outage>
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.OUTAGE_WARNING') }}
+                            </p>
+                            <p
+                                v-else-if="strictStateValue === 'unknown' && device.torStrictMode === true"
+                                class="tor-inline-warning"
+                                role="note"
+                                data-device-strict-unknown
+                            >
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.UNKNOWN_WARNING') }}
+                            </p>
+                            <p v-if="strictErrorText" class="settings-field-error" role="alert" data-device-strict-error>{{ strictErrorText }}</p>
+                        </section>
+                    </template>
+                    <p v-if="strictNoticeText" class="settings-success-text" role="status" data-device-strict-notice>{{ strictNoticeText }}</p>
 
                     <template v-if="hasFeature('PRO')">
                         <hr class="settings-card-divider">

@@ -137,6 +137,11 @@ export interface TorStatusStrictModeDto {
     failClosed?: boolean;
     reason?: string;
     noteKey?: string;
+    state?: string;
+    outageSince?: string | null;
+    lastTransitionAt?: string | null;
+    appliedAt?: string | null;
+    generation?: number | null;
     torStrictNodes?: boolean | null;
     exitNodesRestricted?: boolean;
     blocks?: TorStatusStrictBlocksDto;
@@ -202,6 +207,10 @@ export interface TorProbeStrictAbortDto {
     directAnswerDetected?: boolean | null;
     hostDirectEgressDetected?: boolean | null;
     strictModeEnforced?: boolean;
+    strictState?: string | null;
+    strictRestoreVerified?: boolean | null;
+    ipv6Unsupported?: boolean | null;
+    deviceBoundLeakProbe?: boolean;
     passed?: boolean;
     result?: string | null;
     reason?: string | null;
@@ -228,6 +237,7 @@ export interface TorProbeCapabilitiesDto {
 }
 
 export interface TorProbeStrictModeDto {
+    deviceId?: string;
     supported?: boolean;
     available?: boolean;
     enabled?: boolean;
@@ -235,6 +245,13 @@ export interface TorProbeStrictModeDto {
     failClosed?: boolean;
     reason?: string;
     noteKey?: string;
+    state?: string;
+    outageSince?: string | null;
+    lastTransitionAt?: string | null;
+    appliedAt?: string | null;
+    generation?: number | null;
+    blocks?: TorStatusStrictBlocksDto;
+    plannedBlocks?: string[];
 }
 
 export interface TorProbeTorEventDto {
@@ -345,6 +362,80 @@ export function torCapabilityKey(capability: string): string {
 
 export function torStrictBlockKey(block: string): string {
     return tokenKey('STRICT_MODE_BLOCK', block);
+}
+
+export function torStrictStateKey(state: string | null | undefined): string {
+    return tokenKey('STRICT_MODE.STATE', state);
+}
+
+export function torStrictEndpointErrorKey(error: unknown): string {
+    const prefix = 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.ERROR.';
+    let backend = '';
+    let status: number | undefined;
+    let data: unknown;
+    if (error instanceof ApiError) {
+        status = error.status;
+        data = error.data;
+    } else if (typeof error === 'string') {
+        backend = error.trim();
+    } else if (error && typeof error === 'object') {
+        const record = error as Record<string, unknown>;
+        if (typeof record.status === 'number') {
+            status = record.status;
+        }
+        data = record.data !== undefined ? record.data : record;
+    }
+    if (!backend && typeof data === 'string') {
+        backend = data.trim();
+    } else if (!backend && data && typeof data === 'object') {
+        const record = data as Record<string, unknown>;
+        for (const field of ['error', 'key', 'message']) {
+            if (typeof record[field] === 'string') {
+                backend = String(record[field]).trim();
+                if (backend.length > 0) {
+                    break;
+                }
+            }
+        }
+    }
+    const normalized = backend.toLowerCase();
+    if (normalized.includes('adminconsole.tor.strict.error.confirmationrequired')) {
+        return prefix + 'CONFIRMATION_REQUIRED';
+    }
+    if (normalized.includes('adminconsole.tor.strict.error.notrouted')) {
+        return prefix + 'NOT_ROUTED';
+    }
+    if (normalized.includes('adminconsole.tor.strict.error.devicedisabled')) {
+        return prefix + 'DEVICE_DISABLED';
+    }
+    if (normalized.includes('adminconsole.tor.strict.error.invalidrequest')) {
+        return prefix + 'INVALID_REQUEST';
+    }
+    if (normalized.includes('adminconsole.tor.strict.error.devicenotfound')) {
+        return prefix + 'DEVICE_NOT_FOUND';
+    }
+    if (normalized.includes('adminconsole.tor.strict.error.requesttoolarge')) {
+        return prefix + 'REQUEST_TOO_LARGE';
+    }
+    if (status === 401) {
+        return prefix + 'SESSION_EXPIRED';
+    }
+    if (status === 403) {
+        return prefix + 'FORBIDDEN';
+    }
+    if (status === 404) {
+        return prefix + 'DEVICE_NOT_FOUND';
+    }
+    if (status === 413) {
+        return prefix + 'REQUEST_TOO_LARGE';
+    }
+    if (status === 400) {
+        return prefix + 'INVALID_REQUEST';
+    }
+    if (status === 0) {
+        return prefix + 'NETWORK';
+    }
+    return prefix + 'UNKNOWN';
 }
 
 export function torOutcomeKey(outcome: string | null | undefined): string {
