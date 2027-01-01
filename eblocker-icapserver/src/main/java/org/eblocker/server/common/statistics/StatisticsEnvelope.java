@@ -31,6 +31,7 @@ public class StatisticsEnvelope {
         public boolean partial;
         public String reason;
         public String precision;
+        public List<String> unfilteredFields;
     }
 
     public static class Comparison {

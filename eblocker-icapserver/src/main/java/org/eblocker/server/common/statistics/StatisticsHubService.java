@@ -287,9 +287,6 @@ public class StatisticsHubService {
         long dnsCompareTimeouts = 0;
         boolean dnsHasData = false;
         boolean dnsCompareHasData = false;
-        boolean dnsAnyMeasured = false;
-        boolean dnsAnyFailed = false;
-        String dnsReason = null;
         for (ResolverResult result : resolverResults) {
             dnsQueries += result.windowTotal;
             dnsTimeouts += result.windowTimeout;
@@ -301,36 +298,13 @@ public class StatisticsHubService {
             if (result.compareTotal > 0) {
                 dnsCompareHasData = true;
             }
-            if (SOURCE_MEASURED.equals(result.entry.status) || SOURCE_PARTIAL.equals(result.entry.status)) {
-                dnsAnyMeasured = true;
-            }
-            if (!result.fetchOk || REASON_NO_TIME_RESOLUTION.equals(result.entry.reason)) {
-                dnsAnyFailed = true;
-                if (dnsReason == null) {
-                    dnsReason = result.entry.reason;
-                }
-            }
         }
-        String dnsStatus;
-        String dnsSourceReason;
-        if (resolverResults.isEmpty()) {
-            dnsStatus = SOURCE_MISSING;
-            dnsSourceReason = REASON_NO_DATA;
-        } else if (dnsAnyMeasured) {
-            if (dnsAnyFailed) {
-                dnsStatus = SOURCE_PARTIAL;
-                dnsSourceReason = dnsReason != null ? dnsReason : REASON_PARTIAL_SOURCES;
-            } else {
-                dnsStatus = SOURCE_MEASURED;
-                dnsSourceReason = null;
-            }
-        } else {
-            dnsStatus = SOURCE_MISSING;
-            dnsSourceReason = dnsReason != null ? dnsReason : REASON_NO_DATA;
-        }
+        DnsSourceStatus dnsSourceStatus = aggregateDnsSourceStatus(resolverResults);
+        String dnsStatus = dnsSourceStatus.status;
+        String dnsSourceReason = dnsSourceStatus.reason;
         int dnsSourceIndex = sources.size();
         sources.add(new AnalysisSource("dns.resolver", dnsStatus, dnsSourceReason, captureStart));
-        if (deviceFilter && SOURCE_MEASURED.equals(dnsStatus)) {
+        if (deviceFilter && !SOURCE_MISSING.equals(dnsStatus)) {
             sources.set(dnsSourceIndex, new AnalysisSource("dns.resolver", SOURCE_PARTIAL,
                     REASON_UNSUPPORTED_DEVICE_FILTER, captureStart));
             dnsStatus = SOURCE_PARTIAL;
@@ -460,7 +434,17 @@ public class StatisticsHubService {
                         "ADMINCONSOLE.DEVELOPER.STATISTICS.OVERVIEW.LINK.SYSTEM", null)));
 
         // Since-boot strip (never mixed into window series/deltas)
-        response.sinceBoot.addAll(sinceBootItems(context, ssl, recorder, filterWindow));
+        response.sinceBoot.addAll(sinceBootItems(context, recorder));
+        FilterTotalSnapshot filterTotals = filterTotalSinceBoot(context, deviceFilter, filterIps, captureStart, now);
+        response.sinceBoot.addAll(filterTotals.items);
+        sources.add(new AnalysisSource("filter.total", filterTotals.sourceStatus, filterTotals.sourceReason,
+                filterTotals.sourceCaptureStart));
+        if (deviceFilter && filterTotals.unfilteredGlobal) {
+            if (filterInfo.unfilteredFields == null) {
+                filterInfo.unfilteredFields = new ArrayList<>();
+            }
+            filterInfo.unfilteredFields.addAll(filterTotals.unfilteredFields);
+        }
         DnsCacheInfo cacheInfo = safeCacheInfo();
         response.sinceBoot.addAll(cacheSinceBootItems(context, cacheInfo, false));
 
@@ -684,50 +668,14 @@ public class StatisticsHubService {
 
         List<Device> allDevices = allDevices();
         List<String> resolvers = configuredResolvers(allDevices);
-        boolean anyMeasured = false;
-        boolean anyMissing = false;
-        boolean anyFailed = false;
-        boolean anyCompareUnavailable = false;
-        String firstReason = null;
-
+        List<ResolverResult> resolverResults = new ArrayList<>();
         for (String resolver : resolvers) {
             ResolverResult result = buildResolver(resolver, context, bucketSeconds, now, response.series, sources);
+            resolverResults.add(result);
             response.resolvers.add(result.entry);
-            if (SOURCE_MEASURED.equals(result.entry.status)) {
-                anyMeasured = true;
-            } else if (SOURCE_MISSING.equals(result.entry.status)) {
-                anyMissing = true;
-                if (firstReason == null) {
-                    firstReason = result.entry.reason;
-                }
-            } else {
-                anyFailed = true;
-                if (firstReason == null) {
-                    firstReason = result.entry.reason;
-                }
-            }
-            if (result.entry.aggregateComparison != null
-                    && "unavailable".equals(result.entry.aggregateComparison.status)) {
-                anyCompareUnavailable = true;
-            }
         }
-
-        String resolverStatus;
-        String resolverReason;
-        if (resolvers.isEmpty()) {
-            resolverStatus = SOURCE_MISSING;
-            resolverReason = REASON_NO_DATA;
-        } else if (anyMeasured && (anyFailed || anyMissing)) {
-            resolverStatus = SOURCE_PARTIAL;
-            resolverReason = anyFailed ? (firstReason != null ? firstReason : REASON_PARTIAL_SOURCES) : REASON_PARTIAL_SOURCES;
-        } else if (anyMeasured) {
-            resolverStatus = SOURCE_MEASURED;
-            resolverReason = null;
-        } else {
-            resolverStatus = SOURCE_MISSING;
-            resolverReason = firstReason != null ? firstReason : REASON_NO_DATA;
-        }
-        sources.add(new AnalysisSource("dns.resolver", resolverStatus, resolverReason, captureStart));
+        DnsSourceStatus resolverSource = aggregateDnsSourceStatus(resolverResults);
+        sources.add(new AnalysisSource("dns.resolver", resolverSource.status, resolverSource.reason, captureStart));
 
         // Cache info (snapshot; not window-scoped)
         DnsCacheInfo cacheInfo = null;
@@ -856,6 +804,55 @@ public class StatisticsHubService {
         return block;
     }
 
+    private static final class DnsSourceStatus {
+        String status;
+        String reason;
+    }
+
+    private static DnsSourceStatus aggregateDnsSourceStatus(List<ResolverResult> results) {
+        DnsSourceStatus summary = new DnsSourceStatus();
+        if (results == null || results.isEmpty()) {
+            summary.status = SOURCE_MISSING;
+            summary.reason = REASON_NO_DATA;
+            return summary;
+        }
+        boolean anyMeasured = false;
+        boolean anyPartial = false;
+        boolean anyMissing = false;
+        String partialReason = null;
+        String missingReason = null;
+        for (ResolverResult result : results) {
+            String status = result != null && result.entry != null ? result.entry.status : null;
+            if (SOURCE_MEASURED.equals(status)) {
+                anyMeasured = true;
+            } else if (SOURCE_PARTIAL.equals(status)) {
+                anyPartial = true;
+                if (partialReason == null && result.entry.reason != null) {
+                    partialReason = result.entry.reason;
+                }
+            } else {
+                anyMissing = true;
+                if (missingReason == null && result != null && result.entry != null && result.entry.reason != null) {
+                    missingReason = result.entry.reason;
+                }
+            }
+        }
+        if (anyMeasured && (anyPartial || anyMissing)) {
+            summary.status = SOURCE_PARTIAL;
+            summary.reason = anyPartial ? (partialReason != null ? partialReason : REASON_PARTIAL_SOURCES)
+                    : REASON_PARTIAL_SOURCES;
+        } else if (anyMeasured) {
+            summary.status = SOURCE_MEASURED;
+        } else if (anyPartial) {
+            summary.status = SOURCE_PARTIAL;
+            summary.reason = partialReason != null ? partialReason : REASON_NO_TIME_RESOLUTION;
+        } else {
+            summary.status = SOURCE_MISSING;
+            summary.reason = missingReason != null ? missingReason : REASON_NO_DATA;
+        }
+        return summary;
+    }
+
     private ResolverResult buildResolver(String resolver, AnalysisContext context, long bucketSeconds,
                                          Instant now, List<StatisticsEnvelope.Series> outSeries,
                                          List<AnalysisSource> sources) {
@@ -893,7 +890,13 @@ public class StatisticsHubService {
             entry.reason = reason;
             entry.summary.status = SOURCE_MISSING;
             entry.summary.reason = reason;
-            entry.aggregateComparison = comparisonUnavailable(context, context.getCompareFrom() != null ? reason : REASON_NO_COMPARISON);
+            if (context.getCompareFrom() == null || context.getCompareTo() == null) {
+                entry.aggregateComparison = comparisonUnavailable(context, REASON_NO_COMPARISON);
+            } else if (compare != null && !compare.ok) {
+                entry.aggregateComparison = comparisonUnavailable(context, compare.reason);
+            } else {
+                entry.aggregateComparison = comparisonInsufficient(context, reason);
+            }
             return result;
         }
 
@@ -1143,13 +1146,25 @@ public class StatisticsHubService {
             point.put("invalid", stats.getInvalid());
             point.put("timeout", stats.getTimeout());
             point.put("error", stats.getError());
-            point.put("medianMs", stats.getResponseTimeMedian());
-            point.put("averageMs", stats.getResponseTimeAverage());
-            point.put("minMs", stats.getResponseTimeMin());
-            point.put("maxMs", stats.getResponseTimeMax());
-            point.put("rating", enumName(stats.getRating()));
-            point.put("reliabilityRating", enumName(stats.getReliabilityRating()));
-            point.put("responseTimeRating", enumName(stats.getResponseTimeRating()));
+            if (bucket.clipped) {
+                // Counts are exact for the clipped interval (aggregate difference), but
+                // latency/rating percentiles cannot be derived for the partial tail.
+                point.put("medianMs", null);
+                point.put("averageMs", null);
+                point.put("minMs", null);
+                point.put("maxMs", null);
+                point.put("rating", null);
+                point.put("reliabilityRating", null);
+                point.put("responseTimeRating", null);
+            } else {
+                point.put("medianMs", stats.getResponseTimeMedian());
+                point.put("averageMs", stats.getResponseTimeAverage());
+                point.put("minMs", stats.getResponseTimeMin());
+                point.put("maxMs", stats.getResponseTimeMax());
+                point.put("rating", enumName(stats.getRating()));
+                point.put("reliabilityRating", enumName(stats.getReliabilityRating()));
+                point.put("responseTimeRating", enumName(stats.getResponseTimeRating()));
+            }
             point.put("noData", false);
         }
         return point;
@@ -1184,6 +1199,7 @@ public class StatisticsHubService {
                 fetch.ok = true;
                 return fetch;
             }
+            Map<String, int[]> completeCounts = new LinkedHashMap<>();
             for (ResolverStats bucketStats : stats) {
                 if (bucketStats == null || bucketStats.getFrom() == null || bucketStats.getTo() == null) {
                     continue;
@@ -1194,17 +1210,46 @@ public class StatisticsHubService {
                 if (!bucketStats.getTo().isAfter(start)) {
                     continue;
                 }
-                SimpleBucket bucket = new SimpleBucket();
-                bucket.from = bucketStats.getFrom();
-                bucket.to = bucketStats.getTo();
-                if (bucketStats.getNameServerStats() != null) {
-                    for (NameServerStats nsStats : bucketStats.getNameServerStats()) {
-                        if (nsStats != null && nsStats.getNameServer() != null) {
-                            bucket.stats.put(nsStats.getNameServer(), nsStats);
-                        }
+                if (!bucketStats.getTo().isAfter(end)) {
+                    SimpleBucket bucket = new SimpleBucket();
+                    bucket.from = bucketStats.getFrom();
+                    bucket.to = bucketStats.getTo();
+                    addNameServerStats(bucket, bucketStats);
+                    fetch.buckets.add(bucket);
+                    addBucketCounts(completeCounts, bucket.stats);
+                    continue;
+                }
+                // The final bucket crosses the requested window end (e.g. an explicit
+                // coarse unit or an unaligned custom range). Never return its end label
+                // beyond the window or its contaminated counts. Derive exact counts for
+                // the clipped tail from aggregate-difference counts; if unavailable,
+                // mark the source partial/no_time_resolution instead of fabricating.
+                Map<String, int[]> windowCounts = exactResolverCounts(resolver, start, end);
+                if (windowCounts == null) {
+                    fetch.ok = false;
+                    fetch.status = SOURCE_PARTIAL;
+                    fetch.reason = REASON_NO_TIME_RESOLUTION;
+                    fetch.buckets.clear();
+                    return fetch;
+                }
+                SimpleBucket clipped = new SimpleBucket();
+                clipped.from = bucketStats.getFrom();
+                clipped.to = end;
+                clipped.clipped = true;
+                for (Map.Entry<String, int[]> entry : windowCounts.entrySet()) {
+                    int[] total = entry.getValue();
+                    int[] done = completeCounts.getOrDefault(entry.getKey(), new int[4]);
+                    int valid = Math.max(0, total[0] - done[0]);
+                    int invalid = Math.max(0, total[1] - done[1]);
+                    int timeout = Math.max(0, total[2] - done[2]);
+                    int error = Math.max(0, total[3] - done[3]);
+                    if (valid + invalid + timeout + error > 0) {
+                        clipped.stats.put(entry.getKey(), new NameServerStats(entry.getKey(),
+                                valid, invalid, error, timeout, 0L, 0L, 0L, 0L, null, null, null));
                     }
                 }
-                fetch.buckets.add(bucket);
+                fetch.buckets.add(clipped);
+                break;
             }
             fetch.ok = true;
         } catch (RuntimeException e) {
@@ -1213,6 +1258,77 @@ public class StatisticsHubService {
             fetch.reason = REASON_SOURCE_UNAVAILABLE;
         }
         return fetch;
+    }
+
+    private static void addNameServerStats(SimpleBucket bucket, ResolverStats bucketStats) {
+        if (bucketStats.getNameServerStats() == null) {
+            return;
+        }
+        for (NameServerStats nsStats : bucketStats.getNameServerStats()) {
+            if (nsStats != null && nsStats.getNameServer() != null) {
+                bucket.stats.put(nsStats.getNameServer(), nsStats);
+            }
+        }
+    }
+
+    private static void addBucketCounts(Map<String, int[]> counts, Map<String, NameServerStats> stats) {
+        for (Map.Entry<String, NameServerStats> entry : stats.entrySet()) {
+            NameServerStats nsStats = entry.getValue();
+            if (nsStats == null) {
+                continue;
+            }
+            int[] c = counts.computeIfAbsent(entry.getKey(), k -> new int[4]);
+            c[0] += nsStats.getValid();
+            c[1] += nsStats.getInvalid();
+            c[2] += nsStats.getTimeout();
+            c[3] += nsStats.getError();
+        }
+    }
+
+    private Map<String, int[]> exactResolverCounts(String resolver, Instant start, Instant end) {
+        if (dnsStatisticsService == null) {
+            return null;
+        }
+        try {
+            ResolverStats fromAggregate = dnsStatisticsService.getResolverStatistics(resolver, start);
+            ResolverStats toAggregate = dnsStatisticsService.getResolverStatistics(resolver, end);
+            if (fromAggregate == null || toAggregate == null) {
+                return null;
+            }
+            Map<String, int[]> result = new LinkedHashMap<>();
+            Map<String, int[]> startCounts = collectNameServerCounts(fromAggregate);
+            Map<String, int[]> endCounts = collectNameServerCounts(toAggregate);
+            for (Map.Entry<String, int[]> entry : startCounts.entrySet()) {
+                int[] startValues = entry.getValue();
+                int[] endValues = endCounts.getOrDefault(entry.getKey(), new int[4]);
+                int[] c = new int[4];
+                for (int i = 0; i < 4; i++) {
+                    c[i] = Math.max(0, startValues[i] - endValues[i]);
+                }
+                result.put(entry.getKey(), c);
+            }
+            return result;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Map<String, int[]> collectNameServerCounts(ResolverStats stats) {
+        Map<String, int[]> result = new LinkedHashMap<>();
+        if (stats == null || stats.getNameServerStats() == null) {
+            return result;
+        }
+        for (NameServerStats nsStats : stats.getNameServerStats()) {
+            if (nsStats == null || nsStats.getNameServer() == null) {
+                continue;
+            }
+            int[] c = result.computeIfAbsent(nsStats.getNameServer(), k -> new int[4]);
+            c[0] += nsStats.getValid();
+            c[1] += nsStats.getInvalid();
+            c[2] += nsStats.getTimeout();
+            c[3] += nsStats.getError();
+        }
+        return result;
     }
 
     private static void collectNameServers(DnsBucketFetch fetch, Set<String> names) {
@@ -1257,7 +1373,7 @@ public class StatisticsHubService {
                 "ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.SERIES.QUERIES", captureStart));
 
         RecorderAggregate recorder = aggregateRecorder(selected);
-        DomainCountSummary domainSummary = summarizeCounters(recorder.merged);
+        DomainCountSummary domainSummary = summarizeDomainAggregates(recorder.domains);
         response.domains.allowed = domainSummary.allowed;
         response.domains.partiallyBlocked = domainSummary.partiallyBlocked;
         response.domains.blocked = domainSummary.blocked;
@@ -1269,7 +1385,7 @@ public class StatisticsHubService {
         if (recorder.failed) {
             response.domains.status = SOURCE_MISSING;
             response.domains.reason = REASON_SOURCE_UNAVAILABLE;
-        } else if (recorder.merged.isEmpty()) {
+        } else if (recorder.domains.isEmpty()) {
             response.domains.status = SOURCE_MISSING;
             response.domains.reason = REASON_NO_DATA;
         } else {
@@ -1328,35 +1444,15 @@ public class StatisticsHubService {
         }
 
         sources.add(new AnalysisSource("domain.recorder",
-                recorder.failed ? SOURCE_MISSING : (recorder.merged.isEmpty() ? SOURCE_MISSING : SOURCE_PARTIAL),
+                recorder.failed ? SOURCE_MISSING : (recorder.domains.isEmpty() ? SOURCE_MISSING : SOURCE_PARTIAL),
                 recorder.failed ? REASON_SOURCE_UNAVAILABLE
-                        : (recorder.merged.isEmpty() ? REASON_NO_DATA : REASON_NO_TIME_RESOLUTION),
+                        : (recorder.domains.isEmpty() ? REASON_NO_DATA : REASON_NO_TIME_RESOLUTION),
                 recorder.minStart != null ? recorder.minStart : captureStart));
 
-        FilterStats totalStats = null;
-        boolean totalFailed = false;
-        try {
-            totalStats = filterStatisticsService != null ? filterStatisticsService.getTotalStatistics(null) : null;
-        } catch (RuntimeException e) {
-            totalFailed = true;
-        }
-        if (totalStats != null && totalStats.getSummary() != null) {
-            FilterStats.Bin total = totalStats.getSummary();
-            String reference = iso(totalStats.getBegin());
-            addSinceBoot(response.sinceBoot, "firewall.total.queries", (long) total.getQueries(), "count",
-                    reference, "lastReset", SOURCE_MEASURED, null);
-            addSinceBoot(response.sinceBoot, "firewall.total.blocked", (long) total.getBlockedQueries(), "count",
-                    reference, "lastReset", SOURCE_MEASURED, null);
-            sources.add(new AnalysisSource("filter.total", SOURCE_MEASURED, null,
-                    totalStats.getBegin() != null ? totalStats.getBegin() : captureStart));
-        } else {
-            String reason = totalFailed ? REASON_SOURCE_UNAVAILABLE : REASON_NO_DATA;
-            addSinceBoot(response.sinceBoot, "firewall.total.queries", null, "count",
-                    iso(context.getBootTime()), "boot", SOURCE_MISSING, reason);
-            addSinceBoot(response.sinceBoot, "firewall.total.blocked", null, "count",
-                    iso(context.getBootTime()), "boot", SOURCE_MISSING, reason);
-            sources.add(new AnalysisSource("filter.total", SOURCE_MISSING, reason, captureStart));
-        }
+        FilterTotalSnapshot filterTotals = filterTotalSinceBoot(context, deviceFilter, ips, captureStart, clock.instant());
+        response.sinceBoot.addAll(filterTotals.items);
+        sources.add(new AnalysisSource("filter.total", filterTotals.sourceStatus, filterTotals.sourceReason,
+                filterTotals.sourceCaptureStart));
         String recordingReference = recorder.minStart != null ? iso(recorder.minStart) : iso(context.getBootTime());
         String recordingReferenceKind = recorder.minStart != null ? "recordingStart" : "boot";
         String recordingStatus = recorder.minStart != null ? SOURCE_PARTIAL : SOURCE_MISSING;
@@ -1371,6 +1467,12 @@ public class StatisticsHubService {
                 recordingReference, recordingReferenceKind, recordingStatus, recordingReason);
 
         StatisticsEnvelope.DeviceFilterInfo filterInfo = deviceFilterInfo(context, true, true, false, null);
+        if (deviceFilter && filterTotals.unfilteredGlobal) {
+            filterInfo.partial = true;
+            filterInfo.precision = "partial";
+            filterInfo.reason = REASON_DEVICE_FILTER_PARTIAL;
+            filterInfo.unfilteredFields = filterTotals.unfilteredFields;
+        }
         finishEnvelope(response, context, sources, filterInfo);
         return response;
     }
@@ -1723,6 +1825,7 @@ public class StatisticsHubService {
             }
             sorted.sort(Comparator.comparing(VpnProfile::getId, Comparator.nullsLast(Integer::compareTo)));
             boolean profilesTruncated = sorted.size() > MAX_VPN_PROFILES;
+            response.vpnProfilesTruncated = profilesTruncated;
             int count = Math.min(sorted.size(), MAX_VPN_PROFILES);
             boolean anyProfileError = false;
             for (int i = 0; i < count; i++) {
@@ -1766,9 +1869,7 @@ public class StatisticsHubService {
             sources.add(new AnalysisSource("vpn.profiles",
                     anyProfileError ? SOURCE_PARTIAL : (sorted.isEmpty() ? SOURCE_MEASURED : SOURCE_MEASURED),
                     anyProfileError ? REASON_PARTIAL_SOURCES : null, captureStart));
-            if (profilesTruncated) {
-                response.routedDevicesTruncated = true;
-            }
+
         } catch (RuntimeException e) {
             sources.add(new AnalysisSource("vpn.profiles", SOURCE_MISSING, REASON_SOURCE_UNAVAILABLE, captureStart));
         }
@@ -2131,6 +2232,8 @@ public class StatisticsHubService {
                                            boolean allDevices, Instant captureStart) {
         FilterWindow result = new FilterWindow();
         result.captureStart = iso(captureStart);
+        result.requestedFrom = from;
+        result.requestedTo = to;
         if (from == null || to == null || !from.isBefore(to)) {
             result.status = SOURCE_MISSING;
             result.reason = REASON_NO_DATA;
@@ -2189,15 +2292,22 @@ public class StatisticsHubService {
         series.captureStart = iso(captureStart);
         series.resolutionSeconds = window.resolutionSeconds > 0 ? (long) window.resolutionSeconds : null;
         if (window.stats != null && window.stats.getBins() != null) {
+            Instant lower = window.requestedFrom;
+            Instant upper = window.stats.getEnd() != null ? window.stats.getEnd() : window.requestedTo;
             for (FilterStats.Bin bin : window.stats.getBins()) {
-                if (bin == null) {
+                if (bin == null || bin.getBegin() == null || bin.getEnd() == null) {
+                    continue;
+                }
+                Instant pointFrom = lower != null && bin.getBegin().isBefore(lower) ? lower : bin.getBegin();
+                Instant pointTo = upper != null && bin.getEnd().isAfter(upper) ? upper : bin.getEnd();
+                if (!pointFrom.isBefore(pointTo)) {
                     continue;
                 }
                 Map<String, Object> point = new LinkedHashMap<>();
                 long queries = bin.getQueries();
                 long blocked = bin.getBlockedQueries();
-                point.put("from", iso(bin.getBegin()));
-                point.put("to", iso(bin.getEnd()));
+                point.put("from", iso(pointFrom));
+                point.put("to", iso(pointTo));
                 point.put("queries", queries);
                 point.put("blocked", blocked);
                 point.put("allowed", Math.max(0L, queries - blocked));
@@ -2256,6 +2366,30 @@ public class StatisticsHubService {
             data.failed = true;
         }
         return data;
+    }
+
+    private DomainCountSummary summarizeDomainAggregates(Map<String, DomainAggregate> domains) {
+        DomainCountSummary summary = new DomainCountSummary();
+        if (domains == null) {
+            return summary;
+        }
+        for (DomainAggregate agg : domains.values()) {
+            if (agg == null) {
+                continue;
+            }
+            summary.total++;
+            summary.dnsRequests += agg.count;
+            summary.patternDecisions += (long) agg.patternBlocked + agg.patternPassed;
+            String status = agg.status();
+            if ("blocked".equals(status)) {
+                summary.blocked++;
+            } else if ("partiallyBlocked".equals(status)) {
+                summary.partiallyBlocked++;
+            } else {
+                summary.allowed++;
+            }
+        }
+        return summary;
     }
 
     private DomainCountSummary summarizeCounters(Collection<RecordedDomainCounter> counters) {
@@ -2419,46 +2553,101 @@ public class StatisticsHubService {
         return items;
     }
 
-    private List<StatisticsEnvelope.SinceBootItem> sinceBootItems(AnalysisContext context, SslAggregate ssl,
-                                                                   RecorderAggregate recorder,
-                                                                   FilterWindow filterWindow) {
+    private List<StatisticsEnvelope.SinceBootItem> sinceBootItems(AnalysisContext context,
+                                                                   RecorderAggregate recorder) {
         List<StatisticsEnvelope.SinceBootItem> items = new ArrayList<>();
         long uptime = context.getBootTime() != null
                 ? Math.max(0, Duration.between(context.getBootTime(), clock.instant()).getSeconds()) : 0;
         addSinceBoot(items, "system.uptimeSeconds", (double) uptime, "s", iso(context.getBootTime()),
                 "boot", SOURCE_MEASURED, null);
         if (recorder.minStart != null) {
-            long dnsRequests = 0;
-            long patternDecisions = 0;
-            DomainCountSummary summary = summarizeCounters(recorder.merged);
-            dnsRequests = summary.dnsRequests;
-            patternDecisions = summary.patternDecisions;
-            addSinceBoot(items, "firewall.recording.dnsRequests", dnsRequests, "count",
+            DomainCountSummary summary = summarizeDomainAggregates(recorder.domains);
+            addSinceBoot(items, "firewall.recording.dnsRequests", summary.dnsRequests, "count",
                     iso(recorder.minStart), "recordingStart", SOURCE_PARTIAL, REASON_NO_TIME_RESOLUTION);
-            addSinceBoot(items, "firewall.recording.patternDecisions", patternDecisions, "count",
+            addSinceBoot(items, "firewall.recording.patternDecisions", summary.patternDecisions, "count",
                     iso(recorder.minStart), "recordingStart", SOURCE_PARTIAL, REASON_NO_TIME_RESOLUTION);
-        }
-        try {
-            FilterStats total = filterStatisticsService != null ? filterStatisticsService.getTotalStatistics(null) : null;
-            if (total != null && total.getSummary() != null) {
-                String reference = iso(total.getBegin());
-                addSinceBoot(items, "firewall.total.queries", (long) total.getSummary().getQueries(), "count",
-                        reference, "lastReset", SOURCE_MEASURED, null);
-                addSinceBoot(items, "firewall.total.blocked", (long) total.getSummary().getBlockedQueries(), "count",
-                        reference, "lastReset", SOURCE_MEASURED, null);
-            } else {
-                addSinceBoot(items, "firewall.total.queries", null, "count", iso(context.getBootTime()),
-                        "boot", SOURCE_MISSING, REASON_NO_DATA);
-                addSinceBoot(items, "firewall.total.blocked", null, "count", iso(context.getBootTime()),
-                        "boot", SOURCE_MISSING, REASON_NO_DATA);
-            }
-        } catch (RuntimeException e) {
-            addSinceBoot(items, "firewall.total.queries", null, "count", iso(context.getBootTime()),
-                    "boot", SOURCE_MISSING, REASON_SOURCE_UNAVAILABLE);
-            addSinceBoot(items, "firewall.total.blocked", null, "count", iso(context.getBootTime()),
-                    "boot", SOURCE_MISSING, REASON_SOURCE_UNAVAILABLE);
         }
         return items;
+    }
+
+    private static final class FilterTotalSnapshot {
+        final List<StatisticsEnvelope.SinceBootItem> items = new ArrayList<>();
+        String sourceStatus = SOURCE_MISSING;
+        String sourceReason;
+        Instant sourceCaptureStart;
+        boolean unfilteredGlobal;
+        List<String> unfilteredFields = new ArrayList<>();
+    }
+
+    private FilterTotalSnapshot filterTotalSinceBoot(AnalysisContext context, boolean deviceFilter,
+                                                      List<IpAddress> deviceIps, Instant captureStart,
+                                                      Instant now) {
+        FilterTotalSnapshot snapshot = new FilterTotalSnapshot();
+        snapshot.sourceCaptureStart = captureStart;
+        FilterStats totalStats = null;
+        boolean totalFailed = false;
+        try {
+            totalStats = filterStatisticsService != null ? filterStatisticsService.getTotalStatistics(null) : null;
+        } catch (RuntimeException e) {
+            totalFailed = true;
+        }
+        if (totalStats == null || totalStats.getSummary() == null) {
+            String reason = totalFailed ? REASON_SOURCE_UNAVAILABLE : REASON_NO_DATA;
+            addSinceBoot(snapshot.items, "firewall.total.queries", null, "count", iso(context.getBootTime()),
+                    "boot", SOURCE_MISSING, reason);
+            addSinceBoot(snapshot.items, "firewall.total.blocked", null, "count", iso(context.getBootTime()),
+                    "boot", SOURCE_MISSING, reason);
+            snapshot.sourceStatus = SOURCE_MISSING;
+            snapshot.sourceReason = reason;
+            return snapshot;
+        }
+        Instant begin = totalStats.getBegin();
+        String reference = iso(begin);
+        FilterStats.Bin total = totalStats.getSummary();
+        if (deviceFilter) {
+            long queries = total.getQueries();
+            long blocked = total.getBlockedQueries();
+            boolean filtered = false;
+            if (begin != null && begin.isBefore(now) && deviceIps != null && !deviceIps.isEmpty()) {
+                FilterWindow filteredWindow = fetchFilterWindow(begin, now, deviceIps, false, captureStart);
+                if (SOURCE_MEASURED.equals(filteredWindow.status) && filteredWindow.queries != null
+                        && filteredWindow.blocked != null) {
+                    queries = filteredWindow.queries;
+                    blocked = filteredWindow.blocked;
+                    filtered = true;
+                }
+            }
+            if (filtered) {
+                addSinceBoot(snapshot.items, "firewall.total.queries", queries, "count",
+                        reference, "lastReset", SOURCE_MEASURED, null);
+                addSinceBoot(snapshot.items, "firewall.total.blocked", blocked, "count",
+                        reference, "lastReset", SOURCE_MEASURED, null);
+                snapshot.sourceStatus = SOURCE_MEASURED;
+                snapshot.sourceCaptureStart = begin != null ? begin : captureStart;
+                return snapshot;
+            }
+            // Global filter total counters cannot be attributed to one device. Never
+            // present them as fully device-filtered: mark the block and filtering partial
+            // and list the fields that remain global.
+            addSinceBoot(snapshot.items, "firewall.total.queries", queries, "count",
+                    reference, "lastReset", SOURCE_PARTIAL, REASON_DEVICE_FILTER_PARTIAL);
+            addSinceBoot(snapshot.items, "firewall.total.blocked", blocked, "count",
+                    reference, "lastReset", SOURCE_PARTIAL, REASON_DEVICE_FILTER_PARTIAL);
+            snapshot.unfilteredGlobal = true;
+            snapshot.unfilteredFields.add("sinceBoot:firewall.total.queries");
+            snapshot.unfilteredFields.add("sinceBoot:firewall.total.blocked");
+            snapshot.sourceStatus = SOURCE_PARTIAL;
+            snapshot.sourceReason = REASON_DEVICE_FILTER_PARTIAL;
+            snapshot.sourceCaptureStart = begin != null ? begin : captureStart;
+            return snapshot;
+        }
+        addSinceBoot(snapshot.items, "firewall.total.queries", (long) total.getQueries(), "count",
+                reference, "lastReset", SOURCE_MEASURED, null);
+        addSinceBoot(snapshot.items, "firewall.total.blocked", (long) total.getBlockedQueries(), "count",
+                reference, "lastReset", SOURCE_MEASURED, null);
+        snapshot.sourceStatus = SOURCE_MEASURED;
+        snapshot.sourceCaptureStart = begin != null ? begin : captureStart;
+        return snapshot;
     }
 
     private static void addSinceBoot(List<StatisticsEnvelope.SinceBootItem> items, String id, Object value,
@@ -2518,8 +2707,22 @@ public class StatisticsHubService {
         StatisticsEnvelope.Comparison comparison = new StatisticsEnvelope.Comparison();
         comparison.compareFrom = iso(context.getCompareFrom());
         comparison.compareTo = iso(context.getCompareTo());
-        comparison.status = context.getCompareFrom() != null ? "unavailable" : "unavailable";
+        comparison.status = "unavailable";
         comparison.reason = context.getCompareFrom() != null ? reason : REASON_NO_COMPARISON;
+        return comparison;
+    }
+
+    private StatisticsEnvelope.Comparison comparisonInsufficient(AnalysisContext context, String reason) {
+        StatisticsEnvelope.Comparison comparison = new StatisticsEnvelope.Comparison();
+        comparison.compareFrom = iso(context.getCompareFrom());
+        comparison.compareTo = iso(context.getCompareTo());
+        if (context.getCompareFrom() == null || context.getCompareTo() == null) {
+            comparison.status = "unavailable";
+            comparison.reason = REASON_NO_COMPARISON;
+        } else {
+            comparison.status = "insufficientData";
+            comparison.reason = reason != null ? reason : REASON_NO_DATA;
+        }
         return comparison;
     }
 
@@ -2541,6 +2744,11 @@ public class StatisticsHubService {
     private long effectiveBucketSeconds(AnalysisContext context) {
         long requested = Math.max(1, context.getBucketSeconds());
         long rangeMillis = Math.max(1, Duration.between(context.getFrom(), context.getTo()).toMillis());
+        if (context.getCompareFrom() != null && context.getCompareTo() != null
+                && context.getCompareFrom().isBefore(context.getCompareTo())) {
+            long compareMillis = Duration.between(context.getCompareFrom(), context.getCompareTo()).toMillis();
+            rangeMillis = Math.max(rangeMillis, compareMillis);
+        }
         long minMillis = (rangeMillis + MAX_POINTS - 1) / MAX_POINTS;
         long minSeconds = (minMillis + 999) / 1000;
         return Math.max(requested, Math.max(1, minSeconds));
@@ -2562,7 +2770,7 @@ public class StatisticsHubService {
         if (to == null || now == null) {
             return false;
         }
-        long tolerance = Math.max(1, bucketSeconds);
+        long tolerance = Math.min(2L, Math.max(1L, bucketSeconds));
         return !to.isBefore(now.minusSeconds(tolerance)) && !to.isAfter(now.plusSeconds(1));
     }
 
@@ -2713,6 +2921,8 @@ public class StatisticsHubService {
         FilterStats stats;
         int resolutionSeconds;
         String captureStart;
+        Instant requestedFrom;
+        Instant requestedTo;
 
         boolean hasData() {
             return queries != null && queries > 0;
@@ -2729,6 +2939,7 @@ public class StatisticsHubService {
     private static final class SimpleBucket {
         Instant from;
         Instant to;
+        boolean clipped;
         final Map<String, NameServerStats> stats = new LinkedHashMap<>();
     }
 

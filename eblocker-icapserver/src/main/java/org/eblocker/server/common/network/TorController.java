@@ -73,7 +73,7 @@ public class TorController {
     private final DataSource dataSource;
     private final EblockerDnsServer dnsServer;
 
-    private boolean hasControlConnection = false;
+    private volatile boolean hasControlConnection = false;
     private boolean isCurrentlyChecking = false;
 
     private Set<String> currentExitNodeCountries; // a list of country names

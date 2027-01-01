@@ -9,6 +9,7 @@ public class VpnTorResponse extends StatisticsEnvelope {
     public List<RoutedDevice> routedDevices = new ArrayList<>();
     public boolean routedDevicesTruncated;
     public List<VpnProfileEntry> vpnProfiles = new ArrayList<>();
+    public boolean vpnProfilesTruncated;
     public List<ActiveVpnRouting> activeVpnRouting = new ArrayList<>();
     public VpnServerBlock vpnServer = new VpnServerBlock();
     public List<StatisticsEnvelope.LinkHint> links = new ArrayList<>();

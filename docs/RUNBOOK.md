@@ -907,15 +907,30 @@ existing services and require admin-console JWT plus active Developer Mode.
   its retention even when the analysis capture start is 7 days; comparison
   windows that would require more than 8000 bucket iterations or explicit
   units exceeding 240 points are marked `partial`/`no_time_resolution` and
-  series are capped at 240 points. DNS cache counters are a snapshot of the
+  series are capped at 240 points. DNS buckets are end-bounded: when the
+  final interval bucket crosses a window/compare end (coarse explicit unit,
+  unaligned custom range), the point end is clipped and counts come from
+  exact aggregate-difference counts for the tail (latency/rating omitted on
+  that point); if the difference cannot be computed the fetch reports
+  `partial`/`no_time_resolution` instead of contaminated values. Effective
+  bucket seconds consider the longer of current and comparison windows
+  (DST sameTime* comparison), keeping both within 240 points. DNS cache counters are a snapshot of the
   CoreDNS cachestats window (`not_window_scoped`, comparison
   `insufficientData`), while restarts/flushes/last restart/last flush appear
   in the `sinceBoot` strip.
 * **Firewall/HTTPS markers:** `FilterStatisticsService` provides
-  minute-resolution window totals and series; `DomainRequestRecorder`
-  aggregates per-domain counters over the whole recording range without a
-  time axis, so domain totals/top domains are `partial`/`no_time_resolution`
-  until #97. SSL failures are windowed by stored occurrences (capped at 32
+  minute-resolution window totals and series (bins clipped to the requested
+  window); `DomainRequestRecorder` aggregates per-domain counters over the
+  whole recording range without a time axis, so domain totals/top domains
+  are `partial`/`no_time_resolution` until #97. Domain totals/top domains
+  are deduplicated per unique domain across devices (`domains.total ==
+  totalDomains`; mixed DNS blocked/allowed across devices is
+  `partiallyBlocked`). With a device filter, since-boot filter totals are
+  recomputed for the device IPs from the filter-total reset timestamp; if
+  that scan fails, global totals are still shown but marked
+  `partial`/`device_filter_partial` with `deviceFilter.partial:true` and
+  `deviceFilter.unfilteredFields` naming `sinceBoot:firewall.total.queries`
+  and `sinceBoot:firewall.total.blocked` (overview behaves the same). SSL failures are windowed by stored occurrences (capped at 32
   per connection; `occurrences_truncated` marker) with categories from the
   #101 mapping; untimed connections are counted separately
   (`missing_timestamps`). Device filters on HTTPS/VPN-Tor are partial
@@ -924,8 +939,10 @@ existing services and require admin-console JWT plus active Developer Mode.
 * **Tor/VPN/System:** Tor telemetry beyond the existing control-connection
   boolean, routed device flags and exit-node country setting is marked
   `missing`/`not_instrumented` until P3 F4; the hub only reads the existing
-  `TorController.isControlConnectionAvailable()` value and opens no
-  connection. System is a bounded snapshot (`comparison` unavailable,
+  `TorController.isControlConnectionAvailable()` value (backed by a
+  `volatile` field for cross-thread visibility) and opens no connection.
+  VPN profile truncation is reported separately via `vpnProfilesTruncated`
+  while `routedDevicesTruncated` only covers the routed-device list. System is a bounded snapshot (`comparison` unavailable,
   `no_time_series`); events expose only type/timestamp (no event details),
   service states come from the existing developer service helper and are
   marked `missing`/`source_unavailable` if the helper fails.

@@ -11,6 +11,33 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Developer statistics hub backend P1 round 1 review fixes (PR #157):**
+  DNS resolver buckets are now end-bounded and clipped to the requested
+  window/compare windows: final buckets crossing a window end get clipped
+  labels and exact aggregate-difference counts (latency/rating omitted on the
+  clipped point; unavailable exact clipping reports
+  `partial`/`no_time_resolution`), and effective bucket seconds consider the
+  longer of current/comparison windows (DST `sameTime*`) so every series and
+  compare series stays within 240 points; tests cover 15m/hour, 1h/day,
+  6h/day, 15m auto, custom unaligned ranges, boundary events, DST
+  sameTimeYesterday and sameTimeLastWeek. Firewall/overview domain totals and
+  since-boot recording counters now aggregate per unique domain via the same
+  `DomainAggregate` statuses as top domains (`domains.total == totalDomains`;
+  mixed DNS blocked/allowed across devices is `partiallyBlocked`). Overview
+  `dns.resolver` source/KPI status now uses the same resolver-status
+  aggregation as the DNS endpoint (measured plus missing/partial resolver →
+  `partial`/`partial_sources`; device filter overrides non-missing reason with
+  `unsupported_device_filter`). Firewall/overview since-boot filter totals
+  are device-filtered over `[lastReset, now)` using device IPs when possible;
+  fallback global totals are marked `partial`/`device_filter_partial` with
+  `deviceFilter.partial:true`, `precision:"partial"` and
+  `deviceFilter.unfilteredFields`; filter series points are clipped to the
+  requested bounds. VPN profile truncation uses a dedicated
+  `vpnProfilesTruncated` flag; DNS empty-window comparison returns
+  `insufficientData`/`no_data`; `TorController.hasControlConnection` is
+  `volatile`. New tests: `StatisticsDnsWindowTest` (7) plus 6 regression
+  tests in `StatisticsHubServiceTest` (targeted 46 tests / 0F / 0E); full
+  backend and UI suites rerun, config reference unchanged (449 keys).
 - **Developer statistics hub backend P1 (issue #95):** adds read-only
   admin-console endpoints
   `GET /api/adminconsole/developer/statistics/{overview,devices,dns,firewall,https,vpn-tor,system}`

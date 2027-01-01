@@ -567,7 +567,11 @@ in responses/logs, no Tor control-protocol work and no DNS resolver changes.
 * **Envelope:** every response returns `context` (effective F1 echo:
   `from,to,compareFrom,compareTo,bucketSeconds,timezone,deviceId,captureStart,bootTime,scope,sources`),
   a top-level `sources:[{id,status,reason,captureStart}]` array (same entries
-  as `context.sources`), `deviceFilter`, `sinceBoot` and endpoint fields.
+  as `context.sources`), `deviceFilter` (including optional
+  `unfilteredFields` when a block such as since-boot totals could not be
+  device-filtered), `sinceBoot` and endpoint fields. Overview and DNS resolve
+  the same `dns.resolver` source status (`measured`/`partial`/`missing`;
+  measured plus missing/partial resolver → `partial`/`partial_sources`).
   Null JSON fields are omitted by the server serializer; clients treat an
   absent field as null. Timestamps are ISO-8601 UTC strings.
 * **Sources/markers:** source `status` is `measured|partial|missing` with
@@ -640,10 +644,24 @@ in responses/logs, no Tor control-protocol work and no DNS resolver changes.
   deviceId/compare/unit/range), never sharing across endpoints or device
   filters; cache holds read-only admin-scoped responses. Series are capped at
   240 points (effective resolution may be coarser than `context.bucketSeconds`
-  via `resolutionSeconds` when explicit units would exceed the cap); list
-  outputs are bounded (500 devices, 50 top domains, 100 failures, 20 apps, 50
-  local zones, 4 resolvers/nameservers, 50 VPN profiles, 50 services, 20
-  events, 32 interfaces, 64 routes, 50 packages).
+  via `resolutionSeconds` when explicit units or a longer DST sameTime*
+  comparison window would exceed the cap); all series points are end-bounded
+  within their window (DNS final buckets crossing the window end are clipped;
+  counts are computed exactly from aggregate differences and latency/rating
+  are omitted on the clipped tail; firewall minute bins are clipped to the
+  requested bounds). If exact DNS clipping is unavailable, the source reports
+  `partial`/`no_time_resolution` instead of contaminated counts. Firewall
+  domain totals/top domains are aggregated per unique domain (`domains.total
+  == totalDomains`, mixed DNS across devices is `partiallyBlocked`), and
+  device-filtered since-boot filter totals are computed from the last-reset
+  timestamp with device IPs; if that is unavailable, global totals remain
+  visible but marked `partial`/`device_filter_partial` with
+  `deviceFilter.unfilteredFields` and `deviceFilter.partial:true` (same for
+  the overview since-boot strip). VPN profile truncation has its own
+  `vpnProfilesTruncated` flag; `routedDevicesTruncated` only describes
+  routed devices. List outputs are bounded (500 devices, 50 top domains, 100
+  failures, 20 apps, 50 local zones, 4 resolvers/nameservers, 50 VPN
+  profiles, 50 services, 20 events, 32 interfaces, 64 routes, 50 packages).
 * **Extensions:** P1.5 (#96) may extend the DNS schema with optional fields
   (e.g. per-point latency distribution/timeout details, windowed comparison
   series) and firewall/HTTPS windowed aggregates without renaming/removing
