@@ -45,6 +45,27 @@ export const MANUAL_RECORDING_MAX_SIZE_MB = 1024;
 export const MANUAL_RECORDING_MIN_SIZE_MB = 1;
 
 export const DIAGNOSTIC_POLL_INTERVAL_MS = 2000;
+export const DEVICE_ANALYSIS_DURATION_OPTIONS = [300, 600, 900, 1800] as const;
+export const DEVICE_ANALYSIS_DEFAULT_DURATION_SECONDS = 600;
+export const DEVICE_ANALYSIS_EXCEPTION_DURATION_OPTIONS = [60, 300, 600, 900] as const;
+export const DEVICE_ANALYSIS_EXCEPTION_DEFAULT_DURATION_SECONDS = 300;
+export const DEVICE_ANALYSIS_EXCEPTION_MAX_DURATION_SECONDS = 1800;
+export const DEVICE_ANALYSIS_MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024;
+export const DEVICE_ANALYSIS_STAGES = [
+    'DNS_QUERY',
+    'DNS_CNAME',
+    'DNS_ANSWER',
+    'FILTER_DECISION',
+    'CONNECT_TCP',
+    'TLS_HANDSHAKE',
+    'QUIC',
+    'ABORT',
+    'TOR',
+    'PLAYBACK_MARKER',
+    'EXCEPTION',
+    'SYSTEM'
+] as const;
+export type DeviceAnalysisStage = typeof DEVICE_ANALYSIS_STAGES[number];
 
 export interface DiagnosticToolDescriptor {
     id: string;
@@ -63,6 +84,21 @@ export interface DiagnosticToolDescriptor {
     availabilityReason?: string | null;
     runsUntilDisabled?: boolean;
     paramFields?: string[];
+    allowedDurationsSeconds?: number[];
+    preRollSeconds?: number | null;
+    preRollMaxEvents?: number | null;
+    preRollSupported?: boolean | null;
+    preRollReason?: string | null;
+    privacyNoteKey?: string | null;
+    notRecordedNoteKey?: string | null;
+    visibilityNoteKey?: string | null;
+    retentionNoteKey?: string | null;
+    exceptionSupported?: boolean | null;
+    exceptionDefaultDurationSeconds?: number | null;
+    exceptionMaxDurationSeconds?: number | null;
+    exceptionDurationsSeconds?: number[];
+    exceptionLayers?: string[];
+    exceptionDeferredLayers?: string[];
 }
 
 export interface DiagnosticRunProgress {
@@ -114,6 +150,249 @@ export interface DiagnosticRun {
     runsUntilDisabled?: boolean;
     resultAvailable?: boolean;
     resultLinks?: Record<string, string> | null;
+    exception?: DeviceAnalysisException | null;
+    referenceMarkerId?: string | null;
+}
+
+export interface DiagnosticRunMarker {
+    id: string;
+    at?: string | null;
+    label?: string | null;
+    createdAt?: string | null;
+    reference?: boolean | null;
+}
+
+export interface DiagnosticMarkersResponse {
+    run?: DiagnosticRun | null;
+    markers?: DiagnosticRunMarker[];
+}
+
+export interface DeviceAnalysisException {
+    id: string;
+    runId?: string;
+    deviceId?: string | null;
+    target: string;
+    eventSeq?: number | null;
+    createdAt?: string | null;
+    requestedDurationSeconds?: number | null;
+    durationSeconds?: number | null;
+    endsAt?: string | null;
+    status?: 'ACTIVE' | 'ENDED' | 'EXPIRED' | string;
+    endedAt?: string | null;
+    endReason?: string | null;
+}
+
+export interface DeviceAnalysisExceptionResponse {
+    run?: DiagnosticRun | null;
+    exception?: DeviceAnalysisException | null;
+    deviceName?: string | null;
+}
+
+export interface DeviceAnalysisSource {
+    stage?: string | null;
+    status?: 'measured' | 'missing' | string;
+    reason?: string | null;
+    availability?: string | null;
+    count?: number | null;
+}
+
+export interface DeviceAnalysisAvailability {
+    stage?: string | null;
+    availability?: string | null;
+    count?: number | null;
+}
+
+export interface DeviceAnalysisResolver {
+    id?: string | null;
+    proto?: string | null;
+}
+
+export interface DeviceAnalysisRule {
+    type?: string | null;
+    ruleId?: string | null;
+    listId?: number | string | null;
+    listName?: string | null;
+    profileId?: number | string | null;
+}
+
+export interface DeviceAnalysisRuleResolution {
+    type?: string | null;
+    ruleId?: string | null;
+    listId?: number | string | null;
+    profileId?: number | string | null;
+    listName?: string | null;
+    listNameSource?: string | null;
+    listExists?: boolean | null;
+    listEnabled?: boolean | null;
+    listLoaded?: boolean | null;
+    ruleExists?: boolean | null;
+    ruleVerification?: string | null;
+    removed?: boolean | null;
+    removedKind?: string | null;
+    removedLabelKey?: string | null;
+}
+
+export interface DeviceAnalysisEvent {
+    v?: number;
+    seq: number;
+    ts?: string | null;
+    runId?: string | null;
+    deviceId?: string | null;
+    stage: string;
+    domain?: string | null;
+    qtype?: string | null;
+    cname?: string | null;
+    resolver?: DeviceAnalysisResolver | null;
+    ipVersion?: number | null;
+    answers?: string[] | null;
+    port?: number | null;
+    transport?: string | null;
+    latencyMs?: number | null;
+    decision?: string | null;
+    rule?: DeviceAnalysisRule | null;
+    source?: string | null;
+    availability?: string | null;
+    ruleResolution?: DeviceAnalysisRuleResolution | null;
+}
+
+export interface DeviceAnalysisCnameEntry {
+    eventSeq?: number;
+    ts?: string | null;
+    from?: string | null;
+    to?: string | null;
+}
+
+export interface DeviceAnalysisAnswerEntry {
+    eventSeq?: number;
+    ts?: string | null;
+    ipVersion?: number | null;
+    answers?: string[] | null;
+    resolver?: DeviceAnalysisResolver | null;
+}
+
+export interface DeviceAnalysisConnectionEntry {
+    eventSeq?: number;
+    ts?: string | null;
+    port?: number | null;
+    transport?: string | null;
+}
+
+export interface DeviceAnalysisOperationGroup {
+    kind: 'operation';
+    id?: string | null;
+    deviceId?: string | null;
+    domain?: string | null;
+    startedAt?: string | null;
+    endedAt?: string | null;
+    startSeq?: number | null;
+    endSeq?: number | null;
+    eventCount?: number | null;
+    stageCounts?: Record<string, number>;
+    cnameChain?: DeviceAnalysisCnameEntry[];
+    answers?: DeviceAnalysisAnswerEntry[];
+    connections?: DeviceAnalysisConnectionEntry[];
+    events?: DeviceAnalysisEvent[];
+}
+
+export interface DeviceAnalysisStandaloneEntry {
+    kind: 'event';
+    seq?: number | null;
+    event: DeviceAnalysisEvent;
+}
+
+export type DeviceAnalysisTimelineEntry = DeviceAnalysisOperationGroup | DeviceAnalysisStandaloneEntry;
+
+export interface DeviceAnalysisIssue {
+    seq?: number | null;
+    ts?: string | null;
+    stage?: string | null;
+    domain?: string | null;
+    decision?: string | null;
+    source?: string | null;
+}
+
+export interface DeviceAnalysisSummary {
+    runId?: string;
+    state?: string | null;
+    deviceId?: string | null;
+    eventCount?: number;
+    dropped?: number;
+    countsByStage?: Record<string, number>;
+    sources?: DeviceAnalysisSource[];
+    availability?: DeviceAnalysisAvailability[];
+    markers?: DiagnosticRunMarker[];
+    referenceMarkerId?: string | null;
+    referenceMarker?: DiagnosticRunMarker | null;
+    exception?: DeviceAnalysisException | null;
+    firstErrorAfterMarker?: DeviceAnalysisIssue | null;
+    firstBlockAfterMarker?: DeviceAnalysisIssue | null;
+    firstIssueAfterMarker?: DeviceAnalysisIssue | null;
+    noMeasurement?: boolean;
+    noMeasurementKey?: string | null;
+    preRollSupported?: boolean | null;
+    preRollReason?: string | null;
+    preRollSeconds?: number | null;
+    preRollMaxEvents?: number | null;
+    generatedAt?: string | null;
+    expiresAt?: string | null;
+}
+
+export interface DeviceAnalysisTimelineResponse {
+    runId?: string;
+    tool?: string;
+    state?: string | null;
+    deviceId?: string | null;
+    startedAt?: string | null;
+    endsAt?: string | null;
+    finishedAt?: string | null;
+    context?: DiagnosticContextEcho | null;
+    progress?: DiagnosticRunProgress | null;
+    exception?: DeviceAnalysisException | null;
+    markers?: DiagnosticRunMarker[];
+    referenceMarkerId?: string | null;
+    summary?: DeviceAnalysisSummary | null;
+    availability?: DeviceAnalysisAvailability[];
+    dropped?: number;
+    proximityMs?: number;
+    timeline?: DeviceAnalysisTimelineEntry[];
+    groups?: DeviceAnalysisOperationGroup[];
+    generatedAt?: string | null;
+}
+
+export interface DeviceAnalysisComparisonMetric {
+    before?: Record<string, unknown>;
+    during?: Record<string, unknown>;
+    delta?: Record<string, unknown>;
+    insufficientData?: boolean;
+    status?: string;
+    reason?: string | null;
+    textKey?: string | null;
+}
+
+export interface DeviceAnalysisComparisonResponse {
+    runId?: string;
+    available?: boolean;
+    reason?: string | null;
+    reasonKey?: string | null;
+    split?: {
+        source?: string | null;
+        at?: string | null;
+        exceptionId?: string | null;
+        markerId?: string | null;
+    } | null;
+    before?: { from?: string | null; to?: string | null } | null;
+    during?: { from?: string | null; to?: string | null } | null;
+    metrics?: Record<string, DeviceAnalysisComparisonMetric>;
+    insufficientData?: boolean;
+    insufficientDataKey?: string | null;
+    missing?: Array<{ stage?: string | null; status?: string | null; reason?: string | null; textKey?: string | null }>;
+    dropped?: number;
+    sources?: DeviceAnalysisSource[];
+    descriptiveOnly?: boolean;
+    caveatKey?: string | null;
+    referenceMarker?: DiagnosticRunMarker | null;
+    exception?: DeviceAnalysisException | null;
+    generatedAt?: string | null;
 }
 
 export interface DiagnosticRunsResponse {
@@ -175,7 +454,7 @@ export function diagnosticToolLocaleKey(backendKey: string | undefined | null, t
         const match = /^adminconsole\.diagnostics\.tools\.([A-Za-z0-9]+)\.([A-Za-z0-9]+)$/.exec(backendKey.trim());
         if (match) {
             return 'ADMINCONSOLE.DIAGNOSTICS.TOOLS.' + camelToScreamingSnake(match[1])
-                + '.' + match[2].toUpperCase();
+                + '.' + camelToScreamingSnake(match[2]);
         }
         const fallback = /^adminconsole\.diagnostics\.([A-Za-z0-9._]+)$/.exec(backendKey.trim());
         if (fallback) {
@@ -235,6 +514,45 @@ export function diagnosticGatingLabelKey(gating: string | undefined): string {
     return gating === 'DEVELOPER_MODE'
         ? 'ADMINCONSOLE.DIAGNOSTICS.TOOLS.GATING_DEVELOPER_MODE'
         : 'ADMINCONSOLE.DIAGNOSTICS.TOOLS.GATING_EVERYONE';
+}
+
+/*
+ * Maps backend device-analysis text keys (for example
+ * adminconsole.diagnostics.deviceAnalysis.listRemoved) to the UI locale tree
+ * (ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.LIST_REMOVED).
+ */
+export function diagnosticDeviceAnalysisTextKey(backendKey: string | null | undefined): string {
+    const key = typeof backendKey === 'string' ? backendKey.trim() : '';
+    const prefix = 'adminconsole.diagnostics.deviceAnalysis.';
+    if (!key.startsWith(prefix) || key.length === prefix.length) {
+        return '';
+    }
+    const rest = key.slice(prefix.length)
+        .split('.')
+        .filter((part) => part.length > 0)
+        .map((part) => camelToScreamingSnake(part))
+        .join('.');
+    return rest ? 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.' + rest : '';
+}
+
+export function deviceAnalysisTextKey(backendKey: string | null | undefined, fallback: string): string {
+    const mapped = diagnosticDeviceAnalysisTextKey(backendKey);
+    return mapped || fallback;
+}
+
+export function deviceAnalysisPreRollReasonKey(reason: string | null | undefined): string {
+    const normalized = typeof reason === 'string' ? reason.trim() : '';
+    if (normalized === 'sync_start_no_preparing_phase') {
+        return 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_SYNC_START';
+    }
+    return 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_UNKNOWN';
+}
+
+export function deviceAnalysisNoteKey(backendKey: string | null | undefined, fallbackSuffix: string): string {
+    if (typeof backendKey === 'string' && /^adminconsole\.diagnostics\.tools\.[A-Za-z0-9]+\.[A-Za-z0-9]+$/.test(backendKey.trim())) {
+        return diagnosticToolLocaleKey(backendKey);
+    }
+    return 'ADMINCONSOLE.DIAGNOSTICS.TOOLS.DEVICE_ANALYSIS.' + fallbackSuffix;
 }
 
 export function formatDiagnosticDuration(seconds: number | null | undefined): string {
@@ -388,6 +706,10 @@ const BACKEND_ERROR_SUFFIX: Record<string, string> = {
     'adminconsole.diagnostics.error.conflictmaxconcurrent': 'CONFLICT_MAX_CONCURRENT',
     'adminconsole.diagnostics.error.conflictactivemanualrecording': 'CONFLICT_ACTIVE_MANUAL_RECORDING',
     'adminconsole.diagnostics.error.conflictactivediagnosticsreport': 'CONFLICT_ACTIVE_DIAGNOSTICS_REPORT',
+    'adminconsole.diagnostics.error.conflictactivetorprobe': 'CONFLICT_ACTIVE_TOR_PROBE',
+    'adminconsole.diagnostics.error.conflictactiveexception': 'CONFLICT_ACTIVE_EXCEPTION',
+    'adminconsole.diagnostics.error.exceptionlimit': 'EXCEPTION_LIMIT',
+    'adminconsole.diagnostics.error.invalidexception': 'INVALID_EXCEPTION',
     'adminconsole.diagnostics.error.invalidmarker': 'INVALID_MARKER',
     'adminconsole.diagnostics.error.markerlimit': 'MARKER_LIMIT',
     'adminconsole.diagnostics.error.timeout': 'TIMEOUT',
@@ -656,6 +978,146 @@ export class DiagnosticToolsService {
             undefined,
             this.getTimeout()
         );
+    }
+
+    deleteRun(id: string): Promise<ApiResponse<void>> {
+        return this.api.delete<void>(
+            DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id),
+            this.getTimeout()
+        );
+    }
+
+    getDeviceAnalysisTimeline(id: string, proximityMs?: number): Promise<ApiResponse<DeviceAnalysisTimelineResponse>> {
+        let path = DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/timeline';
+        if (typeof proximityMs === 'number' && Number.isFinite(proximityMs)) {
+            path += '?proximityMs=' + encodeURIComponent(String(Math.round(proximityMs)));
+        }
+        return this.api.get<DeviceAnalysisTimelineResponse>(path, this.getTimeout());
+    }
+
+    getDeviceAnalysisSummary(id: string): Promise<ApiResponse<DeviceAnalysisSummary>> {
+        return this.api.get<DeviceAnalysisSummary>(
+            DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/summary',
+            this.getTimeout()
+        );
+    }
+
+    getDeviceAnalysisComparison(
+        id: string,
+        options: { split?: 'auto' | 'exception' | 'marker'; beforeSeconds?: number } = {}
+    ): Promise<ApiResponse<DeviceAnalysisComparisonResponse>> {
+        const params = new URLSearchParams();
+        if (options.split) {
+            params.set('split', options.split);
+        }
+        if (typeof options.beforeSeconds === 'number' && Number.isFinite(options.beforeSeconds)) {
+            params.set('beforeSeconds', String(Math.round(options.beforeSeconds)));
+        }
+        const query = params.toString();
+        const path = DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/comparison' + (query ? '?' + query : '');
+        return this.api.get<DeviceAnalysisComparisonResponse>(path, this.getTimeout());
+    }
+
+    getMarkers(id: string): Promise<ApiResponse<DiagnosticMarkersResponse>> {
+        return this.api.get<DiagnosticMarkersResponse>(
+            DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/markers',
+            this.getTimeout()
+        );
+    }
+
+    addMarker(id: string, request: { at?: string; label?: string } = {}): Promise<ApiResponse<DiagnosticMarkersResponse>> {
+        const body: Record<string, string> = {};
+        if (typeof request.at === 'string' && request.at.length > 0) {
+            body.at = request.at;
+        }
+        if (typeof request.label === 'string' && request.label.length > 0) {
+            body.label = request.label;
+        }
+        return this.api.post<DiagnosticMarkersResponse>(
+            DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/markers',
+            body,
+            this.getTimeout()
+        );
+    }
+
+    renameMarker(id: string, markerId: string, label: string | null): Promise<ApiResponse<DiagnosticMarkersResponse>> {
+        return this.api.post<DiagnosticMarkersResponse>(
+            DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/markers/' + encodeURIComponent(markerId) + '/rename',
+            { label },
+            this.getTimeout()
+        );
+    }
+
+    removeMarker(id: string, markerId: string): Promise<ApiResponse<DiagnosticMarkersResponse>> {
+        return this.api.delete<DiagnosticMarkersResponse>(
+            DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/markers/' + encodeURIComponent(markerId),
+            this.getTimeout()
+        );
+    }
+
+    setReferenceMarker(id: string, markerId: string): Promise<ApiResponse<DiagnosticMarkersResponse>> {
+        return this.api.post<DiagnosticMarkersResponse>(
+            DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/markers/' + encodeURIComponent(markerId) + '/reference',
+            undefined,
+            this.getTimeout()
+        );
+    }
+
+    getException(id: string): Promise<ApiResponse<DeviceAnalysisExceptionResponse>> {
+        return this.api.get<DeviceAnalysisExceptionResponse>(
+            DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/exceptions',
+            this.getTimeout()
+        );
+    }
+
+    createException(
+        id: string,
+        request: { target: string; eventSeq: number; durationSeconds: number }
+    ): Promise<ApiResponse<DeviceAnalysisExceptionResponse>> {
+        return this.api.post<DeviceAnalysisExceptionResponse>(
+            DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/exceptions',
+            request,
+            this.getTimeout()
+        );
+    }
+
+    endException(id: string, exceptionId: string): Promise<ApiResponse<DeviceAnalysisExceptionResponse>> {
+        return this.api.delete<DeviceAnalysisExceptionResponse>(
+            DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/exceptions/' + encodeURIComponent(exceptionId),
+            this.getTimeout()
+        );
+    }
+
+    endExceptionByExceptionId(exceptionId: string): Promise<ApiResponse<DeviceAnalysisExceptionResponse>> {
+        return this.api.delete<DeviceAnalysisExceptionResponse>(
+            DIAGNOSTIC_TOOLS_BASE_PATH + '/exceptions/' + encodeURIComponent(exceptionId),
+            this.getTimeout()
+        );
+    }
+
+    async downloadDeviceAnalysis(id: string): Promise<{
+        blob: Blob;
+        filename: string;
+        contentType: string;
+        truncated: boolean;
+        size: number;
+    }> {
+        const path = DIAGNOSTIC_RUNS_PATH + '/' + encodeURIComponent(id) + '/download';
+        const result = await this.api.downloadBinary(path, { timeoutMs: 30000 });
+        const size = typeof result.blob.size === 'number' ? result.blob.size : 0;
+        if (size > DEVICE_ANALYSIS_MAX_DOWNLOAD_BYTES) {
+            throw new Error('device-analysis-download-too-large');
+        }
+        const truncatedHeader = result.headers && typeof result.headers.get === 'function'
+            ? result.headers.get('X-Export-Truncated')
+            : null;
+        return {
+            blob: result.blob,
+            filename: result.filename || ('device-analysis-' + id + '.json'),
+            contentType: result.contentType || 'application/json',
+            truncated: String(truncatedHeader || '').toLowerCase() === 'true',
+            size
+        };
     }
 
     getSslErrorRecordingEnabled(): Promise<ApiResponse<{ enabled?: boolean }>> {

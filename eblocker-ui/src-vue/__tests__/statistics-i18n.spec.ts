@@ -70,5 +70,11 @@ describe('Statistics backend labelKey locale coverage', () => {
             expect(String(en).trim().length, 'EN ' + key).toBeGreaterThan(0);
             expect(String(de).trim().length, 'DE ' + key).toBeGreaterThan(0);
         }
+        expect(lookup(enSettings, 'ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.DEVICE_ANALYSIS_ACTION')).toBe('Device analysis');
+        expect(lookup(deSettings, 'ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.DEVICE_ANALYSIS_ACTION')).toBe('Geräteanalyse');
+        expect(lookup(enSettings, 'ADMINCONSOLE.DEVELOPER.STATISTICS.DEVICES.LINK.DEVICE_ANALYSIS')).toBe('Device analysis');
+        expect(lookup(deSettings, 'ADMINCONSOLE.DEVELOPER.STATISTICS.DEVICES.LINK.DEVICE_ANALYSIS')).toBe('Geräteanalyse');
+        expect(String(lookup(enSettings, 'ADMINCONSOLE.DEVELOPER.STATISTICS.DEVICES.ANALYSIS_NOTE'))).not.toContain('#99');
+        expect(String(lookup(deSettings, 'ADMINCONSOLE.DEVELOPER.STATISTICS.DEVICES.ANALYSIS_NOTE'))).not.toContain('#99');
     });
 });

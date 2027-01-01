@@ -11,6 +11,38 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Temporary device analysis UI (#99, P4):** Doctor `DEVICE_ANALYSIS` tool card
+  is now real (availability from `/tools`, device required, durations
+  5/10/15/30 min default 10, descriptor privacy/not-recorded/visibility/
+  retention notes, honest `preRollSupported:false` note; placeholder handling
+  remains generic only). New device-analysis workspace opened from the tool
+  card, active/recent run cards or deep link (`/doctor?view=device-analysis&
+  runId=…`) with F1 `device-analysis` context in URL + sessionStorage:
+  prominent "Mark playback start"/"Wiedergabestart markieren" marker button,
+  adjustable timeline focus window (default −30 s … +90 s), grouped
+  "Vorgänge" timeline with CNAME/answer/connection correlation, read-time
+  rule/list resolution (honest indexed/disabled/removed/not-loaded states,
+  removed list shows ids + "Liste nicht mehr vorhanden", filter-list link
+  when resolvable), markers add (now/retroactive)/rename/remove/reference
+  with first-marker reference and context sync, explicit missing-measurement
+  rows (`not_instrumented`, `device_not_routed`, `no_data`, `dropped`),
+  summary with per-stage counts, dropped count, first issue/error/block after
+  reference marker and `noMeasurement` empty state, bounded single-target
+  temporary exception dialog (1/5/10/15 min default 5, capped at 30 min and
+  run `endsAt`, privacy/no-persistent-change wording), active exception
+  banner with countdown/end/expiry refresh and clear 409 second-exception
+  messages, descriptive before/after comparison panel (decisions, DNS
+  answers, IPv4/IPv6, TCP, TLS/QUIC missing, aborts, latency; deltas,
+  insufficient-data and missing labels, before/during windows, split/before
+  controls, refresh on exception/marker changes), bounded authenticated
+  Bearer blob JSON download (no raw API anchors), delete analysis action with
+  confirmation and 400 invalidTool/409/404 handling, active events polling
+  without overlapping requests, statistics overview/devices/firewall
+  "Geräteanalyse"/"Device analysis" entries with device+context+`returnTo`,
+  DE/EN parity (5390 keys each) with extended non-vacuous backend
+  labelKey/descriptor/error key scans, accessible dialogs (focus trap/
+  restore), aria-live state announcements (countdowns aria-hidden), responsive
+  layout/CSS; Vitest + mocked-API Playwright evidence (EN 1280, DE 390).
 - **Temporary device analysis backend (#99, P4):** `DEVICE_ANALYSIS` is now
   a real run on the F3 lifecycle (descriptor available, Developer Mode,
   device required, durations 5/10/15/30 min default 10 max 30, one per

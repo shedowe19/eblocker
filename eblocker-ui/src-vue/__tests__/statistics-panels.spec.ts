@@ -181,7 +181,7 @@ describe('StatisticsDevicesPanel', () => {
         expect(text).toContain('20 allowed');
         expect(text).toContain('not available');
         expect(text).toContain('Device filter is only partially applied');
-        expect(text).toContain('Temporary device analysis follows with #99.');
+        expect(text).toContain('Temporary device analysis is available in the Doctor (Developer Mode).');
         const row = mounted.wrapper.get('[data-device-id="device:1"]');
         const buttons = row.findAll('.settings-statistics-row-action');
         expect(buttons.map((b) => b.text())).toEqual(['Device details', 'PF recording']);

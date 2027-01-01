@@ -161,6 +161,31 @@ describe('Statistics "Open in Doctor" links with context and returnTo', () => {
         }
     });
 
+    it('adds device analysis panel entries on overview, devices and firewall with device, context and returnTo', async () => {
+        const cases: Array<{ component: any; data: any }> = [
+            { component: StatisticsOverviewPanel, data: overviewResponse() },
+            { component: StatisticsDevicesPanel, data: devicesResponse() },
+            { component: StatisticsFirewallPanel, data: firewallResponse() }
+        ];
+        const expectedReturn = routeAt();
+        for (const entry of cases) {
+            const mounted = mountPanel(entry.component, entry.data);
+            await nextTick();
+            const link = mounted.wrapper.get('[data-panel-doctor="DEVICE_ANALYSIS"]');
+            expect(link.text()).toBe('Device analysis');
+            const parsed = hrefParams(link.attributes('href'));
+            expect(parsed.path).toBe('/settings/#!/doctor');
+            expect(parsed.params.get('view')).toBe('tools');
+            expect(parsed.params.get('tool')).toBe('DEVICE_ANALYSIS');
+            expect(parsed.params.get('deviceId')).toBe('device:1');
+            expect(parsed.params.get('preset')).toBe('6h');
+            expect(parsed.params.get('compare')).toBe('none');
+            expect(parsed.params.get('unit')).toBe('hour');
+            expect(parsed.params.get('returnTo')).toBe(expectedReturn);
+            mounted.wrapper.unmount();
+        }
+    });
+
     it('propagates context and returnTo from the mounted statistics hub (DeveloperPage)', async () => {
         setLocation('/settings/#!/developer?tab=statistics&view=devices&preset=6h&compare=none&unit=hour&deviceId=device:1');
         const testCtx = makeStatisticsTestContext({

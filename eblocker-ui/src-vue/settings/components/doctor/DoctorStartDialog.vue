@@ -8,6 +8,8 @@ const props = defineProps<{
     deviceName: string;
     rangeText: string;
     paramsSummary?: string;
+    privacyNote?: string;
+    retentionNote?: string;
     starting?: boolean;
 }>();
 
@@ -126,8 +128,8 @@ onBeforeUnmount(() => {
             </dl>
             <div class="doctor-dialog-privacy" role="note">
                 <strong>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_PRIVACY_TITLE') }}</strong>
-                <p data-doctor-confirm-privacy>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_PRIVACY_NOTE') }}</p>
-                <p data-doctor-confirm-retention>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_RETENTION_NOTE') }}</p>
+                <p data-doctor-confirm-privacy>{{ props.privacyNote || i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_PRIVACY_NOTE') }}</p>
+                <p data-doctor-confirm-retention>{{ props.retentionNote || i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_RETENTION_NOTE') }}</p>
             </div>
             <p class="settings-info-text doctor-dialog-hint">{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_CONFIRM_HINT') }}</p>
             <div class="doctor-dialog-actions">
