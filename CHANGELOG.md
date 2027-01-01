@@ -11,6 +11,50 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics P0.5 device event recorder backend (F2, #97/#99):** adds
+  `DeviceEventRecorder` (`common.recorder`) with immutable schema v1
+  metadata-only events (allowlisted fields only: no URL paths/queries,
+  headers, cookies, auth data, bodies, TLS contents or packet captures),
+  stages `DNS_QUERY, DNS_CNAME, DNS_ANSWER, FILTER_DECISION, CONNECT_TCP,
+  TLS_HANDSHAKE, QUIC, ABORT, TOR, PLAYBACK_MARKER, EXCEPTION, SYSTEM` and
+  availability values `measured, not_instrumented, no_data, dropped, expired,
+  privacy_disabled`. icapserver hooks in `RequestHandler` (DNS query, filter
+  decision with profile/list/target, abort), `PatternBlockerUtils` (pattern
+  filter decision with rule/list/profile, abort; aggregate counters
+  unchanged) and `TransactionHandler` (connect and actual/decided abort
+  metadata: applied block/redirect/no-content markers on transactions,
+  malware/BPJM policy redirects, explicit BLOCK/REDIRECT/ASK decisions and
+  processor exceptions emit abort; allowed/forwarded HTTPS including
+  tls-forwarder responses is not misclassified as abort; ignored NO_CONTENT
+  on allowed requests is not abort; no fabricated TLS outcome) bind only to
+  the active `DEVICE_ANALYSIS` run of the same device, are inert without a
+  run and fail open without content logging. Active runs use a bounded in-memory ring
+  (5000 events / 2 MiB defaults, clamped 20000/64 MiB) asynchronously
+  persisted with coalesced per-run batches on a single worker via pipelined
+  Redis `RPUSH`/`LTRIM`/`PEXPIREAT` to `analysis:run:{id}:events` (TTL synced
+  to run `expiresAt`); persistence queue is bounded (default 256/cap 4096)
+  with drop counter (active requests dropped first; dropped final
+  snapshots/markers counted into run `dropped` progress/API counters), final
+  snapshots use pipelined replace, and `flush()` runs outside the run service
+  lock; active-run event polls read memory without flushing Redis. Markers
+  append `PLAYBACK_MARKER` events for `DEVICE_ANALYSIS` only and are ordered
+  with run lifecycle/final snapshots (active markers recorded under the run
+  service lock; finished markers queued after pending final snapshots); other
+  tools return empty event pages/progress. Overflow drops oldest events and
+  reports `dropped` counts/availability marker; oversized events are not
+  persisted. Schema v1 accepts only `v=1` and bounds `latencyMs`; the 2 min/500
+  pre-roll buffer is reserved for P4's preparing phase (no dead pre-roll code
+  in P0.5). Implements
+  `GET /api/adminconsole/diagnostic-tools/runs/{id}/events`
+  (`afterSeq&stage&domain&limit`, strict 400 validation including duplicate
+  query keys and signed numbers, ordered paging, context/events/availability/
+  nextAfterSeq/hasMore/dropped envelope, 401/403/404/past-TTL semantics, route
+  registered before static catch-all) and reports `not_instrumented` markers
+  for `DNS_CNAME`, `QUIC`, `TLS_HANDSHAKE`, `TOR` and `EXCEPTION` per Q7.
+  Cleanup removes buffers/events on run removal/TTL/expiry/cancel/interrupt/
+  deactivation (only `analysis:*` keys) and startup purges orphan run
+  sub-keys; no new config keys (reference remains 449 keys); docs updated in
+  `docs/DEVELOPER_MODE.md` and `docs/RUNBOOK.md`; no UI/Tor/P4.2 sinks.
 - **Diagnostics/statistics/device-analysis P0 foundation completion backend
   (issues #92/#95/#98/#99):** extends the F1/F3 foundation with the P0
   backend contract and hardening. `AnalysisWindow` now accepts the nested

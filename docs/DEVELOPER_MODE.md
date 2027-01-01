@@ -407,14 +407,15 @@ All `/api/adminconsole/developer/*` routes except `status` and `activate`
 return `403` while Developer Mode is inactive, and no privileged state stays
 active after deactivation, invalid/mismatched token startup or factory reset.
 
-### P0 diagnostic foundation backend (F1/F3)
+### P0/P0.5 diagnostic foundation backend (F1/F2/F3, #97)
 
 The shared diagnostic/statistics/device-analysis foundation from the
 2026-12-31 design is available under `/api/adminconsole/diagnostic-tools/*`
 (admin console JWT). P0 ships the context helper, run lifecycle, registry
-descriptors, bounded markers/audit and strict HTTP endpoints; tool execution
-(hub UI, recorder hooks, Tor probes, device-analysis events/exceptions)
-follows in P0.5–P4.
+descriptors, bounded markers/audit and strict HTTP endpoints; P0.5 adds the
+bounded, metadata-only `DeviceEventRecorder` (F2), icapserver hooks and the
+ordered events API. Tool execution/UI (hub UI, Tor probes, device-analysis
+timeline/exceptions) follows in P1–P4.
 
 * **F1 context helper (`AnalysisWindow` / `AnalysisContext`):** request
   contract `{range:{from,to,preset}, compare, unit, deviceId, marker?}` and
@@ -462,15 +463,17 @@ follows in P0.5–P4.
   `GET /runs/{id}`, `POST /runs/{id}/end` (idempotent on `COMPLETED`) and
   `POST /runs/{id}/cancel` (idempotent on `CANCELLED`) operate on persisted
   runs; active runs past `endsAt` are lazily expired at every accessor
-  (`GET /runs/{id}`, `GET /runs`, `GET/POST /runs/{id}/markers`, `end`,
-  `cancel`) as well as by the scheduled sweep every
+  (`GET /runs/{id}`, `GET /runs`, `GET/POST /runs/{id}/markers`,
+  `GET /runs/{id}/events`, `end`, `cancel`) as well as by the scheduled sweep every
   `analysis.run.maintenanceIntervalSeconds` (30 s default); runs past their
   `expiresAt` TTL return 404 and are removed on every access path even if
   Redis still holds the key. `end`/`cancel` on a due active run first expire
   it (409 `invalidState`); expired/completed runs keep results until
   `expiresAt`; startup marks active `PENDING`/`RUNNING` runs `INTERRUPTED`.
-  All P0 tools are lifecycle placeholders: start/end/cancel/expire work
-  without capturing data; `DEVICE_ANALYSIS` can be started without recorder.
+  All P0 tools except the P0.5 `DEVICE_ANALYSIS` recorder integration are
+  lifecycle placeholders (start/end/cancel/expire without tool-specific
+  execution); `DEVICE_ANALYSIS` now activates the bounded metadata recorder
+  described below.
 * **Markers and audit:** `POST /runs/{id}/markers` `{at?,label?}` and
   `GET /runs/{id}/markers` return `{run,markers}`; markers are stored in
   Redis `analysis:run:{id}:markers` (≤ `analysis.run.maxMarkers`, default
@@ -492,7 +495,7 @@ follows in P0.5–P4.
   labels, origin URLs, domains, content or client IP.
 * **Gating matrix:** all routes need admin console JWT (`401` otherwise).
   `GET /tools` is admin-only; `GET /runs`, `GET /runs/{id}`, `GET markers`,
-  `POST end/cancel/markers` are admin-only with per-tool enforcement
+  `GET events`, `POST end/cancel/markers` are admin-only with per-tool enforcement
   (`DEVELOPER_MODE` tool runs return `403 adminconsole.developer.error.inactive`
   when Developer Mode is inactive; everyone-tool runs stay readable/
   controllable; list filters developer-tool runs while inactive).
@@ -518,8 +521,8 @@ follows in P0.5–P4.
   `unit`, `deviceId`, `markerAt`, `markerLabel`) with validated context values.
 * **Storage/cleanup:** Redis keys `analysis:run:{id}` (JSON + TTL at
   `expiresAt`), index set `analysis:runs`, marker list
-  `analysis:run:{id}:markers`, reserved event list
-  `analysis:run:{id}:events` (P0.5/P4; cleaned with the run) and audit list
+  `analysis:run:{id}:markers`, bounded event list
+  `analysis:run:{id}:events` (F2; cleaned with the run) and audit list
   `analysis:audit`. Finished-run TTL is `analysis.run.ttlSeconds` (default
   3600 s, clamped max 24 h); active run metadata expires at
   `endsAt + TTL` and is refreshed at finish/expiry; marker/event sub-key TTLs
@@ -530,13 +533,125 @@ follows in P0.5–P4.
   keys; factory reset stops Redis and wipes `/var/lib/redis/*` (all keys
   including `analysis:*`). Params, run ids (`^run-[0-9a-f]{24}$`) and markers
   are bounded.
-* **Reserved for later phases (not implemented in P0):**
-  `POST /runs/{id}/events`/`GET /runs/{id}/events?afterSeq&stage&domain`,
+
+#### P0.5 device event recorder and events API (F2, #97)
+
+`DeviceEventRecorder` (`common.recorder`) records **metadata only** for active
+`DEVICE_ANALYSIS` runs. Event schema v1 is immutable and versioned (`v: 1`)
+with allowlisted fields only: `v, seq, ts, runId, deviceId, stage, domain,
+qtype, cname, resolver:{id,proto}, ipVersion, answers[], port, transport,
+latencyMs, decision, rule:{type,ruleId,listId,listName,profileId}, source,
+availability` (nulls omitted on the wire). Stages: `DNS_QUERY, DNS_CNAME,
+DNS_ANSWER, FILTER_DECISION, CONNECT_TCP, TLS_HANDSHAKE, QUIC, ABORT, TOR,
+PLAYBACK_MARKER, EXCEPTION, SYSTEM`. Availability values: `measured,
+not_instrumented, no_data, dropped, expired, privacy_disabled`.
+
+* **No-content invariant:** the event type has no field for URL paths/queries,
+  headers, cookies, authentication data, bodies, TLS payloads/keys/certificate
+  contents, DNS payloads beyond qname/qtype/answers or packet captures. Hooks
+  pass metadata scalars only (never raw request/transaction objects) and
+  domain normalization strips URL paths/queries/credentials. Recorder failures
+  are fail-open (bounded warning with exception class only, no domain/content)
+  so proxy/DNS traffic never breaks.
+* **Hooks (v1, icapserver):** `RequestHandler` emits `DNS_QUERY`,
+  `FILTER_DECISION` (blocked/allowed; `rule.type=list`, `profileId`, `listId`,
+  `target` mapped to `ruleId` when present) and `ABORT` for blocked decisions;
+  `PatternBlockerUtils` emits `FILTER_DECISION` (blocked/allowed;
+  `rule.type=pattern`, `ruleId` = matched filter definition, `listId`/`source`
+  id, resolved list name when available, profile id from the device user's
+  profile) and `ABORT` for blocked decisions (metadata lookups only when the
+  device is actively captured; capture-check exceptions are fail-open). The
+  ICAP transaction path (`TransactionHandler`) emits `CONNECT_TCP` for
+  allowed/forwarded requests (including HTTPS responses produced by the
+  default `eblocker-tls-forwarder`) and `ABORT` when an abort was actually
+  applied or explicitly decided: `AbstractTransaction.block()` /
+  `redirect()` / `noContent()` mark the applied abort reason (covers
+  HTTPS-shield requests/media-adblock/download-protection,
+  forward-decision block, EBlocker/policy redirects and connection-check
+  no-content), malware/BPJM/policy redirect processors mark `Decision.BLOCK`
+  before redirecting, and explicit `BLOCK`/`REDIRECT`/`ASK` decisions plus
+  processor exceptions map to `ABORT`. An ignored `NO_CONTENT` decision on an
+  allowed request is not an abort (only an applied `noContent()` marks
+  `no_content`); the transaction path never fabricates a measured TLS
+  outcome. `POST /runs/{id}/markers` appends `PLAYBACK_MARKER` events for
+  `DEVICE_ANALYSIS` runs only; active markers are appended while holding the
+  run service lock (concurrent end/expiry cannot drop them) and finished-run
+  markers are queued after any pending final snapshot so they cannot be
+  overwritten. `EXCEPTION` is reserved for P4 and `TOR` for P3. Events bind
+  only to the active run of the same device; events for unrelated devices are
+  ignored. Hooks are inert when no run exists for the device.
+* **TLS/CNAME/QUIC missing stages (Q7):** v1 has no TLS/TLS-forwarder/QUIC
+  event sinks. `TLS_HANDSHAKE`, `DNS_CNAME` and `QUIC` are always reported as
+  `not_instrumented` (the former "coarse TLS ok" event was removed in review
+  follow-up because icapserver does not observe origin TLS handshakes);
+  `TOR` and `EXCEPTION` are also `not_instrumented` (reserved P3/P4). P4.2
+  forwarder/QUIC sinks follow later.
+* **Storage/caps/queue:** active runs keep a bounded in-memory ring
+  (`analysis.run.maxEvents` default 5000, clamped 1..20000;
+  `analysis.run.maxEventBytes` default 2097152, clamped 1..64 MiB serialized
+  bytes) persisted asynchronously by a single worker to Redis list
+  `analysis:run:{id}:events` (`RPUSH`/`LTRIM`/`PEXPIREAT` in one pipelined
+  round trip, TTL synced to `run.expiresAt`, ordered oldest→newest). Writes
+  are coalesced per run and queued on a bounded queue (default 256, hard cap
+  4096); overflow drops the oldest request and increments a bounded visible
+  queue-drop counter (no unbounded memory); queue overflow drops coalescible
+  active-run requests first, and if a queued final snapshot/marker must be
+  dropped its loss is recorded in that run's `dropped` count (exposed in
+  progress and the events API, never silent). Final snapshots on run finish
+  use one pipelined `DEL`/`RPUSH`/`PEXPIREAT`; `flush()` runs outside the run
+  service lock (bounded 5 s wait) and end/cancel and finished-run list-events
+  synchronize outside the lock; active runs are served from the in-memory
+  ring without forcing a Redis flush on every poll. Overflow of the event ring/byte caps drops the oldest
+  events; never silent: `progress {events,dropped}` is updated, the events
+  response carries `dropped` and the `SYSTEM` availability marker reports
+  `availability: dropped` with `count`. Oversized individual events are
+  dropped without being persisted. The design's pre-roll buffer (2 min/500
+  events) is **reserved for P4.1's real preparing phase** and is not
+  implemented in P0.5 (P0 starts runs synchronously; no dead pre-roll code or
+  pre-start events; `preRollSeconds` still bounds retroactive marker
+  timestamps, `preRollMaxEvents` remains a reserved config key).
+* **Events endpoint:** `GET /api/adminconsole/diagnostic-tools/runs/{id}/events`
+  (registered before the static catch-all; admin JWT + per-tool gating like
+  other run endpoints) accepts only `afterSeq` (digits ≥0, exclusive), `stage`
+  (exact enum name), `domain` (exact match, normalized lowercase), `limit`
+  (digits 1..500, default 100); any unknown/invalid parameter, duplicate query
+  key or signed value (`+1`) returns 400
+  `adminconsole.diagnostics.error.invalidRequest`. Response:
+  `{runId, context, events[], availability[], nextAfterSeq?, hasMore,
+  dropped}` ordered by `seq` ascending, `nextAfterSeq` present when
+  `hasMore`; unknown/malformed/past-TTL runs return 404
+  `adminconsole.diagnostics.error.notFound`; inactive Developer Mode returns
+  403 `adminconsole.developer.error.inactive` for `DEVICE_ANALYSIS` runs.
+  `availability[]` lists every expected stage of a `DEVICE_ANALYSIS` run as
+  `{stage, availability, count?}`; v1 marks `DNS_CNAME`, `QUIC`,
+  `TLS_HANDSHAKE`, `TOR` and `EXCEPTION` as `not_instrumented` (CNAME/QUIC/TLS
+  per maintainer decision Q7). Non-`DEVICE_ANALYSIS` runs return an empty
+  event page, empty availability, `dropped: 0`, and never create event
+  keys/progress for markers. No event content beyond the allowlist is
+  returned; marker labels remain in marker metadata/run response only.
+* **#97 PF drill-down interface:** `FILTER_DECISION` events carry `decision`
+  (`blocked`/`allowed`), `domain`, `rule {type, ruleId, listId, listName,
+  profileId}`, `source` and timestamps; #97 UI (P1/P2) can query
+  `GET /runs/{id}/events?stage=FILTER_DECISION&domain=…` (paged via `afterSeq`)
+  to show time/target/decision/list/rule and link to rule/list views (ids are
+  authoritative; list names may be absent if no longer present). Existing
+  aggregate counters (`DomainRecordingService`/`FilterStatisticsService`) are
+  unchanged.
+* **Cleanup/retention:** in-memory rings/finished counters and queued
+  persistence are released on run end/cancel/expire/interrupt/removal and
+  Developer Mode deactivation; persisted event lists remain readable until run
+  TTL removal (404) and are deleted with the run key (or all `analysis:*` keys
+  on deactivation); startup recovery purges orphan
+  `analysis:run:{id}:*` sub-keys without run metadata. No unrelated Redis keys
+  are touched. Schema v1 accepts only `v: 1`, bounds `latencyMs` to
+  0..86,400,000 ms and all allowlisted text/token lengths.
+* **Reserved for later phases (not implemented in P0/P0.5):**
   `GET /runs/{id}/comparison`, `POST /runs/{id}/exceptions`,
   `DELETE /runs/{id}/exceptions/{exceptionId}`, `POST /doctor/tools/tor-probe`
-  (use `POST /runs {tool:"TOR_PROBE"}`), statistics hub endpoints, recorder
-  hooks (#97), Tor status/probes (#92), device-analysis timeline/exception
-  UI (#99) and #96 DNS comparison.
+  (use `POST /runs {tool:"TOR_PROBE"}`), statistics hub endpoints, Tor
+  status/probes (#92), device-analysis timeline/exception UI (#99),
+  #97 UI drill-down and #96 DNS comparison, the P4.1 preparing-phase pre-roll
+  event buffer, and P4.2 TLS-forwarder/QUIC-proxy event sinks.
 
 ### Access
 

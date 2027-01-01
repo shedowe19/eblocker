@@ -1,0 +1,1077 @@
+package org.eblocker.server.common.recorder;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.inject.Inject;
+import com.google.inject.Singleton;
+import com.google.inject.name.Named;
+import org.eblocker.server.common.diagnostics.DiagnosticRun;
+import org.eblocker.server.common.diagnostics.DiagnosticRunMarker;
+import org.eblocker.server.common.diagnostics.DiagnosticRunProgress;
+import org.eblocker.server.common.diagnostics.DiagnosticRunStore;
+import org.eblocker.server.common.diagnostics.DiagnosticToolRegistry;
+import org.eblocker.server.common.executor.NamedRunnable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Bounded, metadata-only device event recorder (schema v1).
+ *
+ * <p>Hooks call the typed metadata methods below; they never pass raw
+ * request/transaction objects. Recording is fail-open and inert (fast map
+ * lookup, no allocations) when no active DEVICE_ANALYSIS run exists for the
+ * device. Active runs keep a bounded in-memory ring and persist asynchronously
+ * on a single worker (coalesced batches, pipelined Redis commands) to
+ * {@code analysis:run:{id}:events}.</p>
+ *
+ * <p>The pre-roll buffer described in the design is reserved for P4.1's real
+ * preparing phase; P0.5 starts runs synchronously, so no dead pre-roll buffer
+ * is kept here.</p>
+ */
+@Singleton
+public class DeviceEventRecorder {
+
+    public static final int DEFAULT_MAX_EVENTS = 5000;
+    public static final int MAX_EVENTS_LIMIT = 20000;
+    public static final long DEFAULT_MAX_EVENT_BYTES = 2097152L;
+    public static final long MAX_EVENT_BYTES_LIMIT = 64L * 1024 * 1024;
+    public static final int DEFAULT_PERSISTENCE_QUEUE_CAPACITY = 256;
+    public static final int MAX_PERSISTENCE_QUEUE_CAPACITY = 4096;
+    public static final long FLUSH_TIMEOUT_MILLIS = 5000L;
+
+    public static final List<DeviceEventStage> EXPECTED_STAGES = Collections.unmodifiableList(List.of(
+            DeviceEventStage.DNS_QUERY,
+            DeviceEventStage.DNS_CNAME,
+            DeviceEventStage.DNS_ANSWER,
+            DeviceEventStage.FILTER_DECISION,
+            DeviceEventStage.CONNECT_TCP,
+            DeviceEventStage.TLS_HANDSHAKE,
+            DeviceEventStage.QUIC,
+            DeviceEventStage.ABORT,
+            DeviceEventStage.TOR,
+            DeviceEventStage.PLAYBACK_MARKER,
+            DeviceEventStage.EXCEPTION,
+            DeviceEventStage.SYSTEM));
+
+    /**
+     * Stages that are not instrumented in v1 (maintainer decision Q7:
+     * CNAME/QUIC/TLS stages; TOR/EXCEPTION reserved for P3/P4).
+     */
+    public static final Set<DeviceEventStage> NOT_INSTRUMENTED_STAGES = Collections.unmodifiableSet(EnumSet.of(
+            DeviceEventStage.DNS_CNAME,
+            DeviceEventStage.TLS_HANDSHAKE,
+            DeviceEventStage.QUIC,
+            DeviceEventStage.TOR,
+            DeviceEventStage.EXCEPTION));
+
+    private static final Logger log = LoggerFactory.getLogger(DeviceEventRecorder.class);
+
+    private final DiagnosticRunStore store;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+    private final int maxEvents;
+    private final long maxEventBytes;
+    private final int persistenceQueueCapacity;
+    private final BlockingQueue<PersistRequest> queue;
+    private final Object lock = new Object();
+    private final Object writeLock = new Object();
+    private final Map<String, RunBuffer> activeRuns = new HashMap<>();
+    private final Map<String, String> activeRunByDevice = new ConcurrentHashMap<>();
+    private final Map<String, FinishedMeta> finishedRuns = new HashMap<>();
+    private final AtomicBoolean running = new AtomicBoolean(true);
+    private final AtomicLong persistenceQueueDropped = new AtomicLong();
+    private final AtomicLong lastWarnAt = new AtomicLong();
+    private final AtomicInteger suppressedWarnings = new AtomicInteger();
+    private long epoch;
+    private int pendingPersistenceTasks;
+
+    @Inject
+    public DeviceEventRecorder(DiagnosticRunStore store,
+                               ObjectMapper objectMapper,
+                               Clock clock,
+                               @Named("unlimitedCachePoolExecutor") Executor executor,
+                               @Named("analysis.run.maxEvents") int maxEvents,
+                               @Named("analysis.run.maxEventBytes") long maxEventBytes) {
+        this(store, objectMapper, clock, executor, maxEvents, maxEventBytes,
+                DEFAULT_PERSISTENCE_QUEUE_CAPACITY, true);
+    }
+
+    /**
+     * Backwards-compatible constructor for callers/tests that still pass the
+     * reserved pre-roll configuration keys; they are not used in P0.5.
+     */
+    public DeviceEventRecorder(DiagnosticRunStore store,
+                               ObjectMapper objectMapper,
+                               Clock clock,
+                               Executor executor,
+                               int maxEvents,
+                               long maxEventBytes,
+                               int ignoredPreRollMaxEvents,
+                               long ignoredPreRollSeconds) {
+        this(store, objectMapper, clock, executor, maxEvents, maxEventBytes,
+                DEFAULT_PERSISTENCE_QUEUE_CAPACITY, true);
+    }
+
+    /**
+     * Test/ops constructor with an explicit bounded persistence queue capacity.
+     */
+    public DeviceEventRecorder(DiagnosticRunStore store,
+                               ObjectMapper objectMapper,
+                               Clock clock,
+                               Executor executor,
+                               int maxEvents,
+                               long maxEventBytes,
+                               int ignoredPreRollMaxEvents,
+                               long ignoredPreRollSeconds,
+                               int queueCapacity) {
+        this(store, objectMapper, clock, executor, maxEvents, maxEventBytes, queueCapacity, true);
+    }
+
+    private DeviceEventRecorder(DiagnosticRunStore store,
+                                ObjectMapper objectMapper,
+                                Clock clock,
+                                Executor executor,
+                                int maxEvents,
+                                long maxEventBytes,
+                                int queueCapacity,
+                                boolean startWorker) {
+        this.store = store;
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+        this.maxEvents = clampMaxEvents(maxEvents);
+        this.maxEventBytes = clampMaxEventBytes(maxEventBytes);
+        this.persistenceQueueCapacity = clampQueueCapacity(queueCapacity);
+        this.queue = new ArrayBlockingQueue<>(this.persistenceQueueCapacity);
+        if (startWorker && executor != null) {
+            try {
+                executor.execute(new NamedRunnable("DeviceEventRecorder", this::runWorker));
+            } catch (RuntimeException e) {
+                warnFailure("worker-start", e);
+            }
+        }
+    }
+
+    public static int clampMaxEvents(int value) {
+        if (value <= 0) {
+            return DEFAULT_MAX_EVENTS;
+        }
+        return Math.min(value, MAX_EVENTS_LIMIT);
+    }
+
+    public static long clampMaxEventBytes(long value) {
+        if (value <= 0) {
+            return DEFAULT_MAX_EVENT_BYTES;
+        }
+        return Math.min(value, MAX_EVENT_BYTES_LIMIT);
+    }
+
+    public static int clampQueueCapacity(int value) {
+        if (value <= 0) {
+            return DEFAULT_PERSISTENCE_QUEUE_CAPACITY;
+        }
+        return Math.min(value, MAX_PERSISTENCE_QUEUE_CAPACITY);
+    }
+
+    public int getMaxEvents() {
+        return maxEvents;
+    }
+
+    public long getMaxEventBytes() {
+        return maxEventBytes;
+    }
+
+    public int getPersistenceQueueCapacity() {
+        return persistenceQueueCapacity;
+    }
+
+    public long getPersistenceQueueDroppedCount() {
+        return persistenceQueueDropped.get();
+    }
+
+    public int getPendingPersistenceCount() {
+        synchronized (lock) {
+            return pendingPersistenceTasks;
+        }
+    }
+
+    /**
+     * Fast, allocation-free check used by hooks before extracting metadata.
+     */
+    public boolean isCapturingDevice(String deviceId) {
+        if (deviceId == null || deviceId.isEmpty()) {
+            return false;
+        }
+        return activeRunByDevice.containsKey(deviceId);
+    }
+
+    public boolean isRunActive(String runId) {
+        if (runId == null) {
+            return false;
+        }
+        synchronized (lock) {
+            RunBuffer buffer = activeRuns.get(runId);
+            return buffer != null && buffer.active;
+        }
+    }
+
+    /**
+     * Activates capture for a DEVICE_ANALYSIS run. Pre-roll buffering is
+     * reserved for P4.1's preparing phase.
+     */
+    public void onRunStarted(DiagnosticRun run) {
+        try {
+            if (run == null || run.getId() == null || run.getDeviceId() == null
+                    || !DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+                return;
+            }
+            synchronized (lock) {
+                RunBuffer buffer = new RunBuffer(run.getId(), run.getDeviceId(), run.getExpiresAt());
+                RunBuffer previous = activeRuns.put(run.getId(), buffer);
+                if (previous != null) {
+                    previous.active = false;
+                }
+                activeRunByDevice.put(run.getDeviceId(), run.getId());
+            }
+        } catch (RuntimeException e) {
+            warnFailure("start", e);
+        }
+    }
+
+    /**
+     * Stops active capture for a run, releases its in-memory event ring and
+     * schedules a final snapshot write. Persisted events remain readable until
+     * the run is removed or its TTL expires. Callers flush outside service
+     * locks when synchronous visibility is required.
+     */
+    public void onRunFinished(DiagnosticRun run) {
+        try {
+            if (run == null || run.getId() == null) {
+                return;
+            }
+            synchronized (lock) {
+                RunBuffer buffer = activeRuns.remove(run.getId());
+                if (buffer != null) {
+                    buffer.active = false;
+                    activeRunByDevice.remove(buffer.deviceId, run.getId());
+                    FinishedMeta meta = new FinishedMeta(buffer.nextSeq, buffer.events.size(), buffer.dropped);
+                    finishedRuns.put(run.getId(), meta);
+                    Instant expiresAt = run.getExpiresAt() != null ? run.getExpiresAt() : buffer.expiresAt;
+                    buffer.expiresAt = expiresAt;
+                    List<String> snapshot = new ArrayList<>(buffer.events.size());
+                    for (StoredEvent stored : buffer.events) {
+                        snapshot.add(stored.json);
+                    }
+                    boolean hadData = !snapshot.isEmpty() || buffer.persistedSeq > 0;
+                    buffer.events.clear();
+                    buffer.bytes = 0;
+                    if (hadData) {
+                        enqueuePersistenceLocked(PersistRequest.finalSnapshot(buffer.runId, epoch,
+                                Collections.unmodifiableList(snapshot), snapshot.size(), expiresAt));
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            warnFailure("finish", e);
+        }
+    }
+
+    /**
+     * Stops capture and releases all in-memory state for a removed/deleted
+     * run. Waits for an in-flight write so no stale write can recreate keys
+     * after the caller deletes them.
+     */
+    public void onRunRemoved(String runId) {
+        try {
+            if (runId == null) {
+                return;
+            }
+            synchronized (writeLock) {
+                synchronized (lock) {
+                    RunBuffer buffer = activeRuns.remove(runId);
+                    if (buffer != null) {
+                        buffer.active = false;
+                        activeRunByDevice.remove(buffer.deviceId, runId);
+                        buffer.events.clear();
+                        buffer.bytes = 0;
+                    }
+                    finishedRuns.remove(runId);
+                }
+            }
+        } catch (RuntimeException e) {
+            warnFailure("remove", e);
+        }
+    }
+
+    /**
+     * Clears all in-memory buffers, finished counters and queued persistence
+     * operations. Any pending write is skipped and no further write can start
+     * for the previous epoch. Call before wiping analysis:* keys.
+     */
+    public void clearAll() {
+        try {
+            synchronized (writeLock) {
+                synchronized (lock) {
+                    epoch++;
+                    queue.clear();
+                    pendingPersistenceTasks = 0;
+                    for (RunBuffer buffer : activeRuns.values()) {
+                        buffer.active = false;
+                        buffer.events.clear();
+                        buffer.bytes = 0;
+                    }
+                    activeRuns.clear();
+                    activeRunByDevice.clear();
+                    finishedRuns.clear();
+                    lock.notifyAll();
+                }
+            }
+        } catch (RuntimeException e) {
+            warnFailure("clear", e);
+        }
+    }
+
+    /**
+     * Waits (bounded, outside service locks) for queued Redis persistence.
+     */
+    public boolean flush() {
+        return flush(FLUSH_TIMEOUT_MILLIS);
+    }
+
+    public boolean flush(long timeoutMillis) {
+        long timeout = Math.max(1L, timeoutMillis);
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout);
+        synchronized (lock) {
+            while (pendingPersistenceTasks > 0) {
+                long remainingNanos = deadline - System.nanoTime();
+                if (remainingNanos <= 0) {
+                    return false;
+                }
+                try {
+                    TimeUnit.NANOSECONDS.timedWait(lock, remainingNanos);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    public void shutdown() {
+        running.set(false);
+    }
+
+    /**
+     * Returns current progress for a run, or null if the recorder does not
+     * know this run (for example after a restart or for non-analysis tools).
+     */
+    public DiagnosticRunProgress getProgress(String runId) {
+        if (runId == null) {
+            return null;
+        }
+        synchronized (lock) {
+            RunBuffer buffer = activeRuns.get(runId);
+            if (buffer != null) {
+                return new DiagnosticRunProgress(buffer.events.size(), buffer.dropped);
+            }
+            FinishedMeta meta = finishedRuns.get(runId);
+            if (meta != null) {
+                return new DiagnosticRunProgress(meta.events, meta.dropped);
+            }
+            return null;
+        }
+    }
+
+    public void recordDnsQuery(String deviceId, String domain, String qtype, String source) {
+        try {
+            if (!isCapturingDevice(deviceId)) {
+                return;
+            }
+            EventFields fields = new EventFields();
+            fields.stage = DeviceEventStage.DNS_QUERY;
+            fields.domain = domain;
+            fields.qtype = qtype;
+            fields.source = source;
+            record(deviceId, fields);
+        } catch (RuntimeException e) {
+            warnFailure("dns-query", e);
+        }
+    }
+
+    public void recordFilterDecision(String deviceId, String domain, String decision,
+                                     String ruleType, String ruleId, Integer listId, String listName,
+                                     Integer profileId, String target, String source) {
+        try {
+            if (!isCapturingDevice(deviceId)) {
+                return;
+            }
+            EventFields fields = new EventFields();
+            fields.stage = DeviceEventStage.FILTER_DECISION;
+            fields.domain = domain;
+            fields.decision = decision;
+            fields.rule = new DeviceEventRule(ruleType, ruleId, listId, listName, profileId);
+            fields.source = source;
+            record(deviceId, fields);
+        } catch (RuntimeException e) {
+            warnFailure("filter-decision", e);
+        }
+    }
+
+    public void recordAbort(String deviceId, String domain, String reason, String source) {
+        try {
+            if (!isCapturingDevice(deviceId)) {
+                return;
+            }
+            EventFields fields = new EventFields();
+            fields.stage = DeviceEventStage.ABORT;
+            fields.domain = domain;
+            fields.decision = reason;
+            fields.source = source;
+            record(deviceId, fields);
+        } catch (RuntimeException e) {
+            warnFailure("abort", e);
+        }
+    }
+
+    public void recordConnectTcp(String deviceId, String domain, Integer port, String transport, String source) {
+        try {
+            if (!isCapturingDevice(deviceId)) {
+                return;
+            }
+            EventFields fields = new EventFields();
+            fields.stage = DeviceEventStage.CONNECT_TCP;
+            fields.domain = domain;
+            fields.port = port;
+            fields.transport = transport;
+            fields.source = source;
+            record(deviceId, fields);
+        } catch (RuntimeException e) {
+            warnFailure("connect-tcp", e);
+        }
+    }
+
+    /**
+     * Appends a PLAYBACK_MARKER event while the caller holds the diagnostic
+     * run service lock. Returns false when the run is not actively captured
+     * (terminal, expired or recorder restarted) so the caller can use the
+     * ordered inactive marker path after releasing the lock.
+     */
+    public boolean recordPlaybackMarkerForActiveRun(DiagnosticRun run, DiagnosticRunMarker marker) {
+        try {
+            if (run == null || run.getId() == null || marker == null
+                    || !DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+                return false;
+            }
+            Instant ts = marker.getAt() != null ? marker.getAt().truncatedTo(ChronoUnit.MILLIS) : now();
+            synchronized (lock) {
+                RunBuffer buffer = activeRuns.get(run.getId());
+                if (buffer == null || !buffer.active) {
+                    return false;
+                }
+                long seq = buffer.nextSeq;
+                DeviceEvent event = buildEvent(buffer.runId, run.getDeviceId(), seq, ts, markerFields());
+                String json = serialize(event);
+                if (!appendToRun(buffer, event, json)) {
+                    return true;
+                }
+                scheduleActivePersistLocked(buffer);
+                return true;
+            }
+        } catch (RuntimeException e) {
+            warnFailure("marker", e);
+            return true;
+        }
+    }
+
+    /**
+     * Records a PLAYBACK_MARKER event for a DEVICE_ANALYSIS run. Active runs
+     * append through the in-memory ring; finished runs enqueue an ordered
+     * marker persistence request behind any pending final snapshot. Other
+     * tools are ignored.
+     */
+    public void recordPlaybackMarker(DiagnosticRun run, DiagnosticRunMarker marker) {
+        try {
+            if (run == null || run.getId() == null || marker == null
+                    || !DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+                return;
+            }
+            if (recordPlaybackMarkerForActiveRun(run, marker)) {
+                return;
+            }
+            Instant ts = marker.getAt() != null ? marker.getAt().truncatedTo(ChronoUnit.MILLIS) : now();
+            FinishedMeta meta;
+            synchronized (lock) {
+                meta = finishedRuns.get(run.getId());
+                if (meta != null) {
+                    long seq = meta.nextSeq;
+                    DeviceEvent event = buildEvent(run.getId(), run.getDeviceId(), seq, ts, markerFields());
+                    String json = serialize(event);
+                    int newCount = meta.events + 1;
+                    int retained = Math.min(newCount, maxEvents);
+                    int dropped = meta.dropped + Math.max(0, newCount - maxEvents);
+                    meta.nextSeq = Math.max(meta.nextSeq, seq + 1);
+                    meta.events = retained;
+                    meta.dropped = dropped;
+                    if (!enqueuePersistenceLocked(PersistRequest.marker(run.getId(), epoch, json,
+                            retained, run.getExpiresAt()))) {
+                        meta.dropped++;
+                    }
+                    return;
+                }
+            }
+            appendMarkerForRestartRun(run, marker, ts);
+        } catch (RuntimeException e) {
+            warnFailure("marker", e);
+        }
+    }
+
+    private void appendMarkerForRestartRun(DiagnosticRun run, DiagnosticRunMarker marker, Instant ts) {
+        synchronized (writeLock) {
+            try {
+                if (store.find(run.getId()).isEmpty()) {
+                    return;
+                }
+                FlushedState existing = loadPersistedState(run.getId());
+                long seq = existing.maxSeq + 1;
+                DeviceEvent event = buildEvent(run.getId(), run.getDeviceId(), seq, ts, markerFields());
+                String json = serialize(event);
+                int retained = existing.count + 1;
+                int dropped = run.getProgress() != null ? run.getProgress().getDropped() : 0;
+                if (retained > maxEvents) {
+                    int overflow = retained - maxEvents;
+                    retained = maxEvents;
+                    dropped += overflow;
+                }
+                store.appendEvents(run.getId(), List.of(json), retained, run.getExpiresAt());
+                synchronized (lock) {
+                    FinishedMeta updated = new FinishedMeta(seq + 1, retained, dropped);
+                    finishedRuns.put(run.getId(), updated);
+                }
+            } catch (RuntimeException e) {
+                warnFailure("marker-persist", e);
+            }
+        }
+    }
+
+    private EventFields markerFields() {
+        EventFields fields = new EventFields();
+        fields.stage = DeviceEventStage.PLAYBACK_MARKER;
+        fields.source = "run-api";
+        return fields;
+    }
+
+    /**
+     * Queries events ordered by seq with optional stage/domain filters.
+     */
+    public DeviceEventQueryResult queryEvents(DiagnosticRun run, long afterSeq,
+                                              DeviceEventStage stage, String domain, int limit) {
+        if (run == null || run.getId() == null
+                || !DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+            return new DeviceEventQueryResult(Collections.emptyList(), Collections.emptyList(),
+                    null, false, 0);
+        }
+        String normalizedDomain = DeviceEventSanitizer.normalizeDomain(domain);
+        List<DeviceEvent> allEvents;
+        int dropped;
+        synchronized (lock) {
+            RunBuffer buffer = activeRuns.get(run.getId());
+            if (buffer != null) {
+                allEvents = new ArrayList<>(buffer.events.size());
+                for (StoredEvent stored : buffer.events) {
+                    allEvents.add(stored.event);
+                }
+                dropped = buffer.dropped;
+            } else {
+                FinishedMeta meta = finishedRuns.get(run.getId());
+                dropped = meta != null ? meta.dropped
+                        : run.getProgress() != null ? run.getProgress().getDropped() : 0;
+                allEvents = null;
+            }
+        }
+        if (allEvents == null) {
+            allEvents = readPersistedEvents(run.getId());
+        }
+        List<DeviceEvent> filtered = new ArrayList<>();
+        Set<DeviceEventStage> presentStages = EnumSet.noneOf(DeviceEventStage.class);
+        for (DeviceEvent event : allEvents) {
+            if (event == null) {
+                continue;
+            }
+            if (event.getStage() != null) {
+                presentStages.add(event.getStage());
+            }
+            if (event.getSeq() <= afterSeq) {
+                continue;
+            }
+            if (stage != null && event.getStage() != stage) {
+                continue;
+            }
+            if (domain != null && (normalizedDomain == null || !normalizedDomain.equals(event.getDomain()))) {
+                continue;
+            }
+            filtered.add(event);
+        }
+        filtered.sort((a, b) -> Long.compare(a.getSeq(), b.getSeq()));
+        int safeLimit = Math.max(1, limit);
+        boolean hasMore = filtered.size() > safeLimit;
+        List<DeviceEvent> page = hasMore
+                ? new ArrayList<>(filtered.subList(0, safeLimit))
+                : filtered;
+        Long nextAfterSeq = hasMore && !page.isEmpty() ? page.get(page.size() - 1).getSeq() : null;
+        return new DeviceEventQueryResult(Collections.unmodifiableList(page),
+                availability(dropped, presentStages), nextAfterSeq, hasMore, dropped);
+    }
+
+    private List<DeviceEvent> readPersistedEvents(String runId) {
+        List<String> raw;
+        try {
+            raw = store.listEventJson(runId);
+        } catch (RuntimeException e) {
+            warnFailure("read", e);
+            return Collections.emptyList();
+        }
+        List<DeviceEvent> events = new ArrayList<>(raw.size());
+        for (String json : raw) {
+            if (json == null) {
+                continue;
+            }
+            try {
+                DeviceEvent event = objectMapper.readValue(json, DeviceEvent.class);
+                if (event != null) {
+                    events.add(event);
+                }
+            } catch (Exception e) {
+                warnFailure("deserialize", e);
+            }
+        }
+        return events;
+    }
+
+    public static List<DeviceEventStageAvailability> availabilityFor(int dropped,
+                                                                     Set<DeviceEventStage> presentStages) {
+        Set<DeviceEventStage> present = presentStages != null ? presentStages : Collections.emptySet();
+        List<DeviceEventStageAvailability> result = new ArrayList<>(EXPECTED_STAGES.size());
+        for (DeviceEventStage stage : EXPECTED_STAGES) {
+            if (NOT_INSTRUMENTED_STAGES.contains(stage)) {
+                result.add(new DeviceEventStageAvailability(stage, DeviceEventAvailability.NOT_INSTRUMENTED));
+            } else if (stage == DeviceEventStage.SYSTEM && dropped > 0 && !present.contains(stage)) {
+                result.add(new DeviceEventStageAvailability(stage, DeviceEventAvailability.DROPPED, dropped));
+            } else if (present.contains(stage)) {
+                result.add(new DeviceEventStageAvailability(stage, DeviceEventAvailability.MEASURED));
+            } else {
+                result.add(new DeviceEventStageAvailability(stage, DeviceEventAvailability.NO_DATA));
+            }
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    private List<DeviceEventStageAvailability> availability(int dropped, Set<DeviceEventStage> presentStages) {
+        return availabilityFor(dropped, presentStages);
+    }
+
+    private void record(String deviceId, EventFields fields) {
+        try {
+            if (deviceId == null) {
+                return;
+            }
+            if (!isCapturingDevice(deviceId)) {
+                return;
+            }
+            Instant ts = fields.tsOverride != null ? fields.tsOverride.truncatedTo(ChronoUnit.MILLIS) : now();
+            synchronized (lock) {
+                RunBuffer buffer = activeRuns.get(activeRunByDevice.get(deviceId));
+                if (buffer != null && buffer.active && deviceId.equals(buffer.deviceId)) {
+                    long seq = buffer.nextSeq;
+                    DeviceEvent event = buildEvent(buffer.runId, deviceId, seq, ts, fields);
+                    String json = serialize(event);
+                    if (!appendToRun(buffer, event, json)) {
+                        return;
+                    }
+                    scheduleActivePersistLocked(buffer);
+                }
+            }
+        } catch (RuntimeException e) {
+            warnFailure("record", e);
+        }
+    }
+
+    private DeviceEvent buildEvent(String runId, String deviceId, long seq, Instant ts, EventFields fields) {
+        return new DeviceEvent(DeviceEvent.SCHEMA_VERSION, seq, ts, runId, deviceId, fields.stage,
+                fields.domain, fields.qtype, fields.cname, fields.resolver, fields.ipVersion,
+                fields.answers, fields.port, fields.transport, fields.latencyMs, fields.decision,
+                fields.rule, fields.source,
+                fields.availability != null ? fields.availability : DeviceEventAvailability.MEASURED);
+    }
+
+    private String serialize(DeviceEvent event) {
+        try {
+            return objectMapper.writeValueAsString(event);
+        } catch (Exception e) {
+            throw new IllegalStateException("Event serialization failed", e);
+        }
+    }
+
+    private boolean appendToRun(RunBuffer buffer, DeviceEvent event, String json) {
+        int bytes = utf8Length(json);
+        if (bytes > maxEventBytes) {
+            buffer.dropped++;
+            return false;
+        }
+        while (!buffer.events.isEmpty()
+                && (buffer.events.size() + 1 > maxEvents || buffer.bytes + bytes > maxEventBytes)) {
+            StoredEvent removed = buffer.events.removeFirst();
+            buffer.bytes -= removed.bytes;
+            buffer.dropped++;
+        }
+        buffer.events.addLast(new StoredEvent(event, json, bytes));
+        buffer.bytes += bytes;
+        buffer.nextSeq = Math.max(buffer.nextSeq, event.getSeq() + 1);
+        return true;
+    }
+
+    private void scheduleActivePersistLocked(RunBuffer buffer) {
+        if (buffer.persistScheduled) {
+            return;
+        }
+        buffer.persistScheduled = true;
+        if (!enqueuePersistenceLocked(PersistRequest.active(buffer.runId, epoch))) {
+            buffer.persistScheduled = false;
+        }
+    }
+
+    private boolean enqueuePersistenceLocked(PersistRequest request) {
+        if (queue.offer(request)) {
+            pendingPersistenceTasks++;
+            return true;
+        }
+        PersistRequest dropped = null;
+        java.util.Iterator<PersistRequest> iterator = queue.iterator();
+        while (iterator.hasNext()) {
+            PersistRequest queued = iterator.next();
+            if (queued.kind == PersistRequest.KIND_ACTIVE) {
+                iterator.remove();
+                dropped = queued;
+                break;
+            }
+        }
+        if (dropped == null && request.kind == PersistRequest.KIND_ACTIVE) {
+            // Active writes are coalescible: drop the incoming request instead of
+            // evicting a final snapshot; the next event or final snapshot retries.
+            persistenceQueueDropped.incrementAndGet();
+            warnFailure("queue-full", null);
+            return false;
+        }
+        if (dropped == null) {
+            dropped = queue.poll();
+        }
+        if (dropped != null) {
+            persistenceQueueDropped.incrementAndGet();
+            if (pendingPersistenceTasks > 0) {
+                pendingPersistenceTasks--;
+            }
+            accountDroppedRequestLocked(dropped);
+            warnFailure("queue-full", null);
+        }
+        if (!queue.offer(request)) {
+            persistenceQueueDropped.incrementAndGet();
+            if (request.kind != PersistRequest.KIND_ACTIVE) {
+                accountDroppedRequestLocked(request);
+            }
+            return false;
+        }
+        pendingPersistenceTasks++;
+        return true;
+    }
+
+    private void accountDroppedRequestLocked(PersistRequest dropped) {
+        if (dropped.kind == PersistRequest.KIND_ACTIVE) {
+            RunBuffer droppedBuffer = activeRuns.get(dropped.runId);
+            if (droppedBuffer != null) {
+                droppedBuffer.persistScheduled = false;
+            }
+            return;
+        }
+        FinishedMeta meta = finishedRuns.get(dropped.runId);
+        if (meta != null) {
+            if (dropped.kind == PersistRequest.KIND_FINAL_SNAPSHOT) {
+                meta.events = 0;
+                meta.dropped += dropped.retainCount;
+            } else if (dropped.kind == PersistRequest.KIND_MARKER) {
+                meta.events = Math.max(0, meta.events - 1);
+                meta.dropped++;
+            }
+        }
+    }
+
+    private void processPersistRequest(PersistRequest request) {
+        synchronized (writeLock) {
+            int kind = request.kind;
+            List<String> batch;
+            String markerJson = null;
+            int retainCount;
+            Instant expiresAt;
+            long batchMaxSeq = 0;
+            String runId = request.runId;
+            boolean hasFinishedMeta;
+            synchronized (lock) {
+                if (request.epoch != epoch) {
+                    return;
+                }
+                hasFinishedMeta = finishedRuns.containsKey(runId);
+                if (kind == PersistRequest.KIND_FINAL_SNAPSHOT) {
+                    if (!hasFinishedMeta) {
+                        return;
+                    }
+                    batch = request.snapshotJson;
+                    retainCount = request.retainCount;
+                    expiresAt = request.expiresAt;
+                } else if (kind == PersistRequest.KIND_MARKER) {
+                    batch = null;
+                    markerJson = request.json;
+                    retainCount = request.retainCount;
+                    expiresAt = request.expiresAt;
+                } else {
+                    RunBuffer buffer = activeRuns.get(runId);
+                    if (buffer == null) {
+                        return;
+                    }
+                    buffer.persistScheduled = false;
+                    List<String> pending = new ArrayList<>();
+                    for (StoredEvent stored : buffer.events) {
+                        if (stored.event.getSeq() > buffer.persistedSeq) {
+                            pending.add(stored.json);
+                            batchMaxSeq = Math.max(batchMaxSeq, stored.event.getSeq());
+                        }
+                    }
+                    if (pending.isEmpty()) {
+                        return;
+                    }
+                    batch = pending;
+                    retainCount = buffer.events.size();
+                    expiresAt = buffer.expiresAt;
+                }
+            }
+            try {
+                if (kind == PersistRequest.KIND_MARKER && !hasFinishedMeta
+                        && store.find(runId).isEmpty()) {
+                    return;
+                }
+                if (kind == PersistRequest.KIND_FINAL_SNAPSHOT) {
+                    store.replaceEvents(runId, batch, expiresAt);
+                } else if (kind == PersistRequest.KIND_MARKER) {
+                    store.appendEvents(runId, List.of(markerJson), retainCount, expiresAt);
+                } else {
+                    store.appendEvents(runId, batch, retainCount, expiresAt);
+                    synchronized (lock) {
+                        RunBuffer buffer = activeRuns.get(runId);
+                        if (buffer != null) {
+                            buffer.persistedSeq = Math.max(buffer.persistedSeq, batchMaxSeq);
+                        }
+                    }
+                }
+            } catch (RuntimeException e) {
+                warnFailure("persist", e);
+            }
+        }
+    }
+
+    private void runWorker() {
+        while (running.get()) {
+            try {
+                PersistRequest request = queue.poll(200, TimeUnit.MILLISECONDS);
+                if (request != null) {
+                    try {
+                        processPersistRequest(request);
+                    } finally {
+                        synchronized (lock) {
+                            if (pendingPersistenceTasks > 0) {
+                                pendingPersistenceTasks--;
+                            }
+                            lock.notifyAll();
+                        }
+                    }
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (Throwable t) {
+                warnFailure("worker", t);
+            }
+        }
+    }
+
+    private FlushedState loadPersistedState(String runId) {
+        List<String> raw = store.listEventJson(runId);
+        long maxSeq = 0;
+        int count = raw.size();
+        for (String json : raw) {
+            if (json == null) {
+                continue;
+            }
+            try {
+                DeviceEvent event = objectMapper.readValue(json, DeviceEvent.class);
+                if (event != null && event.getSeq() > maxSeq) {
+                    maxSeq = event.getSeq();
+                }
+            } catch (Exception e) {
+                warnFailure("deserialize", e);
+            }
+        }
+        return new FlushedState(maxSeq, count);
+    }
+
+    private Instant now() {
+        return Instant.now(clock).truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    private static int utf8Length(String value) {
+        return value.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    private void warnFailure(String kind, Throwable e) {
+        long now = System.currentTimeMillis();
+        long last = lastWarnAt.get();
+        if (now - last >= 60_000L && lastWarnAt.compareAndSet(last, now)) {
+            int suppressed = suppressedWarnings.getAndSet(0);
+            log.warn("Device event recorder {} failed ({}); further warnings suppressed for 60s",
+                    kind, e != null ? e.getClass().getSimpleName() : "unknown");
+            if (suppressed > 0) {
+                log.debug("Device event recorder suppressed {} warnings", suppressed);
+            }
+        } else {
+            suppressedWarnings.incrementAndGet();
+        }
+    }
+
+    private static final class EventFields {
+        DeviceEventStage stage;
+        String domain;
+        String qtype;
+        String cname;
+        DeviceEventResolver resolver;
+        Integer ipVersion;
+        List<String> answers;
+        Integer port;
+        String transport;
+        Long latencyMs;
+        String decision;
+        DeviceEventRule rule;
+        String source;
+        DeviceEventAvailability availability;
+        Instant tsOverride;
+    }
+
+    private static final class StoredEvent {
+        final DeviceEvent event;
+        final String json;
+        final int bytes;
+
+        StoredEvent(DeviceEvent event, String json, int bytes) {
+            this.event = event;
+            this.json = json;
+            this.bytes = bytes;
+        }
+    }
+
+    private static final class RunBuffer {
+        final String runId;
+        final String deviceId;
+        final Deque<StoredEvent> events = new ArrayDeque<>();
+        Instant expiresAt;
+        long bytes;
+        long nextSeq = 1;
+        long persistedSeq;
+        int dropped;
+        boolean active = true;
+        boolean persistScheduled;
+
+        RunBuffer(String runId, String deviceId, Instant expiresAt) {
+            this.runId = runId;
+            this.deviceId = deviceId;
+            this.expiresAt = expiresAt;
+        }
+    }
+
+    private static final class PersistRequest {
+        static final int KIND_ACTIVE = 0;
+        static final int KIND_FINAL_SNAPSHOT = 1;
+        static final int KIND_MARKER = 2;
+
+        final int kind;
+        final String runId;
+        final long epoch;
+        final List<String> snapshotJson;
+        final String json;
+        final int retainCount;
+        final Instant expiresAt;
+
+        private PersistRequest(int kind, String runId, long epoch, List<String> snapshotJson,
+                               String json, int retainCount, Instant expiresAt) {
+            this.kind = kind;
+            this.runId = runId;
+            this.epoch = epoch;
+            this.snapshotJson = snapshotJson;
+            this.json = json;
+            this.retainCount = retainCount;
+            this.expiresAt = expiresAt;
+        }
+
+        static PersistRequest active(String runId, long epoch) {
+            return new PersistRequest(KIND_ACTIVE, runId, epoch, null, null, 0, null);
+        }
+
+        static PersistRequest finalSnapshot(String runId, long epoch, List<String> snapshotJson,
+                                            int retainCount, Instant expiresAt) {
+            return new PersistRequest(KIND_FINAL_SNAPSHOT, runId, epoch, snapshotJson, null,
+                    retainCount, expiresAt);
+        }
+
+        static PersistRequest marker(String runId, long epoch, String json,
+                                     int retainCount, Instant expiresAt) {
+            return new PersistRequest(KIND_MARKER, runId, epoch, null, json, retainCount, expiresAt);
+        }
+    }
+
+    private static final class FinishedMeta {
+        long nextSeq;
+        int events;
+        int dropped;
+
+        FinishedMeta(long nextSeq, int events, int dropped) {
+            this.nextSeq = nextSeq;
+            this.events = events;
+            this.dropped = dropped;
+        }
+    }
+
+    private static final class FlushedState {
+        final long maxSeq;
+        final int count;
+
+        FlushedState(long maxSeq, int count) {
+            this.maxSeq = maxSeq;
+            this.count = count;
+        }
+    }
+}
