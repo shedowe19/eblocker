@@ -23,6 +23,7 @@ import com.google.inject.name.Named;
 import org.eblocker.server.common.data.BonusTimeUsage;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.data.HistoryArchive;
 import org.eblocker.server.common.data.TrafficAccount;
 import org.eblocker.server.common.data.UsageAccount;
 import org.eblocker.server.common.data.UsageChangeEvent;
@@ -72,6 +73,8 @@ public class ParentalControlUsageService {
     private final ParentalControlService parentalControlService;
     private final TrafficAccounter trafficAccounter;
     private final UserService userService;
+    private final HistoryArchive archive;
+    private boolean archiveWarning;
 
     private Map<Integer, Deque<UsageChangeEvent>> eventsById = Collections.emptyMap();
     private final Map<Integer, UsageAccount> accountsById = new HashMap<>();
@@ -84,7 +87,8 @@ public class ParentalControlUsageService {
                                        DataSource dataSource,
                                        ParentalControlService parentalControlService,
                                        TrafficAccounter trafficAccounter,
-                                       UserService userService) {
+                                       UserService userService,
+                                       HistoryArchive archive) {
         this.usageMinimumTime = Duration.of(usageMinimumTime, ChronoUnit.MINUTES);
         this.usageTimeOutAutoOff = Duration.of(usageTimeOutAutoOff, ChronoUnit.MINUTES);
         this.clock = clock;
@@ -92,6 +96,7 @@ public class ParentalControlUsageService {
         this.parentalControlService = parentalControlService;
         this.trafficAccounter = trafficAccounter;
         this.userService = userService;
+        this.archive = archive;
     }
 
     @SubSystemInit
@@ -284,7 +289,7 @@ public class ParentalControlUsageService {
         Deque<UsageChangeEvent> events = eventsById.get(id);
         boolean active = events != null && !events.isEmpty() && events.peekLast().isActive();
 
-        UsageDuration duration = getUsage(events, now);
+        UsageDuration duration = getUsage(id, events, now);
         Duration limit = getUsageLimit(user, now.toLocalDate());
 
         if (limit == null) {
@@ -328,7 +333,7 @@ public class ParentalControlUsageService {
         listeners.forEach(ParentalControlUsageChangeListener::onChange);
     }
 
-    private UsageDuration getUsage(Deque<UsageChangeEvent> events, LocalDateTime now) {
+    private UsageDuration getUsage(int accountId, Deque<UsageChangeEvent> events, LocalDateTime now) {
         if (events == null) {
             return new UsageDuration();
         }
@@ -336,7 +341,7 @@ public class ParentalControlUsageService {
         ZoneId zone = clock.getZone();
         ZonedDateTime startOfDay = now.toLocalDate().atStartOfDay(zone);
         Instant nowInstant = clock.instant();
-        removeOldEvents(events, startOfDay);
+        events = archivePriorDays(accountId, events, startOfDay);
         List<Range<Instant>> intervals = getUsageRanges(events, nowInstant, startOfDay.toInstant(), zone);
         List<Range<Instant>> minimumIntervals = createMinimumUsageIntervals(intervals, zone);
 
@@ -381,25 +386,45 @@ public class ParentalControlUsageService {
     }
 
     /**
-     * Removes all events prior to the start of the current day while preserving a
-     * usage interval running across midnight as a start event at midnight.
+     * Archive only existing account transitions. Compute the same daily budget even if
+     * the archive is unavailable, retaining all original events for the next attempt.
      */
-    private void removeOldEvents(Deque<UsageChangeEvent> events, ZonedDateTime startOfDay) {
+    private Deque<UsageChangeEvent> archivePriorDays(int accountId, Deque<UsageChangeEvent> events, ZonedDateTime startOfDay) {
         Instant start = startOfDay.toInstant();
+        if (events.isEmpty() || !eventInstant(events.peek()).isBefore(start)) {
+            return events;
+        }
+        Deque<UsageChangeEvent> today = new LinkedList<>(events);
+        List<Map<String, Object>> prior = new ArrayList<>();
         boolean activeBeforeToday = false;
-        Iterator<UsageChangeEvent> i = events.iterator();
-        while (i.hasNext()) {
-            UsageChangeEvent event = i.next();
-            if (eventInstant(event).isBefore(start)) {
-                activeBeforeToday = event.isActive();
-                i.remove();
-            } else {
-                break;
+        while (!today.isEmpty() && eventInstant(today.peek()).isBefore(start)) {
+            UsageChangeEvent event = today.removeFirst();
+            activeBeforeToday = event.isActive();
+            prior.add(Map.of("at", eventInstant(event).toString(), "active", activeBeforeToday));
+        }
+        if (activeBeforeToday && (today.isEmpty() || !today.peek().isActive())) {
+            today.addFirst(new UsageChangeEvent(startOfDay, true));
+        }
+        try {
+            archive.append("usage", Map.of("accountId", accountId, "before", start.toString(), "events", prior));
+            archiveWarning = false;
+        } catch (RuntimeException unavailable) {
+            if (!archiveWarning) {
+                logger.warn("Cannot archive prior usage. Retaining events for retry.");
+                archiveWarning = true;
             }
+            return today;
         }
-        if (activeBeforeToday && (events.isEmpty() || !events.peek().isActive())) {
-            events.addFirst(new UsageChangeEvent(startOfDay, true));
+        // Keep the deque referenced by startUsage/stopUsage, and checkpoint to avoid
+        // exporting the same batch again on an ordinary restart.
+        events.clear();
+        events.addAll(today);
+        try {
+            saveEvents(accountId, events);
+        } catch (RuntimeException unavailable) {
+            logger.warn("Cannot checkpoint archived usage. A restart may repeat this batch.");
         }
+        return events;
     }
 
     private Instant eventInstant(UsageChangeEvent event) {

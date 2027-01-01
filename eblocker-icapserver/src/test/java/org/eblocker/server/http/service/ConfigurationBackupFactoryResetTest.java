@@ -7,7 +7,11 @@ import org.eblocker.server.common.data.backup.ConfigBackupExportResult;
 import org.eblocker.server.common.data.backup.ConfigBackupReference;
 import org.eblocker.server.common.data.backup.FactoryResetRequest;
 import org.eblocker.server.common.data.backup.FactoryResetVerificationResult;
-import org.eblocker.server.common.system.ScriptRunner;
+import org.eblocker.server.http.security.AppContext;
+import org.eblocker.server.http.security.SecurityProcessor;
+import org.eblocker.server.http.security.SecurityService;
+import org.eblocker.server.http.web.exception.ConflictException;
+import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.eblocker.server.http.backup.AppModulesBackupProvider;
 import org.eblocker.server.http.backup.BackupProvider;
 import org.eblocker.server.http.backup.BackupProviderFactory;
@@ -60,7 +64,6 @@ import static org.mockito.Mockito.when;
 
 class ConfigurationBackupFactoryResetTest {
     private static final String PASSWORD = "synthetic-test-password";
-    private static final String SCRIPT = "factory_reset";
 
     @TempDir
     Path tmpDir;
@@ -68,7 +71,9 @@ class ConfigurationBackupFactoryResetTest {
     private final Map<String, byte[]> entries = new LinkedHashMap<>();
     private ConfigurationBackupService service;
     private FactoryResetControllerImpl controller;
-    private ScriptRunner scriptRunner;
+    private HistoryUsbService history;
+    private SecurityService security;
+    private DeveloperModeService mode;
     private ConfigurationBackupFileService fileService;
     private Request request;
     private Response response;
@@ -94,10 +99,15 @@ class ConfigurationBackupFactoryResetTest {
         DataSource dataSource = Mockito.mock(DataSource.class);
         when(dataSource.getVersion()).thenReturn("42");
         service = new ConfigurationBackupService(dataSource, createProviderFactory());
-        scriptRunner = Mockito.mock(ScriptRunner.class);
+        history = Mockito.mock(HistoryUsbService.class);
+        security = Mockito.mock(SecurityService.class);
+        mode = Mockito.mock(DeveloperModeService.class);
+        when(mode.isActive()).thenReturn(true);
+        when(security.isPasswordRequired()).thenReturn(true);
         fileService = Mockito.mock(ConfigurationBackupFileService.class);
-        controller = new FactoryResetControllerImpl(scriptRunner, SCRIPT, service, fileService);
+        controller = new FactoryResetControllerImpl(mode, security, history, service, fileService);
         request = Mockito.mock(Request.class);
+        when(request.getAttachment(SecurityProcessor.APP_CONTEXT_ATTACHMENT)).thenReturn(AppContext.ADMINCONSOLE);
         response = Mockito.mock(Response.class);
     }
 
@@ -118,14 +128,79 @@ class ConfigurationBackupFactoryResetTest {
 
         FactoryResetRequest resetRequest = new FactoryResetRequest();
         resetRequest.setToken(result.getToken());
+        resetRequest.setConfirmed(true);
+        resetRequest.setPassword(PASSWORD);
         when(request.getBodyAs(FactoryResetRequest.class)).thenReturn(resetRequest);
         controller.factoryReset(request, response);
-        verify(scriptRunner).runScript(SCRIPT);
+        verify(history).prepare(PASSWORD, archive);
+        verify(history).reset(PASSWORD);
 
         // One-time proof cannot be reused:
         BadRequestException reused = assertThrows(BadRequestException.class,
                 () -> controller.factoryReset(request, response));
         assertEquals(FactoryResetVerificationException.VERIFICATION_REQUIRED, reused.getMessage());
+    }
+
+    @Test
+    void requiresDeveloperModePasswordAndAdminContext() {
+        when(mode.isActive()).thenReturn(false);
+        assertThrows(ForbiddenException.class, () -> controller.verifyFactoryReset(request, response));
+        when(mode.isActive()).thenReturn(true);
+        when(security.isPasswordRequired()).thenReturn(false);
+        assertThrows(ForbiddenException.class, () -> controller.factoryReset(request, response));
+        when(security.isPasswordRequired()).thenReturn(true);
+        when(request.getAttachment(SecurityProcessor.APP_CONTEXT_ATTACHMENT)).thenReturn(null);
+        assertThrows(ForbiddenException.class, () -> controller.restoreHistory(request, response));
+        Mockito.verifyNoInteractions(history);
+    }
+
+    @Test
+    void failedExportInvalidatesEarlierResetAndDoesNotAllowReset() throws Exception {
+        Path file = writeUpload(export());
+        when(fileService.getVerifiedLocalPath("upload-1")).thenReturn(file);
+        when(request.getBodyAs(ConfigBackupReference.class)).thenReturn(new ConfigBackupReference("upload-1", PASSWORD, true));
+        FactoryResetRequest reset = new FactoryResetRequest();
+        reset.setToken(controller.verifyFactoryReset(request, response).getToken());
+        reset.setConfirmed(true);
+        reset.setPassword(PASSWORD);
+        when(request.getBodyAs(FactoryResetRequest.class)).thenReturn(reset);
+        Mockito.doThrow(new ConflictException()).when(history).prepare(any(), any());
+        assertThrows(ConflictException.class, () -> controller.verifyFactoryReset(request, response));
+        assertThrows(BadRequestException.class, () -> controller.factoryReset(request, response));
+        verify(history, never()).reset(any());
+    }
+
+    @Test
+    void resetNeedsConfirmationAndPasswordAndConsumesTokenEvenIfHelperFails() throws Exception {
+        Path file = writeUpload(export());
+        when(fileService.getVerifiedLocalPath("upload-1")).thenReturn(file);
+        when(request.getBodyAs(ConfigBackupReference.class)).thenReturn(new ConfigBackupReference("upload-1", PASSWORD, true));
+        FactoryResetRequest reset = new FactoryResetRequest();
+        reset.setToken(controller.verifyFactoryReset(request, response).getToken());
+        when(request.getBodyAs(FactoryResetRequest.class)).thenReturn(reset);
+        assertThrows(BadRequestException.class, () -> controller.factoryReset(request, response));
+        reset.setConfirmed(true);
+        assertThrows(BadRequestException.class, () -> controller.factoryReset(request, response));
+        reset.setPassword(PASSWORD);
+        when(mode.isActive()).thenReturn(false);
+        assertThrows(ForbiddenException.class, () -> controller.factoryReset(request, response));
+        when(mode.isActive()).thenReturn(true);
+        Mockito.doThrow(new ConflictException()).when(history).reset(PASSWORD);
+        assertThrows(ConflictException.class, () -> controller.factoryReset(request, response));
+        assertThrows(BadRequestException.class, () -> controller.factoryReset(request, response));
+        verify(history).reset(PASSWORD);
+    }
+
+    @Test
+    void restoreIsAnExplicitSeparateOperation() {
+        FactoryResetRequest restore = new FactoryResetRequest();
+        restore.setPassword(PASSWORD);
+        when(request.getBodyAs(FactoryResetRequest.class)).thenReturn(restore);
+        assertThrows(BadRequestException.class, () -> controller.restoreHistory(request, response));
+        restore.setConfirmed(true);
+        controller.restoreHistory(request, response);
+        verify(history).restore(PASSWORD);
+        Mockito.verifyNoMoreInteractions(history);
     }
 
     @Test
@@ -139,7 +214,7 @@ class ConfigurationBackupFactoryResetTest {
         BadRequestException error = assertThrows(BadRequestException.class,
                 () -> controller.verifyFactoryReset(request, response));
         assertEquals("adminconsole.config_backup.error.invalid_password", error.getMessage());
-        verify(scriptRunner, never()).runScript(any());
+        verify(history, never()).reset(any());
     }
 
     @Test
@@ -164,7 +239,7 @@ class ConfigurationBackupFactoryResetTest {
         BadRequestException noProof = assertThrows(BadRequestException.class,
                 () -> controller.factoryReset(request, response));
         assertEquals(FactoryResetVerificationException.VERIFICATION_REQUIRED, noProof.getMessage());
-        verify(scriptRunner, never()).runScript(any());
+        verify(history, never()).reset(any());
     }
 
     @Test
@@ -186,7 +261,7 @@ class ConfigurationBackupFactoryResetTest {
         BadRequestException error = assertThrows(BadRequestException.class,
                 () -> controller.verifyFactoryReset(request, response));
         assertEquals(FactoryResetVerificationException.MISSING_COMPONENTS, error.getMessage());
-        verify(scriptRunner, never()).runScript(any());
+        verify(history, never()).reset(any());
     }
 
     @Test
@@ -201,7 +276,7 @@ class ConfigurationBackupFactoryResetTest {
         BadRequestException error = assertThrows(BadRequestException.class,
                 () -> controller.verifyFactoryReset(request, response));
         assertEquals(FactoryResetVerificationException.EXPORT_MISMATCH, error.getMessage());
-        verify(scriptRunner, never()).runScript(any());
+        verify(history, never()).reset(any());
     }
 
     @Test
@@ -216,7 +291,7 @@ class ConfigurationBackupFactoryResetTest {
         BadRequestException error = assertThrows(BadRequestException.class,
                 () -> controller.verifyFactoryReset(request, response));
         assertEquals(FactoryResetVerificationException.CONFIGURATION_CHANGED, error.getMessage());
-        verify(scriptRunner, never()).runScript(any());
+        verify(history, never()).reset(any());
     }
 
     @Test
@@ -231,12 +306,14 @@ class ConfigurationBackupFactoryResetTest {
         entries.put(NetworkBackupProvider.NETWORK_ENTRY, "{\"automatic\":false}".getBytes(StandardCharsets.UTF_8));
         FactoryResetRequest resetRequest = new FactoryResetRequest();
         resetRequest.setToken(result.getToken());
+        resetRequest.setConfirmed(true);
+        resetRequest.setPassword(PASSWORD);
         when(request.getBodyAs(FactoryResetRequest.class)).thenReturn(resetRequest);
 
         BadRequestException error = assertThrows(BadRequestException.class,
                 () -> controller.factoryReset(request, response));
         assertEquals(FactoryResetVerificationException.CONFIGURATION_CHANGED, error.getMessage());
-        verify(scriptRunner, never()).runScript(any());
+        verify(history, never()).reset(any());
     }
 
     @Test
@@ -287,7 +364,7 @@ class ConfigurationBackupFactoryResetTest {
         BadRequestException error = assertThrows(BadRequestException.class,
                 () -> controller.factoryReset(request, response));
         assertEquals(FactoryResetVerificationException.VERIFICATION_REQUIRED, error.getMessage());
-        verify(scriptRunner, never()).runScript(any());
+        verify(history, never()).reset(any());
     }
 
     @Test

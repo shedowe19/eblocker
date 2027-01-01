@@ -60,6 +60,9 @@ public class JedisDnsDataSource implements DnsDataSource {
     private final JedisPool jedisPool;
 
     @Inject
+    private org.eblocker.server.common.data.HistoryArchive archive;
+
+    @Inject
     public JedisDnsDataSource(JedisPool jedisPool) {
         this.jedisPool = jedisPool;
     }
@@ -76,17 +79,31 @@ public class JedisDnsDataSource implements DnsDataSource {
     @Override
     public void deleteEventsBefore(Instant t) {
         try (Jedis jedis = jedisPool.getResource()) {
-            Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PATTERN_EVENTS);
-
-            Map<String, List<ResolverEvent>> eventsByResolver = getEventsByResolver(jedis, keys);
-            Pipeline pipeline = jedis.pipelined();
-            for (Map.Entry<String, List<ResolverEvent>> e : eventsByResolver.entrySet()) {
-                int index = findLastIndexBefore(t, e.getValue());
-                for (int i = 0; i <= index; ++i) {
-                    pipeline.lpop(KEY_PREFIX_EVENTS + e.getKey());
+            if (archive != null) {
+                drainOverflow(jedis, "dns_cache_stats_pending");
+                for (String pending : JedisUtils.scanKeys(jedis, "dns_stats_pending:*")) {
+                    drainOverflow(jedis, pending);
                 }
             }
-            pipeline.sync();
+            Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PATTERN_EVENTS);
+
+            for (String key : keys) {
+                // The dns_stats: prefix also contains scalar filter counters.
+                if (!"list".equals(jedis.type(key))) continue;
+                jedis.watch(key);
+                List<String> events = jedis.lrange(key, 0, -1);
+                int count = 0;
+                while (count < events.size() && new ResolverEvent(events.get(count)).getInstant().isBefore(t)) count++;
+                if (count == 0) {
+                    jedis.unwatch();
+                    continue;
+                }
+                if (archive != null) archive.append("dns", Map.of(key, events.subList(0, count)));
+                try (var tx = jedis.multi()) {
+                    tx.ltrim(key, count, -1);
+                    if (tx.exec() == null) log.warn("Resolver data changed during archive. Retry next cycle.");
+                }
+            }
 
         }
     }
@@ -105,12 +122,23 @@ public class JedisDnsDataSource implements DnsDataSource {
                         e -> e.getValue().get().stream().map(ResolverEvent::new).collect(Collectors.toList())));
     }
 
-    private Integer findLastIndexBefore(Instant t, List<ResolverEvent> events) {
-        int i = 0;
-        while (i < events.size() && events.get(i).getInstant().isBefore(t)) {
-            ++i;
+    private void drainOverflow(Jedis jedis, String pending) {
+        // A producer can append during publication. Acknowledge only the saved prefix.
+        long remaining = jedis.llen(pending);
+        while (remaining > 0) {
+            jedis.watch(pending);
+            List<String> prefix = jedis.lrange(pending, 0, Math.min(remaining, 512L) - 1);
+            if (prefix.isEmpty()) {
+                jedis.unwatch();
+                break;
+            }
+            archive.append("dns", Map.of(pending, prefix));
+            try (var tx = jedis.multi()) {
+                tx.ltrim(pending, prefix.size(), -1);
+                if (tx.exec() == null) break;
+            }
+            remaining -= prefix.size();
         }
-        return i - 1;
     }
 
     @Override
@@ -149,7 +177,15 @@ public class JedisDnsDataSource implements DnsDataSource {
         try (Jedis jedis = jedisPool.getResource()) {
             Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PATTERN_LOCAL_ZONE_STATS);
             if (!keys.isEmpty()) {
-                jedis.del(keys.toArray(new String[0]));
+                String[] batch = keys.toArray(new String[0]);
+                jedis.watch(batch);
+                Map<String, Map<String, String>> snapshot = new java.util.LinkedHashMap<>();
+                for (String key : keys) snapshot.put(key, jedis.hgetAll(key));
+                if (archive != null) archive.append("dns", snapshot);
+                try (var tx = jedis.multi()) {
+                    tx.del(batch);
+                    if (tx.exec() == null) log.warn("Zone statistics changed during archive. Keeping current data.");
+                }
             }
         }
     }

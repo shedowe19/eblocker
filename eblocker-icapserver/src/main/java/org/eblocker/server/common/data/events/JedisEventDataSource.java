@@ -39,6 +39,9 @@ public class JedisEventDataSource implements EventDataSource {
     private int maximumNumberOfEvents;
 
     @Inject
+    private org.eblocker.server.common.data.HistoryArchive archive;
+
+    @Inject
     public JedisEventDataSource(JedisPool pool,
                                 ObjectMapper mapper,
                                 @Named("events.maximum.number") int maximumNumberOfEvents
@@ -49,9 +52,19 @@ public class JedisEventDataSource implements EventDataSource {
     }
 
     @Override
-    public void addEvent(Event event) {
+    public synchronized void addEvent(Event event) {
         try (Jedis jedis = pool.getResource()) {
             jedis.lpush(KEY_EVENTS, mapper.writeValueAsString(event));
+            if (archive != null) {
+                List<String> overflow = jedis.lrange(KEY_EVENTS, maximumNumberOfEvents, -1);
+                if (overflow.isEmpty()) return;
+                try {
+                    archive.append("events", overflow);
+                } catch (RuntimeException e) {
+                    log.error("Event archive unavailable. Keeping source events.", e);
+                    return;
+                }
+            }
             jedis.ltrim(KEY_EVENTS, 0, maximumNumberOfEvents - 1);
         } catch (IOException e) {
             log.error("Could not write event {} to Redis", event, e);

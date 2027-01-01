@@ -426,7 +426,7 @@
     "BLOCKER_STATISTICS_TOTAL": {
         "CARD": {
             "BUTTONS": {
-                "RESET_TOP_N": "Zurücksetzen"
+                "HISTORY_NOTICE": "Nur der Administrator kann diese Daten im Entwicklermenü unter Werkzeuge bereinigen."
             },
             "FORMAT_DATE_TIME": "D. MMM YYYY",
             "LABELS": {

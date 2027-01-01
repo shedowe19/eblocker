@@ -1,4 +1,12 @@
 #!/bin/bash
+# Direct launch (including the legacy marker route) must not bypass verification.
+[[ -n ${INVOCATION_ID:-} && ${EB_HISTORY_VERIFIED:-} == "$INVOCATION_ID" ]] || exit 77
+grep -q '/eblocker-history-reset.service$' /proc/self/cgroup || exit 77
+for archive in /var/lib/eblocker-history /var/lib/eblocker-history-capture /var/lib/eblocker-restored /var/lib/eblocker-history-imports; do
+    if [[ -d "$archive" ]]; then
+        find "$archive" -xdev -mindepth 1 -delete || exit 1
+    fi
+done
 #
 # Copyright 2020 eBlocker Open Source UG (haftungsbeschraenkt)
 #

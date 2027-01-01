@@ -18,6 +18,7 @@ package org.eblocker.server.common.squid;
 
 import org.eblocker.server.common.blacklist.DomainBlockingService;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.HistoryArchive;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.SSLWhitelistUrl;
 import org.eblocker.server.http.service.AppModuleService;
@@ -86,6 +87,7 @@ public class AutoTrustAppResetEvidenceTest {
 
         when(dataSource.get(FailedConnectionsEntity.class))
                 .thenAnswer(invocation -> new FailedConnectionsEntity(new ArrayList<>()));
+        when(dataSource.save(any(FailedConnectionsEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(cacheLogReader.pollFailedConnections()).thenReturn(Collections.emptyList());
         when(domainBlockingService.isDomainBlockedByMalwareAdsTrackersFilters(any()))
                 .thenReturn(new DomainBlockingService.Decision(false, null, 0, 0, 0, null));
@@ -105,7 +107,8 @@ public class AutoTrustAppResetEvidenceTest {
                 deviceService,
                 executorService,
                 cacheLogReader,
-                squidConfigController
+                squidConfigController,
+                org.mockito.Mockito.mock(HistoryArchive.class)
         );
         autoTrustAppService = new AutoTrustAppService(squidWarningService, appModuleService, domainBlockingService, deviceService);
     }

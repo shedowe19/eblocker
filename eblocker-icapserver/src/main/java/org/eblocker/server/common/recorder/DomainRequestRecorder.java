@@ -65,9 +65,10 @@ public class DomainRequestRecorder {
 
         RecordedDomainBin bin = currentBins.computeIfAbsent(deviceId, k -> loadOrCreateBin(k, now));
         if (!bin.isWritable(now)) {
-            RecordedDomainBin current = currentBins.remove(deviceId);
-            if (!isExpired(current)) {
-                dataSource.save(deviceId, current);
+            if (isExpired(bin)) {
+                dataSource.archiveExpired(deviceId, bin);
+            } else {
+                dataSource.save(deviceId, bin);
             }
             bin = createBin(now);
             currentBins.put(deviceId, bin);
@@ -233,8 +234,8 @@ public class DomainRequestRecorder {
         currentBins.put(deviceId, reset);
     }
 
-    /** Package-private, reserved for the future admin-authorized purge operation; not reachable via HTTP. */
-    synchronized void purgeHistory(String deviceId) {
+    /** Only for the admin-authorized developer operation. */
+    public synchronized void purgeHistory(String deviceId) {
         if (deviceId == null || !deviceId.matches("device:[a-fA-F0-9]{12}")) {
             throw new IllegalArgumentException("Invalid device id");
         }

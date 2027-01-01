@@ -1554,6 +1554,22 @@ public class EblockerHttpsServer implements Preprocessor {
                 .action("clearCertificateCache", HttpMethod.POST)
                 .name("adminconsole.developer.certificates.cacheClear.route");
         server
+                .uri("/api/adminconsole/developer/history/settings", developerController)
+                .action("historySettings", HttpMethod.GET)
+                .name("adminconsole.developer.history.read.route");
+        server
+                .uri("/api/adminconsole/developer/history/settings", developerController)
+                .action("configureHistory", HttpMethod.POST)
+                .name("adminconsole.developer.history.save.route");
+        server
+                .uri("/api/adminconsole/developer/firewall-history/purge", developerController)
+                .action("purgeFirewallHistory", HttpMethod.POST)
+                .name("adminconsole.developer.firewallHistory.purge.route");
+        server
+                .uri("/api/adminconsole/developer/history/purge", developerController)
+                .action("purgeHistory", HttpMethod.POST)
+                .name("adminconsole.developer.history.purge.route");
+        server
                 .uri("/api/adminconsole/developer/tools/ping", developerController)
                 .action("ping", HttpMethod.POST)
                 .name("adminconsole.developer.tools.ping.route")
@@ -2205,6 +2221,9 @@ public class EblockerHttpsServer implements Preprocessor {
         server.uri("/api/adminconsole/factoryreset/verify", factoryResetController)
                 .action("verifyFactoryReset", HttpMethod.POST)
                 .name("adminconsole.system.factoryreset.verify.route");
+        server.uri("/api/adminconsole/factoryreset/history/restore", factoryResetController)
+                .action("restoreHistory", HttpMethod.POST)
+                .name("adminconsole.system.factoryreset.history.restore.route");
         server.uri("/api/adminconsole/factoryreset/cancel", factoryResetController)
                 .action("revokeFactoryResetVerification", HttpMethod.POST)
                 .name("adminconsole.system.factoryreset.cancel.route");

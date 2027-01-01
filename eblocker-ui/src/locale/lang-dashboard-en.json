@@ -426,7 +426,7 @@
     "BLOCKER_STATISTICS_TOTAL" : {
         "CARD" : {
             "BUTTONS" : {
-                "RESET_TOP_N" : "Reset"
+                "HISTORY_NOTICE": "Only the administrator can clear these records in Developer Mode under Tools."
             },
             "FORMAT_DATE_TIME" : "MMM D, YYYY",
             "LABELS" : {

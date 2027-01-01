@@ -540,10 +540,9 @@ describe('Dashboard advanced cards', () => {
         expect(card.text()).toContain('ads.example');
         expect(card.text()).toContain('3');
 
-        await findButton(card, 'Reset').trigger('click');
-        await settleDashboard();
-        expect(mock.count('DELETE', '/api/filter/blockeddomains/1')).toBe(1);
-        expect(card.text()).not.toContain('Top 25 blocked domains for this device');
+        expect(card.get('.history-notice').text()).toContain('Developer Mode');
+        expect(mock.count('DELETE', '/api/filter/blockeddomains/1')).toBe(0);
+        expect(card.text()).toContain('Top 25 blocked domains for this device');
     });
 
     it('shows FragFINN iframe only when online and sanitizes embedded HTML', async () => {

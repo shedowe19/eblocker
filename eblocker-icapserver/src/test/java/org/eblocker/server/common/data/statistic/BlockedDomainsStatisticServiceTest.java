@@ -51,6 +51,8 @@ public class BlockedDomainsStatisticServiceTest {
     private static final String ID = "001020304050";
     private static final String DEVICE_ID = "device:" + ID;
 
+    @org.junit.jupiter.api.io.TempDir
+    Path testDir;
     private Path dbPath;
     private DeviceService deviceService;
     private ParentalControlFilterListsService filterListsService;
@@ -61,8 +63,7 @@ public class BlockedDomainsStatisticServiceTest {
 
     @BeforeEach
     public void setUp() throws IOException {
-        dbPath = Files.createTempFile(BlockedDomainsStatisticServiceTest.class.getName(), ".db");
-        Files.delete(dbPath);
+        dbPath = testDir.resolve("stats.db");
 
         databaseLoader = Mockito.mock(BlockedDomainStatisticsDatabaseLoader.class);
         Mockito.when(databaseLoader.createOrOpen(dbPath.toString())).then(im -> {
@@ -91,7 +92,6 @@ public class BlockedDomainsStatisticServiceTest {
                 // ignore
             }
         }
-        BlockedDomainStatisticsDatabaseLoader.deleteDatabaseFiles(dbPath.toString());
     }
 
     @Test
@@ -315,7 +315,7 @@ public class BlockedDomainsStatisticServiceTest {
     }
 
     @Test
-    public void testOrphanedStatsAreDeleted() {
+    public void testOrphanedStatsAreHiddenButPreserved() {
         createOpenDb();
         BTreeMap<String, Integer> persistentStats = db.treeMap("000000000001:ADS", Serializer.STRING, Serializer.INTEGER).createOrOpen();
         persistentStats.put("blocked10", 10);
@@ -325,7 +325,7 @@ public class BlockedDomainsStatisticServiceTest {
         statisticService = new BlockedDomainsStatisticService(dbPath.toString(), 2, databaseLoader, deviceService, filterListsService);
         statisticService.init();
 
-        Assertions.assertTrue(((Map<?, ?>) db.get("000000000001:ADS")).isEmpty());
+        Assertions.assertEquals(3, persistentStats.size());
         Assertions.assertNotNull(statisticService.getStatsByDeviceId("device:000000000001"));
         Assertions.assertEquals(Collections.emptyMap(), statisticService.getStatsByDeviceId("device:000000000001").getStats());
     }
@@ -397,22 +397,15 @@ public class BlockedDomainsStatisticServiceTest {
         }
         Files.write(dbPath, rawDbContent);
 
-        // need to replace mock to ensure db is actually reloaded
-        Mockito.doAnswer(im -> {
-            createOpenDb();
-            return db;
-        }).when(databaseLoader).createOrOpen(dbPath.toString());
+        // A loader failure must not trigger the service's former delete-and-retry path.
+        Mockito.doThrow(new IllegalStateException("simulated open failure"))
+                .when(databaseLoader).createOrOpen(dbPath.toString());
 
         statisticService = new BlockedDomainsStatisticService(dbPath.toString(), 2, databaseLoader, deviceService, filterListsService);
         statisticService.init();
-        Assertions.assertTrue(Files.exists(dbPath));
-        Assertions.assertFalse(db.exists("000000000000:ADS"));
-
-        countBlockedDomain("device:000000000000", "a01.com", 0, 1);
-        statisticService.updatePersistentStats();
-        Assertions.assertTrue(db.exists("000000000000:ADS"));
-        BTreeMap<String, Integer> persistent = db.treeMap("000000000000:ADS", Serializer.STRING, Serializer.INTEGER).createOrOpen();
-        Assertions.assertEquals(Integer.valueOf(1), persistent.get("a01.com"));
+        Assertions.assertArrayEquals(rawDbContent, Files.readAllBytes(dbPath));
+        Assertions.assertTrue(statisticService.getStats().getStats().isEmpty());
+        Mockito.verify(databaseLoader).createOrOpen(dbPath.toString());
     }
 
     @Test

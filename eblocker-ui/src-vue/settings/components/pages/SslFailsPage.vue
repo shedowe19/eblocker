@@ -559,9 +559,12 @@ async function loadDevices(): Promise<void> {
     }
 }
 
+let suggestionsInFlight = 0;
+
 async function loadSuggestionsData(resetPages: boolean): Promise<void> {
     const seq = ++suggestionsSeq;
     suggestionsError.value = '';
+    suggestionsInFlight++;
     try {
         if (!ctx.sslSuggestions || typeof ctx.sslSuggestions.loadSuggestions !== 'function') {
             suggestions.value = { domainsIps: [], modules: [] };
@@ -591,6 +594,8 @@ async function loadSuggestionsData(resetPages: boolean): Promise<void> {
             return;
         }
         suggestionsError.value = sslExceptionErrorText(i18n, error, 'ADMINCONSOLE.SSL_FAILS.ERROR.LOAD_FAILED');
+    } finally {
+        suggestionsInFlight--;
     }
 }
 
@@ -651,19 +656,23 @@ async function toggleSslErrorRecording(): Promise<void> {
         sync();
         suggestionsSeq++;
         suggestionsError.value = '';
-        if (ctx.sslSuggestions && typeof ctx.sslSuggestions.resetSuggestions === 'function') {
-            ctx.sslSuggestions.resetSuggestions();
-        }
-        suggestions.value = { domainsIps: [], modules: [] };
-        appChecked.value = {};
-        domainChecked.value = {};
-        expandedDomains.value = {};
-        undoToast.value = null;
-        pendingUndo.value = null;
-        updateDynamicFlags();
-        await loadOverview();
-        if (!requestedEnabled) {
-            pageNotice.value = i18n.t('ADMINCONSOLE.SSL_FAILS.NOTICE.RECORDING_DISABLED_REVOKES_TESTS');
+        if (requestedEnabled && suggestionsInFlight === 0) {
+            await loadAll();
+        } else {
+            if (ctx.sslSuggestions && typeof ctx.sslSuggestions.resetSuggestions === 'function') {
+                ctx.sslSuggestions.resetSuggestions();
+            }
+            suggestions.value = { domainsIps: [], modules: [] };
+            appChecked.value = {};
+            domainChecked.value = {};
+            expandedDomains.value = {};
+            undoToast.value = null;
+            pendingUndo.value = null;
+            updateDynamicFlags();
+            await loadOverview();
+            if (!requestedEnabled) {
+                pageNotice.value = i18n.t('ADMINCONSOLE.SSL_FAILS.NOTICE.RECORDING_DISABLED_REVOKES_TESTS');
+            }
         }
     } catch (error) {
         if (requestId !== recordingRequestId) {
@@ -1589,31 +1598,6 @@ async function onDomainMenuSelect(row: Record<string, any>, actionId: string): P
     }
 }
 
-async function clearErrors(): Promise<void> {
-    clearActionError();
-    try {
-        if (ctx.ssl && typeof ctx.ssl.clearErrors === 'function') {
-            await ctx.ssl.clearErrors();
-        }
-        suggestionsSeq++;
-        suggestionsError.value = '';
-        if (ctx.sslSuggestions && typeof ctx.sslSuggestions.resetSuggestions === 'function') {
-            ctx.sslSuggestions.resetSuggestions();
-        }
-        suggestions.value = { domainsIps: [], modules: [] };
-        appChecked.value = {};
-        domainChecked.value = {};
-        expandedDomains.value = {};
-        undoToast.value = null;
-        pendingUndo.value = null;
-        updateDynamicFlags();
-        await loadOverview();
-        pageNotice.value = i18n.t('ADMINCONSOLE.SSL_FAILS.NOTICE.CLEARED_ERRORS');
-    } catch (error) {
-        ctx.notifications.error('ADMINCONSOLE.SSL_FAILS.NOTIFICATION.ERROR_CLEAR_ERRORS', error);
-    }
-}
-
 function runCountdownTick(): void {
     nowMs.value = Date.now();
     let refreshNeeded = false;
@@ -2228,12 +2212,7 @@ onBeforeUnmount(() => {
                 </ul>
             </section>
 
-            <div v-if="allDomainRows.length > 0 || allAppRows.length > 0 || hiddenItems.length > 0" class="settings-inline-actions">
-                <button type="button" class="eb-button eb-button-danger-outline ssl-clear-errors" @click="clearErrors">
-                    {{ i18n.t('ADMINCONSOLE.SSL_FAILS.ACTION.CLEAR_ERRORS') }}
-                </button>
-                <span class="settings-muted ssl-clear-errors-hint">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.CLEAR_ERRORS_HINT') }}</span>
-            </div>
+            <p v-if="allDomainRows.length > 0 || allAppRows.length > 0 || hiddenItems.length > 0" class="settings-info-text history-notice">{{ i18n.t('ADMINCONSOLE.DEVELOPER.CLEANUP.NOTICE') }}</p>
         </template>
 
         <UndoToast

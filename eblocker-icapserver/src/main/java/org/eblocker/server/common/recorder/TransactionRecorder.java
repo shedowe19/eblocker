@@ -30,6 +30,8 @@ import org.eblocker.server.http.web.exception.NotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
@@ -50,6 +52,7 @@ public class TransactionRecorder {
     private final ScheduledExecutorService scheduledExecutorService;
 
     private final DataSource dataSource;
+    private final TransactionHistory history;
 
     private final BaseURLs baseURLs;
 
@@ -90,6 +93,16 @@ public class TransactionRecorder {
             @Named("transactionRecorder.max.size") int maxTransactionRecorderSizeLimit,
             @Named("transactionRecorder.max.time") int maxTransactionRecorderTimeLimit
     ) {
+        this(scheduledExecutorService, dataSource, baseURLs, defaultTransactionRecorderSizeLimit,
+                defaultTransactionRecorderTimeLimit, maxTransactionRecorderSizeLimit,
+                maxTransactionRecorderTimeLimit, new TransactionHistory(Path.of("/var/lib/eblocker-history/transactions")));
+    }
+
+    TransactionRecorder(ScheduledExecutorService scheduledExecutorService, DataSource dataSource,
+                        BaseURLs baseURLs, int defaultTransactionRecorderSizeLimit,
+                        int defaultTransactionRecorderTimeLimit, int maxTransactionRecorderSizeLimit,
+                        int maxTransactionRecorderTimeLimit, TransactionHistory history) {
+        this.history = history;
         this.scheduledExecutorService = scheduledExecutorService;
         this.dataSource = dataSource;
         this.baseURLs = baseURLs;
@@ -132,6 +145,14 @@ public class TransactionRecorder {
                 throw new BadRequestException("error.sizeLimit.tooBig");
             }
 
+            // No state change on archive failure. A new run must never silently erase the last one.
+            try {
+                history.archive(dataSource);
+            } catch (IOException | RuntimeException e) {
+                LOG.error("Cannot seal previous transaction recording; refusing new recording", e);
+                throw new ConflictException("error.recorder.archive");
+            }
+            dataSource.deleteAll(RecordedTransaction.class);
             if (terminator != null && !terminator.isDone()) {
                 terminator.cancel(true);
             }
@@ -141,7 +162,6 @@ public class TransactionRecorder {
             maxBytes = requestedMaxBytes;
             active = true;
             stopReason = null;
-            dataSource.deleteAll(RecordedTransaction.class);
             n = new AtomicInteger(0);
             terminator = scheduledExecutorService.schedule(
                     () -> stopWithReason(STOP_REASON_TIME_LIMIT), maxSeconds, TimeUnit.SECONDS);

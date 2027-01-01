@@ -855,7 +855,7 @@ describe('Settings domain services', () => {
             await ssl.setSslErrorRecordingEnabled(false);
             expect(ssl.state.recordingEnabled).toBe(false);
             expect((await ssl.getErrors()).data).toEqual({ domains: {}, modules: {} });
-            await ssl.clearErrors();
+            expect('clearErrors' in ssl).toBe(false);
             expect(await ssl.getAllWhitelistedDomains()).toEqual({
                 'example.com': ['App A', '-'],
                 '1.2.3.4': ['App A']

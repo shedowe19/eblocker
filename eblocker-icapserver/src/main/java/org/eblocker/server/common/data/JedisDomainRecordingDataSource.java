@@ -46,12 +46,35 @@ public class JedisDomainRecordingDataSource implements DomainRecordingDataSource
     private final long binLifetimeInSeconds;
 
     @Inject
+    private org.eblocker.server.common.data.HistoryArchive archive;
+
+    @Inject
     public JedisDomainRecordingDataSource(JedisPool jedisPool,
                                           ObjectMapper objectMapper,
                                           @Named("domainRecorder.binLifetimeInSeconds") long binLifetimeInSeconds) {
         this.jedisPool = jedisPool;
         this.objectMapper = objectMapper;
         this.binLifetimeInSeconds = binLifetimeInSeconds;
+    }
+
+    // Migrate surviving pre-upgrade bins before Redis can age them out.
+    @Inject
+    void archiveExisting(org.eblocker.server.common.data.HistoryArchive history) {
+        try (Jedis jedis = jedisPool.getResource()) {
+            for (String key : JedisUtils.scanKeys(jedis, KEY_PREFIX + "*")) {
+                if (!key.matches("recorded_domains:device:[a-fA-F0-9]{12}:[0-9]+")) continue;
+                String id = key.substring(KEY_PREFIX.length(), key.lastIndexOf(':'));
+                jedis.persist(key);
+                getBin(jedis, key).ifPresent(bin -> {
+                    try {
+                        history.firewall(id, bin.getBegin(), bin);
+                        jedis.pexpireAt(key, getExpiration(bin).toEpochMilli());
+                    } catch (RuntimeException e) {
+                        LOG.error("Cannot archive previous firewall interval. Keeping it in Redis.", e);
+                    }
+                });
+            }
+        }
     }
 
     @Override
@@ -85,12 +108,27 @@ public class JedisDomainRecordingDataSource implements DomainRecordingDataSource
         String key = KEY_PREFIX + deviceId + ":" + bin.getBegin().toEpochMilli();
         Instant expiresAt = getExpiration(bin);
         try (Jedis jedis = jedisPool.getResource()) {
+            String value = objectMapper.writeValueAsString(bin);
+            if (archive != null) {
+                try {
+                    archive.firewall(deviceId, bin.getBegin(), bin);
+                } catch (RuntimeException e) {
+                    // Durable publication failed: keep the hot copy in Redis for a later retry.
+                    LOG.error("Cannot archive firewall interval. Keeping it in Redis.", e);
+                    jedis.set(key, value);
+                    return;
+                }
+            }
             // Atomic write+expiry (Redis >= 6.2) so a failed write cannot leave an immortal key.
-            jedis.set(key, objectMapper.writeValueAsString(bin),
-                    SetParams.setParams().pxAt(expiresAt.toEpochMilli()));
+            jedis.set(key, value, SetParams.setParams().pxAt(expiresAt.toEpochMilli()));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not persist recorded domains", e);
         }
+    }
+
+    @Override
+    public void archiveExpired(String deviceId, RecordedDomainBin bin) {
+        if (archive != null) archive.firewall(deviceId, bin.getBegin(), bin);
     }
 
     public Instant getExpiration(RecordedDomainBin bin) {
@@ -99,6 +137,13 @@ public class JedisDomainRecordingDataSource implements DomainRecordingDataSource
 
     @Override
     public void removeBins(String deviceId) {
+        if (archive != null) {
+            try {
+                archive.purgeFirewall(deviceId);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
         try (Jedis jedis = jedisPool.getResource()) {
             Set<String> keys = JedisUtils.scanKeys(jedis, getKeyPattern(deviceId));
             for (String key : keys) {

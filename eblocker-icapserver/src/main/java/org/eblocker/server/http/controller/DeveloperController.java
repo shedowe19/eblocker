@@ -47,6 +47,14 @@ public interface DeveloperController {
 
     void clearCertificateCache(Request request, Response response);
 
+    java.util.Map<String, Object> historySettings(Request request, Response response);
+
+    java.util.Map<String, Object> configureHistory(Request request, Response response);
+
+    void purgeFirewallHistory(Request request, Response response);
+
+    void purgeHistory(Request request, Response response);
+
     String ping(Request request, Response response);
 
     String traceroute(Request request, Response response);

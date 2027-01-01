@@ -132,36 +132,14 @@ describe('Settings system events pagination and local filtering', () => {
         expect(wrapper!.get('.events-range').text()).toBe('0–0 of 0');
     });
 
-    it('removes ineffective checkboxes, explains the delete scope and disables removal while searching', async () => {
-        let events = makeEvents(6);
-        const mock = await start({
-            'GET /api/adminconsole/events': () => ({ body: events }),
-            'DELETE /api/adminconsole/events/WEEK': () => {
-                events = events.slice(2);
-                return { body: {} };
-            }
-        });
-        await wrapper!.findAll('.settings-action-bar .eb-button-flat').find((button) => button.text().trim() === 'Edit')!.trigger('click');
-        await nextTick();
-        expect(wrapper!.findAll('.settings-events-view input[type="checkbox"]')).toHaveLength(0);
-        expect(wrapper!.get('.settings-events-remove-scope').text()).toContain('all pages in the selected period');
-        const remove = () => wrapper!.findAll('.settings-action-bar button').find((button) => button.text().trim() === 'Remove')!;
-        expect(remove().attributes('disabled')).toBeUndefined();
-
+    it('never offers deletion in the event list, including while searching', async () => {
+        const mock = await start({ 'GET /api/adminconsole/events': { body: makeEvents(6) } });
+        expect(rows()).toHaveLength(6);
+        expect(wrapper!.find('#events-delete-mode').exists()).toBe(false);
         await wrapper!.get('#events-search').setValue('backup');
         await nextTick();
-        expect(remove().attributes('disabled')).toBeDefined();
+        expect(wrapper!.get('.history-notice').text()).toContain('Developer Mode');
+        expect(mock.count('DELETE', '/api/adminconsole/events/WEEK')).toBe(0);
         expect(rows().length).toBeGreaterThan(0);
-
-        await wrapper!.get('#events-search').setValue('');
-        await nextTick();
-        expect(remove().attributes('disabled')).toBeUndefined();
-        await remove().trigger('click');
-        await nextTick();
-        expect(wrapper!.find('.settings-dialog').text()).toContain('Remove events');
-        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
-        await settleSettings();
-        expect(mock.count('DELETE', '/api/adminconsole/events/WEEK')).toBe(1);
-        expect(rows()).toHaveLength(4);
     });
 });

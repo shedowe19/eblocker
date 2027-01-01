@@ -62,6 +62,9 @@ public class JedisFilterStatisticsDataSource implements FilterStatisticsDataSour
     private final JedisPool jedisPool;
 
     @Inject
+    private org.eblocker.server.common.data.HistoryArchive archive;
+
+    @Inject
     public JedisFilterStatisticsDataSource(JedisPool jedisPool) {
         this.jedisPool = jedisPool;
     }
@@ -69,7 +72,7 @@ public class JedisFilterStatisticsDataSource implements FilterStatisticsDataSour
     @Override
     public Stream<StatisticsCounter> getCounters() {
         try (Jedis jedis = jedisPool.getResource()) {
-            Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PATTERN_COUNTER, e -> true);
+            Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PATTERN_COUNTER, JedisFilterStatisticsDataSource::isCounterKey);
             return StreamSupport.stream(new StatisticsCounterSpliterator(jedisPool, keys), false);
         }
     }
@@ -82,7 +85,7 @@ public class JedisFilterStatisticsDataSource implements FilterStatisticsDataSour
 
         String queryIpAddress = ipAddress == null ? "*" : ipToKey(ipAddress);
 
-        Predicate<String> keyPredicate = key -> true;
+        Predicate<String> keyPredicate = JedisFilterStatisticsDataSource::isCounterKey;
         if (begin != null && end != null) {
             keyPredicate = new KeyDateTimePredicate(begin, end);
         }
@@ -114,9 +117,21 @@ public class JedisFilterStatisticsDataSource implements FilterStatisticsDataSour
         try (Jedis jedis = jedisPool.getResource()) {
             Predicate<String> keyPredicate = new KeyDateTimePredicate(Instant.EPOCH, instant);
             Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PATTERN_COUNTER, keyPredicate);
-            Pipeline pipeline = jedis.pipelined();
-            keys.forEach(pipeline::del);
-            pipeline.sync();
+            List<String> expired = new ArrayList<>(keys);
+            for (int i = 0; i < expired.size(); i += 512) {
+                String[] batch = expired.subList(i, Math.min(i + 512, expired.size())).toArray(new String[0]);
+                jedis.watch(batch);
+                List<String> values = jedis.mget(batch);
+                java.util.Map<String, String> counters = new java.util.LinkedHashMap<>();
+                for (int n = 0; n < batch.length; n++) {
+                    if (values.get(n) != null) counters.put(batch[n], values.get(n));
+                }
+                if (archive != null && !counters.isEmpty()) archive.append("filter", counters);
+                try (var tx = jedis.multi()) {
+                    tx.del(batch);
+                    if (tx.exec() == null) log.warn("Filter counters changed during archive. Retry next cycle.");
+                }
+            }
         } catch (Exception e) {
             log.error("failed to delete counters", e);
         }
@@ -296,6 +311,13 @@ public class JedisFilterStatisticsDataSource implements FilterStatisticsDataSour
         }
     }
 
+    private static final java.util.regex.Pattern COUNTER_KEY =
+            java.util.regex.Pattern.compile("[^:]+_stats:[0-9]{12}Z?:[^:]+:.+");
+
+    private static boolean isCounterKey(String key) {
+        return COUNTER_KEY.matcher(key).matches();
+    }
+
     private class KeyDateTimePredicate implements Predicate<String> {
         private final Instant begin;
         private final Instant end;
@@ -307,6 +329,7 @@ public class JedisFilterStatisticsDataSource implements FilterStatisticsDataSour
 
         @Override
         public boolean test(String s) {
+            if (!isCounterKey(s)) return false;
             Instant timestamp = parseCounterTimestamp(s.split(":")[1]);
             return !timestamp.isBefore(begin) && timestamp.isBefore(end);
         }
