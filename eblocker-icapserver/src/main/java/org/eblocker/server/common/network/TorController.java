@@ -242,6 +242,14 @@ public class TorController {
     }
 
     /**
+     * Best-effort read of the existing control-port connection state for
+     * read-only status surfaces. Does not open a connection or send commands.
+     */
+    public boolean isControlConnectionAvailable() {
+        return hasControlConnection;
+    }
+
+    /**
      * This tells Tor to create a new circuit, and therefore we will also   get another IP-address (exit node)
      */
     public boolean getNewIdentity() {

@@ -113,6 +113,7 @@ import org.eblocker.server.http.controller.DashboardCardController;
 import org.eblocker.server.http.controller.DeveloperConsoleController;
 import org.eblocker.server.http.controller.DeveloperController;
 import org.eblocker.server.http.controller.DiagnosticToolsController;
+import org.eblocker.server.http.controller.StatisticsController;
 import org.eblocker.server.http.controller.DeviceController;
 import org.eblocker.server.http.controller.DeviceRegistrationController;
 import org.eblocker.server.http.controller.DnsController;
@@ -583,6 +584,12 @@ public class EblockerModule extends BaseModule {
     @Singleton
     public DiagnosticToolsController diagnosticToolsController() {
         return ControllerWrapperFactory.wrap(DiagnosticToolsController.class);
+    }
+
+    @Provides
+    @Singleton
+    public StatisticsController statisticsController() {
+        return ControllerWrapperFactory.wrap(StatisticsController.class);
     }
 
     @Provides

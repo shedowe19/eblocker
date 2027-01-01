@@ -887,6 +887,57 @@ statistics and filter caches and are never touched by unrelated cleanup.
   reserved endpoints (`/events`, `/comparison`, `/exceptions`) are not
   registered yet.
 
+### Developer statistics hub backend (P1, issue #95)
+
+The read-only statistics hub endpoints
+`/api/adminconsole/developer/statistics/{overview,devices,dns,firewall,https,vpn-tor,system}`
+(present in `docs/DEVELOPER_MODE.md`) add no Redis keys and no configuration
+keys (`docs/configuration-reference.md` remains at 449 keys). They reuse
+existing services and require admin-console JWT plus active Developer Mode.
+
+* **Caching:** responses are cached in-process for 10 s per endpoint and
+  canonical context query (max 64 entries, LRU); a restart or waiting 10 s
+  yields fresh data. Cached responses are read-only and admin-scoped; no
+  cross-endpoint or cross-device-filter entries are shared. If a panel looks
+  stale after changing source data, wait for the TTL or request a different
+  context.
+* **Source limits / honest markers:** DNS resolver statistics come from
+  `DnsStatisticsService` (`dns.server.stats.days`, default 1 day retention)
+  and can therefore be missing (`missing`/`no_data`) for ranges older than
+  its retention even when the analysis capture start is 7 days; comparison
+  windows that would require more than 8000 bucket iterations or explicit
+  units exceeding 240 points are marked `partial`/`no_time_resolution` and
+  series are capped at 240 points. DNS cache counters are a snapshot of the
+  CoreDNS cachestats window (`not_window_scoped`, comparison
+  `insufficientData`), while restarts/flushes/last restart/last flush appear
+  in the `sinceBoot` strip.
+* **Firewall/HTTPS markers:** `FilterStatisticsService` provides
+  minute-resolution window totals and series; `DomainRequestRecorder`
+  aggregates per-domain counters over the whole recording range without a
+  time axis, so domain totals/top domains are `partial`/`no_time_resolution`
+  until #97. SSL failures are windowed by stored occurrences (capped at 32
+  per connection; `occurrences_truncated` marker) with categories from the
+  #101 mapping; untimed connections are counted separately
+  (`missing_timestamps`). Device filters on HTTPS/VPN-Tor are partial
+  (`device_filter_partial`); DNS/System filters are unsupported and echoed
+  as `unsupported_device_filter`.
+* **Tor/VPN/System:** Tor telemetry beyond the existing control-connection
+  boolean, routed device flags and exit-node country setting is marked
+  `missing`/`not_instrumented` until P3 F4; the hub only reads the existing
+  `TorController.isControlConnectionAvailable()` value and opens no
+  connection. System is a bounded snapshot (`comparison` unavailable,
+  `no_time_series`); events expose only type/timestamp (no event details),
+  service states come from the existing developer service helper and are
+  marked `missing`/`source_unavailable` if the helper fails.
+* **Checks:** `GET` endpoints only; strict query validation returns 400
+  `adminconsole.statistics.error.invalidRequest` (or F1 context/device/range
+  keys); oversized query/body returns 413. Verify with an admin-console JWT
+  (never commit tokens) e.g. `curl -fsS -H "Authorization: Bearer <admin-jwt>"
+  https://<eblocker>/api/adminconsole/developer/statistics/overview?preset=1h`;
+  inactive Developer Mode returns 403. Responses/logs contain no domains in
+  logs and no URL/header/content payloads; event details are omitted. No
+  shell scripts changed; `bash -n` checks are not required for this change.
+
 ## 8. Troubleshooting
 
 ### Tor

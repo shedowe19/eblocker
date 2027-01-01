@@ -534,9 +534,125 @@ follows in P0.5–P4.
   `POST /runs/{id}/events`/`GET /runs/{id}/events?afterSeq&stage&domain`,
   `GET /runs/{id}/comparison`, `POST /runs/{id}/exceptions`,
   `DELETE /runs/{id}/exceptions/{exceptionId}`, `POST /doctor/tools/tor-probe`
-  (use `POST /runs {tool:"TOR_PROBE"}`), statistics hub endpoints, recorder
-  hooks (#97), Tor status/probes (#92), device-analysis timeline/exception
-  UI (#99) and #96 DNS comparison.
+  (use `POST /runs {tool:"TOR_PROBE"}`), recorder hooks (#97), Tor
+  status/probes (#92), device-analysis timeline/exception UI (#99) and #96
+  DNS comparison. The P1 statistics hub backend endpoints are implemented as
+  described below; the Vue hub shell and #96/#97 extensions follow.
+
+### P1 statistics hub backend (issue #95)
+
+The read-only hub API lives under
+`/api/adminconsole/developer/statistics/{overview,devices,dns,firewall,https,vpn-tor,system}`
+(GET only, admin-console JWT, active Developer Mode via `requireActive()` →
+`403 adminconsole.developer.error.inactive`; routes are registered before the
+static GET catch-all). Data comes from existing services only; missing data,
+missing time resolution and non-window-scoped counters are marked explicitly
+instead of fabricated. No mutations, no new Redis keys, no new config keys
+(`docs/configuration-reference.md` stays at 449 keys), no content or secrets
+in responses/logs, no Tor control-protocol work and no DNS resolver changes.
+
+* **Context query:** flat `preset|from|to|compare|unit|deviceId` (same
+  semantics as F1 `AnalysisContextRequest.fromQuery`/`AnalysisWindow`):
+  presets `15m|1h|6h|24h|7d`, custom ISO `from`+`to`, compare
+  `none|previous|sameTimeYesterday|sameTimeLastWeek` (default `previous`),
+  unit `auto|minute|hour|day`, `deviceId` omitted/`all` or one existing
+  device. `AnalysisWindow` resolves, clamps to `captureStart`/now, computes
+  the comparison window, bucket seconds, timezone and device validation.
+  Strict query validation rejects unknown/duplicate keys, malformed percent
+  escapes and control characters with `400
+  adminconsole.statistics.error.invalidRequest`; queries/bodies >64 KiB
+  return `413 adminconsole.statistics.error.requestTooLarge`. F1 errors
+  (`adminconsole.diagnostics.error.invalidContext|invalidDevice|rangeUnavailable`)
+  are reused; bad input never produces a 500 or raw Jackson text.
+* **Envelope:** every response returns `context` (effective F1 echo:
+  `from,to,compareFrom,compareTo,bucketSeconds,timezone,deviceId,captureStart,bootTime,scope,sources`),
+  a top-level `sources:[{id,status,reason,captureStart}]` array (same entries
+  as `context.sources`), `deviceFilter`, `sinceBoot` and endpoint fields.
+  Null JSON fields are omitted by the server serializer; clients treat an
+  absent field as null. Timestamps are ISO-8601 UTC strings.
+* **Sources/markers:** source `status` is `measured|partial|missing` with
+  stable reasons such as `no_data`, `source_unavailable`,
+  `no_time_resolution`, `not_instrumented`, `not_window_scoped`,
+  `unsupported_device_filter`, `device_filter_partial`,
+  `window_too_short`, `missing_timestamps`, `occurrences_truncated`,
+  `no_denominator` and `partial_sources`. Values/series carry their own
+  `status`/`reason`/`captureStart`; `snapshotOnly`/`snapshotOnlyFields` mark
+  fields without a time axis.
+* **Comparison:** each count KPI/row provides `comparison {status, reason,
+  compareValue, delta, deltaPercent, compareFrom, compareTo}`. `ok` with
+  absolute/percent delta only when both windows have data; otherwise
+  `insufficientData` (no delta) or `unavailable` (`no_comparison`,
+  `snapshot_only`, `not_window_scoped`, `no_time_series`). `deltaPercent` is
+  null when the comparison value is 0; percentages are rounded to two
+  decimals. Snapshot states (Tor/update/system) and single-window checks use
+  `unavailable` with `snapshot_only`.
+* **Since-boot separation:** `sinceBoot` items
+  `{id,value,unit,scope:"sinceBoot",reference,referenceKind,status,reason}`
+  (reference kinds `boot`, `lastRestart`, `lastFlush`, `lastReset`,
+  `recordingStart`) are never mixed into window series, KPI cards or
+  comparison deltas. They include `system.uptimeSeconds`,
+  `dns.cache.restarts|flushes|lastFlush|lastRestart`,
+  `firewall.total.queries|blocked` (filter total counters, reference =
+  last reset) and `firewall.recording.*` (reference = recording start, marked
+  `partial`/`no_time_resolution` pre-#97).
+* **Subtabs:** `overview` aggregates KPI cards (`dns.queries`,
+  `dns.timeouts`, `filter.blocked`, `filter.allowed`,
+  `firewall.partiallyBlocked`, `https.errors`, `tor.state`,
+  `update.state`, `system.state`) with unit, capture start, comparison and
+  link hints, plus the since-boot strip. `devices` returns admin-scoped rows
+  (device id/name/IPs/enabled/online, window requests/blocked/allowed from
+  filter statistics, partially blocked domain count from the recorder,
+  lastSeen with `no_data` marker, recording state + start/end, Tor/VPN
+  routing flags, device-analysis link hint) bounded to 500 rows. `dns`
+  returns per-resolver nameserver summaries and bucketed series
+  (valid/invalid/timeout/error, median/average/min/max/rating when the
+  aggregate is available; comparison points/summary), cache hits/misses/hit
+  rate with unknown denominator → null + `no_denominator`, snapshot vs
+  since-boot cache counters, bounded local DNS zone stats, and accepts
+  deviceId but marks the filter unsupported (`unsupported_device_filter`)
+  because resolver statistics are global. `firewall` returns window totals
+  from `FilterStatisticsService` with a minute-resolution series, domain
+  totals/top domains (cap 50) and recording range from
+  `DomainRequestRecorder` marked `partial`/`no_time_resolution` pre-#97,
+  recording state, comparison and since-boot totals. `https` returns SSL
+  failure domains in the window (by stored occurrences/last occurrence,
+  cap 100) with categories `CERT_ERROR|TLS_RESET|OTHER` from #101 mapping,
+  app-module matches (cap 20), recording toggle state, untimed/truncated
+  markers, comparison, and link hints to SSL fails/exceptions; device filter
+  is partial (`device_filter_partial`) because occurrences are
+  connection-level. `vpn-tor` returns best-effort Tor state (enabled/routed
+  flag, existing control-connection boolean, exit-node countries), routed
+  devices with configuration-derived DNS path (`tor|vpn|default`), VPN
+  profiles/status (no credentials/descriptions), active VPN routing, VPN
+  server status and explicit `missing`/`not_instrumented` markers for F4
+  bootstrap/exit/latency/last-disturbance telemetry (P3). `system` returns a
+  bounded snapshot (uptime, load, memory, disk, interfaces/routes, service
+  states, update status + last update time, recent event types/timestamps
+  without event details), `sinceBoot` uptime, and comparison
+  `unavailable`/`no_time_series`; device filter is unsupported.
+* **Device filter:** `devices`, `firewall`, `overview` (filter/recorder/HTTPS
+  parts) apply the effective device; `https` and `vpn-tor` apply it partially
+  (`device_filter_partial`); `dns` and `system` echo `context.deviceId` and
+  report `deviceFilter {supported:false, applied:false,
+  reason:"unsupported_device_filter"}` plus a `deviceFilter` source marker.
+* **Caching/limits:** in-process response cache TTL 10 s, at most 64 entries
+  (LRU eviction), keyed by endpoint + canonical context query (including
+  deviceId/compare/unit/range), never sharing across endpoints or device
+  filters; cache holds read-only admin-scoped responses. Series are capped at
+  240 points (effective resolution may be coarser than `context.bucketSeconds`
+  via `resolutionSeconds` when explicit units would exceed the cap); list
+  outputs are bounded (500 devices, 50 top domains, 100 failures, 20 apps, 50
+  local zones, 4 resolvers/nameservers, 50 VPN profiles, 50 services, 20
+  events, 32 interfaces, 64 routes, 50 packages).
+* **Extensions:** P1.5 (#96) may extend the DNS schema with optional fields
+  (e.g. per-point latency distribution/timeout details, windowed comparison
+  series) and firewall/HTTPS windowed aggregates without renaming/removing
+  existing fields; P3 (#92) can replace the `missing` Tor telemetry entries
+  with measured F4 status. Exact request/response schemas for the follow-up
+  Vue hub shell (`DeveloperPage.vue` sixth tab `statistics`, subtabs
+  Übersicht/Geräte/DNS-Resolver/Firewall/HTTPS/VPN-Tor/System-Updates,
+  shared `AnalysisToolbar.vue`, URL state) are in the implementation
+  evidence `api-contract.md`.
 
 ### Access
 

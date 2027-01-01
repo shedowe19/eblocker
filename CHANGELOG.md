@@ -11,6 +11,35 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Developer statistics hub backend P1 (issue #95):** adds read-only
+  admin-console endpoints
+  `GET /api/adminconsole/developer/statistics/{overview,devices,dns,firewall,https,vpn-tor,system}`
+  registered before the static GET catch-all, gated by admin-console JWT and
+  active Developer Mode (`403 adminconsole.developer.error.inactive`), using
+  the shared F1 `AnalysisWindow` context (flat
+  `preset|from|to|compare|unit|deviceId` query, clamping, comparison window,
+  buckets, timezone, device validation) and echoing the effective context +
+  `sources:[{id,status,reason,captureStart}]` in every envelope. All subtabs
+  aggregate existing services only (DNS resolver/cache stats, filter
+  statistics, domain recorder, SSL failures, Tor/VPN status, system info,
+  service states, update status, recent events) with explicit
+  `measured|partial|missing` sources and reasons
+  (`no_data|source_unavailable|no_time_resolution|not_instrumented|not_window_scoped|unsupported_device_filter|device_filter_partial|window_too_short|missing_timestamps|occurrences_truncated|no_denominator`),
+  comparison deltas only when both windows have data (else
+  `insufficientData`/`unavailable` markers), a separate `scope:"sinceBoot"`
+  strip with references, honest partial/unsupported device filter handling,
+  bounded responses (≤240 points/series, bounded lists) and an in-process
+  10 s/64-entry LRU response cache keyed by endpoint + canonical context
+  query. Strict query validation rejects unknown/duplicate/control/malformed
+  query input (`400 adminconsole.statistics.error.invalidRequest`, F1
+  `invalidContext|invalidDevice|rangeUnavailable`) and oversized query/body
+  (`413 adminconsole.statistics.error.requestTooLarge`) with no raw
+  Jackson/500s; GET only. Adds unit/service/cache/controller/HTTP regression
+  tests (embedded Jetty with real auth/gating, route ordering, JSON shapes),
+  docs in `docs/DEVELOPER_MODE.md` and `docs/RUNBOOK.md`, and no new config
+  or Redis keys (configuration reference remains 449 keys); no UI changes in
+  this PR (Vue hub shell and P1.5 #96/P3 F4 extensions follow, contract in
+  implementation evidence `api-contract.md`).
 - **Diagnostics/statistics/device-analysis P0 foundation completion backend
   (issues #92/#95/#98/#99):** extends the F1/F3 foundation with the P0
   backend contract and hardening. `AnalysisWindow` now accepts the nested
