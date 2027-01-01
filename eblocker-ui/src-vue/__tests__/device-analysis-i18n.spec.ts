@@ -3,6 +3,14 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import enSettings from '../../src/locale/lang-settings-en.json';
 import deSettings from '../../src/locale/lang-settings-de.json';
+import { createI18n } from '../shared/i18n';
+import { settingsMessages } from '../shared/i18n/locales';
+import {
+    availabilityLabelKey,
+    availabilityText,
+    eventSourceLabelKey,
+    eventSourceText
+} from '../settings/components/doctor/device-analysis/deviceAnalysisFormat';
 
 function lookup(tree: unknown, key: string): unknown {
     let current: unknown = tree;
@@ -49,6 +57,16 @@ function sourceFiles(dir: string): string[] {
 const diagnosticsComponentsDir = resolve(process.cwd(), 'src-vue/settings/components/doctor');
 const analysisComponentsDir = join(diagnosticsComponentsDir, 'device-analysis');
 
+function repoPath(rel: string): string {
+    const candidates = [
+        resolve(process.cwd(), '..', rel),
+        resolve(process.cwd(), rel)
+    ];
+    const found = candidates.find((candidate) => existsSync(candidate));
+    expect(found, 'backend repository file ' + rel).toBeDefined();
+    return found!;
+}
+
 describe('Device analysis i18n coverage', () => {
     it('provides identical DEVICE_ANALYSIS keys and placeholders in English and German', () => {
         const en = flatten((enSettings as any).ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS || {});
@@ -94,7 +112,7 @@ describe('Device analysis i18n coverage', () => {
         ['MEASURED', 'NOT_INSTRUMENTED', 'NO_DATA', 'DROPPED', 'EXPIRED', 'PRIVACY_DISABLED', 'UNKNOWN_VALUE'].forEach((state) => {
             dynamicKeys.push('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.AVAILABILITY.' + state);
         });
-        ['REQUEST_HANDLER', 'PATTERN', 'ICAP', 'TOR_PROBE', 'RUN_API', 'UNKNOWN_VALUE'].forEach((source) => {
+        ['REQUEST_HANDLER', 'PATTERN', 'ICAP', 'TOR_PROBE', 'RUN_API', 'TLS_FORWARDER', 'QUIC_PROXY', 'UNKNOWN_VALUE'].forEach((source) => {
             dynamicKeys.push('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SOURCE.' + source);
         });
         for (const key of dynamicKeys) {
@@ -105,6 +123,90 @@ describe('Device analysis i18n coverage', () => {
             expect(String(en).trim().length, 'EN ' + key).toBeGreaterThan(0);
             expect(String(de).trim().length, 'DE ' + key).toBeGreaterThan(0);
         }
+    });
+
+    it('maps every real backend event source literal to a localized label and keeps unknown fallback', () => {
+        const sources = new Set<string>();
+        const collect = (rel: string, pattern: RegExp): void => {
+            const source = readFileSync(repoPath(rel), 'utf8');
+            let matched = 0;
+            for (const match of source.matchAll(pattern)) {
+                if (match[1]) {
+                    sources.add(match[1]);
+                    matched += 1;
+                }
+            }
+            expect(matched, 'backend source literals in ' + rel).toBeGreaterThan(0);
+        };
+        collect(
+            'eblocker-icapserver/src/main/java/org/eblocker/server/common/recorder/DeviceEventInstrumentationRegistry.java',
+            /SOURCE_[A-Z_]+\s*=\s*"([^"]+)"/g
+        );
+        collect('eblocker-tls-forwarder/main.go', /newDeviceEventSink\("([^"]+)"/g);
+        collect('eblocker-quic-proxy/main.go', /newDeviceEventSink\("([^"]+)"/g);
+        collect(
+            'eblocker-icapserver/src/main/java/org/eblocker/server/common/blacklist/RequestHandler.java',
+            /record(?:DnsQuery|FilterDecision|Abort)\([^;]*?"([a-z-]+)"\s*\)/g
+        );
+        collect(
+            'eblocker-icapserver/src/main/java/org/eblocker/server/icap/transaction/processor/filter/PatternBlockerUtils.java',
+            /record(?:FilterDecision|Abort)\([^;]*?"([a-z-]+)"\s*\)/g
+        );
+        collect(
+            'eblocker-icapserver/src/main/java/org/eblocker/server/icap/transaction/TransactionHandler.java',
+            /record(?:Abort|ConnectTcp)\([^;]*?"([a-z-]+)"\s*\)/g
+        );
+        collect(
+            'eblocker-icapserver/src/main/java/org/eblocker/server/common/diagnostics/TorProbeToolRunner.java',
+            /SOURCE\s*=\s*"([^"]+)"/g
+        );
+        collect(
+            'eblocker-icapserver/src/main/java/org/eblocker/server/common/recorder/DeviceEventRecorder.java',
+            /fields\.source\s*=\s*"([^"]+)"/g
+        );
+
+        const expectedSources = [
+            'icap', 'pattern', 'quic-proxy', 'request-handler', 'run-api', 'tls-forwarder', 'tor-probe'
+        ];
+        expect(Array.from(sources).sort()).toEqual(expectedSources);
+
+        const enI18n = createI18n(settingsMessages, 'en');
+        const deI18n = createI18n(settingsMessages, 'de');
+        const expectedKeys: Record<string, string> = {
+            'request-handler': 'REQUEST_HANDLER',
+            'pattern': 'PATTERN',
+            'icap': 'ICAP',
+            'tor-probe': 'TOR_PROBE',
+            'run-api': 'RUN_API',
+            'tls-forwarder': 'TLS_FORWARDER',
+            'quic-proxy': 'QUIC_PROXY'
+        };
+        for (const source of expectedSources) {
+            const key = eventSourceLabelKey(source);
+            expect(key, source).toBe('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SOURCE.' + expectedKeys[source]);
+            expect(typeof lookup(enSettings, key), 'EN ' + key).toBe('string');
+            expect(typeof lookup(deSettings, key), 'DE ' + key).toBe('string');
+            const enLabel = eventSourceText(source, enI18n);
+            const deLabel = eventSourceText(source, deI18n);
+            expect(enLabel, source).not.toContain('unknown (');
+            expect(deLabel, source).not.toContain('unbekannt (');
+            expect(enLabel, source).not.toContain('ADMINCONSOLE.');
+            expect(deLabel, source).not.toContain('ADMINCONSOLE.');
+        }
+        expect(eventSourceLabelKey('TLS-FORWARDER')).toBe('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SOURCE.TLS_FORWARDER');
+        expect(eventSourceText('tls-forwarder', enI18n)).toBe('TLS forwarder');
+        expect(eventSourceText('tls-forwarder', deI18n)).toBe('TLS-Forwarder');
+        expect(eventSourceText('quic-proxy', enI18n)).toBe('QUIC proxy');
+        expect(eventSourceText('quic-proxy', deI18n)).toBe('QUIC-Proxy');
+
+        expect(eventSourceLabelKey('brand-new-source')).toBe('');
+        expect(eventSourceText('brand-new-source', enI18n)).toBe('unknown (brand-new-source)');
+        expect(eventSourceText('brand-new-source', deI18n)).toBe('unbekannt (brand-new-source)');
+
+        expect(availabilityLabelKey('measured')).toBe('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.AVAILABILITY.MEASURED');
+        expect(availabilityText('measured', enI18n)).toBe('measured');
+        expect(availabilityText('measured', deI18n)).toBe('gemessen');
+        expect(availabilityText('brand-new-availability', enI18n)).toBe('unknown (brand-new-availability)');
     });
 
     it('translates every literal ADMINCONSOLE.DIAGNOSTICS key used in the device-analysis components', () => {
