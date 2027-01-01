@@ -9,6 +9,11 @@ const props = defineProps<{
     rangeText: string;
     paramsSummary?: string;
     starting?: boolean;
+    riskTitle?: string;
+    riskText?: string;
+    riskItems?: string[];
+    requireRiskConfirm?: boolean;
+    riskConfirmLabel?: string;
 }>();
 
 const emit = defineEmits<{
@@ -20,7 +25,13 @@ const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
 const dialogRef = ref<HTMLElement | null>(null);
 const confirmRef = ref<HTMLButtonElement | null>(null);
+const riskRef = ref<HTMLInputElement | null>(null);
+const riskChecked = ref(false);
 let previousFocus: HTMLElement | null = null;
+
+function confirmDisabled(): boolean {
+    return props.starting === true || (props.requireRiskConfirm === true && !riskChecked.value);
+}
 
 function focusable(): HTMLElement[] {
     const root = dialogRef.value;
@@ -65,9 +76,14 @@ watch(() => props.open, (open) => {
         return;
     }
     if (open) {
+        riskChecked.value = false;
         previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         void nextTick(() => {
-            confirmRef.value?.focus();
+            if (props.requireRiskConfirm === true && riskRef.value) {
+                riskRef.value.focus();
+            } else {
+                confirmRef.value?.focus();
+            }
         });
     } else if (previousFocus) {
         const target = previousFocus;
@@ -129,6 +145,23 @@ onBeforeUnmount(() => {
                 <p data-doctor-confirm-privacy>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_PRIVACY_NOTE') }}</p>
                 <p data-doctor-confirm-retention>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_RETENTION_NOTE') }}</p>
             </div>
+            <div v-if="props.riskTitle || props.riskText || (props.riskItems && props.riskItems.length > 0)" class="doctor-dialog-risk" role="alert" data-doctor-risk-warning>
+                <strong v-if="props.riskTitle" data-doctor-risk-title>{{ props.riskTitle }}</strong>
+                <p v-if="props.riskText">{{ props.riskText }}</p>
+                <ul v-if="props.riskItems && props.riskItems.length > 0">
+                    <li v-for="(item, index) in props.riskItems" :key="index" data-doctor-risk-item>{{ item }}</li>
+                </ul>
+                <label v-if="props.requireRiskConfirm" class="doctor-dialog-risk-confirm">
+                    <input
+                        ref="riskRef"
+                        v-model="riskChecked"
+                        type="checkbox"
+                        data-doctor-risk-checkbox
+                        :aria-label="props.riskConfirmLabel"
+                    >
+                    <span>{{ props.riskConfirmLabel }}</span>
+                </label>
+            </div>
             <p class="settings-info-text doctor-dialog-hint">{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DIALOG_CONFIRM_HINT') }}</p>
             <div class="doctor-dialog-actions">
                 <button
@@ -144,7 +177,7 @@ onBeforeUnmount(() => {
                     type="button"
                     class="eb-button eb-button-primary"
                     data-doctor-confirm-start
-                    :disabled="props.starting === true"
+                    :disabled="confirmDisabled()"
                     @click="emit('confirm')"
                 >
                     {{ props.starting === true

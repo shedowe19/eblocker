@@ -15,7 +15,8 @@ import {
 } from '../../../services/statisticsFormat';
 import ComparisonValue from './ComparisonValue.vue';
 import EnvelopeNotices from './EnvelopeNotices.vue';
-import { doctorHrefForStatistics, openInDoctorLabel } from '../../doctor/doctorContext';
+import { doctorHrefForStatistics, doctorTorHrefForStatistics, openInDoctorLabel } from '../../doctor/doctorContext';
+import StatisticsTorStatusCard from './StatisticsTorStatusCard.vue';
 import SinceBootStrip from './SinceBootStrip.vue';
 import StatisticsPanelShell from './StatisticsPanelShell.vue';
 import StatisticsStatusBadge from './StatisticsStatusBadge.vue';
@@ -25,6 +26,8 @@ const props = defineProps<{
     requestedContext: AnalysisContext;
     loading?: boolean;
     error?: string | null;
+    liveTorStatus?: boolean;
+    developerActive?: boolean;
 }>();
 
 const emit = defineEmits<{ (e: 'retry'): void }>();
@@ -108,7 +111,10 @@ function navigateLink(link: StatisticsLinkHintDto): void {
     }
 }
 
-const hasTorDoctorLink = computed(() => links.value.some((link) => (link.target || '') === 'torDoctor' || (link.view || '') === 'torDoctor'));
+const torDoctorLink = computed<StatisticsLinkHintDto | null>(() => links.value.find((link) =>
+    (link.target || '') === 'torDoctor' || (link.view || '') === 'torDoctor') || null);
+const hasTorDoctorLink = computed(() => !!torDoctorLink.value);
+const torDoctorHref = computed(() => doctorTorHrefForStatistics(props.requestedContext));
 </script>
 
 <template>
@@ -200,6 +206,13 @@ const hasTorDoctorLink = computed(() => links.value.some((link) => (link.target 
                         </div>
                     </dl>
                 </article>
+
+                <StatisticsTorStatusCard
+                    v-if="props.liveTorStatus === true"
+                    :requested-context="props.requestedContext"
+                    :device-filter="props.data.deviceFilter || null"
+                    :enabled="props.developerActive !== false"
+                />
             </div>
 
             <ComparisonValue
@@ -338,6 +351,14 @@ const hasTorDoctorLink = computed(() => links.value.some((link) => (link.target 
             </div>
 
             <div v-if="links.length > 0" class="settings-statistics-link-row">
+                <a
+                    v-if="torDoctorLink"
+                    class="settings-orange-link"
+                    :href="torDoctorHref"
+                    data-tor-doctor-link
+                >
+                    {{ linkLabel(torDoctorLink) }}
+                </a>
                 <template v-for="link in links" :key="link.target || link.view">
                     <button
                         v-if="linkState(link)"

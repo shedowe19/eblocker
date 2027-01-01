@@ -11,6 +11,36 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Tor-Doktor UI (#92, PR follow-up):** the Doctor's `Tor` view is now a real
+  per-device read model view instead of a placeholder: device selector/context
+  inherited from URL/statistics, `GET /api/adminconsole/doctor/tor/status?deviceId=…`
+  with manual refresh, refresh-on-focus after the server cache TTL, stale-data
+  clearing on device switch and no default polling; honest device states
+  (routed/`tor_disabled`/`not_routed`/`device_disabled` never shown as a
+  misleading 0 %), bootstrap tag/percentage + circuit-established, configured
+  exit countries vs actual exit relay/country with mismatch/unknown warnings
+  and a link to the Tor page, last probe latency or "not measured yet", newest
+  disturbance/reconnect failure or "no disturbance since …", per-device DNS
+  path chain with resolver/strict flags and mismatch warnings, strict-mode
+  status with honest `strict_mode_not_enforced` labelling, capabilities and
+  notes (TLS/QUIC bypass, IPv6, host-scope probes). `TOR_PROBE` is rendered as
+  a real Doctor tool (available, abort supported, dynamic `mode`/`confirm`
+  param fields): path check (`path`) and confirmation-gated strict-mode abort
+  check (`strict-abort`, required risk checkbox in the start dialog explaining
+  the global Tor interrupt, 30 s bound, automatic restore and that saved Tor
+  settings are never edited), structured result view for IPv4/IPv6 rows
+  (`over_tor`/`direct`/`blocked`/`unsupported`/`failed`), global
+  `interruptScope`, restore verified/failed states with abort-guard notice,
+  `strict_mode_not_enforced` banner, TLS/QUIC bypass note, device context,
+  TOR stage summary and Tor-view deep link — no generic JSON or raw tokens;
+  409 `conflictActiveTorProbe` maps to its reason/active run. The statistics
+  VPN/Tor subtab gains a live read-only Tor status card fed by the F4 endpoint
+  (device-filter select/unsupported/gated/loading/error/403/401 states,
+  refresh, Tor-Doktor and Tor-page links) plus a Tor-Doktor link from the
+  panel. DE/EN parity (5137 → 5472 keys each), accessible sections/progressbar,
+  tables with responsive columns, reduced-motion rules, Vitest specs (4 new
+  files) and Playwright EN 1280/DE 390 evidence; frontend-only, no backend
+  changes or new runtime dependencies.
 - **Tor-Doktor backend P3 review round 2 fixes (PR #163):** abort-guard recovery is now ownership-aware (`GuardEntry.ownerInstanceId` + active-run tracking): the periodic `TorAbortGuardRecovery` skips guards owned by an active strict-abort run of the current process (`SKIPPED_ACTIVE`; never restores/clears/audits mid-probe) and recovers only stale guards from previous process instances or inactive/expired runs; `TorStrictAbortVerifier` releases the active-run marker after restore. Recovery restarts on Developer Mode reactivation (`DeveloperModeService.addActivationListener`) and `TorDisturbanceMonitor.shutdown()` is wired into production `BackgroundServices.shutdown()`. Malformed guard entries are no longer TTL-refreshed forever: retried at most 3 times, then discarded with best-effort default reset and content-free audit `event=tor_abort_guard_malformed_removed`. `TorControlClient` enforces the remaining monotonic deadline per connect/auth/read/retry stage (not per command), restore uses its own bounded 15 s restore deadline (documented precisely: probe budget + restore budget, restore before strict-slot release), and duplicate/misplaced Javadoc fixed. Tests added/updated for active-probe recovery exclusion, deactivation→reactivation recovery, malformed-guard bound, ownership/store recovery and stage deadlines; config reference unchanged at 453 keys.
 - **Tor-Doktor backend P3 review round 1 fixes (PR #163):** parse real Tor v3 `ns/id` router-status `r` lines (IPv4 token after digest/date/time, validated as IP literal; whitespace-tolerant) and real `circuit-status` `BUILD_FLAGS=`/`PURPOSE=`/`TIME_CREATED=` tokens so exit relay IP/country/mismatch works against real Tor; add realistic-format regression tests. Strict-mode abort restore is now attempted after every SETCONF attempt, including SETCONF-OK-but-GETCONF-verification-failure and reply-lost-but-applied, with `restored`/`restoreVerified` true only after GETCONF matches the previous runtime value and the Redis guard cleared only after verified restore; failed/ambiguous restores keep the guard and a periodic bounded-backoff recovery loop (`TorAbortGuardRecovery`, guard TTL 24 h refreshed while retrying, stops on shutdown/Developer Mode deactivation, content-free AUDIT line on recovery) replaces the one-shot startup attempt. Tor DNS path now uses only the effective per-device resolver (explicit non-Tor override no longer labelled Tor when the default resolver is `tor`); dead EblockerDnsServer helpers removed. `TorControlClient` reads lines via a bounded byte reader (over-long lines rejected while reading, 4 MiB data-reply cap), tightens `getInfoValue` key=value matching, and supports a non-extendable monotonic deadline (`withDeadlineNanos`) that caps connect/read/retry budgets; TOR_PROBE enforces a hard deadline across probe/restore, clamps DNS/TCP probe timeouts to the remaining budget, restores before releasing the strict slot, and includes `device{id,usesTor,state}` context/`device_not_using_tor` plus `strictAbort.interruptScope:"global"`/`strict_abort_interrupts_tor_globally` note. Tests added for all review probes; config reference unchanged at 453 keys.
 - **Doctor active tools UI review fixes (#98, PR #162):** fixed "To manual
