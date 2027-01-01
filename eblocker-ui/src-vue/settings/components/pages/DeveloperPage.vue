@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, nextTick, ref } from 'vue';
+import { inject, nextTick, onMounted, ref, watch } from 'vue';
 import { settingsContextKey } from '../../context';
 import { STATES } from '../../states';
 import DeveloperAccessTab from '../developer/DeveloperAccessTab.vue';
@@ -8,19 +8,107 @@ import DeveloperLogsTab from '../developer/DeveloperLogsTab.vue';
 import DeveloperServicesTab from '../developer/DeveloperServicesTab.vue';
 import DeveloperToolsTab from '../developer/DeveloperToolsTab.vue';
 import DeveloperWireGuardTab from '../developer/DeveloperWireGuardTab.vue';
+import StatisticsHubTab from '../developer/StatisticsHubTab.vue';
+import { isStatisticsView } from '../../services/statistics';
 
-const TABS = ['access', 'logs', 'services', 'certificates', 'tools', 'wireguard'] as const;
+const TABS = ['access', 'logs', 'services', 'certificates', 'tools', 'wireguard', 'statistics'] as const;
 type DeveloperTab = typeof TABS[number];
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
 const emit = defineEmits<{ (e: 'openDeveloperConsole'): void }>();
 
-const selectedTab = ref<DeveloperTab>('access');
+function parseHashQuery(): Record<string, string> {
+    if (typeof window === 'undefined' || !window.location.hash) {
+        return {};
+    }
+    const hash = window.location.hash;
+    const index = hash.indexOf('?');
+    if (index === -1) {
+        return {};
+    }
+    const result: Record<string, string> = {};
+    hash.slice(index + 1).split('&').forEach((pair) => {
+        if (!pair) {
+            return;
+        }
+        const eq = pair.indexOf('=');
+        const key = eq === -1 ? pair : pair.slice(0, eq);
+        const value = eq === -1 ? '' : pair.slice(eq + 1);
+        try {
+            result[decodeURIComponent(key.replace(/\+/g, ' '))] = decodeURIComponent(value.replace(/\+/g, ' '));
+        } catch (e) {
+            result[key] = value;
+        }
+    });
+    return result;
+}
+
+function currentRouteQuery(): Record<string, string> {
+    const current = ctx.router?.current?.value;
+    const paramsQuery = current && current.params && typeof current.params.query === 'object'
+        ? current.params.query as Record<string, string>
+        : {};
+    const directQuery = current && current.query && typeof current.query === 'object'
+        ? current.query as Record<string, string>
+        : {};
+    return { ...paramsQuery, ...directQuery, ...parseHashQuery() };
+}
+
+function requestedStatisticsTab(): boolean {
+    const query = currentRouteQuery();
+    return query.tab === 'statistics' || isStatisticsView(query.view);
+}
+
+const selectedTab = ref<DeveloperTab>(requestedStatisticsTab() ? 'statistics' : 'access');
+
+function updateDeveloperUrlQuery(patch: Record<string, string | null>): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+    const location = window.location;
+    const hash = location.hash || '';
+    if (!hash || !hash.includes('developer')) {
+        return;
+    }
+    const queryIndex = hash.indexOf('?');
+    const hashPath = queryIndex === -1 ? hash : hash.slice(0, queryIndex);
+    const query = parseHashQuery();
+    Object.keys(patch).forEach((key) => {
+        const value = patch[key];
+        if (value === null || value === undefined || value === '') {
+            delete query[key];
+        } else {
+            query[key] = String(value);
+        }
+    });
+    const qs = Object.keys(query)
+        .map((key) => encodeURIComponent(key) + '=' + encodeURIComponent(query[key]))
+        .join('&');
+    window.history.replaceState(null, '', location.pathname + location.search + hashPath + (qs ? '?' + qs : ''));
+}
 
 function selectTab(tab: DeveloperTab): void {
     selectedTab.value = tab;
+    if (tab === 'statistics') {
+        updateDeveloperUrlQuery({ tab: 'statistics' });
+    } else {
+        updateDeveloperUrlQuery({ tab: null, view: null });
+    }
 }
+
+watch(() => ctx.router?.current?.value?.query, () => {
+    if (requestedStatisticsTab()) {
+        selectedTab.value = 'statistics';
+    }
+});
+
+onMounted(() => {
+    if (requestedStatisticsTab()) {
+        selectedTab.value = 'statistics';
+        updateDeveloperUrlQuery({ tab: 'statistics' });
+    }
+});
 
 function onTabKeydown(event: KeyboardEvent, tab: DeveloperTab): void {
     const index = TABS.indexOf(tab);
@@ -124,13 +212,22 @@ function onOpenConsole(): void {
                     <DeveloperToolsTab />
                 </div>
                 <div
-                    v-else
+                    v-else-if="selectedTab === 'wireguard'"
                     id="developer-panel-wireguard"
                     role="tabpanel"
                     aria-labelledby="developer-tab-wireguard"
                     tabindex="0"
                 >
                     <DeveloperWireGuardTab />
+                </div>
+                <div
+                    v-else
+                    id="developer-panel-statistics"
+                    role="tabpanel"
+                    aria-labelledby="developer-tab-statistics"
+                    tabindex="0"
+                >
+                    <StatisticsHubTab />
                 </div>
             </div>
         </div>

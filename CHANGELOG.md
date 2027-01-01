@@ -11,6 +11,26 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Developer statistics hub frontend P1 (issue #95):** adds the sixth
+  Developer Mode tab `statistics` with seven URL-state sub-tabs (Übersicht,
+  Geräte, DNS/Resolver, Firewall, HTTPS, VPN/Tor, System/Updates), a shared
+  `AnalysisToolbar` (Zeitraum presets/custom ISO range, Vergleich, Einheit,
+  Gerät, Zurücksetzen, mobile filter sheet), F1 `analysisContext` hydration
+  from URL query with `history.replaceState` + per-scope sessionStorage copy
+  and unsupported-field "nicht verfügbar" markers, and typed fetch for all
+  seven backend endpoints with parallel panel loading, AbortController
+  cancellation on context change, per-panel loading/error/empty/retry states,
+  manual refresh + refresh on focus (no polling), and developer-mode 403 →
+  inactive handling. Panels render envelope echo (`Erfassung ab`, effective
+  window, timezone, clamp), source status/reasons, comparison
+  delta/percent/insufficient/unavailable markers, device-filter partial/
+  unfiltered markers, snapshot limitations, separate "Seit Neustart" strips,
+  inline SVG charts with text summaries/tables, and only links to existing
+  routes (device details/PF recording, SSL fails/exceptions, Tor, VPN,
+  stats sub-tabs); Tor-Doctor (#92), device analysis (#99), and DNS
+  comparison extensions (#96) are noted as follow-ups. Adds Vitest coverage
+  for the service, toolbar, all panels and DeveloperPage integration; DE/EN
+  locale parity preserved.
 - **Developer statistics hub backend P1 round 3 review fixes (PR #157):**
   `filter.stats.days` retention is mirrored raw without clamping (matching
   `FilterStatisticsService.deleteOldCounters`) so configured `0`/negative

@@ -27,6 +27,7 @@ export interface ApiRequestConfig {
     body?: unknown;
     timeoutMs?: number;
     auth?: boolean;
+    signal?: AbortSignal;
 }
 
 export interface BlobDownloadResult {
@@ -224,9 +225,26 @@ export class ApiClient {
             }
         }
 
+        const externalSignal = config.signal;
+        if (externalSignal && externalSignal.aborted) {
+            throw new ApiError(0, 'aborted', undefined);
+        }
         const controller = new AbortController();
         let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
         let timedOut = false;
+        let aborted = false;
+        let rejectAborted: ((error: unknown) => void) | undefined;
+        const abortedPromise = new Promise<never>((resolve, reject) => {
+            rejectAborted = reject;
+        });
+        const onExternalAbort = (): void => {
+            aborted = true;
+            controller.abort();
+            rejectAborted?.(new ApiError(0, 'aborted', undefined));
+        };
+        if (externalSignal) {
+            externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        }
 
         const operation = (async () => {
             const response = await this.fetchFn(path, {
@@ -238,9 +256,15 @@ export class ApiClient {
             const data = await parseResponseBody(response);
             return { response, data };
         })();
+        // Avoid unhandled rejections when the request wins the race first.
+        operation.catch(() => undefined);
 
         try {
             let result: { response: Response; data: unknown };
+            const contenders: Array<Promise<{ response: Response; data: unknown }>> = [operation];
+            if (externalSignal) {
+                contenders.push(abortedPromise);
+            }
             if (typeof config.timeoutMs === 'number') {
                 const timeoutPromise = new Promise<never>((resolve, reject) => {
                     timeoutTimer = setTimeout(() => {
@@ -249,10 +273,9 @@ export class ApiClient {
                         reject(new ApiError(0, 'timeout', undefined));
                     }, config.timeoutMs);
                 });
-                result = await Promise.race([operation, timeoutPromise]);
-            } else {
-                result = await operation;
+                contenders.push(timeoutPromise);
             }
+            result = await Promise.race(contenders);
 
             const response = result.response;
             if (!response.ok) {
@@ -268,6 +291,9 @@ export class ApiClient {
             if (error instanceof ApiError) {
                 throw error;
             }
+            if (aborted) {
+                throw new ApiError(0, 'aborted', undefined);
+            }
             if (timedOut) {
                 throw new ApiError(0, 'timeout', undefined);
             }
@@ -276,6 +302,9 @@ export class ApiClient {
         } finally {
             if (timeoutTimer !== undefined) {
                 clearTimeout(timeoutTimer);
+            }
+            if (externalSignal) {
+                externalSignal.removeEventListener('abort', onExternalAbort);
             }
         }
     }
