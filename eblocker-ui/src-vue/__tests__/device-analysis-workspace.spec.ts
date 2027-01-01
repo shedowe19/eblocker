@@ -137,6 +137,10 @@ describe('DeviceAnalysisWorkspace timeline, summary and sources', () => {
         expect(indexedEvent.get('[data-event-rule]').text()).toContain('Rule not individually verifiable (indexed list)');
         expect(indexedEvent.get('[data-event-rule-state]').text()).toBe('Rule not individually verifiable (indexed list)');
         expect(indexedEvent.find('[data-rule-list-link]').exists()).toBe(true);
+        await indexedEvent.get('[data-rule-list-link]').trigger('click');
+        expect(harness.state.routerGoToState).toHaveBeenCalledWith('filteroverview', {
+            query: { listId: '7', highlight: 'rule-1', q: 'rule-1' }
+        });
 
         const disabledEvent = root.get('[data-timeline-event="5"]');
         expect(disabledEvent.get('[data-event-rule]').text()).toContain('List disabled');

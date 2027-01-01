@@ -2515,6 +2515,7 @@
                     "INTRO": "Erlaube oder blockiere eine Domain zentral für dieses Gerät oder für alle Geräte einer Nutzerliste. Vor der Bestätigung werden alle betroffenen Geräte, Gegenregeln und Schutzvorgaben angezeigt.",
                     "PRECEDENCE": "Vorrang: Zentrale Regeln überstimmen lokale Erlaubnis-/Blockierlisten (einschließlich der benutzerdefinierten Listen des Anwenders und URL-Muster-Whitelists) auf den betroffenen Geräten. Malware- und Jugendschutz bleiben aktiv und werden durch eine zentrale Erlaubnis nicht umgangen.",
                     "PREFILL_FROM_HTTPS" : "DNS-Freigabe von der HTTPS-Fehlerseite vorbelegt: Dies ändert nur die Domainfilterung für dieses Gerät – die TLS-Prüfung bleibt aktiv. Prüfe die Vorschau und bestätige ausdrücklich.",
+                    "PREFILL_FROM_DECISION": "Aus einer Entscheidung der Persönlichen Firewall vorbelegt: Aktion und Geltungsbereich wählen, dann Vorschau prüfen und ausdrücklich bestätigen.",
                     "DOMAIN": {
                         "LABEL": "Domain",
                         "PLACEHOLDER": "example.com"
@@ -2536,6 +2537,8 @@
                     "BUTTON": {
                         "PREVIEW": "Prüfen und Vorschau",
                         "CONFIRM": "Regel bestätigen",
+                        "CONFIRM_DEVICE": "Als Geräte-Regel für {{device}} bestätigen",
+                        "CONFIRM_USER": "Als Nutzer-Regel für {{user}} bestätigen",
                         "CANCEL": "Abbrechen",
                         "UNDO": "Rückgängig",
                         "REMOVE": "Entfernen",
@@ -2591,6 +2594,7 @@
                     },
                     "ERROR": {
                         "DOMAIN_REQUIRED": "Bitte eine Domain eingeben.",
+                        "USER_REQUIRED": "Bitte einen Anwender für den Geltungsbereich Nutzerliste wählen.",
                         "INVALID": "Die Domain oder Regel ist ungültig.",
                         "NOT_FOUND": "Regel oder Gerät wurde nicht gefunden.",
                         "CONFLICT": "Die Regel kollidiert mit einer bestehenden Regel oder erfordert eine Bestätigung. Bitte die Vorschau erneut prüfen.",
@@ -5380,6 +5384,16 @@
             "LOCAL_CLEAR_HINT": "Dies leert nur die angezeigte Tabelle lokal. Aufgezeichnete Anfragen bleiben auf dem eBlocker erhalten."
         },
         "FILTER_OVERVIEW": {
+            "DEEPLINK": {
+                "TITLE": "Filterliste aus Entscheidung",
+                "LOADING": "Referenzierte Filterliste wird gesucht...",
+                "LOAD_ERROR": "Die Filterlisten konnten nicht geladen werden, um die referenzierte Liste aufzulösen.",
+                "MISSING": "Die referenzierte Filterliste (#{id}) wurde nicht gefunden oder ist in der Übersicht nicht verfügbar.",
+                "MATCHED": "Gefundene Liste: {name}",
+                "SEARCH_HINT": "Filterdetails öffnen mit vorausgewählter Suche: {term}",
+                "OPEN_DETAILS": "Filterdetails öffnen",
+                "NAME_FALLBACK": "Liste #{id}"
+            },
             "ACTION": {
                 "RESET_COUNTERS": "Zähler zurücksetzen"
             },
@@ -5429,6 +5443,14 @@
             }
         },
         "FILTER_DETAILS": {
+            "DEEPLINK": {
+                "TITLE": "Filterliste aus Entscheidung",
+                "LIST_FOUND": "Filterliste #{id} ausgewählt.",
+                "SEARCH_PREFILLED": "Suche vorausgewählt: {term}",
+                "MISSING": "Die referenzierte Filterliste (#{id}) wurde in dieser Kategorie nicht gefunden.",
+                "CONTENT_MATCHES": "Passende Einträge im Listeninhalt:",
+                "NO_ENTRY_MATCH": "Der erfasste Eintrag \"{term}\" wurde im angezeigten Listeninhalt nicht gefunden (die Liste kann indiziert oder extern aktualisiert sein)."
+            },
             "ELEMENT_HIDING": {
                 "STATUS_ERROR": "Status konnte nicht gespeichert werden.",
                 "EDIT": "Bearbeiten",
@@ -6035,10 +6057,10 @@
                     "COVERAGE_START_UNKNOWN": "Erfassungsbeginn für Einzelentscheidungen nicht gemeldet",
                     "RECORDING_ON": "Aufzeichnung an",
                     "RECORDING_OFF_LABEL": "Aufzeichnung aus",
-                    "RETENTION_NOTICE": "Entscheidungen nur für den Aufbewahrungszeitraum (24 h); ältere Zeiträume nur aggregiert.",
+                    "RETENTION_NOTICE": "Entscheidungen nur für den Aufbewahrungszeitraum; ältere Zeiträume nur aggregiert.",
                     "BEFORE_COVERAGE_NOTE": "Vor {time} gibt es nur aggregierte Werte, keine Einzelentscheidungen.",
                     "RECORDING_OFF_RETAINED": "Aufzeichnung derzeit aus. Bereits gespeicherte Entscheidungen werden bis zum Ablauf der Aufbewahrung angezeigt.",
-                    "DROPPED": "{count} ältere Entscheidungen wurden wegen der Speichergrenze verworfen.",
+                    "DROPPED": "{count} ältere Entscheidungen wurden wegen der Aufzeichnungs- oder Speichergrenze verworfen.",
                     "SCAN_TRUNCATED": "Nur die neuesten {count} Ereignisse wurden ausgewertet (Scan-Limit).",
                     "SOURCE_UNAVAILABLE": "Die Entscheidungsquelle ist nicht verfügbar.",
                     "SOURCE_LABEL": "PF-Entscheidungen",
@@ -6155,7 +6177,28 @@
                     "DRILLDOWN": "Aufschlüsseln",
                     "DRILLDOWN_STATUS": "{status} aufschlüsseln ({count})",
                     "DRILLDOWN_DOMAIN_ARIA": "Entscheidungen für {domain} anzeigen",
-                "SUMMARY_LEGACY_NOTE": "Zähler aus der gesamten Aufzeichnung; die Aufschlüsselung öffnet zeitfensterbezogene Entscheidungen."
+                "SUMMARY_LEGACY_NOTE": "Zähler aus der gesamten Aufzeichnung; die Aufschlüsselung öffnet zeitfensterbezogene Entscheidungen.",
+                "ACTION_JUMP": "Zur Regel springen",
+                "ACTION_OPEN_ANALYSIS": "Geräteanalyse öffnen",
+                "ACTION_ANALYSIS_UNAVAILABLE": "Analyse nicht mehr verfügbar",
+                "ACTION_HANDOFF": "In zentrale Liste übernehmen",
+                "ACTION_HANDOFF_HINT": "Öffnet die Registerkarte Regeln mit vorbelegter Domain und vorgeschlagener Aktion; es wird erst nach Vorschau und Bestätigung gespeichert.",
+                "ACTION_HTTPS_EXCEPTION": "HTTPS-Ausnahme öffnen",
+                "JUMP_REASON_LIST_REMOVED": "Liste nicht mehr vorhanden",
+                "JUMP_REASON_LIST_DISABLED": "Liste ist deaktiviert",
+                "JUMP_REASON_LIST_NOT_LOADED": "Liste ist nicht geladen",
+                "JUMP_REASON_RULE_REMOVED": "Regel nicht mehr vorhanden",
+                "JUMP_REASON_LOOKUP_FAILED": "Regelprüfung fehlgeschlagen",
+                "JUMP_REASON_NO_RULE": "Keine Sperrregel ausgelöst",
+                "JUMP_REASON_NOT_VERIFIABLE": "Regel nicht einzeln prüfbar",
+                "JUMP_REASON_NOT_VERIFIABLE_INDEXED": "Regel nicht einzeln prüfbar (indizierte Liste)",
+                "JUMP_REASON_UNAVAILABLE": "Kein Sprungziel verfügbar",
+                "JUMP_REASON_UNKNOWN": "Unbekanntes Sprungziel",
+                "JUMP_REASON_NO_LIST": "Keine Listenreferenz verfügbar",
+                "JUMP_REASON_EXCEPTION_REMOVED": "HTTPS-Ausnahme ist nicht mehr aktiv",
+                "JUMP_REASON_ANALYSIS_UNAVAILABLE": "Analyse oder temporäre Ausnahme ist nicht mehr verfügbar",
+                "JUMP_REASON_ANALYSIS_CHECKING": "Verfügbarkeit der Analyse wird geprüft...",
+                "JUMP_REASON_DEVICE_MISSING": "Gerätereferenz fehlt"
                 }
             },
         "PARENTAL_CONTROL": {

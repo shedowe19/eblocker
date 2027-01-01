@@ -613,6 +613,7 @@ const noTimeResolution = computed(() => {
                         :device-id="deviceId"
                         :loader="decisionsLoader"
                         :show-title="false"
+                        title-key="ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.TITLE"
                         :initial-view="decisionsView"
                         :initial-target="decisionsTarget"
                         :filter-token="decisionsFilterToken"

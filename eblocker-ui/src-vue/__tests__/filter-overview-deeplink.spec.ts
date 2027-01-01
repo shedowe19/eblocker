@@ -1,0 +1,309 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { nextTick, ref } from 'vue';
+import { createI18n } from '../shared/i18n';
+import { settingsMessages } from '../shared/i18n/locales';
+import { settingsContextKey } from '../settings/context';
+import FilterOverviewPage from '../settings/components/pages/FilterOverviewPage.vue';
+import FilterDetailsPage from '../settings/components/pages/FilterDetailsPage.vue';
+
+let wrapper: VueWrapper | undefined;
+
+afterEach(() => {
+    wrapper?.unmount();
+    wrapper = undefined;
+    document.body.innerHTML = '';
+    delete (window as any).Element?.prototype?.scrollIntoView;
+    delete (globalThis as any).HTMLElement?.prototype?.scrollIntoView;
+});
+
+const DEVICES = [
+    {
+        id: 1, name: 'Laptop', enabled: true, paused: false, isEblocker: false, isGateway: false,
+        filterMode: 'AUTOMATIC', filterAdsEnabled: true, filterTrackersEnabled: true,
+        malwareFilterEnabled: true, sslEnabled: true
+    }
+];
+
+const LISTS = [
+    {
+        id: 7,
+        name: { en: 'My pattern list', de: 'Meine Musterliste' },
+        type: 'PATTERN',
+        category: 'ADS',
+        url: 'https://lists.example/ads.txt',
+        content: '||ads.example^\n||other.example^\n',
+        enabled: true,
+        updateStatus: 'READY',
+        providedByEblocker: false
+    },
+    {
+        id: 8,
+        name: { en: 'Other pattern list' },
+        type: 'PATTERN',
+        category: 'ADS',
+        url: 'https://lists.example/other.txt',
+        content: '||unrelated.example^\n',
+        enabled: true,
+        updateStatus: 'READY',
+        providedByEblocker: false
+    },
+    {
+        id: 4,
+        name: { en: 'Domain ads list' },
+        type: 'DOMAIN',
+        category: 'ADS',
+        url: 'https://lists.example/domains.txt',
+        content: 'domain.example\n',
+        enabled: true,
+        updateStatus: 'READY',
+        providedByEblocker: false
+    }
+];
+
+function makeContext(options: {
+    query?: Record<string, string>;
+    entry?: Record<string, any>;
+    blockers?: Record<string, any>;
+    getBlockers?: any;
+    getById?: any;
+} = {}) {
+    const i18n = createI18n(settingsMessages, 'en');
+    const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const scrollSpy = vi.fn();
+    const elementPrototype = (window as any).Element?.prototype || (globalThis as any).HTMLElement?.prototype;
+    if (elementPrototype) {
+        elementPrototype.scrollIntoView = scrollSpy;
+    }
+    const blockers = options.blockers || {
+        getBlockers: options.getBlockers || vi.fn(async (_reload: boolean, config?: any) => {
+            const type = config?.params?.type;
+            const category = config?.params?.category;
+            if (type && category) {
+                return { data: LISTS.filter((list) => list.type === type && list.category === category) };
+            }
+            return { data: LISTS };
+        }),
+        getFormatList: vi.fn(() => []),
+        updateBlocker: vi.fn(async (entry: any) => ({ data: entry })),
+        createBlocker: vi.fn(async (entry: any) => ({ data: entry })),
+        deleteBlocker: vi.fn(async () => ({ data: {} }))
+    };
+    const router = {
+        current: ref({
+            name: 'filteroverview',
+            params: options.entry
+                ? { param: { entry: options.entry }, query: options.query || {} }
+                : { query: options.query || {} },
+            query: options.query || {},
+            path: '#!/filter/overview'
+        }),
+        goToState: vi.fn()
+    };
+    const ctx: any = {
+        api: {},
+        i18n,
+        logger,
+        router,
+        blockers,
+        device: {
+            getAll: vi.fn(async () => ({ data: DEVICES })),
+            getById: options.getById || vi.fn(async (id: string) => ({ data: DEVICES.find((device) => String(device.id) === id) }))
+        },
+        dns: { loadDnsStatus: vi.fn(async () => ({ data: true })) },
+        ssl: { getStatus: vi.fn(async () => ({ data: true })) },
+        dnsStatistics: { getTotalStatistics: vi.fn(async () => ({ data: { summary: {} } })) },
+        registration: { hasProductKey: vi.fn(() => true) },
+        dialogService: {},
+        notifications: { error: vi.fn(), info: vi.fn(), warning: vi.fn() }
+    };
+    return { ctx, i18n, router, blockers, scrollSpy, logger };
+}
+
+async function mountOverview(options: Parameters<typeof makeContext>[0] = {}) {
+    const harness = makeContext(options);
+    wrapper = mount(FilterOverviewPage, {
+        global: { provide: { [settingsContextKey]: harness.ctx } },
+        attachTo: document.body
+    });
+    await flushPromises();
+    await nextTick();
+    await flushPromises();
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTick();
+    return harness;
+}
+
+describe('FilterOverviewPage filter-list deep link', () => {
+    it('resolves listId, highlights and scrolls the matching category row, and opens filter details with query prefill', async () => {
+        const harness = await mountOverview({
+            query: { listId: '7', highlight: '||ads.example^', q: '||ads.example^' }
+        });
+        const root = wrapper!;
+        expect(harness.blockers.getBlockers).toHaveBeenCalledWith(true, { params: { includeContent: 'false' } });
+        const deeplink = root.get('[data-filter-deeplink]');
+        expect(deeplink.attributes('data-filter-deeplink')).toBe('matched');
+        expect(deeplink.get('[data-filter-deeplink-matched]').text()).toContain('Matched list: My pattern list');
+        expect(deeplink.get('[data-filter-deeplink-term]').text()).toContain('||ads.example^');
+        expect(deeplink.get('[data-filter-deeplink-open]').text()).toBe('Open filter details');
+        const rows = root.findAll('tr[data-filter-row]');
+        expect(rows).toHaveLength(1);
+        expect(rows[0].attributes('data-filter-row')).toBe('PATTERN:ADS');
+        expect(rows[0].classes()).toContain('ssl-rule-highlight');
+        expect(rows[0].attributes('data-highlighted')).toBe('true');
+            expect(harness.scrollSpy).toHaveBeenCalled();
+
+        await deeplink.get('[data-filter-deeplink-open]').trigger('click');
+        expect(harness.router.goToState).toHaveBeenCalledTimes(1);
+        const [state, params] = harness.router.goToState.mock.calls[0];
+        expect(state).toBe('filterdetails');
+        expect(params.query).toEqual({ listId: '7', highlight: '||ads.example^', q: '||ads.example^' });
+        expect(params.entry.type).toBe('PATTERN');
+        expect(params.entry.category).toBe('ADS');
+        expect(typeof params.getTableData).toBe('function');
+        expect(params.getTableData().length).toBeGreaterThanOrEqual(1);
+
+        // Clicking the highlighted category row also opens details with the same search/list query.
+        await rows[0].trigger('click');
+        expect(harness.router.goToState).toHaveBeenCalledTimes(2);
+        expect(harness.router.goToState.mock.calls[1][1].query).toEqual({
+            listId: '7', highlight: '||ads.example^', q: '||ads.example^'
+        });
+    });
+
+    it('shows an honest missing notice for an unknown listId and does not navigate', async () => {
+        const harness = await mountOverview({ query: { listId: '99', highlight: 'gone.example' } });
+        const root = wrapper!;
+        const deeplink = root.get('[data-filter-deeplink]');
+        expect(deeplink.attributes('data-filter-deeplink')).toBe('missing');
+        expect(deeplink.get('[data-filter-deeplink-missing]').attributes('role')).toBe('alert');
+        expect(deeplink.get('[data-filter-deeplink-missing]').text()).toContain('#99');
+        expect(deeplink.find('[data-filter-deeplink-open]').exists()).toBe(false);
+        expect(root.findAll('tr[data-filter-row]').length).toBe(7);
+        expect(harness.router.goToState).not.toHaveBeenCalled();
+    });
+
+    it('shows a load error when filter lists cannot be fetched and keeps the normal overview without a deep link', async () => {
+        const failing = await mountOverview({
+            query: { listId: '7' },
+            blockers: undefined,
+            getBlockers: vi.fn(async () => { throw new Error('boom'); })
+        });
+        expect(wrapper!.get('[data-filter-deeplink]').attributes('data-filter-deeplink')).toBe('error');
+        expect(wrapper!.get('[data-filter-deeplink-error]').attributes('role')).toBe('alert');
+        expect(wrapper!.get('[data-filter-deeplink-error]').text()).toContain('could not be loaded');
+        expect(failing.router.goToState).not.toHaveBeenCalled();
+
+        wrapper!.unmount();
+        wrapper = undefined;
+        const normal = await mountOverview();
+        expect(wrapper!.find('[data-filter-deeplink]').exists()).toBe(false);
+        expect(wrapper!.findAll('tr[data-filter-row]').length).toBe(7);
+        expect(normal.router.goToState).not.toHaveBeenCalled();
+    });
+});
+
+describe('FilterDetailsPage deep link search and list highlight', () => {
+    const entry = {
+        id: 2,
+        name: 'ADMINCONSOLE.FILTER_OVERVIEW.FILTER.PATTERN_ADS',
+        type: 'PATTERN',
+        category: 'ADS',
+        usedBy: 1,
+        devices: DEVICES,
+        numBlocked: () => 0,
+        isLicensed: true,
+        dnsEnabled: true,
+        sslStatus: true,
+        sslDisabledDevices: [],
+        sslGloballyDisabled: false,
+        needsSsl: true
+    };
+
+    async function mountDetails(options: Parameters<typeof makeContext>[0] = {}) {
+        const harness = makeContext({
+            entry,
+            query: { listId: '7', highlight: '||ads.example^', q: '||ads.example^' },
+            ...options
+        });
+        wrapper = mount(FilterDetailsPage, {
+            global: { provide: { [settingsContextKey]: harness.ctx } },
+            attachTo: document.body
+        });
+        await flushPromises();
+        await nextTick();
+        await flushPromises();
+        await nextTick();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await nextTick();
+        return harness;
+    }
+
+    it('prefills the search, highlights the referenced list, shows matching content entries and keeps the list visible', async () => {
+        const harness = await mountDetails();
+        const root = wrapper!;
+        const search = root.get('[data-filter-search]');
+        expect((search.element as HTMLInputElement).value).toBe('||ads.example^');
+        expect(root.get('[data-filter-details-deeplink]').attributes('data-deeplink-state')).toBe('found');
+        expect(root.get('[data-filter-search-prefill]').text()).toContain('||ads.example^');
+        expect(harness.blockers.getBlockers).toHaveBeenCalledWith(true, { params: { type: 'PATTERN', category: 'ADS' } });
+        const highlighted = root.get('tr[data-filter-list-id="7"]');
+        expect(highlighted.classes()).toContain('ssl-rule-highlight');
+        expect(highlighted.classes()).toContain('filter-list-highlight');
+        expect(highlighted.attributes('data-highlighted')).toBe('true');
+        expect(root.find('tr[data-filter-list-id="8"]').exists()).toBe(false);
+        expect(root.get('[data-filter-content-matches]').text()).toContain('||ads.example^');
+        expect(harness.scrollSpy).toHaveBeenCalled();
+
+        // Clearing the search shows all lists and removes match row.
+        await search.setValue('');
+        await nextTick();
+        expect(root.findAll('tr[data-filter-list-id]').length).toBe(2);
+        expect(root.get('[data-filter-content-matches]').text()).toContain('||ads.example^');
+        expect(root.get('tr[data-filter-list-id="7"]').classes()).toContain('ssl-rule-highlight');
+    });
+
+    it('shows an honest missing notice when the referenced list is not in the category', async () => {
+        const harness = await mountDetails({
+            query: { listId: '99', highlight: 'missing.example', q: 'missing.example' }
+        });
+        const root = wrapper!;
+        expect(root.get('[data-filter-details-deeplink]').attributes('data-deeplink-state')).toBe('missing');
+        expect(root.get('[data-filter-list-missing]').attributes('role')).toBe('alert');
+        expect(root.get('[data-filter-list-missing]').text()).toContain('#99');
+        expect(root.findAll('tr[data-filter-list-id]').length).toBe(0);
+        expect(root.find('[data-highlighted="true"]').exists()).toBe(false);
+        expect(harness.scrollSpy).not.toHaveBeenCalled();
+    });
+
+    it('explains honestly when the captured entry is not in the visible list content', async () => {
+        const lists = [
+            {
+                id: 7,
+                name: { en: 'Indexed pattern list' },
+                type: 'PATTERN',
+                category: 'ADS',
+                url: 'https://lists.example/indexed.txt',
+                content: '||other.example^\n',
+                enabled: true,
+                updateStatus: 'READY'
+            }
+        ];
+        const harness = await mountDetails({
+            blockers: {
+                getBlockers: vi.fn(async () => ({ data: lists })),
+                getFormatList: vi.fn(() => []),
+                updateBlocker: vi.fn(async (value: any) => ({ data: value })),
+                createBlocker: vi.fn(async (value: any) => ({ data: value })),
+                deleteBlocker: vi.fn(async () => ({ data: {} }))
+            }
+        });
+        const root = wrapper!;
+        expect(root.get('tr[data-filter-list-id="7"]').attributes('data-highlighted')).toBe('true');
+        expect(root.find('[data-filter-content-matches]').exists()).toBe(false);
+        expect(root.get('[data-filter-no-content-match]').text()).toContain('||ads.example^');
+        expect(root.get('[data-filter-no-content-match]').text()).toContain('not found in the list content shown');
+        expect(harness.scrollSpy).toHaveBeenCalled();
+    });
+});

@@ -3,8 +3,9 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { settingsContextKey } from '../../context';
+import { readRouteQuery } from '../../services/ruleJump';
 import { formatLocaleDate } from '../../services/utils';
 import type { BlockerData, DeviceData } from '../../types';
 
@@ -23,19 +24,101 @@ const elementHidingError = ref(false);
 const isContentCategory = computed(() => blocker.category === 'CONTENT');
 let listUpdateInterval: ReturnType<typeof setInterval> | undefined;
 
+interface DetailsDeepLink {
+    active: boolean;
+    listId: string;
+    q: string;
+    highlight: string;
+    term: string;
+    found: boolean;
+    missing: boolean;
+}
+
+const deepLink = reactive<DetailsDeepLink>({
+    active: false,
+    listId: '',
+    q: '',
+    highlight: '',
+    term: '',
+    found: false,
+    missing: false
+});
+
 const displayDevices = computed(() => {
     const devices = blocker.devices as DeviceData[] | undefined;
     return devices && devices.length > 0 ? devices.map((device) => device.name || device.displayName || '').join(', ') : '-';
 });
+
+function localizedText(value: unknown): string {
+    if (value && typeof value === 'object') {
+        const lang = i18n.locale.value;
+        const record = value as Record<string, unknown>;
+        const localized = record[lang] || record.en
+            || Object.keys(record).map((key) => record[key]).find((entry) => typeof entry === 'string' && entry.length > 0);
+        return typeof localized === 'string' ? localized : '';
+    }
+    return typeof value === 'string' ? value : '';
+}
+
+function entrySearchText(entry: BlockerData): string {
+    return [
+        entry.localizedName || localizedText(entry.name),
+        entry.url || '',
+        localizedText(entry.description),
+        typeof entry.content === 'string' ? entry.content : ''
+    ].join('\n').toLowerCase();
+}
 
 const filteredData = computed(() => {
     const term = searchTerm.value.trim().toLowerCase();
     if (!term) {
         return filteredTableData.value;
     }
-    return filteredTableData.value.filter((entry) =>
-        [entry.localizedName, entry.url].some((value) => String(value || '').toLowerCase().includes(term)));
+    return filteredTableData.value.filter((entry) => {
+        if (isDeepLinkList(entry)) {
+            return true;
+        }
+        return entrySearchText(entry).includes(term);
+    });
 });
+
+function isDeepLinkList(entry: BlockerData): boolean {
+    return deepLink.active && deepLink.listId !== '' && String(entry.id ?? '') === deepLink.listId;
+}
+
+function contentMatches(entry: BlockerData): string[] {
+    const term = (deepLink.term || '').trim().toLowerCase();
+    if (!term || typeof entry.content !== 'string' || entry.content.length === 0) {
+        return [];
+    }
+    return entry.content.split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0 && line.toLowerCase().includes(term))
+        .slice(0, 3);
+}
+
+function scrollToDeepLinkList(): void {
+    if (typeof document === 'undefined' || !deepLink.listId) {
+        return;
+    }
+    const rows = Array.from(document.querySelectorAll('[data-filter-list-id]'));
+    const row = rows.find((element) => element.getAttribute('data-filter-list-id') === deepLink.listId) as HTMLElement | undefined;
+    if (row && typeof row.scrollIntoView === 'function') {
+        row.scrollIntoView({ block: 'center' });
+    }
+}
+
+function applyDeepLinkToList(): void {
+    if (!deepLink.active) {
+        return;
+    }
+    const found = filteredTableData.value.some((entry) => isDeepLinkList(entry));
+    deepLink.found = found;
+    deepLink.missing = !found;
+    if (found) {
+        void nextTick(scrollToDeepLinkList);
+    }
+}
 
 function formatListForType(type: string, category?: string): Array<{ key: string; availableTypeList: string[] }> {
     const formats = ctx.blockers.getFormatList(type);
@@ -117,6 +200,7 @@ function updateDisplayData(entry: Record<string, any>, reload: boolean): void {
         filteredTableData.value = data;
         status.imagePath = '/img/icons/eblocker-blocked-24px-2.svg';
         status.imageClass = atLeastOneActive(data) ? 'orange' : 'disabled';
+        applyDeepLinkToList();
     }).catch((error) => {
         ctx.logger.error('Error loading blocker ', error);
     }).finally(() => {
@@ -232,6 +316,16 @@ function isUpdating(entry: BlockerData): boolean {
 }
 
 onMounted(() => {
+    const query = readRouteQuery(ctx.router);
+    const listId = (query.listId || '').trim();
+    if (listId) {
+        deepLink.active = true;
+        deepLink.listId = listId;
+        deepLink.q = (query.q || '').trim();
+        deepLink.highlight = (query.highlight || '').trim();
+        deepLink.term = deepLink.q || deepLink.highlight;
+        searchTerm.value = deepLink.q || deepLink.highlight || '';
+    }
     const param = ctx.router.current.value.params.param as Record<string, any> | undefined;
     if (!param || !param.entry || typeof param.entry !== 'object') {
         goBack();
@@ -293,6 +387,25 @@ onBeforeUnmount(() => {
             </div>
         </div>
 
+        <section
+            v-if="deepLink.active"
+            class="settings-filter-deeplink"
+            data-filter-details-deeplink
+            :data-deeplink-state="deepLink.missing ? 'missing' : (deepLink.found ? 'found' : 'loading')"
+            aria-labelledby="filter-details-deeplink-title"
+        >
+            <h4 id="filter-details-deeplink-title">{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.TITLE') }}</h4>
+            <p v-if="deepLink.found && !deepLink.term" class="settings-info-text" data-filter-list-selected>
+                {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.LIST_FOUND', { id: deepLink.listId }) }}
+            </p>
+            <p v-if="deepLink.found && deepLink.term" class="settings-info-text" data-filter-search-prefill>
+                {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.SEARCH_PREFILLED', { term: deepLink.term }) }}
+            </p>
+            <p v-if="deepLink.missing" class="settings-field-error" role="alert" data-filter-list-missing>
+                {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.MISSING', { id: deepLink.listId }) }}
+            </p>
+        </section>
+
         <div class="settings-action-bar">
             <div class="settings-action-bar-left">
                 <button v-if="!editMode" type="button" class="eb-button eb-button-primary" @click="newCustomList">
@@ -304,7 +417,7 @@ onBeforeUnmount(() => {
                 <span v-if="loading" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
             </div>
             <div class="settings-action-bar-search">
-                <input v-model="searchTerm" class="settings-input settings-input-search" type="search" :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')">
+                <input v-model="searchTerm" class="settings-input settings-input-search" type="search" :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')" data-filter-search>
             </div>
             <button type="button" class="eb-button eb-button-flat" @click="toggleEditMode">
                 {{ i18n.t(editMode ? 'ADMINCONSOLE.TABLE.ACTION.CANCEL' : 'ADMINCONSOLE.TABLE.ACTION.EDIT') }}
@@ -327,27 +440,46 @@ onBeforeUnmount(() => {
                     <tr v-if="filteredData.length === 0 && !loading">
                         <td :colspan="editMode ? 6 : 5" class="settings-empty">{{ i18n.t('ADMINCONSOLE.TABLE.EMPTY') }}</td>
                     </tr>
-                    <tr v-for="entry in filteredData" :key="String(entry.id)">
-                        <td v-if="editMode" class="settings-col-check">
-                            <input v-model="entry._checked" type="checkbox" :disabled="!isSelectable(entry)" :aria-label="entry.localizedName">
-                        </td>
-                        <td>
-                            <span v-if="isUpdating(entry)" class="eb-spinner eb-spinner-tiny" aria-hidden="true"></span>
-                            <input v-else type="checkbox" :checked="entry.enabled === true" :disabled="editMode"
-                                   :aria-label="entry.localizedName" @change="entry.enabled = !entry.enabled; onChangeEnabled(entry)">
-                        </td>
-                        <td>
-                            {{ i18n.t(entry.localizedName || '') || entry.localizedName }}
-                            <span v-if="entry.format" class="settings-muted">({{ formatLabel(entry) }})</span>
-                        </td>
-                        <td>{{ entry.url || '-' }}</td>
-                        <td class="hide-sm">{{ formatUpdated(entry) }}</td>
-                        <td>
-                            <button v-if="!editMode" type="button" class="settings-icon-button" :aria-label="i18n.t('SHARED.LABEL_CONTAINER.EDIT_TOOLTIP')" @click="updateCustomList(entry)">
-                                <img src="/img/icons/ic_edit_black.svg" alt="" aria-hidden="true" class="settings-table-icon settings-icon-orange">
-                            </button>
-                        </td>
-                    </tr>
+                    <template v-for="entry in filteredData" :key="String(entry.id)">
+                        <tr
+                            :class="{ 'ssl-rule-highlight filter-list-highlight': isDeepLinkList(entry) }"
+                            :data-filter-list-id="entry.id"
+                            :data-highlighted="isDeepLinkList(entry) ? 'true' : undefined"
+                        >
+                            <td v-if="editMode" class="settings-col-check">
+                                <input v-model="entry._checked" type="checkbox" :disabled="!isSelectable(entry)" :aria-label="entry.localizedName">
+                            </td>
+                            <td>
+                                <span v-if="isUpdating(entry)" class="eb-spinner eb-spinner-tiny" aria-hidden="true"></span>
+                                <input v-else type="checkbox" :checked="entry.enabled === true" :disabled="editMode"
+                                       :aria-label="entry.localizedName" @change="entry.enabled = !entry.enabled; onChangeEnabled(entry)">
+                            </td>
+                            <td>
+                                {{ i18n.t(entry.localizedName || '') || entry.localizedName }}
+                                <span v-if="entry.format" class="settings-muted">({{ formatLabel(entry) }})</span>
+                            </td>
+                            <td>{{ entry.url || '-' }}</td>
+                            <td class="hide-sm">{{ formatUpdated(entry) }}</td>
+                            <td>
+                                <button v-if="!editMode" type="button" class="settings-icon-button" :aria-label="i18n.t('SHARED.LABEL_CONTAINER.EDIT_TOOLTIP')" @click="updateCustomList(entry)">
+                                    <img src="/img/icons/ic_edit_black.svg" alt="" aria-hidden="true" class="settings-table-icon settings-icon-orange">
+                                </button>
+                            </td>
+                        </tr>
+                        <tr v-if="isDeepLinkList(entry) && deepLink.term" class="filter-list-content-match-row">
+                            <td :colspan="editMode ? 6 : 5">
+                                <template v-if="contentMatches(entry).length > 0">
+                                    <span class="settings-muted">{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.CONTENT_MATCHES') }}</span>
+                                    <ul class="filter-list-content-matches" data-filter-content-matches>
+                                        <li v-for="(line, index) in contentMatches(entry)" :key="index"><code>{{ line }}</code></li>
+                                    </ul>
+                                </template>
+                                <p v-else class="settings-muted" data-filter-no-content-match>
+                                    {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.NO_ENTRY_MATCH', { term: deepLink.term }) }}
+                                </p>
+                            </td>
+                        </tr>
+                    </template>
                 </tbody>
             </table>
         </div>

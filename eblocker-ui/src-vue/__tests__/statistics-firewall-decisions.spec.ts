@@ -115,8 +115,25 @@ describe('StatisticsFirewallPanel decision breakdown integration', () => {
         expect(panel.text()).toContain('mix.example');
         expect(panel.text()).toContain('Partially blocked');
         expect(panel.text()).toContain('Test domain list');
-        // No rule-jump / central-list actions in this slice.
-        expect(panel.findAll('button').some((button) => /Jump to rule|Take over|Zur Regel springen|In zentrale Liste/i.test(button.text()))).toBe(false);
+        // Rule-jump and scope-handoff actions are wired to fixed routes and do not apply rules directly.
+        const jumpButton = panel.get('table.pf-decisions-table [data-action="jump"]');
+        expect(jumpButton.text()).toBe('Jump to rule');
+        await jumpButton.trigger('click');
+        expect(mounted.testCtx.router.goToState).toHaveBeenCalledWith('filteroverview', {
+            query: { listId: '7', highlight: 'mix.example', q: 'mix.example' }
+        });
+        const handoffButton = panel.get('table.pf-decisions-table [data-action="handoff"]');
+        expect(handoffButton.text()).toBe('Take over into central list');
+        await handoffButton.trigger('click');
+        expect(mounted.testCtx.router.goToState).toHaveBeenCalledWith('devicedetails', expect.objectContaining({
+            initialTab: 'rules',
+            query: {
+                deviceId: 'device:1', tab: 'rules', domain: 'mix.example',
+                action: 'ALLOW', includeSubdomains: 'false'
+            }
+        }));
+        expect(mounted.testCtx.mock.requests.filter((request) =>
+            request.method === 'POST' && request.url.includes('centraldomainrules'))).toHaveLength(0);
         // Legacy counts stay untouched by decision rows.
         expect(root.get('[data-firewall-domains]').text()).toContain('Partially blocked');
         expect(root.get('[data-firewall-window-domains]').text()).toContain('mixed.example');

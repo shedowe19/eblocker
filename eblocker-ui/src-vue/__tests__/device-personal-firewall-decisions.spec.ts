@@ -169,13 +169,28 @@ describe('DevicePersonalFirewall decision breakdown integration', () => {
         expect(summary.get('[data-pf-drilldown-view="blocked"]').text()).toContain('Blocked');
         // Domain rows have a break-down action.
         expect(root.get('[data-pf-drilldown-target="tracker.example"]').text()).toBe('Break down');
-        // Decisions panel shows the shared list without any rule-jump/central-list actions.
+        // Decisions panel shows the shared list with rule-jump and scope-handoff actions.
         const decisions = root.get('[data-pf-decisions]');
         expect(decisions.text()).toContain('Decisions (time window)');
         expect(decisions.text()).toContain('The table above is the full recording');
         expect(decisions.text()).toContain('mix.example');
         expect(decisions.text()).toContain('Partially blocked');
-        expect(decisions.findAll('button').some((button) => /Jump to rule|Take over|Zur Regel springen|In zentrale Liste/i.test(button.text()))).toBe(false);
+        const jumpButton = decisions.get('table.pf-decisions-table [data-action="jump"]');
+        expect(jumpButton.text()).toBe('Jump to rule');
+        await jumpButton.trigger('click');
+        expect(mounted.ctx.router.goToState).toHaveBeenCalledWith('filteroverview', {
+            query: { listId: '7', highlight: 'mix.example', q: 'mix.example' }
+        });
+        const handoffButton = decisions.find('table.pf-decisions-table [data-action="handoff"]');
+        expect(handoffButton.exists()).toBe(true);
+        await handoffButton!.trigger('click');
+        expect(mounted.ctx.router.goToState).toHaveBeenCalledWith('devicedetails', expect.objectContaining({
+            initialTab: 'rules',
+            query: {
+                deviceId: 'device:1', tab: 'rules', domain: 'mix.example',
+                action: 'ALLOW', includeSubdomains: 'false'
+            }
+        }));
         // Developer Mode is off in this context, yet the device endpoint loaded normally.
         expect(root.find('[data-decisions-error]').exists()).toBe(false);
     });

@@ -524,6 +524,7 @@ onMounted(() => {
                     :device-id="currentDeviceId"
                     :loader="decisionsLoader"
                     :show-title="false"
+                    :title-key="decisionsKey + 'TITLE'"
                     :initial-view="decisionView"
                     :initial-target="decisionTarget"
                     :filter-token="decisionFilterToken"

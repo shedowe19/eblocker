@@ -15,6 +15,13 @@ import {
 } from '../settings/services/firewallDecisions';
 import { StatisticsService, isStatisticsAborted } from '../settings/services/statistics';
 import { DeviceRecorderService } from '../settings/services/devices';
+import {
+    buildDecisionHandoffNavigation as buildDecisionHandoffNavigationForTest,
+    decisionJumpAvailability,
+    filterListJumpQuery,
+    normalizeJumpKind,
+    suggestedCentralRuleAction
+} from '../settings/services/ruleJump';
 import { AdminApiClient } from '../settings/services/AdminApi';
 import { formatStatisticsTimestamp } from '../settings/services/statisticsFormat';
 import enSettings from '../../src/locale/lang-settings-en.json';
@@ -41,8 +48,12 @@ function mountPanel(options: {
     props?: Record<string, any>;
     language?: 'en' | 'de';
     slots?: Record<string, any>;
+    ctxSetup?: (ctx: Record<string, any>) => void;
 } = {}) {
     const testCtx = makeStatisticsTestContext({ language: options.language || 'en' });
+    if (options.ctxSetup) {
+        options.ctxSetup(testCtx.ctx as Record<string, any>);
+    }
     const loader = options.loader || vi.fn(async () => decisionResponse());
     wrapper = mount(DecisionBreakdownPanel, {
         props: {
@@ -159,6 +170,19 @@ describe('firewall decision client service', () => {
         expect(normalized.page).toEqual({ limit: 50, hasMore: true, nextCursor: 'next', scanned: 10 });
         expect(() => normalizeDecisionResponse({})).toThrow('Invalid decision response');
         expect(() => normalizeDecisionResponse(null)).toThrow('Invalid decision response');
+        expect(() => normalizeDecisionResponse({ items: 'oops' })).toThrow('Invalid decision response');
+        expect(() => normalizeDecisionResponse({
+            context: null, coverage: {}, summary: {}, page: {}, items: []
+        })).toThrow('Invalid decision response');
+        expect(() => normalizeDecisionResponse({
+            context: {}, coverage: {}, summary: {}, page: {}
+        })).toThrow('Invalid decision response');
+        expect(() => normalizeDecisionResponse({
+            context: {}, coverage: { sources: 'oops', layers: [] }, summary: {}, page: {}, items: []
+        })).toThrow('Invalid decision response');
+        expect(() => normalizeDecisionResponse({
+            context: {}, coverage: { sources: [], layers: {} }, summary: {}, page: {}, items: []
+        })).toThrow('Invalid decision response');
     });
 
     it('validates query helpers and maps error states for both endpoints', () => {
@@ -212,6 +236,9 @@ describe('firewall decision client service', () => {
         expect(decisionErrorKey(new ApiError(500, 'Internal Server Error', ''), 'device')).toBe(sharedPrefix + 'SERVER');
         expect(decisionErrorKey(new ApiError(0, 'timeout', undefined), 'statistics')).toBe(sharedPrefix + 'NETWORK');
         expect(decisionErrorKey(new ApiError(418, 'Teapot', ''), 'device')).toBe(sharedPrefix + 'UNKNOWN');
+        expect(decisionErrorKey(new Error('Invalid decision response'), 'statistics')).toBe(sharedPrefix + 'UNKNOWN');
+        expect(decisionErrorKey(new Error('Missing device id'), 'device')).toBe(sharedPrefix + 'UNKNOWN');
+        expect(decisionErrorKey('unexpected', 'device')).toBe(sharedPrefix + 'UNKNOWN');
         expect(isStatisticsAborted(new ApiError(0, 'aborted', undefined))).toBe(true);
     });
 
@@ -238,9 +265,9 @@ describe('DecisionBreakdownPanel rendering and accessibility', () => {
         const caption = table.get('caption');
         expect(caption.text()).toContain('Decisions in the selected time window');
         expect(table.findAll('thead th[scope="col"]').map((th) => th.text())).toEqual([
-            'Time', 'Target', 'Device', 'Decision', 'List', 'Rule (current state)'
+            'Time', 'Target', 'Device', 'Decision', 'List', 'Rule (current state)', 'Actions'
         ]);
-        expect(table.findAll('thead th')).toHaveLength(6);
+        expect(table.findAll('thead th')).toHaveLength(7);
         const rows = table.findAll('tbody tr');
         expect(rows).toHaveLength(3);
 
@@ -288,9 +315,21 @@ describe('DecisionBreakdownPanel rendering and accessibility', () => {
         expect(third.find('[data-rule-state="not_verifiable_indexed"]').exists()).toBe(true);
         expect(third.get('[data-stage-mix]').text()).toContain('DNS/ACL allowed, connection blocked');
 
-        // No rule-jump / central-list actions in PR2 even though jump descriptors are present.
-        expect(root.findAll('button').some((button) => /Jump to rule|Take over|Zur Regel springen|In zentrale Liste/i.test(button.text()))).toBe(false);
-        expect(root.findAll('thead th')).toHaveLength(6);
+        // Rule-jump and scope-handoff actions are rendered for decision rows.
+        const firstActions = first.get('[data-decision-actions="device:1:1044"]');
+        const firstJump = firstActions.get('[data-action="jump"]');
+        expect(firstJump.text()).toBe('Jump to rule');
+        expect(firstJump.attributes('disabled')).toBeUndefined();
+        expect(firstJump.attributes('data-jump-kind')).toBe('filterList');
+        expect(firstActions.get('[data-action="handoff"]').text()).toBe('Take over into central list');
+        const secondActions = second.get('[data-decision-actions="device:2:1043"]');
+        expect(secondActions.get('[data-action="jump"]').attributes('disabled')).toBeDefined();
+        expect(secondActions.get('[data-action="jump"]').attributes('title')).toBe('No blocking rule triggered');
+        expect(secondActions.get('[data-jump-reason="ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.JUMP_REASON_NO_RULE"]').text())
+            .toBe('No blocking rule triggered');
+        expect(secondActions.get('[data-action="handoff"]').text()).toBe('Take over into central list');
+        expect(root.findAll('thead th')).toHaveLength(7);
+        expect(first.get('.pf-decisions-device-link').text()).toBe('Living Room');
 
         // Mobile stacked cards use a definition list with labels.
         const cards = root.findAll('ul.pf-decisions-cards > li.pf-decisions-card');
@@ -327,7 +366,9 @@ describe('DecisionBreakdownPanel rendering and accessibility', () => {
         await flushPromises();
         const headers = mounted.wrapper.findAll('table.pf-decisions-table thead th').map((th) => th.text());
         expect(headers).not.toContain('Device');
-        expect(headers).not.toContain('Actions');
+        expect(headers).toContain('Actions');
+        expect(mounted.wrapper.findAll('table.pf-decisions-table [data-action="jump"]').length).toBeGreaterThanOrEqual(1);
+        expect(mounted.wrapper.findAll('table.pf-decisions-table [data-action="handoff"]').length).toBeGreaterThanOrEqual(1);
         expect(mounted.wrapper.findAll('ul.pf-decisions-cards .pf-decisions-card-item dt').map((dt) => dt.text()))
             .not.toContain('Device');
 
@@ -341,6 +382,7 @@ describe('DecisionBreakdownPanel rendering and accessibility', () => {
         });
         await flushPromises();
         expect(withSlot.wrapper.findAll('table.pf-decisions-table thead th').map((th) => th.text())).toContain('Actions');
+        expect(withSlot.wrapper.findAll('table.pf-decisions-table [data-action="jump"]').length).toBeGreaterThanOrEqual(1);
         expect(withSlot.wrapper.findAll('.slot-action').length).toBeGreaterThanOrEqual(1);
         expect(withSlot.wrapper.find('.slot-action').text()).toContain('Action');
     });
@@ -476,11 +518,17 @@ describe('DecisionBreakdownPanel filters and pagination', () => {
             return page2;
         });
         wrapper = mount(DecisionBreakdownPanel, {
-            props: { range: { preset: '1h' }, loader: loader as any },
+            props: {
+                range: { preset: '1h' },
+                loader: loader as any,
+                showTitle: false,
+                titleKey: 'ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.TITLE'
+            },
             global: provideSettings(makeStatisticsTestContext().ctx),
             attachTo: document.body
         });
         await flushPromises();
+        expect(wrapper.get('.pf-decisions').attributes('aria-label')).toBe('Decisions (time window)');
 
         const button = wrapper.get('.pf-decisions-load-more');
         expect(button.text()).toBe('Load more');
@@ -657,8 +705,10 @@ describe('DecisionBreakdownPanel states, banners and errors', () => {
         });
         await flushPromises();
         expect(mounted.wrapper.get('[data-decisions-dropped]').text()).toContain('12 older decisions were dropped');
+        expect(mounted.wrapper.get('[data-decisions-dropped]').text()).toContain('recording buffer or storage limit');
         expect(mounted.wrapper.get('[data-decisions-scan-truncated]').text()).toContain('Only the newest 4 events were evaluated');
-        expect(mounted.wrapper.get('[data-decisions-retention]').text()).toContain('retention period (24 h)');
+        expect(mounted.wrapper.get('[data-decisions-retention]').text()).toContain('retention period');
+        expect(mounted.wrapper.get('[data-decisions-retention]').text()).not.toContain('24 h');
 
         mounted.wrapper.unmount();
         wrapper = undefined;
@@ -719,6 +769,281 @@ describe('DecisionBreakdownPanel states, banners and errors', () => {
         mounted = mountPanel({ loader: forbiddenLoader, props: { mode: 'device', deviceId: 'device:1' } });
         await flushPromises();
         expect(mounted.wrapper.get('[data-decisions-error]').text()).toContain('You do not have permission');
+    });
+});
+
+describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
+    function actionItem(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+        return decisionItem({
+            device: { id: 'device:1', name: 'Living Room' },
+            rule: {
+                type: 'none', ruleId: null, listId: null, listName: null,
+                ruleDefinition: null, profileId: null, scope: null
+            },
+            ruleState: 'active',
+            jump: { kind: 'none' },
+            ...overrides
+        });
+    }
+
+    it('maps jump descriptors to fixed routes, disables unavailable states and keeps handoff navigation-only', async () => {
+        const items = [
+            actionItem({
+                id: 'device:1:f1', target: 'mix.example', layer: 'DNS', decision: 'blocked',
+                rule: { type: 'list', ruleId: null, listId: 7, listName: 'Domain list', ruleDefinition: null, profileId: 3, scope: null },
+                ruleState: 'active',
+                jump: { kind: 'filterList', listId: 7, highlight: 'mix.example' }
+            }),
+            actionItem({
+                id: 'device:1:f2', target: 'removed.example', layer: 'DNS', decision: 'blocked',
+                rule: { type: 'list', ruleId: null, listId: 7, listName: 'Stored list', ruleDefinition: null, profileId: 3, scope: null },
+                ruleState: 'list_removed', jump: { kind: 'none' }
+            }),
+            actionItem({
+                id: 'device:1:f3', target: 'disabled.example', layer: 'PATTERN', decision: 'blocked',
+                rule: { type: 'pattern', ruleId: '||disabled.example^', listId: 9, listName: 'Patterns', ruleDefinition: '||disabled.example^', profileId: 3, scope: null },
+                ruleState: 'list_disabled', jump: { kind: 'none' }
+            }),
+            actionItem({
+                id: 'device:1:f4', target: 'failed.example', layer: 'DNS', decision: 'blocked',
+                rule: { type: 'central', ruleId: '42', listId: null, listName: 'failed.example', ruleDefinition: 'failed.example', profileId: null, scope: 'DEVICE' },
+                ruleState: 'lookup_failed', jump: { kind: 'none' }
+            }),
+            actionItem({
+                id: 'device:1:f5', target: 'stage.example', layer: 'PATTERN', decision: 'blocked',
+                rule: { type: 'pattern', ruleId: '||stage.example^', listId: 9, listName: 'Patterns', ruleDefinition: '||stage.example^', profileId: 3, scope: null },
+                ruleState: 'not_verifiable_indexed',
+                jump: { kind: 'filterList', listId: 9, ruleId: '||stage.example^', highlight: '||stage.example^' }
+            }),
+            actionItem({
+                id: 'device:1:c1', target: 'central.example', layer: 'DNS', decision: 'allowed',
+                rule: { type: 'central', ruleId: '42', listId: null, listName: 'central.example', ruleDefinition: 'central.example', profileId: null, scope: 'DEVICE' },
+                ruleState: 'active',
+                jump: { kind: 'centralRule', deviceId: 'device:1', ruleId: '42', highlight: 'central.example' }
+            }),
+            actionItem({
+                id: 'device:1:c2', target: 'removed-central.example', layer: 'DNS', decision: 'allowed',
+                rule: { type: 'central', ruleId: '43', listId: null, listName: 'removed-central.example', ruleDefinition: 'removed-central.example', profileId: null, scope: 'DEVICE' },
+                ruleState: 'rule_removed', jump: { kind: 'none' }
+            }),
+            actionItem({
+                id: 'device:1:h1', target: 'https.example', layer: 'ACL', decision: 'allowed',
+                rule: { type: 'https_exception', ruleId: 'exact-1', listId: null, listName: null, ruleDefinition: null, profileId: null, scope: null },
+                ruleState: 'active',
+                jump: { kind: 'httpsException', highlight: 'https.example' }
+            }),
+            actionItem({
+                id: 'device:1:a1', target: 'exception.example', layer: 'DNS', decision: 'blocked',
+                rule: { type: 'exception', ruleId: 'exc-1', listId: null, listName: null, ruleDefinition: null, profileId: null, scope: null },
+                ruleState: 'active',
+                jump: { kind: 'deviceAnalysis', deviceId: 'device:1', ruleId: 'exc-1' }
+            }),
+            actionItem({
+                id: 'device:1:a2', target: 'expired-analysis.example', layer: 'DNS', decision: 'allowed',
+                rule: { type: 'exception', ruleId: 'exc-2', listId: null, listName: null, ruleDefinition: null, profileId: null, scope: null },
+                ruleState: 'not_verifiable',
+                jump: { kind: 'deviceAnalysis', deviceId: 'device:1', ruleId: 'exc-2' }
+            }),
+            actionItem({
+                id: 'device:1:u1', target: 'unknown.example', layer: 'DNS', decision: 'blocked',
+                ruleState: 'active', jump: { kind: 'mystery' }
+            })
+        ];
+        const mounted = mountPanel({ loader: vi.fn(async () => decisionResponse({ items })) });
+        await flushPromises();
+        const root = mounted.wrapper;
+        const row = (id: string) => root.get(`table.pf-decisions-table tbody tr[data-decision-id="${id}"]`);
+        const actions = (id: string) => row(id).get(`[data-decision-actions="${id}"]`);
+        const calls = mounted.router.goToState as ReturnType<typeof vi.fn>;
+        calls.mockClear();
+
+        // filterList active -> filteroverview deep link with listId + highlight/q.
+        const f1Jump = actions('device:1:f1').get('[data-action="jump"]');
+        expect(f1Jump.text()).toBe('Jump to rule');
+        expect(f1Jump.attributes('disabled')).toBeUndefined();
+        await f1Jump.trigger('click');
+        expect(calls).toHaveBeenLastCalledWith('filteroverview', {
+            query: { listId: '7', highlight: 'mix.example', q: 'mix.example' }
+        });
+        // Device cell links to the device's personal firewall tab.
+        expect(row('device:1:f1').get('.pf-decisions-device-link').text()).toBe('Living Room');
+        await row('device:1:f1').get('.pf-decisions-device-link').trigger('click');
+        expect(calls).toHaveBeenLastCalledWith('devicedetails', {
+            initialTab: 'personalFirewall',
+            query: { deviceId: 'device:1', tab: 'personalFirewall' }
+        });
+        // Handoff suggests the inverse action and carries prefill + route params.
+        const handoff = actions('device:1:f1').get('[data-action="handoff"]');
+        expect(handoff.text()).toBe('Take over into central list');
+        expect(handoff.attributes('title')).toContain('nothing is saved until you preview and confirm');
+        await handoff.trigger('click');
+        expect(calls).toHaveBeenLastCalledWith('devicedetails', {
+            initialTab: 'rules',
+            prefill: {
+                domain: 'mix.example', action: 'ALLOW', includeSubdomains: false,
+                deviceId: 'device:1', source: 'decisions'
+            },
+            query: {
+                deviceId: 'device:1', tab: 'rules', domain: 'mix.example',
+                action: 'ALLOW', includeSubdomains: 'false'
+            }
+        });
+        // PATTERN row exposes the optional existing HTTPS exception flow; DNS row does not.
+        expect(actions('device:1:f1').find('[data-action="https-exception"]').exists()).toBe(false);
+        const httpsAction = actions('device:1:f5').get('[data-action="https-exception"]');
+        expect(httpsAction.text()).toBe('Open HTTPS exception');
+        await httpsAction.trigger('click');
+        expect(calls).toHaveBeenLastCalledWith('sslexceptions', { query: { host: 'stage.example' } });
+
+        // Disabled states carry a visible reason/tooltip and never navigate.
+        const disabledChecks: Array<[string, string]> = [
+            ['device:1:f2', 'List no longer exists'],
+            ['device:1:f3', 'List is disabled'],
+            ['device:1:f4', 'Rule lookup failed'],
+            ['device:1:c2', 'Rule no longer exists'],
+            ['device:1:u1', 'Unknown jump target'],
+            ['device:1:a2', 'Analysis or temporary exception is no longer available']
+        ];
+        for (const [id, reason] of disabledChecks) {
+            const jump = actions(id).get('[data-action="jump"]');
+            expect(jump.attributes('disabled'), id).toBeDefined();
+            expect(jump.attributes('title'), id).toContain(reason);
+            expect(actions(id).get('.pf-decisions-action-reason').text(), id).toContain(reason);
+            const countBefore = calls.mock.calls.length;
+            await jump.trigger('click');
+            expect(calls.mock.calls.length, id).toBe(countBefore);
+        }
+        expect(actions('device:1:a2').get('[data-action="jump"]').text()).toBe('Analysis no longer available');
+
+        // filterList indexed list is allowed and jumps with the captured rule definition.
+        const f5Jump = actions('device:1:f5').get('[data-action="jump"]');
+        expect(f5Jump.attributes('disabled')).toBeUndefined();
+        await f5Jump.trigger('click');
+        expect(calls).toHaveBeenLastCalledWith('filteroverview', {
+            query: { listId: '9', highlight: '||stage.example^', q: '||stage.example^' }
+        });
+
+        // centralRule active -> device rules tab with highlight; allowed row suggests BLOCK.
+        const centralJump = actions('device:1:c1').get('[data-action="jump"]');
+        expect(centralJump.attributes('disabled')).toBeUndefined();
+        await centralJump.trigger('click');
+        expect(calls).toHaveBeenLastCalledWith('devicedetails', {
+            initialTab: 'rules',
+            highlightDomain: 'central.example',
+            query: { deviceId: 'device:1', tab: 'rules', highlight: 'central.example' }
+        });
+        const centralHandoff = buildDecisionHandoffNavigationForTest(items[5] as any);
+        expect(centralHandoff).toMatchObject({
+            state: 'devicedetails',
+            params: { query: { action: 'BLOCK', domain: 'central.example' } }
+        });
+        await actions('device:1:c1').get('[data-action="handoff"]').trigger('click');
+        expect(calls).toHaveBeenLastCalledWith('devicedetails', expect.objectContaining({
+            query: expect.objectContaining({ action: 'BLOCK', domain: 'central.example' })
+        }));
+
+        // httpsException active -> ssl exceptions page with host highlight.
+        const httpsJump = actions('device:1:h1').get('[data-action="jump"]');
+        expect(httpsJump.attributes('disabled')).toBeUndefined();
+        await httpsJump.trigger('click');
+        expect(calls).toHaveBeenLastCalledWith('sslexceptions', { query: { host: 'https.example' } });
+        expect(actions('device:1:h1').find('[data-action="https-exception"]').exists()).toBe(false);
+
+        // deviceAnalysis temporary exception -> Doctor tool view prefilled for the device.
+        const analysisJump = actions('device:1:a1').get('[data-action="jump"]');
+        expect(analysisJump.text()).toBe('Open device analysis');
+        expect(analysisJump.attributes('disabled')).toBeUndefined();
+        await analysisJump.trigger('click');
+        expect(calls).toHaveBeenLastCalledWith('doctor', {
+            query: {
+                view: 'tools', tool: 'DEVICE_ANALYSIS',
+                preset: '1h', compare: 'previous', unit: 'auto', deviceId: 'device:1'
+            }
+        });
+    });
+
+    it('checks doctor device-analysis run availability for runId descriptors', async () => {
+        const getRun = vi.fn(async (runId: string) => {
+            if (runId === 'run-live') {
+                return { data: { id: 'run-live', state: 'COMPLETED' } };
+            }
+            throw new ApiError(404, 'Not Found', 'run not found');
+        });
+        const items = [
+            actionItem({
+                id: 'device:1:r1', target: 'live.example', layer: 'DNS', decision: 'allowed',
+                rule: { type: 'exception', ruleId: 'exc-1', listId: null, listName: null, ruleDefinition: null, profileId: null, scope: null },
+                ruleState: 'active',
+                jump: { kind: 'deviceAnalysis', deviceId: 'device:1', ruleId: 'exc-1', runId: 'run-live' }
+            }),
+            actionItem({
+                id: 'device:1:r2', target: 'gone.example', layer: 'DNS', decision: 'allowed',
+                rule: { type: 'exception', ruleId: 'exc-2', listId: null, listName: null, ruleDefinition: null, profileId: null, scope: null },
+                ruleState: 'active',
+                jump: { kind: 'deviceAnalysis', deviceId: 'device:1', ruleId: 'exc-2', runId: 'run-expired' }
+            })
+        ];
+        const mounted = mountPanel({
+            loader: vi.fn(async () => decisionResponse({ items })),
+            ctxSetup: (ctx) => {
+                ctx.diagnosticTools = { getRun };
+            }
+        });
+        await flushPromises();
+        await nextTick();
+        expect(getRun).toHaveBeenCalledWith('run-live');
+        expect(getRun).toHaveBeenCalledWith('run-expired');
+        const root = mounted.wrapper;
+        const liveActions = root.get('[data-decision-actions="device:1:r1"]');
+        const liveJump = liveActions.get('[data-action="jump"]');
+        expect(liveJump.text()).toBe('Open device analysis');
+        expect(liveJump.attributes('disabled')).toBeUndefined();
+        await liveJump.trigger('click');
+        expect(mounted.router.goToState).toHaveBeenLastCalledWith('doctor', {
+            query: {
+                view: 'device-analysis', runId: 'run-live',
+                preset: '1h', compare: 'previous', unit: 'auto', deviceId: 'device:1'
+            }
+        });
+        const expiredActions = root.get('[data-decision-actions="device:1:r2"]');
+        expect(expiredActions.get('[data-action="jump"]').text()).toBe('Analysis no longer available');
+        expect(expiredActions.get('[data-action="jump"]').attributes('disabled')).toBeDefined();
+        expect(expiredActions.get('.pf-decisions-action-reason').text())
+            .toContain('Analysis or temporary exception is no longer available');
+    });
+
+    it('maps filter list queries and unknown jump kinds honestly in the shared helper', () => {
+        expect(filterListJumpQuery({ listId: 7, highlight: 'mix.example' }))
+            .toEqual({ listId: '7', highlight: 'mix.example', q: 'mix.example' });
+        expect(filterListJumpQuery({ listId: '4' })).toEqual({ listId: '4' });
+        expect(filterListJumpQuery({ listId: 7, highlight: 'rule-1', q: 'rule-1' }))
+            .toEqual({ listId: '7', highlight: 'rule-1', q: 'rule-1' });
+        expect(filterListJumpQuery({ listId: 'bad' })).toBeNull();
+        expect(filterListJumpQuery({ listId: 0 })).toBeNull();
+        expect(normalizeJumpKind('bogus')).toBeNull();
+        expect(normalizeJumpKind('')).toBe('none');
+        const base = decisionItem({
+            rule: { type: 'pattern', ruleId: 'r', listId: 7, listName: 'L', ruleDefinition: 'r', profileId: 1, scope: null },
+            ruleState: 'list_removed',
+            jump: { kind: 'filterList', listId: 7, highlight: 'r' }
+        }) as any;
+        expect(decisionJumpAvailability(base)).toMatchObject({
+            enabled: false,
+            reasonKey: 'ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.JUMP_REASON_LIST_REMOVED'
+        });
+        const indexed = { ...base, ruleState: 'not_verifiable_indexed' };
+        expect(decisionJumpAvailability(indexed)).toMatchObject({
+            enabled: true,
+            kind: 'filterList',
+            listQuery: { listId: '7', highlight: 'r', q: 'r' }
+        });
+        expect(decisionJumpAvailability({ ...base, jump: { kind: 'bogus' } })).toMatchObject({
+            enabled: false,
+            reasonKey: 'ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.JUMP_REASON_UNKNOWN'
+        });
+        expect(suggestedCentralRuleAction({ ...base, decision: 'blocked' } as any)).toBe('ALLOW');
+        expect(suggestedCentralRuleAction({ ...base, decision: 'allowed' } as any)).toBe('BLOCK');
+        expect(suggestedCentralRuleAction({ ...base, decision: 'other' } as any)).toBeNull();
     });
 });
 

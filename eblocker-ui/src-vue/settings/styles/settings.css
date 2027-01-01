@@ -6486,7 +6486,12 @@ pre.settings-eula-text {
     gap: 10px;
     min-width: 0;
     max-width: 100%;
-    outline: none;
+}
+
+.pf-decisions:focus,
+.pf-decisions:focus-visible {
+    outline: 2px solid var(--eb-accent-ring, rgba(201, 74, 0, 0.45));
+    outline-offset: 2px;
 }
 
 .pf-decisions-header h5,
@@ -6769,7 +6774,7 @@ pre.settings-eula-text {
 
 .pf-decisions-table {
     width: 100%;
-    min-width: 860px;
+    min-width: 760px;
 }
 
 .pf-decisions-table th,
@@ -6793,11 +6798,11 @@ pre.settings-eula-text {
 }
 
 .pf-decisions-target-cell {
-    min-width: 140px;
+    min-width: 100px;
 }
 
 .pf-decisions-device {
-    min-width: 96px;
+    min-width: 84px;
     overflow-wrap: break-word;
 }
 
@@ -6813,7 +6818,7 @@ pre.settings-eula-text {
 }
 
 .pf-decisions-decision-cell {
-    min-width: 150px;
+    min-width: 120px;
 }
 
 .pf-decisions-badge,
@@ -6863,11 +6868,11 @@ pre.settings-eula-text {
 }
 
 .pf-decisions-list {
-    min-width: 110px;
+    min-width: 80px;
 }
 
 .pf-decisions-rule {
-    min-width: 180px;
+    min-width: 120px;
 }
 
 .pf-decisions-rule-text {
@@ -7077,5 +7082,136 @@ pre.settings-eula-text {
     .pf-decisions * {
         transition: none !important;
         scroll-behavior: auto !important;
+    }
+}
+
+/* Personal firewall decision actions and filter deep-link (#97, UI slice 3) */
+.pf-decisions-device-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: var(--settings-orange, #c94a00);
+    text-decoration: underline;
+    cursor: pointer;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.pf-decisions-device-link:focus-visible {
+    outline: 2px solid var(--eb-accent-ring, rgba(201, 74, 0, 0.45));
+    outline-offset: 1px;
+}
+
+td.pf-decisions-actions {
+    min-width: 140px;
+    vertical-align: top;
+}
+
+.central-rules-preview-panel {
+    flex-direction: column;
+}
+
+.central-rules-preview-panel .settings-definition-grid {
+    width: 100%;
+}
+
+.pf-decisions-actions .pf-decisions-action {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 6px 0;
+    padding: 4px 8px;
+    font-size: 0.78rem;
+    line-height: 1.25;
+    text-align: left;
+}
+
+.pf-decisions-actions .pf-decisions-action:last-child {
+    margin-bottom: 0;
+}
+
+.pf-decisions-actions .pf-decisions-action-reason {
+    display: block;
+    margin: 0 0 6px 0;
+    font-size: 0.76rem;
+    color: var(--eb-text-secondary, #57606a);
+    overflow-wrap: anywhere;
+}
+
+dd.pf-decisions-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+dd.pf-decisions-actions .pf-decisions-action {
+    margin-bottom: 0;
+}
+
+.settings-filter-deeplink {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    margin: 0 0 12px;
+    border-radius: 4px;
+    border-left: 3px solid var(--settings-orange, #c94a00);
+    background: var(--eb-bg-warning-soft, #fff4e5);
+    color: var(--eb-text-primary, #1f2328);
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+.settings-filter-deeplink h4 {
+    margin: 0;
+}
+
+.filter-list-highlight {
+    background-color: var(--eb-accent-soft, #fff1e7) !important;
+    box-shadow: inset 3px 0 0 var(--settings-orange);
+}
+
+.filter-list-content-match-row td {
+    background: var(--eb-bg-subtle, #f2f4f8);
+    font-size: 0.84rem;
+}
+
+.filter-list-content-matches {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+    .pf-decisions-card-actions .pf-decisions-action {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+@media (max-width: 599px), (pointer: coarse) {
+    .pf-summary-action,
+    .pf-decisions-window-apply,
+    .pf-decisions-window,
+    .pf-domain-decisions,
+    .settings-statistics-decisions-link {
+        min-height: 44px;
+    }
+
+    .pf-domain-decisions,
+    .settings-statistics-decisions-link {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .pf-domain-decisions {
+        justify-content: flex-start;
+    }
+
+    .pf-decisions-actions .pf-decisions-action,
+    .pf-decisions-device-link {
+        min-height: 44px;
     }
 }
