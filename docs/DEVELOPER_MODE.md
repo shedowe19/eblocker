@@ -2799,6 +2799,12 @@ changes:
   no SSH enable symlinks/host keys/developer artifacts exist, and root is
   locked. A build-only marker `/run/eblocker-image-build` keeps the build SSH
   connection alive while packages are installed.
+* Admin-configured updater quiet settings persist in Redis and are mirrored
+  by `QuietUpdateSettingsStore` to `/opt/eblocker-icap/updater/settings.conf`
+  (`0644 icapd:icapd`; packaged directory `0750 icapd:icapd`) for the root
+  `eblocker-updater.service` script, which parses only whitelisted integer
+  lines without sourcing the file. The directory is outside package conffiles
+  so upgrades preserve it; factory reset removes `settings.conf`.
 * `eblocker-icapserver/src/main/package/scripts/factory_reset` removes
   `/opt/eblocker-icap/developer/` (token, `debug.json`, state), stops and
   disables `ssh.service`/`ssh.socket`, removes
