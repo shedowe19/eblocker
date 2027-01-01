@@ -20,6 +20,12 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.eblocker.server.common.EmbeddedRedisTestBase;
 import org.eblocker.server.common.recorder.RecordedDomainBin;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import redis.clients.jedis.Jedis;
+import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.exceptions.JedisConnectionException;
+import redis.clients.jedis.params.SetParams;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -61,5 +67,42 @@ public class JedisDomainRecordingDataSourceTest extends EmbeddedRedisTestBase {
 
         dataSource.removeBins(deviceId);
         assertTrue(dataSource.getBins(deviceId).isEmpty());
+    }
+
+    @Test
+    public void saveSetsValueAndExpiryAtomically() {
+        Instant t0 = Instant.now();
+        Instant t1 = t0.plusMillis(1000);
+        RecordedDomainBin bin = new RecordedDomainBin(t0, t1);
+        bin.update("tracker.com", true, false);
+
+        dataSource.save(deviceId, bin);
+
+        String key = "recorded_domains:" + deviceId + ":" + t0.toEpochMilli();
+        try (Jedis jedis = jedisPool.getResource()) {
+            long ttl = jedis.pttl(key);
+            long expectedTtl = dataSource.getExpiration(bin).toEpochMilli() - System.currentTimeMillis();
+            assertTrue(ttl > 0, "TTL must be set by the atomic SET PXAT");
+            assertTrue(Math.abs(ttl - expectedTtl) < 5000, "TTL should match the bin expiration");
+        }
+    }
+
+    @Test
+    public void saveFailurePropagatesWithoutSeparateExpireCall() {
+        Jedis jedis = Mockito.mock(Jedis.class);
+        JedisPool pool = Mockito.mock(JedisPool.class);
+        Mockito.when(pool.getResource()).thenReturn(jedis);
+        Mockito.doThrow(new JedisConnectionException("write failed"))
+                .when(jedis).set(ArgumentMatchers.anyString(), ArgumentMatchers.anyString(),
+                        ArgumentMatchers.any(SetParams.class));
+        JedisDomainRecordingDataSource failing = new JedisDomainRecordingDataSource(pool, objectMapper, 86400);
+        RecordedDomainBin bin = new RecordedDomainBin(Instant.now(), Instant.now().plusSeconds(60));
+        bin.update("tracker.com", true, false);
+
+        assertThrows(JedisConnectionException.class, () -> failing.save(deviceId, bin));
+        // The write and expiry are one command: no non-atomic follow-up PEXPIREAT.
+        Mockito.verify(jedis, Mockito.never())
+                .pexpireAt(ArgumentMatchers.anyString(), ArgumentMatchers.anyLong());
+        Mockito.verify(jedis).close();
     }
 }

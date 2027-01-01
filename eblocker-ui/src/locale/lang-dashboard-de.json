@@ -179,7 +179,7 @@
                 "LEGEND_HIDE": "Legende ausblenden",
                 "LEGEND_SHOW": "Legende anzeigen",
                 "REFRESH": "Aktualisieren",
-                "RESET": "Zurücksetzen"
+                "RESET": "Nur Anzeige leeren"
             },
             "ARIA": {
                 "CLEAR_SEARCH": "Suche löschen",

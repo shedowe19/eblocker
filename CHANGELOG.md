@@ -11,6 +11,20 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Personal firewall dashboard clear keeps recordings (#109 / PR #111):**
+  clearing the device firewall card on the dashboard (`DELETE
+  /api/dashboard/domain/recorder/{deviceId}`) now clears only that device's
+  dashboard view; recorded bins, full per-domain counters and statistics are
+  retained, and new requests after a clear are counted as new in the dashboard
+  while admin/export totals keep the full history. The dashboard label is now
+  "Nur Anzeige leeren" / "Clear display only". The legacy adminconsole
+  `DELETE /api/adminconsole/device-recorder/{deviceId}` shares the same
+  view-clear operation and no longer deletes recordings; history purge is
+  deferred to an admin-authorized follow-up. Redis bin persistence writes
+  value and expiry atomically (`SET ... PXAT`), and failed persistence leaves
+  both views unchanged. Adds recorder/controller/data-source regression tests;
+  no config-key, authorization or rule changes (reference stays 457).
+
 - **Device probe ingress firewall path (#92 F5):** fixed device-bound helper
   probes bypassing interface-scoped eBlocker rules on the root-helper veth
   `ebtorp0`: firewall generation now emits strict-device-scoped probe-ingress

@@ -33,6 +33,21 @@ public class RecordedDomainBin {
     @JsonProperty("requests")
     private Map<String, RecordedDomainCounter> requests;
 
+    // Only the most recent dashboard reset matters. Original counters remain intact.
+    @JsonProperty("dashboardRequests")
+    private Map<String, RecordedDomainCounter> dashboardRequests;
+
+    RecordedDomainBin withEmptyDashboard() {
+        RecordedDomainBin copy = new RecordedDomainBin(begin, end);
+        copy.requests = new HashMap<>(requests);
+        copy.dashboardRequests = new HashMap<>();
+        return copy;
+    }
+
+    Map<String, RecordedDomainCounter> dashboardRequests() {
+        return dashboardRequests;
+    }
+
     @JsonCreator
     public RecordedDomainBin(@JsonProperty("begin") Instant begin,
                              @JsonProperty("end") Instant end) {
@@ -42,6 +57,9 @@ public class RecordedDomainBin {
     }
 
     public void update(String domain, boolean blocked, boolean patternRequest) {
+        if (dashboardRequests != null) {
+            dashboardRequests.computeIfAbsent(domain, d -> new RecordedDomainCounter()).update(blocked, patternRequest);
+        }
         requests.computeIfAbsent(domain, d -> new RecordedDomainCounter()).update(blocked, patternRequest);
     }
 
@@ -66,12 +84,13 @@ public class RecordedDomainBin {
         RecordedDomainBin that = (RecordedDomainBin) o;
         return Objects.equals(begin, that.begin) &&
                 Objects.equals(end, that.end) &&
-                Objects.equals(requests, that.requests);
+                Objects.equals(requests, that.requests) &&
+                Objects.equals(dashboardRequests, that.dashboardRequests);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(begin, end, requests);
+        return Objects.hash(begin, end, requests, dashboardRequests);
     }
 
     public boolean isWritable(Instant now) {

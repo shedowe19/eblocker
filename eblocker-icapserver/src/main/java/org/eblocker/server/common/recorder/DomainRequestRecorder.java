@@ -86,9 +86,16 @@ public class DomainRequestRecorder {
         return new RecordedDomainBin(begin, begin.plusSeconds(binLengthInSeconds));
     }
 
-    public Map<String, RecordedDomainCounter> getRecordedDomainRequests(String deviceId) {
-        Stream<RecordedDomainBin> bins = dataSource.getBins(deviceId).stream()
-                .sorted(Comparator.comparing(RecordedDomainBin::getEnd));
+    public synchronized Map<String, RecordedDomainCounter> getRecordedDomainRequests(String deviceId) {
+        return aggregate(deviceId, false);
+    }
+
+    public synchronized Map<String, RecordedDomainCounter> getDashboardRequests(String deviceId) {
+        return aggregate(deviceId, true);
+    }
+
+    private Map<String, RecordedDomainCounter> aggregate(String deviceId, boolean dashboard) {
+        Stream<RecordedDomainBin> bins = dataSource.getBins(deviceId).stream();
 
         RecordedDomainBin current = currentBins.get(deviceId);
         if (current != null && !isExpired(current)) {
@@ -99,7 +106,14 @@ public class DomainRequestRecorder {
             );
         }
         Map<String, RecordedDomainCounter> result = new HashMap<>();
-        bins.forEach(bin -> merge(result, bin.getRequests()));
+        bins.sorted(Comparator.comparing(RecordedDomainBin::getBegin)).forEachOrdered(bin -> {
+            if (dashboard && bin.dashboardRequests() != null) {
+                result.clear();
+                merge(result, bin.dashboardRequests());
+            } else {
+                merge(result, bin.getRequests());
+            }
+        });
         return result;
     }
 
@@ -204,6 +218,26 @@ public class DomainRequestRecorder {
     }
 
     public synchronized void resetRecording(String deviceId) {
+        // The legacy dashboard DELETE is a view operation, even for old clients.
+        RecordedDomainBin current = currentBins.get(deviceId);
+        if (current == null || isExpired(current)) {
+            current = dataSource.getBins(deviceId).stream()
+                    .max(Comparator.comparing(RecordedDomainBin::getBegin)).orElse(null);
+        }
+        if (current == null) {
+            return;
+        }
+        RecordedDomainBin reset = current.withEmptyDashboard();
+        // Publish only after persistence succeeds. A failed reset leaves both views intact.
+        dataSource.save(deviceId, reset);
+        currentBins.put(deviceId, reset);
+    }
+
+    /** Package-private, reserved for the future admin-authorized purge operation; not reachable via HTTP. */
+    synchronized void purgeHistory(String deviceId) {
+        if (deviceId == null || !deviceId.matches("device:[a-fA-F0-9]{12}")) {
+            throw new IllegalArgumentException("Invalid device id");
+        }
         dataSource.removeBins(deviceId);
         currentBins.remove(deviceId);
     }

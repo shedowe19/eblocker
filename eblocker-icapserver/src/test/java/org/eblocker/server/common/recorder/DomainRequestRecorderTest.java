@@ -160,8 +160,16 @@ public class DomainRequestRecorderTest extends EmbeddedRedisTestBase {
 
         Assertions.assertTrue(recorder.getRecordedDomainBins(deviceId2).isEmpty());
         Assertions.assertTrue(recorder.getRecordedDomainBins(null).isEmpty());
+        recorder.recordRequest(deviceId2, "second.example", false, false);
         recorder.resetRecording(deviceId1);
-        Assertions.assertTrue(recorder.getRecordedDomainBins(deviceId1).isEmpty());
+        // #109: resetRecording only clears the dashboard view; recorded bins and totals stay.
+        Assertions.assertTrue(recorder.getDashboardRequests(deviceId1).isEmpty());
+        Assertions.assertEquals(2, recorder.getRecordedDomainBins(deviceId1).size());
+        Assertions.assertEquals(2, recorder.getRecordedDomainRequests(deviceId1).get("tracker.com").getCount());
+        Assertions.assertEquals(1, recorder.getRecordedDomainRequests(deviceId1).get("other.example").getCount());
+        // The other device's dashboard and history are unaffected.
+        Assertions.assertEquals(1, recorder.getDashboardRequests(deviceId2).get("second.example").getCount());
+        Assertions.assertEquals(1, recorder.getRecordedDomainRequests(deviceId2).get("second.example").getCount());
     }
 
     @Test
@@ -172,7 +180,8 @@ public class DomainRequestRecorderTest extends EmbeddedRedisTestBase {
 
         recorder.resetRecording(deviceId1);
 
-        Assertions.assertTrue(recorder.getRecordedDomainRequests(deviceId1).isEmpty());
+        Assertions.assertTrue(recorder.getDashboardRequests(deviceId1).isEmpty());
+        Assertions.assertEquals(2, recorder.getRecordedDomainRequests(deviceId1).get("tracker.com").getCount());
     }
 
     @Test
@@ -190,5 +199,58 @@ public class DomainRequestRecorderTest extends EmbeddedRedisTestBase {
         recorder.recordRequest(deviceId1, "adserver.com", true, false);
         // the expired bin has not been saved to the database:
         Assertions.assertTrue(dataSource.getBins(deviceId1).isEmpty());
+    }
+
+    @Test
+    public void resetOnlyAffectsOneDashboardAcrossRestartAndBinRotation() {
+        for (int i = 0; i < 5; i++) {
+            recorder.recordRequest(deviceId1, "same.example", true, false);
+        }
+        recorder.recordRequest(deviceId1, "same.example", true, true);
+        recorder.recordRequest(deviceId2, "other.example", true, false);
+        recorder.saveCurrent();
+        recorder = new DomainRequestRecorder(binLength, dataSource, clock);
+        recorder.resetRecording(deviceId1);
+        recorder.resetRecording(deviceId1);
+        recorder = new DomainRequestRecorder(binLength, dataSource, clock);
+        Assertions.assertTrue(recorder.getDashboardRequests(deviceId1).isEmpty());
+        Assertions.assertTrue(recorder.getDashboardRequests(deviceId2).containsKey("other.example"));
+        recorder.recordRequest(deviceId1, "same.example", false, true);
+        RecordedDomainCounter fresh = recorder.getDashboardRequests(deviceId1).get("same.example");
+        Assertions.assertEquals(0, fresh.getCount());
+        Assertions.assertFalse(fresh.isBlocked());
+        Assertions.assertEquals(0, fresh.getPatternBlocked());
+        Assertions.assertEquals(1, fresh.getPatternPassed());
+        recorder.recordRequest(deviceId1, "same.example", false, false);
+        recorder.recordRequest(deviceId1, "same.example", true, false);
+        recorder.saveCurrent();
+        recorder = new DomainRequestRecorder(binLength, dataSource, clock);
+        Assertions.assertEquals(2, recorder.getDashboardRequests(deviceId1).get("same.example").getCount());
+        Assertions.assertEquals(7, recorder.getRecordedDomainRequests(deviceId1).get("same.example").getCount());
+        Assertions.assertEquals(1, recorder.getRecordedDomainRequests(deviceId1).get("same.example").getPatternBlocked());
+        clock.setInstant(clock.instant().plusSeconds(binLength + 1));
+        recorder.recordRequest(deviceId1, "same.example", false, false);
+        Assertions.assertEquals(3, recorder.getDashboardRequests(deviceId1).get("same.example").getCount());
+        Assertions.assertEquals(8, recorder.getRecordedDomainRequests(deviceId1).get("same.example").getCount());
+        recorder.resetRecording(deviceId1);
+        Assertions.assertTrue(recorder.getDashboardRequests(deviceId1).isEmpty());
+        Assertions.assertEquals(8, recorder.getRecordedDomainRequests(deviceId1).get("same.example").getCount());
+        Assertions.assertThrows(IllegalArgumentException.class, () -> recorder.purgeHistory("device:*"));
+        recorder.purgeHistory(deviceId1);
+        Assertions.assertTrue(recorder.getRecordedDomainRequests(deviceId1).isEmpty());
+        Assertions.assertTrue(recorder.getRecordedDomainRequests(deviceId2).containsKey("other.example"));
+    }
+
+    @Test
+    public void failedPersistenceLeavesViewAndHistoryUntouched() {
+        DomainRecordingDataSource broken = org.mockito.Mockito.mock(DomainRecordingDataSource.class);
+        org.mockito.Mockito.when(broken.getExpiration(org.mockito.Mockito.any())).thenReturn(java.time.Instant.MAX);
+        org.mockito.Mockito.doThrow(new IllegalStateException("write failed")).when(broken)
+                .save(org.mockito.Mockito.eq(deviceId1), org.mockito.Mockito.any());
+        DomainRequestRecorder isolated = new DomainRequestRecorder(binLength, broken, clock);
+        isolated.recordRequest(deviceId1, "original.example", false, false);
+        Assertions.assertThrows(IllegalStateException.class, () -> isolated.resetRecording(deviceId1));
+        Assertions.assertTrue(isolated.getDashboardRequests(deviceId1).containsKey("original.example"));
+        Assertions.assertTrue(isolated.getRecordedDomainRequests(deviceId1).containsKey("original.example"));
     }
 }

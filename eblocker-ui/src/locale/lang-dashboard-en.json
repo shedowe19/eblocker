@@ -179,7 +179,7 @@
                 "LEGEND_HIDE" : "Hide legend",
                 "LEGEND_SHOW" : "Show legend",
                 "REFRESH" : "Refresh",
-                "RESET" : "Reset"
+                "RESET" : "Clear display only"
             },
             "ARIA" : {
                 "CLEAR_SEARCH" : "Clear search",

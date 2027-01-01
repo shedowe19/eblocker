@@ -71,7 +71,7 @@ public class DomainRecorderControllerImpl implements DomainRecorderController {
 
     @Override
     public Map<String, RecordedDomainCounter> getRecordedDomains(Request request, Response response) {
-        return domainRequestRecorder.getRecordedDomainRequests(getDeviceId(request));
+        return domainRequestRecorder.getDashboardRequests(getDeviceId(request));
     }
 
     @Override
