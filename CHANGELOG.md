@@ -26,6 +26,17 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   honest unknown-target reason, and outdated PR3 residuals are removed from
   `docs/DEVELOPER_MODE.md`. No backend or configuration changes.
 
+- **Updater: start reboot gate non-blocking from `updates-start` (issue #80, follow-up):**
+  `updates-start` now starts `eblocker-reboot.service` with `systemctl
+  --no-block` in the pending-reboot branch so `POST
+  /api/adminconsole/updates/status {"updating":true}` returns immediately
+  while the oneshot gate continues its quiet wait/drain; the UI can refresh
+  live status instead of hitting its 20 s timeout and showing a false error.
+  The reboot-now marker, `|| true` error handling, quiet-wait/drain gating
+  and lock behavior are unchanged. Shell tests assert the non-blocking
+  invocation (with a fake systemctl that would block on a synchronous start)
+  and RUNBOOK wording is updated.
+
 - **Update menu: announce pending reboot and drain state, offer immediate reboot (issue #80, UI follow-up):**
   the Update page shows a persistent pending-reboot banner with localized
   reason classes from `rebootReason` (safe fallback for unknown sanitized
@@ -40,8 +51,9 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   starten” behind an accessible confirmation dialog warning that active
   streams and connections may be interrupted; the action reuses
   `POST /api/adminconsole/updates/status {"updating":true}` (with a pending
-  reboot `updates-start` only signals/starts the reboot gate, never apt/dpkg)
-  with pending/disabled state, error + retry and no double-trigger. Existing
+  reboot `updates-start` only signals/starts the reboot gate non-blocking,
+  never apt/dpkg) with pending/disabled state, error + retry and no
+  double-trigger. Existing
   quiet-network settings and “Install now” behavior are preserved when no
   reboot is pending. `UpdatingView` polls `GET
   /api/adminconsole/updates/status` every 2 s while mounted and refreshes
