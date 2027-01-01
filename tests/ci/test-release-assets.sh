@@ -67,7 +67,7 @@ EOF
 
 make_release_set() {
     local out_dir="$1"
-    local coredns_version="${2:-0.9-13}"
+    local coredns_version="${2:-0.9-14}"
     local app_version="4.6.14.20261231000000"
     local lists_version="3.1.0~daily+20261222000000"
     local squid_version="7.8-1+eblocker4"
@@ -133,7 +133,7 @@ pass "unexpected non-.deb file is rejected"
 
 BAD_DIR="$TMP_ROOT/missing"
 make_release_set "$BAD_DIR"
-rm -f "$BAD_DIR/eblocker-coredns_0.9-13_arm64.deb"
+rm -f "$BAD_DIR/eblocker-coredns_0.9-14_arm64.deb"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
     fail "missing arm64 package was accepted"
 fi
@@ -142,7 +142,7 @@ pass "missing package is rejected"
 
 BAD_DIR="$TMP_ROOT/mismatch"
 make_release_set "$BAD_DIR"
-mv "$BAD_DIR/eblocker-coredns_0.9-13_amd64.deb" "$BAD_DIR/eblocker-coredns_0.9-14_amd64.deb"
+mv "$BAD_DIR/eblocker-coredns_0.9-14_amd64.deb" "$BAD_DIR/eblocker-coredns_0.9-15_amd64.deb"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
     fail "filename/control mismatch was accepted"
 fi
@@ -151,7 +151,7 @@ pass "filename/control mismatch is rejected"
 
 BAD_DIR="$TMP_ROOT/duplicate"
 make_release_set "$BAD_DIR"
-make_deb eblocker-coredns 0.9-14 amd64 "$BAD_DIR"
+make_deb eblocker-coredns 0.9-15 amd64 "$BAD_DIR"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
     fail "duplicate package/architecture was accepted"
 fi
@@ -159,12 +159,12 @@ assert_contains "$LOG" "expected exactly one asset matching"
 pass "duplicate package/architecture is rejected"
 
 BAD_DIR="$TMP_ROOT/stale-coredns"
-make_release_set "$BAD_DIR" "0.9-12"
+make_release_set "$BAD_DIR" "0.9-13"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
-    fail "stale eblocker-coredns 0.9-12 package was accepted"
+    fail "stale eblocker-coredns 0.9-13 package was accepted"
 fi
-assert_contains "$LOG" "eblocker-coredns version 0.9-12 does not match Debian changelog"
-pass "stale eblocker-coredns 0.9-12 package is rejected"
+assert_contains "$LOG" "eblocker-coredns version 0.9-13 does not match Debian changelog"
+pass "stale eblocker-coredns 0.9-13 package is rejected"
 
 # --- Release workflows prune old lists-* releases and tags ----------------
 LISTS_RELEASE_WORKFLOW="$REPO_ROOT/.github/workflows/lists-release.yml"

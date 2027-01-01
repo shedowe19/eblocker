@@ -66,7 +66,6 @@ class TorProbePackagingTest {
         String source = Files.readString(script, StandardCharsets.UTF_8);
         assertTrue(source.startsWith("#!/bin/bash"));
         assertTrue(source.contains("set -euo pipefail"));
-        assertTrue(source.contains("NETNS=\"eb-tor-probe\""));
         assertTrue(source.contains("HOST_LINK=\"ebtorp0\""));
         assertTrue(source.contains("NS_LINK=\"ebtorp1\""));
         assertTrue(source.contains("cmd_setup"));
@@ -87,7 +86,19 @@ class TorProbePackagingTest {
         assertTrue(source.contains("\"send_failed\""));
         assertTrue(source.contains("\"unexpected_answer\""));
         assertTrue(source.contains("\"unexpected_response\""));
-        assertTrue(source.contains("ip netns exec") || source.contains("\"$IP_BIN\" netns exec"));
+        assertTrue(source.contains("unshare"));
+        assertTrue(source.contains("nsenter"));
+        assertTrue(source.contains("start_holder"));
+        assertTrue(source.contains("try_start_userns_holder"));
+        assertTrue(source.contains("uid_map"));
+        assertTrue(source.contains("gid_map"));
+        assertTrue(source.contains("-Un"));
+        assertTrue(source.contains("nsenter"));
+        assertTrue(source.contains("PID_FILE"));
+        assertTrue(source.contains("holder_alive"));
+        assertTrue(source.contains("holder_cmd"));
+        assertFalse(source.contains("ip netns add"));
+        assertFalse(source.contains("netns exec"));
         assertTrue(source.contains("check_caller"));
         assertTrue(source.contains("unauthorized_caller"));
         assertTrue(source.contains("source_not_allowed"));
@@ -100,6 +111,12 @@ class TorProbePackagingTest {
         assertTrue(source.contains("STATE_FILE"));
         assertTrue(source.contains("cleanup_from_state_file"));
         assertTrue(source.contains("start_watchdog"));
+        assertFalse(source.contains("local end=$((SECONDS"));
+        assertTrue(source.contains("end=$((SECONDS + timeout_s))"));
+        assertTrue(source.contains("cleanup_runtime_artifacts"));
+        assertTrue(source.contains("stop_holder"));
+        assertTrue(source.contains("kill -TERM"));
+        assertTrue(source.contains("rm -f \"$STATE_FILE\" \"$PID_FILE\""));
         assertTrue(source.contains("route add"));
         assertTrue(source.contains("question_matches"));
         assertTrue(source.contains("sock.connect"));
@@ -279,6 +296,32 @@ class TorProbePackagingTest {
         });
         assertEquals(0, wrongQuestion.exitCode, wrongQuestion.output);
         assertTrue(wrongQuestion.output.contains("\"result\":\"unexpected_response\""), wrongQuestion.output);
+    }
+
+
+    @Test
+    void packagedTorTemplateEnablesLoopbackHttpTunnelPortForProbe() throws IOException {
+        String template = readProjectFile("eblocker-icapserver/src/main/package/conf/torrc.template");
+        assertTrue(template.contains("TransPort 0.0.0.0:12346"));
+        assertTrue(template.contains("HTTPTunnelPort 127.0.0.1:12347"));
+        assertTrue(template.contains("DNSPort 0.0.0.0:9053"));
+    }
+
+
+    @Test
+    void coreDnsPackageBumpAndPluginSourcesAreWiredForStrictRefuseAndCacheBins() throws IOException {
+        String changelog = readProjectFile("subprojects/eblocker-coredns/debian/changelog");
+        String firstLine = changelog.split("\\R", 2)[0];
+        assertTrue(firstLine.startsWith("eblocker-coredns (0.9-14)"), firstLine);
+        String makefile = readProjectFile("subprojects/eblocker-coredns/Makefile");
+        assertTrue(makefile.contains("strictrefuse/setup.go"));
+        assertTrue(makefile.contains("cachestats/setup.go"));
+        assertTrue(makefile.contains("cachestats/cachestats.go"));
+        String mainGo = readProjectFile("subprojects/eblocker-coredns/eblocker-coredns.go");
+        assertTrue(mainGo.contains("eblocker-coredns/strictrefuse"));
+        assertTrue(mainGo.contains("eblocker-coredns/cachestats"));
+        String rpi = readProjectFile("tools/rpi/build-rpi-image.sh");
+        assertTrue(rpi.contains("EXPECTED_COREDNS_VERSION=\"${EBLOCKER_EXPECTED_COREDNS_VERSION-0.9-14}\""));
     }
 
 }

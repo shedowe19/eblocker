@@ -11,6 +11,46 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **PR #178 review follow-ups (QA fixes):** reserved loopback port `12347`
+  parity across CoreDNS `localzones`, UI local-DNS validator and
+  ARCHITECTURE docs (Go/UI tests assert `127.0.0.1:12347` rejected); helper
+  watchdog/parent-death cleanup now also kills the holder, removes veth/
+  netns/state/pid file and setup PID-file write failure cleans the started
+  holder; `TorControlClient` interleaved-event-skip loops are bounded
+  (`MAX_SKIPPED_EVENTS=64`, overflow -> `protocol_error`) with raw-protocol
+  test; docs corrected to actual `unshare -Un` + uid/gid map holder and
+  pidfile/nsenter cleanup semantics; loopback-only unauthenticated Tor
+  HTTPTunnelPort 12347 note added to RUNBOOK/DEVELOPER_MODE.
+
+- **VM106 QA fixes (F1–F4):** F1 `TorControlClient` now consumes the trailing
+  same-code final status line (`250 OK`/`650 OK`) after `+` data blocks on
+  commands and events, validates multiline continuation codes/terminators
+  and rejects malformed/truncated replies (`protocol_error`/`eof`); raw
+  byte-level control-server tests cover realistic `GETINFO circuit-status`
+  (data + `.` + `250 OK`) followed by sequential commands, multiline/data/
+  error forms, interleaved events and malformed/truncated cases (fixes
+  persistent-connection desync/Recv-Q leftovers, false strict OUTAGE flapping
+  and strict-abort `restore_failed`). F2 device probe helper no longer uses
+  `ip netns add`/`/run/netns` mount propagation: `setup` starts a long-lived
+  `unshare -n` holder (fallback `unshare -Un` with non-root uid/gid map
+  `0 65534 1`) and probes/configures via
+  `nsenter -t <pid> [-U] -n` with pid file `/run/eblocker-tor-probe.netns`,
+  preserving UID/source/destination allowlists, ports 53/443, route/neighbor
+  conflict checks, watchdog/trap cleanup and adding startup/teardown stale
+  cleanup; works under `icapserver.service` without CAP_SYS_ADMIN and cleans
+  stale veth/holder/routes after kill -9/restart; allowlist is written by
+  icapd in `prepare()` before Tor interrupt/helper use. F3 `tor_transport`
+  now uses Tor's loopback `HTTPTunnelPort 127.0.0.1:12347` (added to
+  `torrc.template`; Tor TransPort 12346 only handles NAT original-destination
+  connections and resets direct HTTP CONNECT); classifies 2xx `over_tor`,
+  refused/non-2xx/timeout `blocked`, reset/EOF/malformed `failed`; tests incl.
+  Tor HTTP/1.0 200 response, reset/EOF, 501/502/timeout; reserved loopback
+  port and docs updated. F4 `eblocker-coredns` Debian package bumped to
+  `0.9-14` (changelog, Makefile source deps incl. `strictrefuse`/`cachestats`,
+  RPi expected version and CI version/release-asset fixtures) so APT ships the
+  strictrefuse view and windowed `dns_cache_bins`; docs note 0.9-14
+  requirement. No new config keys (457), no UI changes.
+
 - **Tor strict mode probes review fixes (PR #177 / #92 slice B):** F1 local
   send/no-route outcomes (`send_failed`/`no_route`), SERVFAIL and unexpected
   DNS replies map to `failed` device rows and never count as valid blocked
@@ -44,7 +84,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `127.0.0.1:tor.port`; 2xx `over_tor`, refused/501/502/timeout `blocked`, no
   payload; capability true only when TransPort is configured/wired). New
   packaged root helper `/opt/eblocker-icap/scripts/eblocker-tor-probe`
-  (`setup` creates netns `eb-tor-probe` + veth pair without host IP and
+  (`setup` creates holder netns + veth pair without host IP and
   self-tests; `probe-v4`/`probe-v6` inject packets with the device source IP
   via temporary host route/permanent neighbor and print one-line JSON
   results; `teardown`; strict argument validation, bounded timeouts, cleanup

@@ -38,8 +38,10 @@ import java.util.regex.Pattern;
  * authentication (control-spec 2.3).
  *
  * <p>Framing: multi-line replies ({@code 250-}/{@code 250 }), data replies
- * ({@code 250+key=} + data until a line containing only {@code .}) and
- * asynchronous {@code 650} events (including {@code 650-}/{@code 650+}).
+ * ({@code 250+key=} + data until a line containing only {@code .} followed by
+ * the same-code final status line, e.g. {@code 250 OK}) and asynchronous
+ * {@code 650} events (including {@code 650-}/{@code 650+}/{@code 650 OK}).
+ * Code and terminator mismatches are rejected as {@code protocol_error}.
  * Requests on the shared request connection are fully serialised; a separate
  * persistent event connection subscribes to
  * {@code SETEVENTS STATUS_CLIENT NOTICE WARN ERR} and reconnects with bounded
@@ -70,6 +72,7 @@ public class TorControlClient {
     private static final int DEFAULT_MAX_LINE_LENGTH = 64 * 1024;
     private static final int MAX_COMMAND_LENGTH = 2048;
     private static final int MAX_EVENT_LINES = 64;
+    private static final int MAX_SKIPPED_EVENTS = 64;
     private static final int MAX_DATA_BLOCK_BYTES = 4 * 1024 * 1024;
     private static final ThreadLocal<Long> DEADLINE_NANOS = new ThreadLocal<>();
     private static final long DEFAULT_RECONNECT_DELAY_MILLIS = 1000L;
@@ -445,7 +448,7 @@ public class TorControlClient {
             }
             ParsedLine line = parseLine(raw);
             if (line.code != 650) {
-                continue;
+                throw new TorControlException(ERROR_PROTOCOL);
             }
             List<String> content = readContinuation(connection, line);
             dispatchEvent(content);
@@ -454,15 +457,23 @@ public class TorControlClient {
 
     private List<String> readContinuation(Connection connection, ParsedLine first) throws IOException {
         List<String> content = new ArrayList<>();
+        if (first.separator == ' ') {
+            content.add(first.rest);
+            return content;
+        }
         if (first.separator == '+') {
             content.add(first.rest);
             content.addAll(readDataBlock(connection));
+            consumeTrailingStatusLine(connection, first.code);
             return content;
         }
         content.add(first.rest);
         ParsedLine current = first;
         int guard = 0;
-        while (current.separator == '-' && guard++ < MAX_EVENT_LINES) {
+        while (current.separator == '-') {
+            if (guard++ >= MAX_EVENT_LINES) {
+                throw new TorControlException(ERROR_PROTOCOL);
+            }
             String raw = connection.readLine();
             if (raw == null) {
                 throw new TorControlException(ERROR_EOF);
@@ -474,15 +485,16 @@ public class TorControlClient {
             if (next.separator == '+') {
                 content.add(next.rest);
                 content.addAll(readDataBlock(connection));
+                consumeTrailingStatusLine(connection, first.code);
                 return content;
             }
             content.add(next.rest);
+            if (next.separator == ' ') {
+                return content;
+            }
             current = next;
         }
-        if (current.separator == '-') {
-            throw new TorControlException(ERROR_PROTOCOL);
-        }
-        return content;
+        throw new TorControlException(ERROR_PROTOCOL);
     }
 
     private void dispatchEvent(List<String> content) {
@@ -1071,6 +1083,28 @@ public class TorControlClient {
         return new ParsedLine(code, separator, raw.substring(4));
     }
 
+    private void consumeTrailingStatusLine(Connection connection, int expectedCode) throws IOException {
+        int skippedEvents = 0;
+        while (true) {
+            String raw = connection.readLine();
+            if (raw == null) {
+                throw new TorControlException(ERROR_EOF);
+            }
+            ParsedLine line = parseLine(raw);
+            if (line.code == 650 && expectedCode != 650) {
+                if (++skippedEvents > MAX_SKIPPED_EVENTS) {
+                    throw new TorControlException(ERROR_PROTOCOL);
+                }
+                readContinuation(connection, line);
+                continue;
+            }
+            if (line.code != expectedCode || line.separator != ' ') {
+                throw new TorControlException(ERROR_PROTOCOL);
+            }
+            return;
+        }
+    }
+
     private List<String> readDataBlock(Connection connection) throws IOException {
         List<String> data = new ArrayList<>();
         int guard = 0;
@@ -1272,28 +1306,67 @@ public class TorControlClient {
         private TorControlReply readCommandReply() throws IOException {
             List<String> lines = new ArrayList<>();
             Map<String, String> values = new LinkedHashMap<>();
-            while (true) {
-                String raw = readLine();
-                if (raw == null) {
-                    throw new TorControlException(ERROR_EOF);
-                }
-                ParsedLine line = parseLine(raw);
-                if (line.code == 650) {
-                    // Asynchronous event on the request connection: consume its
-                    // framing and discard it (the event monitor records events).
-                    readContinuation(this, line);
-                    continue;
-                }
-                if (line.separator == '+') {
-                    List<String> data = readDataBlock(this);
-                    addDataReply(lines, values, line.rest, data);
-                    return new TorControlReply(line.code, lines, values, null);
-                }
-                addContentLine(lines, values, line.rest);
-                if (line.separator == ' ') {
-                    return new TorControlReply(line.code, lines, values, null);
-                }
+            ParsedLine first = readNonEventLine();
+            int code = first.code;
+            if (first.separator == ' ') {
+                addContentLine(lines, values, first.rest);
+                return new TorControlReply(code, lines, values, null);
             }
+            if (first.separator == '+') {
+                List<String> data = readDataBlock(this);
+                consumeTrailingStatusLine(this, code);
+                addDataReply(lines, values, first.rest, data);
+                return new TorControlReply(code, lines, values, null);
+            }
+            addContentLine(lines, values, first.rest);
+            ParsedLine current = first;
+            int guard = 0;
+            while (current.separator == '-') {
+                if (guard++ >= MAX_EVENT_LINES) {
+                    throw new TorControlException(ERROR_PROTOCOL);
+                }
+                ParsedLine next = readNonEventLine();
+                if (next.code != code) {
+                    throw new TorControlException(ERROR_PROTOCOL);
+                }
+                if (next.separator == ' ') {
+                    addContentLine(lines, values, next.rest);
+                    return new TorControlReply(code, lines, values, null);
+                }
+                if (next.separator == '+') {
+                    List<String> data = readDataBlock(this);
+                    consumeTrailingStatusLine(this, code);
+                    addDataReply(lines, values, next.rest, data);
+                    return new TorControlReply(code, lines, values, null);
+                }
+                addContentLine(lines, values, next.rest);
+                current = next;
+            }
+            throw new TorControlException(ERROR_PROTOCOL);
+        }
+
+        private ParsedLine readNonEventLine() throws IOException {
+            int skippedEvents = 0;
+            while (true) {
+                ParsedLine line = readParsedLine();
+                if (line.code != 650) {
+                    return line;
+                }
+                if (++skippedEvents > MAX_SKIPPED_EVENTS) {
+                    throw new TorControlException(ERROR_PROTOCOL);
+                }
+                // Asynchronous event on the request connection: consume its
+                // full framing (including trailing data terminator) and discard.
+                readContinuation(this, line);
+            }
+        }
+
+        private ParsedLine readParsedLine() throws IOException {
+            String raw = readLine();
+            if (raw == null) {
+                throw new TorControlException(ERROR_EOF);
+            }
+            return parseLine(raw);
         }
 
         private String readLine() throws IOException {

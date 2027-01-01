@@ -9,7 +9,8 @@ import java.util.Map;
 /**
  * Parsed Tor control-protocol reply (control-spec 2.3). Multi-line replies
  * ({@code 250-...}/{@code 250 ...}) and data replies ({@code 250+key=} followed
- * by data lines terminated by a single {@code .} line) are both collected into
+ * by data lines terminated by a single {@code .} line and a trailing
+ * same-code final status line, e.g. {@code 250 OK}) are both collected into
  * unprefixed content lines plus a key/value map for {@code key=value} lines.
  */
 public final class TorControlReply {

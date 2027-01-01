@@ -137,7 +137,7 @@ class TorControlClientTest {
                         "250-WARN=value=with=equals",
                         "250 status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\""));
         server.customReplies.put("GETINFO data",
-                List.of("250+data=", "line1", "..leading-dot", "line3", "."));
+                List.of("250+data=", "line1", "..leading-dot", "line3", ".", "250 OK"));
         client = newClient(2000, 65536);
 
         TorControlReply reply = client.execute("GETINFO data");
@@ -452,6 +452,7 @@ class TorControlClientTest {
                         write(writer, "250+circuit-status=");
                         write(writer, "12 BUILT $1111111111111111111111111111111111111111~guard,$ABCDEF0123456789ABCDEF0123456789ABCDEF01~exit1 BUILD_FLAGS=NEED_CAPACITY PURPOSE=GENERAL TIME_CREATED=2027-01-01T00:00:00.000000");
                         write(writer, ".");
+                        write(writer, "250 OK");
                         return true;
                     case "stream-status":
                         write(writer, "250-stream-status=1 SUCCEEDED 12 example.com:443");
@@ -477,6 +478,7 @@ class TorControlClientTest {
                             write(writer, "p accept 1-65535");
                             write(writer, "id ed25519 AAAA");
                             write(writer, ".");
+                            write(writer, "250 OK");
                             return true;
                         }
                         if ("huge".equals(key)) {
@@ -556,12 +558,15 @@ class TorControlClientTest {
         }
 
         void sendEvent(String line) throws IOException {
+            sendRawEvent(line + "\r\n");
+        }
+
+        void sendRawEvent(String raw) throws IOException {
             BufferedWriter writer = eventWriter;
             if (writer == null) {
                 throw new IOException("No event subscriber");
             }
-            writer.write(line);
-            writer.write("\r\n");
+            writer.write(raw);
             writer.flush();
         }
 
@@ -590,4 +595,213 @@ class TorControlClientTest {
             }
         }
     }
+
+    @Test
+    void realisticCircuitStatusDataReplyWithTrailingStatusKeepsPersistentConnectionInSync() throws Exception {
+        java.net.ServerSocket rawServer = new java.net.ServerSocket(0, 5,
+                InetAddress.getByName("127.0.0.1"));
+        List<String> seenCommands = new CopyOnWriteArrayList<>();
+        int[] setConf = new int[1];
+        Thread accept = new Thread(() -> {
+            try (Socket socket = rawServer.accept()) {
+                java.io.InputStream in = socket.getInputStream();
+                java.io.OutputStream out = socket.getOutputStream();
+                java.io.BufferedReader reader = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.startsWith("AUTHENTICATE ")) {
+                        writeRawChunked(out, "250 OK\r\n", 3);
+                        continue;
+                    }
+                    seenCommands.add(line);
+                    if ("GETINFO circuit-status".equals(line)) {
+                        String body = "250+circuit-status=\r\n"
+                                + "0 BUILT $1111111111111111111111111111111111111111~guard,"
+                                + "$ABCDEF0123456789ABCDEF0123456789ABCDEF01~exit1 "
+                                + "BUILD_FLAGS=NEED_CAPACITY PURPOSE=GENERAL "
+                                + "TIME_CREATED=2027-01-01T00:00:00.000000\r\n"
+                                + ".\r\n250 OK\r\n";
+                        writeRawChunked(out, body, 7);
+                    } else if ("GETINFO status/bootstrap-phase".equals(line)) {
+                        writeRawChunked(out,
+                                "250 status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\"\r\n",
+                                5);
+                    } else if ("GETINFO status/circuit-established".equals(line)) {
+                        out.write("250 status/circuit-established=1\r\n".getBytes(StandardCharsets.UTF_8));
+                        out.flush();
+                    } else if ("GETINFO stream-status".equals(line)) {
+                        writeRawChunked(out,
+                                "250-stream-status=1 SUCCEEDED 12 example.com:443\r\n250 OK\r\n", 4);
+                    } else if (line.startsWith("SETCONF DisableNetwork=")) {
+                        setConf[0] = line.endsWith("=1") ? 1 : 0;
+                        out.write("250 OK\r\n".getBytes(StandardCharsets.UTF_8));
+                        out.flush();
+                    } else if ("GETCONF DisableNetwork".equals(line)) {
+                        out.write(("250 DisableNetwork=" + setConf[0] + "\r\n").getBytes(StandardCharsets.UTF_8));
+                        out.flush();
+                    } else if ("GETINFO bad-key".equals(line)) {
+                        out.write("552 Unrecognized key\r\n".getBytes(StandardCharsets.UTF_8));
+                        out.flush();
+                    } else {
+                        out.write("552 Unrecognized command\r\n".getBytes(StandardCharsets.UTF_8));
+                        out.flush();
+                    }
+                }
+            } catch (IOException ignored) {
+            }
+        }, "raw-tor-control");
+        accept.setDaemon(true);
+        accept.start();
+        try {
+            TorControlClient rawClient = new TorControlClient("127.0.0.1", rawServer.getLocalPort(),
+                    cookieFile.toString(), CLOCK, 500, 2000, 65536, 20L);
+            try {
+                List<TorCircuitInfo> circuits = rawClient.getCircuits();
+                assertEquals(1, circuits.size());
+                assertEquals("0", circuits.get(0).getId());
+                assertEquals("BUILT", circuits.get(0).getStatus());
+                assertEquals(Boolean.TRUE, rawClient.isCircuitEstablished().orElseThrow());
+                assertEquals("done", rawClient.getBootstrapPhase().orElseThrow().getTag());
+                assertEquals(1, rawClient.getStreams().size());
+                assertTrue(rawClient.setConfValue("DisableNetwork", "1"));
+                assertEquals("1", rawClient.getConf("DisableNetwork").getValue());
+                TorControlReply error = rawClient.execute("GETINFO bad-key");
+                assertFalse(error.isOk());
+                assertEquals(552, error.getCode());
+                assertEquals(1, rawClient.getCircuits().size());
+                assertEquals(List.of("GETINFO circuit-status", "GETINFO status/circuit-established",
+                                "GETINFO status/bootstrap-phase", "GETINFO stream-status",
+                                "SETCONF DisableNetwork=1", "GETCONF DisableNetwork",
+                                "GETINFO bad-key", "GETINFO circuit-status"),
+                        seenCommands, "sequential commands must not desync: " + seenCommands);
+            } finally {
+                rawClient.shutdown();
+            }
+        } finally {
+            rawServer.close();
+            accept.join(2000);
+        }
+    }
+
+    private static void writeRawChunked(java.io.OutputStream out, String text, int chunk) throws IOException {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        for (int i = 0; i < bytes.length; i += chunk) {
+            out.write(bytes, i, Math.min(chunk, bytes.length - i));
+            out.flush();
+        }
+    }
+
+    @Test
+    void malformedAndTruncatedDataOrMultilineRepliesReturnProtocolErrors() throws Exception {
+        // Wrong trailing status code after a data block.
+        TorControlReply wrongTrailing = runSingleReplyServer(List.of(
+                "250+data=", "value", ".", "251 OK"), "GETINFO data");
+        assertEquals(TorControlClient.ERROR_PROTOCOL, wrongTrailing.getErrorKey());
+
+        // Missing trailing status line after a data block (EOF).
+        TorControlReply missingTrailing = runSingleReplyServer(List.of(
+                "250+data=", "value", "."), "GETINFO data");
+        assertEquals(TorControlClient.ERROR_EOF, missingTrailing.getErrorKey());
+
+        // Multiline continuation with mismatched code.
+        TorControlReply mismatchedMultiline = runSingleReplyServer(List.of(
+                "250-NOTE=a", "251 OK"), "GETINFO data");
+        assertEquals(TorControlClient.ERROR_PROTOCOL, mismatchedMultiline.getErrorKey());
+
+        // Multiline continuation without final status line (EOF).
+        TorControlReply truncatedMultiline = runSingleReplyServer(List.of(
+                "250-NOTE=a"), "GETINFO data");
+        assertEquals(TorControlClient.ERROR_EOF, truncatedMultiline.getErrorKey());
+
+        // Data block with a malformed trailing line.
+        TorControlReply malformedTrailing = runSingleReplyServer(List.of(
+                "250+data=", "value", ".", "garbage"), "GETINFO data");
+        assertEquals(TorControlClient.ERROR_PROTOCOL, malformedTrailing.getErrorKey());
+    }
+
+    private TorControlReply runSingleReplyServer(List<String> replyLines, String command) throws Exception {
+        java.net.ServerSocket rawServer = new java.net.ServerSocket(0, 5,
+                InetAddress.getByName("127.0.0.1"));
+        Thread accept = new Thread(() -> {
+            while (!rawServer.isClosed()) {
+                try (Socket socket = rawServer.accept()) {
+                    java.io.BufferedReader reader = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+                    java.io.OutputStream out = socket.getOutputStream();
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (line.startsWith("AUTHENTICATE ")) {
+                            out.write("250 OK\r\n".getBytes(StandardCharsets.UTF_8));
+                            out.flush();
+                            continue;
+                        }
+                        StringBuilder raw = new StringBuilder();
+                        for (String replyLine : replyLines) {
+                            raw.append(replyLine).append("\r\n");
+                        }
+                        out.write(raw.toString().getBytes(StandardCharsets.UTF_8));
+                        out.flush();
+                        if (replyLines.size() > 0 && (".".equals(replyLines.get(replyLines.size() - 1))
+                                || replyLines.get(replyLines.size() - 1).startsWith("250-"))) {
+                            socket.close();
+                            break;
+                        }
+                    }
+                } catch (IOException ignored) {
+                }
+            }
+        }, "raw-bad-tor-control");
+        accept.setDaemon(true);
+        accept.start();
+        TorControlClient rawClient = new TorControlClient("127.0.0.1", rawServer.getLocalPort(),
+                cookieFile.toString(), CLOCK, 500, 1000, 65536, 20L);
+        try {
+            return rawClient.execute(command);
+        } finally {
+            rawClient.shutdown();
+            rawServer.close();
+            accept.join(2000);
+        }
+    }
+
+    @Test
+    void eventDataBlockWithTrailingStatusDoesNotDesyncEventStream() throws Exception {
+        client = newClient(2000, 65536);
+        List<String> events = new CopyOnWriteArrayList<>();
+        CountDownLatch gotTwo = new CountDownLatch(2);
+        client.startEventMonitor(event -> {
+            events.add(event.getEvent() + ":" + event.getMessage());
+            gotTwo.countDown();
+        });
+        server.awaitEventSubscriber(2, TimeUnit.SECONDS);
+        server.sendRawEvent("650+STATUS_CLIENT\r\ndata-line\r\n.\r\n650 OK\r\n"
+                + "650 STATUS_CLIENT NOTICE CIRCUIT_ESTABLISHED\r\n");
+        assertTrue(gotTwo.await(2, TimeUnit.SECONDS), events.toString());
+        assertTrue(events.stream().anyMatch(e -> e.contains("CIRCUIT_ESTABLISHED")), events.toString());
+        assertTrue(events.stream().anyMatch(e -> e.contains("data-line")), events.toString());
+    }
+
+
+    @Test
+    void boundsInterleavedEventSkippingOnCommandAndTrailingStatusLoops() throws Exception {
+        List<String> manyEvents = new ArrayList<>();
+        for (int i = 0; i < 65; i++) {
+            manyEvents.add("650 STATUS_CLIENT NOTICE EVENT_" + i);
+        }
+        List<String> beforeReply = new ArrayList<>(manyEvents);
+        beforeReply.add("250 OK");
+        TorControlReply overflowFirst = runSingleReplyServer(beforeReply, "GETINFO key");
+        assertEquals(TorControlClient.ERROR_PROTOCOL, overflowFirst.getErrorKey());
+
+        List<String> beforeTrailing = new ArrayList<>();
+        beforeTrailing.add("250+data=");
+        beforeTrailing.add("value");
+        beforeTrailing.add(".");
+        beforeTrailing.addAll(manyEvents);
+        beforeTrailing.add("250 OK");
+        TorControlReply overflowTrailing = runSingleReplyServer(beforeTrailing, "GETINFO data");
+        assertEquals(TorControlClient.ERROR_PROTOCOL, overflowTrailing.getErrorKey());
+    }
+
 }
