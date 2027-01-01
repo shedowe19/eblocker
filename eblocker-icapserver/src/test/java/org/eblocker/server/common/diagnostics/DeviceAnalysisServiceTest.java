@@ -273,9 +273,12 @@ class DeviceAnalysisServiceTest {
     void timelineGroupsByDeviceDomainProximityAndResolvesRulesReadTimeIncludingRemovedList() {
         FilterStoreConfiguration configuration = mock(FilterStoreConfiguration.class);
         when(configuration.getName()).thenReturn("Ads");
+        when(configuration.isEnabled()).thenReturn(true);
+        when(configuration.getCategory()).thenReturn(org.eblocker.server.icap.filter.Category.EBLOCKER);
         when(filterManager.getFilterStoreConfigurationById(7)).thenReturn(configuration);
         FilterStore filterStore = mock(FilterStore.class);
         when(filterStore.get("||music.amazon.de^")).thenReturn(mock(Filter.class));
+        when(filterStore.getFilters()).thenReturn(Collections.singletonList(mock(Filter.class)));
         when(filterManager.getFilterStore(7)).thenReturn(filterStore);
         when(filterManager.getFilterStoreConfigurationById(8)).thenReturn(null);
 
@@ -412,9 +415,12 @@ class DeviceAnalysisServiceTest {
     void timelineSummaryAndExportContainOnlyAllowlistedMetadataFields() throws Exception {
         FilterStoreConfiguration configuration = mock(FilterStoreConfiguration.class);
         when(configuration.getName()).thenReturn("Ads");
+        when(configuration.isEnabled()).thenReturn(true);
+        when(configuration.getCategory()).thenReturn(org.eblocker.server.icap.filter.Category.EBLOCKER);
         when(filterManager.getFilterStoreConfigurationById(7)).thenReturn(configuration);
         FilterStore filterStore = mock(FilterStore.class);
         when(filterStore.get("||music.amazon.de^")).thenReturn(mock(Filter.class));
+        when(filterStore.getFilters()).thenReturn(Collections.singletonList(mock(Filter.class)));
         when(filterManager.getFilterStore(7)).thenReturn(filterStore);
         DiagnosticRun run = startDefaultAnalysis();
         clock.advanceSeconds(2);
@@ -483,6 +489,110 @@ class DeviceAnalysisServiceTest {
                 assertNoForbiddenKeys(child, forbidden);
             }
         }
+    }
+
+    @Test
+    void manualDeleteIsRestrictedToDeviceAnalysisAndOtherToolJobsStayUntouched() {
+        List<String> tools = List.of("SYSTEM_INFO", "MANUAL_RECORDING", "PF_DOMAIN_RECORDING", "DIAGNOSTICS_REPORT");
+        for (String tool : tools) {
+            java.util.concurrent.atomic.AtomicInteger cancels = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicInteger ends = new java.util.concurrent.atomic.AtomicInteger();
+            runService.registerRunner(tool, new DiagnosticToolRunner() {
+                @Override public void onStart(DiagnosticRun run) { }
+                @Override public void onEnd(DiagnosticRun run) { ends.incrementAndGet(); }
+                @Override public void onCancel(DiagnosticRun run) { cancels.incrementAndGet(); }
+                @Override public void onExpire(DiagnosticRun run) { cancels.incrementAndGet(); }
+                @Override public void onInterrupt(DiagnosticRun run) { cancels.incrementAndGet(); }
+            });
+            String deviceId = DiagnosticToolRegistry.MANUAL_RECORDING.equals(tool)
+                    || DiagnosticToolRegistry.PF_DOMAIN_RECORDING.equals(tool) ? "device-1" : null;
+            DiagnosticRun run = runService.startRun(new DiagnosticRunRequest(tool, deviceId, null, null),
+                    DiagnosticActor.adminconsole());
+            assertTrue(run.getState().isActive());
+            BadRequestException rejected = assertThrows(BadRequestException.class,
+                    () -> runService.deleteRun(run.getId(), DiagnosticActor.adminconsole()));
+            assertTrue(rejected.getMessage().contains("invalidTool"));
+            // run and its runner/job remain tracked and active, no runner callback was invoked
+            assertEquals(DiagnosticRunState.RUNNING, runService.getRun(run.getId()).getState());
+            assertEquals(0, cancels.get());
+            assertEquals(0, ends.get());
+            // normal cancel still performs runner cleanup and the finished run stays retained
+            DiagnosticRun cancelled = runService.cancelRun(run.getId(), DiagnosticActor.adminconsole());
+            assertEquals(DiagnosticRunState.CANCELLED, cancelled.getState());
+            assertEquals(1, cancels.get());
+            assertThrows(BadRequestException.class, () -> runService.deleteRun(run.getId(),
+                    DiagnosticActor.adminconsole()));
+            assertNotNull(runService.getRun(run.getId()));
+        }
+        // active/finished DEVICE_ANALYSIS remains deletable, with proper cancel cleanup when active
+        java.util.concurrent.atomic.AtomicInteger analysisCancels = new java.util.concurrent.atomic.AtomicInteger();
+        runService.registerRunner(DiagnosticToolRegistry.DEVICE_ANALYSIS, new DiagnosticToolRunner() {
+            @Override public void onStart(DiagnosticRun run) { }
+            @Override public void onEnd(DiagnosticRun run) { }
+            @Override public void onCancel(DiagnosticRun run) { analysisCancels.incrementAndGet(); }
+            @Override public void onExpire(DiagnosticRun run) { analysisCancels.incrementAndGet(); }
+            @Override public void onInterrupt(DiagnosticRun run) { analysisCancels.incrementAndGet(); }
+        });
+        DiagnosticRun active = startAnalysis("device-2", null);
+        clock.advanceSeconds(2);
+        recorder.recordFilterDecision("device-2", "delete.example", "blocked", "pattern",
+                "r", 7, "Ads", 3, null, "pattern");
+        service.createException(active.getId(), new DeviceAnalysisExceptionRequest("delete.example", 1L, 300L),
+                DiagnosticActor.adminconsole());
+        runService.deleteRun(active.getId(), DiagnosticActor.adminconsole());
+        assertEquals(1, analysisCancels.get());
+        assertFalse(recorder.isCapturingDevice("device-2"));
+        assertEquals(0, temporaryExceptionService.size());
+        assertThrows(NotFoundException.class, () -> runService.getRun(active.getId()));
+        String audit = auditStore.list(200).stream().map(a -> a.getAction()).collect(java.util.stream.Collectors.toList()).toString();
+        assertTrue(audit.contains("CANCEL"));
+        assertTrue(audit.contains("DELETE"));
+    }
+
+    @Test
+    void comparisonWindowsAreClampedForPreStartAndRetainedFinishedMarkers() {
+        DiagnosticRun run = startDefaultAnalysis();
+        clock.advanceSeconds(10);
+        // retroactive marker within pre-roll, before run start
+        Instant preStart = run.getStartedAt().minusSeconds(60);
+        DiagnosticMarkersResponse markerResponse = runService.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(preStart.toString(), "vor-start"), DiagnosticActor.adminconsole());
+        assertNotNull(markerResponse.getMarkers().get(0));
+        DeviceAnalysisComparisonResponse pre = service.getComparison(run.getId(), "marker", 60);
+        assertTrue(pre.isAvailable());
+        Instant beforeFrom = Instant.parse((String) pre.getBefore().get("from"));
+        Instant beforeTo = Instant.parse((String) pre.getBefore().get("to"));
+        Instant duringFrom = Instant.parse((String) pre.getDuring().get("from"));
+        Instant duringTo = Instant.parse((String) pre.getDuring().get("to"));
+        assertEquals(run.getStartedAt(), beforeFrom);
+        assertEquals(run.getStartedAt(), beforeTo);
+        assertFalse(beforeFrom.isAfter(beforeTo));
+        assertEquals(run.getStartedAt(), duringFrom);
+        assertFalse(duringFrom.isAfter(duringTo));
+        assertFalse(duringTo.isAfter(run.getEndsAt()));
+
+        // finish run, select a marker at/near run end and keep during window within run finish/time
+        clock.advanceSeconds(5);
+        runService.endRun(run.getId(), DiagnosticActor.adminconsole());
+        DiagnosticRun finished = runService.getRun(run.getId());
+        DiagnosticMarkersResponse late = runService.addMarker(run.getId(),
+                new DiagnosticMarkerRequest(finished.getFinishedAt().toString(), "ende"), DiagnosticActor.adminconsole());
+        DiagnosticRunMarker lateMarker = late.getMarkers().stream()
+                .filter(m -> "ende".equals(m.getLabel())).findFirst().orElseThrow();
+        runService.setReferenceMarker(run.getId(), lateMarker.getId(), DiagnosticActor.adminconsole());
+        DeviceAnalysisComparisonResponse end = service.getComparison(run.getId(), "marker", 60);
+        assertTrue(end.isAvailable());
+        assertEquals("marker", end.getSplit().get("source"));
+        Instant endDuringFrom = Instant.parse((String) end.getDuring().get("from"));
+        Instant endDuringTo = Instant.parse((String) end.getDuring().get("to"));
+        Instant endBeforeFrom = Instant.parse((String) end.getBefore().get("from"));
+        Instant endBeforeTo = Instant.parse((String) end.getBefore().get("to"));
+        assertEquals(finished.getFinishedAt(), endDuringFrom);
+        assertEquals(finished.getFinishedAt(), endDuringTo);
+        assertFalse(endDuringTo.isAfter(finished.getFinishedAt()));
+        assertFalse(endDuringTo.isAfter(clock.instant()));
+        assertFalse(endBeforeFrom.isAfter(endBeforeTo));
+        assertFalse(endBeforeTo.isAfter(finished.getFinishedAt()));
     }
 
     private DeviceAnalysisSource sourceOf(DeviceAnalysisSummary summary, DeviceEventStage stage) {

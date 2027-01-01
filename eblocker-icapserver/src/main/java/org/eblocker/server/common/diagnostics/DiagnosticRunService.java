@@ -985,6 +985,27 @@ public class DiagnosticRunService {
         synchronized (lock) {
             Instant now = clock.instant();
             DiagnosticRun run = loadForAccessLocked(id, now);
+            if (!DiagnosticToolRegistry.DEVICE_ANALYSIS.equals(run.getTool())) {
+                // Manual "Analyse löschen" is restricted to retained device-analysis results;
+                // other tools keep their own end/cancel lifecycle and runner cleanup.
+                throw new BadRequestException(ERROR_INVALID_TOOL);
+            }
+            if (run.getState() != null && run.getState().isActive()) {
+                // Deleting an active device analysis performs a proper cancel/cleanup first
+                // (stops capture, ends exception, invokes runner cancel) before removal.
+                transition(run, DiagnosticRunState.CANCELLED);
+                run.setFinishedAt(now);
+                run.setExpiresAt(now.plusSeconds(runTtlSeconds));
+                notifyRunFinishing(run, DiagnosticRunState.CANCELLED, now);
+                if (eventRecorder != null) {
+                    eventRecorder.onRunFinished(run);
+                }
+                invokeRunner("cancel", run, runner -> runner.onCancel(run));
+                auditLog.cancelled(run, auditActor);
+                recordAudit("CANCEL", run, auditActor);
+                applyProgress(run);
+                store.save(run);
+            }
             auditLog.deleted(run, auditActor);
             recordAudit("DELETE", run, auditActor);
             notifyRunRemoved(run.getId());

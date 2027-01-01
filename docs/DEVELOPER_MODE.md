@@ -794,10 +794,20 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   domain/time, and standalone non-domain events (markers, system) stay
   timeline entries. Facts only — no cause verdict. List/rule names are
   resolved at read time from `FilterManager` (pattern lists/rules) and
-  `DomainBlacklistService` (domain lists); events keep only ids, and a
-  removed list/rule yields `ruleResolution {listExists:false, removed:true,
-  removedLabelKey:"adminconsole.diagnostics.deviceAnalysis.listRemoved"}`
-  with ids instead of a name. No list content is duplicated into events.
+  `DomainBlacklistService` (domain lists); events keep only ids and the
+  view's `rule.listName` is always null. Indexed pattern lists (`ADS`,
+  `TRACKER_BLOCKER`, `MALWARE`) keep only a compact index + empty meta
+  store, so they report `listExists:true, listEnabled:true, listLoaded:true,
+  removed:false, ruleExists:null, ruleVerification:"not_verifiable_indexed"`
+  instead of fabricating a removed rule; disabled lists report
+  `listEnabled:false, removed:false, ruleVerification:"list_disabled"`;
+  non-indexed lists verify present/deleted rules
+  (`verified_present`/`verified_absent`, `removedKind:"rule"`, label key
+  `...ruleRemoved`), and a missing list descriptor reports `listExists:false,
+  removed:true, removedKind:"list"` with label key `...listRemoved` and ids
+  instead of a name. Lookup failures never claim removal. No list content is
+  duplicated into events; resolution is memoized per runtime `type|listId|
+  ruleId`.
 * **Summary (`GET /runs/{id}/summary`):** per-stage counts, `sources[]`
   (`stage`, `status:"measured|missing"`, `reason:"not_instrumented|
   device_not_routed|no_data|dropped"`, `count`), existing `availability[]`,

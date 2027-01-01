@@ -27,7 +27,14 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   decision with PF deferred, no persistence), before/after comparison with
   insufficient-data/missing markers, bounded authenticated JSON download,
   manual `DELETE /runs/{id}`, no-content/allowlist tests, docs/contract
-  updates; no new config/Redis keys (reference stays 449).
+  updates; no new config/Redis keys (reference stays 449). Review round 1
+  fixes: honest read-time rule resolution against real `FilterManager`
+  (indexed ADS/TRACKER_BLOCKER/MALWARE lists are not falsely reported
+  removed; disabled/deleted-rule/removed-list states distinguished), manual
+  `DELETE /runs/{id}` restricted to `DEVICE_ANALYSIS` (other active tools
+  rejected with `400 invalidTool` and left running; active device analysis
+  cancels/cleans up before removal), comparison marker windows clamped to
+  run start/end/now and rule-resolution cache keyed without seq.
 - **Doctor active tools UI review fixes (#98, PR #162):** fixed "To manual
   recording" navigating to the real `manualrecording` state; result links
   (`status`/`preview`/recording `status`/`result`) and report download now use

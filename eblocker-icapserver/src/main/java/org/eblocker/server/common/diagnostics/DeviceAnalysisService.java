@@ -20,6 +20,7 @@ import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.ConflictException;
 import org.eblocker.server.http.web.exception.NotFoundException;
+import org.eblocker.server.icap.filter.Filter;
 import org.eblocker.server.icap.filter.FilterManager;
 import org.eblocker.server.icap.filter.FilterStore;
 import org.eblocker.server.icap.filter.FilterStoreConfiguration;
@@ -64,6 +65,7 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
     public static final String PRE_ROLL_REASON = "sync_start_no_preparing_phase";
 
     public static final String KEY_LIST_REMOVED = "adminconsole.diagnostics.deviceAnalysis.listRemoved";
+    public static final String KEY_RULE_REMOVED = "adminconsole.diagnostics.deviceAnalysis.ruleRemoved";
     public static final String KEY_NO_MEASUREMENT = "adminconsole.diagnostics.deviceAnalysis.noMeasurement";
     public static final String KEY_COMPARISON_INSUFFICIENT = "adminconsole.diagnostics.deviceAnalysis.comparison.insufficientData";
     public static final String KEY_COMPARISON_NO_REFERENCE = "adminconsole.diagnostics.deviceAnalysis.comparison.noReference";
@@ -167,7 +169,7 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
 
         for (DeviceEvent event : events) {
             DeviceAnalysisEventView view = new DeviceAnalysisEventView(event,
-                    event.getRule() != null ? ruleCache.computeIfAbsent(ruleKey(event), k -> resolveRule(event)) : null);
+                    event.getRule() != null ? ruleCache.computeIfAbsent(ruleKey(event), k -> resolveRule(event.getRule())) : null);
             if (event.getDomain() == null) {
                 Map<String, Object> standalone = new LinkedHashMap<>();
                 standalone.put("kind", "event");
@@ -315,12 +317,13 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
     }
 
     private String ruleKey(DeviceEvent event) {
-        return event.getSeq() + "|" + event.getRule().getType() + "|" + event.getRule().getRuleId()
-                + "|" + event.getRule().getListId();
+        return event.getRule().getType() + "|" + event.getRule().getListId() + "|" + event.getRule().getRuleId();
     }
 
-    private Map<String, Object> resolveRule(DeviceEvent event) {
-        org.eblocker.server.common.recorder.DeviceEventRule rule = event.getRule();
+    Map<String, Object> resolveRule(org.eblocker.server.common.recorder.DeviceEventRule rule) {
+        if (rule == null) {
+            return null;
+        }
         Map<String, Object> resolution = new LinkedHashMap<>();
         resolution.put("type", rule.getType());
         resolution.put("ruleId", rule.getRuleId());
@@ -329,38 +332,93 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
         String resolvedName = null;
         String source = null;
         Boolean listExists = null;
+        Boolean listEnabled = null;
+        Boolean listLoaded = null;
         Boolean ruleExists = null;
+        String ruleVerification = "not_available";
         boolean removed = false;
+        String removedKind = null;
         String type = rule.getType() != null ? rule.getType().toLowerCase(Locale.ROOT) : "";
         try {
             if ("pattern".equals(type) && filterManager != null && rule.getListId() != null) {
                 FilterStoreConfiguration config = filterManager.getFilterStoreConfigurationById(rule.getListId());
-                if (config != null) {
-                    resolvedName = config.getName();
-                    listExists = true;
+                if (config == null) {
+                    // verified absent list descriptor
+                    listExists = false;
+                    listEnabled = false;
+                    listLoaded = false;
+                    removed = true;
+                    removedKind = "list";
                     source = "filterManager";
-                    if (rule.getRuleId() != null) {
-                        FilterStore filterStore = filterManager.getFilterStore(rule.getListId());
-                        ruleExists = filterStore != null && filterStore.get(rule.getRuleId()) != null;
-                        if (!ruleExists) {
-                            removed = true;
+                } else {
+                    listExists = true;
+                    listEnabled = config.isEnabled();
+                    resolvedName = config.getName();
+                    source = "filterManager";
+                    if (!config.isEnabled()) {
+                        // disabled lists are kept in configurations but skipped by the cache;
+                        // they are disabled, not removed, and their rules are not evaluated
+                        listLoaded = false;
+                        ruleVerification = "list_disabled";
+                    } else {
+                        FilterStore store = filterManager.getFilterStore(rule.getListId());
+                        listLoaded = store != null;
+                        if (store == null) {
+                            // enabled but not currently loaded: do not claim removal
+                            ruleVerification = "list_not_loaded";
+                        } else if (isIndexedPatternCategory(config.getCategory())) {
+                            // indexed pattern lists (ADS/TRACKER_BLOCKER/MALWARE) keep only a
+                            // compact NetworkFilterIndex + empty meta FilterStore; individual
+                            // rule presence is not verifiable from the metadata store
+                            ruleExists = null;
+                            ruleVerification = "not_verifiable_indexed";
+                        } else if (rule.getRuleId() == null) {
+                            ruleExists = null;
+                            ruleVerification = "no_rule_id";
+                        } else {
+                            Filter match = store.get(rule.getRuleId());
+                            if (match != null) {
+                                ruleExists = true;
+                                ruleVerification = "verified_present";
+                            } else {
+                                java.util.Collection<Filter> filters = store.getFilters();
+                                if (filters != null && !filters.isEmpty()) {
+                                    // verified absence from a loaded non-indexed list store
+                                    ruleExists = false;
+                                    ruleVerification = "verified_absent";
+                                    removed = true;
+                                    removedKind = "rule";
+                                } else {
+                                    ruleExists = null;
+                                    ruleVerification = "not_verifiable_empty_store";
+                                }
+                            }
                         }
                     }
-                } else {
-                    listExists = false;
-                    ruleExists = false;
-                    removed = true;
-                    source = "filterManager";
                 }
+            } else if ("pattern".equals(type) && filterManager == null && rule.getListName() != null) {
+                resolvedName = rule.getListName();
+                source = "event";
+                ruleVerification = "not_available";
+            } else if ("pattern".equals(type) && filterManager != null) {
+                // no listId recorded: cannot resolve a list descriptor
+                resolvedName = rule.getListName();
+                source = resolvedName != null ? "event" : null;
+                ruleVerification = "no_list_id";
             } else if ("list".equals(type) && domainBlacklistService != null && rule.getListId() != null) {
                 DomainFilter<?> filter = domainBlacklistService.getFilter(rule.getListId());
+                listLoaded = filter != null;
                 if (filter != null) {
                     resolvedName = filter.getName();
                     listExists = true;
+                    listEnabled = true;
                     source = "domainBlacklistService";
+                    ruleVerification = "not_verifiable";
                 } else {
                     listExists = false;
+                    listEnabled = false;
                     removed = true;
+                    removedKind = "list";
                     source = "domainBlacklistService";
                 }
             } else if (rule.getListName() != null) {
@@ -369,16 +427,29 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
             }
         } catch (RuntimeException e) {
             log.debug("List/rule resolution failed for run event: {}", e.getClass().getSimpleName());
+            ruleVerification = "lookup_failed";
+            removed = false;
+            removedKind = null;
         }
         resolution.put("listName", resolvedName);
         resolution.put("listNameSource", source);
         resolution.put("listExists", listExists);
+        resolution.put("listEnabled", listEnabled);
+        resolution.put("listLoaded", listLoaded);
         resolution.put("ruleExists", ruleExists);
+        resolution.put("ruleVerification", ruleVerification);
         resolution.put("removed", removed);
         if (removed) {
-            resolution.put("removedLabelKey", KEY_LIST_REMOVED);
+            resolution.put("removedKind", removedKind);
+            resolution.put("removedLabelKey", "rule".equals(removedKind) ? KEY_RULE_REMOVED : KEY_LIST_REMOVED);
         }
         return resolution;
+    }
+
+    private static boolean isIndexedPatternCategory(org.eblocker.server.icap.filter.Category category) {
+        return category == org.eblocker.server.icap.filter.Category.ADS
+                || category == org.eblocker.server.icap.filter.Category.TRACKER_BLOCKER
+                || category == org.eblocker.server.icap.filter.Category.MALWARE;
     }
 
     public DeviceAnalysisComparisonResponse getComparison(String runId, String splitMode, int beforeSeconds) {
@@ -431,12 +502,30 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
         if (runEnd == null) {
             runEnd = run.getEndsAt() != null && run.getEndsAt().isBefore(now) ? run.getEndsAt() : now;
         }
+        if (runEnd.isAfter(now)) {
+            runEnd = now;
+        }
+        Instant beforeTo = splitAt;
+        if (runStart != null && beforeTo.isBefore(runStart)) {
+            beforeTo = runStart;
+        }
+        if (beforeTo.isAfter(runEnd)) {
+            beforeTo = runEnd;
+        }
         Instant beforeFrom = splitAt.minusSeconds(safeBefore);
         if (runStart != null && beforeFrom.isBefore(runStart)) {
             beforeFrom = runStart;
         }
-        Instant beforeTo = splitAt;
+        if (beforeFrom.isAfter(beforeTo)) {
+            beforeFrom = beforeTo;
+        }
         Instant duringFrom = splitAt;
+        if (runStart != null && duringFrom.isBefore(runStart)) {
+            duringFrom = runStart;
+        }
+        if (duringFrom.isAfter(runEnd)) {
+            duringFrom = runEnd;
+        }
         Instant duringTo;
         if ("exception".equals(splitSource)) {
             if (exception.getStatus() == DeviceAnalysisExceptionStatus.ACTIVE) {
@@ -446,14 +535,14 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
             } else {
                 duringTo = exception.getEndsAt() != null ? exception.getEndsAt() : now;
             }
-            if (duringTo.isAfter(runEnd)) {
-                duringTo = runEnd;
-            }
-            if (duringTo.isAfter(now)) {
-                duringTo = now;
-            }
         } else {
             duringTo = splitAt.plusSeconds(safeBefore);
+        }
+        if (duringTo.isAfter(runEnd)) {
+            duringTo = runEnd;
+        }
+        if (duringTo.isAfter(now)) {
+            duringTo = now;
         }
         if (duringTo.isBefore(duringFrom)) {
             duringTo = duringFrom;
@@ -493,7 +582,7 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
             if (ts == null) {
                 continue;
             }
-            boolean afterStart = inclusiveEnd ? !ts.isBefore(from) : !ts.isBefore(from);
+            boolean afterStart = !ts.isBefore(from);
             boolean beforeEnd = inclusiveEnd ? !ts.isAfter(to) : ts.isBefore(to);
             if (afterStart && beforeEnd) {
                 result.add(event);
@@ -1169,7 +1258,7 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
         List<DeviceAnalysisEventView> views = new ArrayList<>(events.size());
         for (DeviceEvent event : events) {
             views.add(new DeviceAnalysisEventView(event,
-                    event.getRule() != null ? ruleCache.computeIfAbsent(ruleKey(event), k -> resolveRule(event)) : null));
+                    event.getRule() != null ? ruleCache.computeIfAbsent(ruleKey(event), k -> resolveRule(event.getRule())) : null));
         }
         Map<String, Object> base = new LinkedHashMap<>();
         base.put("format", "eblocker-device-analysis");

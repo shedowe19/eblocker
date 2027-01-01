@@ -650,6 +650,25 @@ class DeviceAnalysisHttpTest {
     }
 
     @Test
+    void deleteRejectsOtherToolsWhileActiveOrFinishedAndKeepsTheirJobTracked() throws Exception {
+        HttpResult started = send("POST", BASE + "/runs", "{\"tool\":\"SYSTEM_INFO\"}", TOKEN);
+        assertEquals(200, started.status(), started.body());
+        String runId = mapper.readTree(started.body()).path("id").asText();
+        HttpResult rejected = send("DELETE", BASE + "/runs/" + runId, null, TOKEN);
+        assertEquals(400, rejected.status(), rejected.body());
+        assertTrue(rejected.body().contains("adminconsole.diagnostics.error.invalidTool"));
+        HttpResult stillThere = send("GET", BASE + "/runs/" + runId, null, TOKEN);
+        assertEquals(200, stillThere.status(), stillThere.body());
+        assertEquals("RUNNING", mapper.readTree(stillThere.body()).path("state").asText());
+        assertEquals(200, send("POST", BASE + "/runs/" + runId + "/cancel", null, TOKEN).status());
+        HttpResult finishedRejected = send("DELETE", BASE + "/runs/" + runId, null, TOKEN);
+        assertEquals(400, finishedRejected.status(), finishedRejected.body());
+        assertTrue(finishedRejected.body().contains("adminconsole.diagnostics.error.invalidTool"));
+        assertEquals("CANCELLED", mapper.readTree(send("GET", BASE + "/runs/" + runId, null, TOKEN).body())
+                .path("state").asText());
+    }
+
+    @Test
     void expiredRunTtlReturns404ForNewEndpointsAndRemovesSubKeys() throws Exception {
         String run = startDefaultRun();
         clock.advanceSeconds(2);

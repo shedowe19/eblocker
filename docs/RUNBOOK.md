@@ -1022,7 +1022,12 @@ Temporary device analysis runs on the existing F3 run lifecycle under
 `/api/adminconsole/diagnostic-tools` (admin-console JWT, Developer Mode
 required). It captures metadata-only events for one device into the bounded
 `analysis:run:{id}:events` ring (5,000 events / 2 MiB) and keeps finished
-runs for the configured TTL (1 h default, max 24 h).
+runs for the configured TTL (1 h default, max 24 h). `DELETE /runs/{id}` is
+restricted to `DEVICE_ANALYSIS` runs: other tools (active or finished,
+including manual/PF recording, diagnostics report and command runs) return
+`400 invalidTool` and are left untouched so their runner/job/recording keeps
+being tracked; active device analysis is cancelled cleanly first, then
+removed.
 
 * **Start/stop:** `POST /api/adminconsole/diagnostic-tools/runs`
   `{"tool":"DEVICE_ANALYSIS","deviceId":"<id>","params":{"durationSeconds":600}}`
@@ -1050,7 +1055,11 @@ runs for the configured TTL (1 h default, max 24 h).
   `preRollMaxEvents:500`.
 * **Read APIs:** `GET …/runs/{id}/events` (existing), `GET …/runs/{id}/timeline`
   (grouped "Vorgänge" by device+domain+2 s proximity, facts only, read-time
-  list/rule resolution with explicit `removed` marker), `GET
+  list/rule resolution: indexed ADS/TRACKER_BLOCKER/MALWARE lists report
+  `ruleExists:null`/`not_verifiable_indexed`/`removed:false`, disabled lists
+  `listEnabled:false`/`removed:false`, non-indexed deleted rules
+  `verified_absent`/`removedKind:"rule"`, removed descriptors
+  `removedKind:"list"` with explicit removed marker), `GET
   …/runs/{id}/summary` (counts, `sources[]`, `dropped`, first
   error/abort/block after reference marker, no-measurement flag), `GET
   …/runs/{id}/comparison` (before/after split at exception or marker,
