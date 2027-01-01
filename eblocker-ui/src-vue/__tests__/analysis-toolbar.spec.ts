@@ -28,7 +28,8 @@ function mountToolbar(options: {
             deviceSupported: options.deviceSupported !== false,
             refreshing: options.refreshing === true
         },
-        global: provideSettings(testCtx.ctx)
+        global: provideSettings(testCtx.ctx),
+        attachTo: document.body
     });
     return { wrapper, ...testCtx };
 }
@@ -37,6 +38,7 @@ let wrapper: VueWrapper | undefined;
 afterEach(() => {
     wrapper?.unmount();
     wrapper = undefined;
+    document.body.innerHTML = '';
 });
 
 describe('AnalysisToolbar', () => {
@@ -91,6 +93,9 @@ describe('AnalysisToolbar', () => {
         await wrapper.get('.analysis-toolbar-apply').trigger('click');
         expect(wrapper.emitted('update')).toBeUndefined();
         expect(wrapper.get('.analysis-toolbar-error').text()).toContain('ISO format');
+        expect(wrapper.find('#analysis-toolbar-custom-error').exists()).toBe(true);
+        expect(fromInput.attributes('aria-describedby')).toBe('analysis-toolbar-custom-error');
+        expect(toInput.attributes('aria-describedby')).toBe('analysis-toolbar-custom-error');
 
         await fromInput.setValue('2027-01-01T10:00:00Z');
         await toInput.setValue('2027-01-01T09:00:00Z');
@@ -125,6 +130,27 @@ describe('AnalysisToolbar', () => {
         expect(text).toContain('Resolution minute');
         expect(text).toContain('values per minute');
         expect(text).toContain('Server-adjusted window:');
+        const compareWindow = wrapper.get('[data-testid="toolbar-compare-window"]').text();
+        expect(compareWindow).toContain('Comparison window:');
+        expect(compareWindow).toContain('09:00');
+        expect(compareWindow).toContain('10:00');
+    });
+
+    it('shows a clear comparison label when comparison is disabled or unavailable', () => {
+        const disabled = mountToolbar({
+            context: { range: { preset: '1h' }, compare: 'none', unit: 'auto' },
+            echo: echo({ compareFrom: null, compareTo: null })
+        });
+        wrapper = disabled.wrapper;
+        expect(wrapper.get('[data-testid="toolbar-compare-window"]').text()).toBe('No comparison selected');
+
+        wrapper.unmount();
+        const unavailable = mountToolbar({
+            context: { range: { preset: '1h' }, compare: 'sameTimeYesterday', unit: 'auto' },
+            echo: echo({ compareFrom: null, compareTo: null })
+        });
+        wrapper = unavailable.wrapper;
+        expect(wrapper.get('[data-testid="toolbar-compare-window"]').text()).toBe('Comparison window: not available');
     });
 
     it('shows unsupported fields as not available and keeps their values visible', () => {
@@ -173,18 +199,35 @@ describe('AnalysisToolbar', () => {
         expect(wrapper.emitted('refresh')).toHaveLength(1);
     });
 
-    it('collapses controls into a filter sheet on narrow screens', async () => {
+    it('collapses controls into a filter sheet with focus trap and focus restore', async () => {
         const mounted = mountToolbar();
         wrapper = mounted.wrapper;
         const toggle = wrapper.get('.analysis-toolbar-filter-toggle');
         expect(toggle.attributes('aria-expanded')).toBe('false');
         expect(wrapper.get('#analysis-toolbar-controls').classes()).not.toContain('is-sheet-open');
         await toggle.trigger('click');
+        await nextTick();
         expect(toggle.attributes('aria-expanded')).toBe('true');
-        expect(wrapper.get('#analysis-toolbar-controls').classes()).toContain('is-sheet-open');
+        const controls = wrapper.get('#analysis-toolbar-controls');
+        expect(controls.classes()).toContain('is-sheet-open');
         expect(wrapper.find('.analysis-toolbar-sheet-backdrop').exists()).toBe(true);
-        await wrapper.get('.analysis-toolbar-sheet-header button').trigger('click');
+        const focusable = controls.findAll('button:not([disabled]), select:not([disabled]), input:not([disabled])');
+        expect(focusable.length).toBeGreaterThan(2);
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        expect(document.activeElement).toBe(first.element);
+        (last.element as HTMLElement).focus();
+        await controls.trigger('keydown', { key: 'Tab' });
+        expect(document.activeElement).toBe(first.element);
+        (first.element as HTMLElement).focus();
+        await controls.trigger('keydown', { key: 'Tab', shiftKey: true });
+        expect(document.activeElement).toBe(last.element);
+        await controls.trigger('keydown', { key: 'Escape' });
+        await nextTick();
+        await nextTick();
         expect(wrapper.get('#analysis-toolbar-controls').classes()).not.toContain('is-sheet-open');
+        expect(toggle.attributes('aria-expanded')).toBe('false');
+        expect(document.activeElement).toBe(toggle.element);
     });
 
     it('renders German labels', () => {

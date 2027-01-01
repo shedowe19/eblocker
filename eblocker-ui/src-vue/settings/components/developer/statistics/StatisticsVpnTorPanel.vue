@@ -40,6 +40,10 @@ const vpnServer = computed(() => props.data?.vpnServer || null);
 const links = computed<StatisticsLinkHintDto[]>(() => (Array.isArray(props.data?.links) ? props.data!.links! : []));
 const missingData = computed<VpnTorMissingFieldDto[]>(() => (Array.isArray(props.data?.missingData) ? props.data!.missingData! : []));
 const torMissing = computed<VpnTorMissingFieldDto[]>(() => (Array.isArray(tor.value?.missing) ? tor.value!.missing! : []));
+const torMissingIds = computed(() => new Set(torMissing.value
+    .map((entry) => entry.id)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0)));
+const extraMissingData = computed(() => missingData.value.filter((entry) => !entry.id || !torMissingIds.value.has(entry.id)));
 const sinceBoot = computed(() => (Array.isArray(props.data?.sinceBoot) ? props.data!.sinceBoot! : []));
 
 function numberText(value: number | null | undefined): string {
@@ -273,7 +277,7 @@ const hasTorDoctorLink = computed(() => links.value.some((link) => (link.target 
                                     <div>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.VPN_TOR.RUNTIME_ACTIVE') }}: {{ booleanText(profile.runtime?.active) }}</div>
                                     <div>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.VPN_TOR.RUNTIME_UP') }}: {{ booleanText(profile.runtime?.up) }}</div>
                                     <div v-if="profile.runtime?.exitStatus !== undefined && profile.runtime?.exitStatus !== null" class="settings-statistics-cell-meta">
-                                        Exit: {{ profile.runtime.exitStatus }}
+                                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.VPN_TOR.RUNTIME_EXIT') }}: {{ profile.runtime.exitStatus }}
                                     </div>
                                     <div v-if="profile.runtime?.devices && profile.runtime.devices.length > 0" class="settings-statistics-cell-meta">
                                         {{ profile.runtime.devices.join(', ') }}
@@ -313,10 +317,10 @@ const hasTorDoctorLink = computed(() => links.value.some((link) => (link.target 
                 </div>
             </section>
 
-            <div v-if="missingData.length > 0" class="settings-statistics-missing-list settings-statistics-missing-data" role="note">
+            <div v-if="extraMissingData.length > 0" class="settings-statistics-missing-list settings-statistics-missing-data" role="note">
                 <h5>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.VPN_TOR.MISSING_DATA_TITLE') }}</h5>
                 <ul>
-                    <li v-for="missing in missingData" :key="missing.id" :data-missing-data="missing.id">
+                    <li v-for="missing in extraMissingData" :key="missing.id" :data-missing-data="missing.id">
                         {{ missingFieldLabel(missing.id) }}: {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.NOT_AVAILABLE') }}
                         ({{ missingReason(missing.reason) }})
                     </li>

@@ -1432,6 +1432,9 @@
                 "WINDOW": "Zeitraum: {range}",
                 "WINDOW_RANGE": "{from} – {to}",
                 "TIMEZONE": "Zeitzone: {timezone}",
+                "COMPARISON_WINDOW": "Vergleichszeitraum: {from} – {to}",
+                "COMPARISON_NONE_SELECTED": "Kein Vergleich gewählt",
+                "COMPARISON_UNAVAILABLE": "Vergleichszeitraum: nicht verfügbar",
                 "CLAMPED": "Der gewählte Zeitraum wurde vom Server auf {from} – {to} angepasst.",
                 "BEFORE_CAPTURE": "Keine Daten vor {time}. Die Erfassung beginnt am {time}.",
                 "NO_DATA": "Für diese Auswahl sind keine Daten verfügbar.",
@@ -1744,6 +1747,9 @@
                 "NO_TIME_RESOLUTION": "Keine Zeitauflösung: Domain- und Aufzeichnungswerte gelten für den gesamten Aufzeichnungszeitraum und sind nicht zeitfensterbezogen.",
                 "SERIES_TITLE": "Zeitreihen",
                 "SERIES_EMPTY": "Keine Firewall-Zeitreihen verfügbar.",
+                "SERIES": {
+                    "QUERIES": "Anfragen"
+                },
                 "SERIES_QUERIES": "Anfragen",
                 "SERIES_BLOCKED": "Blockiert",
                 "SERIES_ALLOWED": "Erlaubt",
@@ -1832,6 +1838,7 @@
                 "COL_STATUS": "Status",
                 "RUNTIME_ACTIVE": "Aktiv",
                 "RUNTIME_UP": "Verbunden",
+                "RUNTIME_EXIT": "Exit-Status",
                 "ACTIVE_ROUTING_TITLE": "Aktives VPN-Routing",
                 "ACTIVE_ROUTING_EMPTY": "Kein aktives VPN-Routing.",
                 "COL_PROFILE_ID": "Profil-ID",

@@ -155,7 +155,22 @@ function locationQueryFromHash(): Record<string, string> {
     return {};
 }
 
+function developerHashOwnsQuery(): boolean {
+    if (typeof window === 'undefined') {
+        return false;
+    }
+    const hash = window.location.hash || '';
+    return hash.length > 0 && /^#!?\/developer(?:\/)?(?:\?|$)/.test(hash);
+}
+
 function routeQuery(): Record<string, string> {
+    // history.replaceState updates the hash without updating router.current.
+    // When the developer route is present in the hash, the hash is the single
+    // source of truth; merging the stale router query would resurrect params
+    // removed from the URL (e.g. cleared device filters or replaced ranges).
+    if (developerHashOwnsQuery()) {
+        return locationQueryFromHash();
+    }
     const current = ctx.router?.current?.value;
     const paramsQuery = current && current.params && typeof current.params.query === 'object'
         ? current.params.query as Record<string, string>
@@ -163,7 +178,7 @@ function routeQuery(): Record<string, string> {
     const directQuery = current && current.query && typeof current.query === 'object'
         ? current.query as Record<string, string>
         : {};
-    return { ...paramsQuery, ...directQuery, ...locationQueryFromHash() };
+    return { ...paramsQuery, ...directQuery };
 }
 
 function writeLocationQuery(patch: Record<string, string | null>): void {
@@ -311,6 +326,14 @@ function retryPanel(view: StatisticsView): void {
     void loadPanel(view);
 }
 
+function clearPanelData(): void {
+    STATISTICS_VIEWS.forEach((view) => {
+        panels[view].data = null;
+        panels[view].error = null;
+        panels[view].loading = false;
+    });
+}
+
 function refreshAll(): void {
     if (inactive.value) {
         return;
@@ -319,13 +342,21 @@ function refreshAll(): void {
     loadAll();
 }
 
+function refreshActive(): void {
+    if (inactive.value) {
+        return;
+    }
+    const view = activeView.value;
+    if (panels[view].loading) {
+        return;
+    }
+    void loadPanel(view);
+}
+
 function markInactive(): void {
     gated.value = true;
     abortAll();
-    STATISTICS_VIEWS.forEach((view) => {
-        panels[view].loading = false;
-        panels[view].error = null;
-    });
+    clearPanelData();
     const developer = ctx.developer as unknown as { state?: { active?: boolean } } | undefined;
     if (developer?.state && developer.state.active !== false) {
         developer.state.active = false;
@@ -373,7 +404,7 @@ function onWindowFocus(): void {
     if (typeof document !== 'undefined' && document.hidden) {
         return;
     }
-    refreshAll();
+    refreshActive();
 }
 
 function onHashChange(): void {
@@ -407,15 +438,14 @@ watch(contextKey, (next) => {
     }
     lastContextKey = next;
     abortAll();
+    clearPanelData();
     loadAll();
 });
 
 watch(inactive, (value) => {
     if (value) {
         abortAll();
-        STATISTICS_VIEWS.forEach((view) => {
-            panels[view].loading = false;
-        });
+        clearPanelData();
     } else if (!disposed.value) {
         void loadDevices();
         loadAll();

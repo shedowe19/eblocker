@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue';
+import { computed, inject, nextTick, ref, watch } from 'vue';
 import { settingsContextKey } from '../../context';
 import {
     ANALYSIS_CONTEXT_UNAVAILABLE_KEY,
@@ -45,6 +45,8 @@ const i18n = ctx.i18n;
 const locale = computed(() => i18n.locale.value);
 
 const sheetOpen = ref(false);
+const filterToggle = ref<HTMLButtonElement | null>(null);
+const sheetControls = ref<HTMLElement | null>(null);
 const rangeMode = ref<'preset' | 'custom'>(props.context.range?.from && props.context.range?.to ? 'custom' : 'preset');
 const customFrom = ref(props.context.range?.from || '');
 const customTo = ref(props.context.range?.to || '');
@@ -120,6 +122,17 @@ const windowFrom = computed(() => formatStatisticsTimestamp(props.echo?.from, ec
 const windowTo = computed(() => formatStatisticsTimestamp(props.echo?.to, echoTimezone.value, locale.value));
 const bucketText = computed(() => formatBucketSeconds(props.echo?.bucketSeconds, i18n));
 const clamped = computed(() => rangeWasClamped(props.context, props.echo));
+const compareWindowText = computed(() => {
+    if (props.context.compare === 'none') {
+        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.COMPARISON_NONE_SELECTED');
+    }
+    const from = formatStatisticsTimestamp(props.echo?.compareFrom, echoTimezone.value, locale.value);
+    const to = formatStatisticsTimestamp(props.echo?.compareTo, echoTimezone.value, locale.value);
+    if (from && to) {
+        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.COMPARISON_WINDOW', { from, to });
+    }
+    return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.COMPARISON_UNAVAILABLE');
+});
 const unsupportedLabel = computed(() => i18n.has(ANALYSIS_CONTEXT_UNAVAILABLE_KEY)
     ? i18n.t(ANALYSIS_CONTEXT_UNAVAILABLE_KEY)
     : i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.NOT_AVAILABLE'));
@@ -206,10 +219,74 @@ function deviceLabel(device: AnalysisToolbarDevice): string {
     const ips = Array.isArray(device.ips) && device.ips.length > 0 ? ' (' + device.ips.join(', ') + ')' : '';
     return (device.name || device.id) + ips;
 }
+
+function focusableInSheet(): HTMLElement[] {
+    const container = sheetControls.value;
+    if (!container) {
+        return [];
+    }
+    return Array.from(container.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    ));
+}
+
+function openSheet(): void {
+    if (sheetOpen.value) {
+        return;
+    }
+    sheetOpen.value = true;
+    void nextTick(() => {
+        const focusable = focusableInSheet();
+        const target = focusable[0] || sheetControls.value;
+        target?.focus();
+    });
+}
+
+function closeSheet(): void {
+    if (!sheetOpen.value) {
+        return;
+    }
+    sheetOpen.value = false;
+    void nextTick(() => {
+        filterToggle.value?.focus();
+    });
+}
+
+function toggleSheet(): void {
+    if (sheetOpen.value) {
+        closeSheet();
+    } else {
+        openSheet();
+    }
+}
+
+function onSheetKeydown(event: KeyboardEvent): void {
+    if (!sheetOpen.value || event.key !== 'Tab') {
+        return;
+    }
+    const focusable = focusableInSheet();
+    if (focusable.length === 0) {
+        event.preventDefault();
+        sheetControls.value?.focus();
+        return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+    if (event.shiftKey) {
+        if (active === first || !sheetControls.value?.contains(active)) {
+            event.preventDefault();
+            last.focus();
+        }
+    } else if (active === last) {
+        event.preventDefault();
+        first.focus();
+    }
+}
 </script>
 
 <template>
-    <div class="analysis-toolbar" @keydown.esc="sheetOpen = false">
+    <div class="analysis-toolbar" @keydown.esc="closeSheet">
         <div class="analysis-toolbar-echo">
             <span class="analysis-toolbar-capture" data-testid="toolbar-capture">
                 {{ captureText
@@ -222,6 +299,7 @@ function deviceLabel(device: AnalysisToolbarDevice): string {
             <span v-if="windowFrom && windowTo" class="analysis-toolbar-window">
                 {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.TOOLBAR.EFFECTIVE_WINDOW', { from: windowFrom, to: windowTo }) }}
             </span>
+            <span class="analysis-toolbar-compare-window" data-testid="toolbar-compare-window">{{ compareWindowText }}</span>
             <span v-if="props.echo?.bucketSeconds" class="analysis-toolbar-bucket">
                 {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.TOOLBAR.BUCKET', { bucket: bucketText }) }}
                 · {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.TOOLBAR.PER_BUCKET', { bucket: bucketText }) }}
@@ -238,11 +316,12 @@ function deviceLabel(device: AnalysisToolbarDevice): string {
                         : i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.TOOLBAR.REFRESH') }}
                 </button>
                 <button
+                    ref="filterToggle"
                     type="button"
                     class="eb-button eb-button-secondary analysis-toolbar-filter-toggle"
                     aria-controls="analysis-toolbar-controls"
                     :aria-expanded="sheetOpen ? 'true' : 'false'"
-                    @click="sheetOpen = !sheetOpen"
+                    @click="toggleSheet"
                 >
                     {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.TOOLBAR.FILTER_BUTTON') }}
                 </button>
@@ -259,17 +338,20 @@ function deviceLabel(device: AnalysisToolbarDevice): string {
             </span>
         </p>
 
-        <div v-if="sheetOpen" class="analysis-toolbar-sheet-backdrop" aria-hidden="true" @click="sheetOpen = false"></div>
+        <div v-if="sheetOpen" class="analysis-toolbar-sheet-backdrop" aria-hidden="true" @click="closeSheet"></div>
         <div
             id="analysis-toolbar-controls"
+            ref="sheetControls"
             class="analysis-toolbar-controls"
             :class="{ 'is-sheet-open': sheetOpen }"
             role="group"
+            tabindex="-1"
             :aria-label="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.TOOLBAR.ARIA_LABEL')"
+            @keydown="onSheetKeydown"
         >
             <div class="analysis-toolbar-sheet-header">
                 <strong>{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.TOOLBAR.FILTER_BUTTON') }}</strong>
-                <button type="button" class="eb-button eb-button-secondary" @click="sheetOpen = false">
+                <button type="button" class="eb-button eb-button-secondary" @click="closeSheet">
                     {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.TOOLBAR.CLOSE') }}
                 </button>
             </div>
@@ -305,6 +387,7 @@ function deviceLabel(device: AnalysisToolbarDevice): string {
                             autocomplete="off"
                             spellcheck="false"
                             :aria-invalid="hasUnsupported('from') || !!customError ? 'true' : undefined"
+                            :aria-describedby="customError ? 'analysis-toolbar-custom-error' : undefined"
                             @keydown.enter.prevent="applyCustomRange"
                         >
                         <label for="analysis-toolbar-to">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.TOOLBAR.TO') }}</label>
@@ -318,9 +401,10 @@ function deviceLabel(device: AnalysisToolbarDevice): string {
                             autocomplete="off"
                             spellcheck="false"
                             :aria-invalid="hasUnsupported('to') || !!customError ? 'true' : undefined"
+                            :aria-describedby="customError ? 'analysis-toolbar-custom-error' : undefined"
                             @keydown.enter.prevent="applyCustomRange"
                         >
-                        <p v-if="customError" class="analysis-toolbar-error" role="alert">{{ i18n.t(customError) }}</p>
+                        <p v-if="customError" id="analysis-toolbar-custom-error" class="analysis-toolbar-error" role="alert">{{ i18n.t(customError) }}</p>
                         <button type="button" class="eb-button eb-button-secondary analysis-toolbar-apply" @click="applyCustomRange">
                             {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.TOOLBAR.APPLY') }}
                         </button>

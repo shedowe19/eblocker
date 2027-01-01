@@ -44,7 +44,21 @@ function parseHashQuery(): Record<string, string> {
     return result;
 }
 
+function hashOwnsDeveloperQuery(): boolean {
+    if (typeof window === 'undefined') {
+        return false;
+    }
+    const hash = window.location.hash || '';
+    return hash.length > 0 && /^#!?\/developer(?:\/)?(?:\?|$)/.test(hash);
+}
+
 function currentRouteQuery(): Record<string, string> {
+    // The hash is updated via history.replaceState, which does not update
+    // router.current. Prefer the current hash as the single source of truth
+    // on the developer route instead of merging a stale boot query.
+    if (hashOwnsDeveloperQuery()) {
+        return parseHashQuery();
+    }
     const current = ctx.router?.current?.value;
     const paramsQuery = current && current.params && typeof current.params.query === 'object'
         ? current.params.query as Record<string, string>
@@ -52,7 +66,7 @@ function currentRouteQuery(): Record<string, string> {
     const directQuery = current && current.query && typeof current.query === 'object'
         ? current.query as Record<string, string>
         : {};
-    return { ...paramsQuery, ...directQuery, ...parseHashQuery() };
+    return { ...paramsQuery, ...directQuery };
 }
 
 function requestedStatisticsTab(): boolean {

@@ -37,6 +37,17 @@ const windowText = computed(() => {
 });
 const clamped = computed(() => !!props.requestedContext && rangeWasClamped(props.requestedContext, props.echo));
 const beforeCapture = computed(() => !!props.requestedContext && rangeStartsBeforeCapture(props.requestedContext, props.echo));
+const compareWindowText = computed(() => {
+    if (props.requestedContext?.compare === 'none') {
+        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.COMPARISON_NONE_SELECTED');
+    }
+    const from = formatStatisticsTimestamp(props.echo?.compareFrom, timezone.value, locale.value);
+    const to = formatStatisticsTimestamp(props.echo?.compareTo, timezone.value, locale.value);
+    if (from && to) {
+        return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.COMPARISON_WINDOW', { from, to });
+    }
+    return i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.COMPARISON_UNAVAILABLE');
+});
 
 const sourceList = computed<StatisticsSourceDto[]>(() => {
     if (Array.isArray(props.sources) && props.sources.length > 0) {
@@ -84,6 +95,7 @@ function sourceLabel(source: StatisticsSourceDto): string {
             <span v-if="windowText" class="settings-statistics-window">
                 {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.WINDOW', { range: windowText }) }}
             </span>
+            <span class="settings-statistics-compare-window" data-statistics-compare-window>{{ compareWindowText }}</span>
             <span v-if="props.echo?.timezone" class="settings-statistics-timezone">
                 {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.TIMEZONE', { timezone: props.echo.timezone }) }}
             </span>

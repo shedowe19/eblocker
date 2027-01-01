@@ -11,6 +11,21 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Developer statistics hub frontend P1 round 1 review fixes (PR #158):**
+  uses the current hash query as the single source of truth for
+  `?tab=statistics&…` hydration and tab switches so cleared device filters
+  and custom ranges replaced by presets are not resurrected from stale
+  `router.current.query` after reload/deep-link while unrelated query params
+  are preserved; renders the served `compareFrom`/`compareTo` comparison
+  window echo in the toolbar and panel notices with clear none/unavailable
+  labels; adds the missing
+  `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.SERIES.QUERIES` labelKey plus
+  a test scanning every backend statistics labelKey against both locales;
+  clears stale panel data on context changes and when a new request fails,
+  deduplicates Tor missing telemetry entries, localizes Exit status/ms
+  labels, refreshes only the active panel on window focus, and adds
+  mobile filter-sheet focus trap/focus restore and custom-range error
+  `aria-describedby` wiring.
 - **Developer statistics hub frontend P1 (issue #95):** adds the sixth
   Developer Mode tab `statistics` with seven URL-state sub-tabs (Übersicht,
   Geräte, DNS/Resolver, Firewall, HTTPS, VPN/Tor, System/Updates), a shared

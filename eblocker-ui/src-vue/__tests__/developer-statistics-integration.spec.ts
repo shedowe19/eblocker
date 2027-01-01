@@ -183,6 +183,108 @@ describe('DeveloperPage statistics tab integration', () => {
         expect(statisticsRequests(mounted.mock)).toHaveLength(14);
     });
 
+    it('does not resurrect a cleared device filter from stale router query after reload/deep-link', async () => {
+        const initialQuery = {
+            tab: 'statistics', view: 'overview', deviceId: 'device:1', preset: '1h',
+            compare: 'previous', unit: 'auto', unrelated: 'keep'
+        };
+        setLocation('/settings/#!/developer?tab=statistics&view=overview&deviceId=device%3A1&preset=1h&compare=previous&unit=auto&unrelated=keep');
+        const mounted = mountPage({ routerQuery: initialQuery });
+        wrapper = mounted.wrapper;
+        await settle();
+        expect(queryOfLocation().get('deviceId')).toBe('device:1');
+        expect(queryOfLocation().get('unrelated')).toBe('keep');
+
+        await wrapper.get('#analysis-toolbar-device').setValue('all');
+        await settle();
+        expect(queryOfLocation().get('deviceId')).toBeNull();
+        expect(queryOfLocation().get('unrelated')).toBe('keep');
+
+        await wrapper.get('#developer-tab-access').trigger('click');
+        await nextTick();
+        await wrapper.get('#developer-tab-statistics').trigger('click');
+        await settle();
+        expect(queryOfLocation().get('deviceId')).toBeNull();
+        expect(queryOfLocation().get('unrelated')).toBe('keep');
+        const remountRequests = statisticsRequests(mounted.mock).slice(-7);
+        expect(remountRequests).toHaveLength(7);
+        remountRequests.forEach((url) => {
+            const params = new URLSearchParams(url.split('?')[1]);
+            expect(params.get('deviceId')).toBeNull();
+            expect(params.get('unrelated')).toBeNull();
+        });
+    });
+
+    it('does not resurrect a replaced custom range from stale router query after reload/deep-link', async () => {
+        const initialQuery = {
+            tab: 'statistics', view: 'overview',
+            from: '2026-12-31T00:00:00Z', to: '2026-12-31T06:00:00Z',
+            compare: 'previous', unit: 'auto'
+        };
+        setLocation('/settings/#!/developer?tab=statistics&view=overview&from=2026-12-31T00%3A00%3A00Z&to=2026-12-31T06%3A00%3A00Z&compare=previous&unit=auto');
+        const mounted = mountPage({ routerQuery: initialQuery });
+        wrapper = mounted.wrapper;
+        await settle();
+        expect(queryOfLocation().get('from')).toBe('2026-12-31T00:00:00Z');
+
+        await wrapper.get('#analysis-toolbar-range').setValue('24h');
+        await settle();
+        expect(queryOfLocation().get('preset')).toBe('24h');
+        expect(queryOfLocation().get('from')).toBeNull();
+        expect(queryOfLocation().get('to')).toBeNull();
+
+        await wrapper.get('#developer-tab-access').trigger('click');
+        await nextTick();
+        await wrapper.get('#developer-tab-statistics').trigger('click');
+        await settle();
+        expect(queryOfLocation().get('preset')).toBe('24h');
+        expect(queryOfLocation().get('from')).toBeNull();
+        expect(queryOfLocation().get('to')).toBeNull();
+        const remountRequests = statisticsRequests(mounted.mock).slice(-7);
+        expect(remountRequests).toHaveLength(7);
+        remountRequests.forEach((url) => {
+            const params = new URLSearchParams(url.split('?')[1]);
+            expect(params.get('preset')).toBe('24h');
+            expect(params.get('from')).toBeNull();
+            expect(params.get('to')).toBeNull();
+        });
+    });
+
+    it('clears stale panel data while a new context loads and when the new request fails', async () => {
+        setLocation('/settings/#!/developer?tab=statistics&view=overview');
+        let overviewCalls = 0;
+        let resolveSecond: ((value: any) => void) | undefined;
+        const mounted = mountPage({
+            fallback: (request: any) => {
+                if (request.url.startsWith('/api/adminconsole/developer/statistics/overview')) {
+                    overviewCalls += 1;
+                    if (overviewCalls === 1) {
+                        return fixtureForUrl(request.url);
+                    }
+                    return new Promise((resolve) => {
+                        resolveSecond = resolve;
+                    });
+                }
+                return fixtureForUrl(request.url);
+            }
+        });
+        wrapper = mounted.wrapper;
+        await settle();
+        expect(wrapper.get('[data-kpi-id="dns.queries"]').text()).toContain('120');
+
+        await wrapper.get('#analysis-toolbar-range').setValue('24h');
+        await settle();
+        expect(wrapper.find('.settings-statistics-loading').exists()).toBe(true);
+        expect(wrapper.find('[data-kpi-id="dns.queries"]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('120');
+
+        resolveSecond?.({ status: 500, body: 'boom' });
+        await settle();
+        expect(wrapper.find('.settings-statistics-error').exists()).toBe(true);
+        expect(wrapper.find('[data-kpi-id="dns.queries"]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('120');
+    });
+
     it('shows the inactive state without fetching when Developer Mode is inactive', async () => {
         setLocation('/settings/#!/developer?tab=statistics&view=overview');
         const mounted = mountPage({ developerActive: false });
@@ -297,7 +399,8 @@ describe('DeveloperPage statistics tab integration', () => {
 
         window.dispatchEvent(new Event('focus'));
         await settle();
-        expect(statisticsRequests(mounted.mock)).toHaveLength(21);
+        expect(statisticsRequests(mounted.mock)).toHaveLength(15);
+        expect(statisticsRequests(mounted.mock)[14]).toContain('/dns?');
 
         await wrapper.get('.analysis-toolbar-reset').trigger('click');
         await settle();
@@ -319,7 +422,7 @@ describe('DeveloperPage statistics tab integration', () => {
         expect(params.get('compare')).toBe('previous');
         expect(params.get('unit')).toBe('auto');
         expect(params.get('deviceId')).toBeNull();
-        expect(statisticsRequests(mounted.mock)).toHaveLength(28);
+        expect(statisticsRequests(mounted.mock)).toHaveLength(22);
     });
 
     it('renders all seven subtabs without raw i18n keys and supports keyboard navigation', async () => {

@@ -445,7 +445,7 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                                 <td>{{ zone.zone }}</td>
                                 <td>{{ numberText(zone.hits) }}</td>
                                 <td>{{ numberText(zone.errors) }}</td>
-                                <td>{{ numberText(zone.latencyMsAvg) }} ms</td>
+                                <td>{{ numberText(zone.latencyMsAvg) }} {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.UNIT_MS') }}</td>
                                 <td>{{ numberText(zone.latencyCount) }}</td>
                             </tr>
                         </tbody>

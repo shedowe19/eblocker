@@ -83,6 +83,9 @@ describe('StatisticsOverviewPanel', () => {
         expect(queries.text()).toContain('count');
         expect(queries.text()).toContain('+20 (+20 %)');
         expect(queries.text()).toContain('Capture from');
+        const compareWindow = mounted.wrapper.get('[data-statistics-compare-window]').text();
+        expect(compareWindow).toContain('Comparison window:');
+        expect(compareWindow).toContain('09:00');
         const blocked = mounted.wrapper.get('[data-kpi-id="filter.blocked"]');
         expect(blocked.text()).toContain('too little data');
         const tor = mounted.wrapper.get('[data-kpi-id="tor.state"]');
@@ -103,6 +106,20 @@ describe('StatisticsOverviewPanel', () => {
 
         await queries.get('.settings-statistics-kpi-link').trigger('click');
         expect(mounted.wrapper.emitted('navigate')?.[0]).toEqual(['dns']);
+    });
+
+    it('shows clear comparison-window labels when comparison is disabled or unavailable', () => {
+        const disabled = mountPanel(StatisticsOverviewPanel, {
+            data: overviewResponse({ context: { compareFrom: null, compareTo: null } }),
+            requestedContext: { range: { preset: '1h' }, compare: 'none', unit: 'auto' }
+        });
+        expect(disabled.wrapper.get('[data-statistics-compare-window]').text()).toBe('No comparison selected');
+        wrapper!.unmount();
+        const unavailable = mountPanel(StatisticsOverviewPanel, {
+            data: overviewResponse({ context: { compareFrom: null, compareTo: null } }),
+            requestedContext: { range: { preset: '1h' }, compare: 'previous', unit: 'auto' }
+        });
+        expect(unavailable.wrapper.get('[data-statistics-compare-window]').text()).toBe('Comparison window: not available');
     });
 
     it('shows partial device filter and unfiltered fields', () => {
@@ -202,6 +219,7 @@ describe('StatisticsDnsPanel', () => {
         expect(text).toContain('1 of 3 buckets without samples');
         expect(text).toContain('Comparison total: 6');
         expect(text).toContain('lan');
+        expect(text).toContain('10 ms');
         const chart = mounted.wrapper.get('svg[role="img"]');
         expect(chart.attributes('aria-label')).toContain('DNS counts');
         expect(chart.attributes('aria-label')).toContain('Valid: total');
@@ -361,6 +379,11 @@ describe('StatisticsVpnTorPanel', () => {
             data: vpnTorResponse({
                 routedDevicesTruncated: true,
                 vpnProfilesTruncated: true,
+                missingData: [
+                    { id: 'tor.bootstrap', status: 'missing', reason: 'not_instrumented' },
+                    { id: 'tor.exit', status: 'missing', reason: 'not_instrumented' },
+                    { id: 'tor.latency', status: 'missing', reason: 'not_instrumented' }
+                ],
                 deviceFilter: { requested: 'device:1', supported: true, applied: true, partial: true, precision: 'partial', reason: 'device_filter_partial' }
             })
         });
@@ -374,6 +397,10 @@ describe('StatisticsVpnTorPanel', () => {
         expect(text).toContain('Work VPN');
         expect(text).toContain('vpn.example.test');
         expect(text).toContain('1,194');
+        expect(text).toContain('Exit status: 0');
+        expect(mounted.wrapper.findAll('[data-missing-field="tor.bootstrap"]')).toHaveLength(1);
+        expect(mounted.wrapper.findAll('[data-missing-data="tor.bootstrap"]')).toHaveLength(0);
+        expect(mounted.wrapper.findAll('[data-missing-data="tor.latency"]')).toHaveLength(1);
         expect(text).toContain('snapshot only');
         expect(text).toContain('Device filter is only partially applied');
         expect(text).toContain('Display truncated.');
