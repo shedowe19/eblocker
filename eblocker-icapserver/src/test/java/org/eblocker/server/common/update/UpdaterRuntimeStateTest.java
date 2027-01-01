@@ -105,5 +105,28 @@ public class UpdaterRuntimeStateTest {
 
         UpdaterRuntimeState.Snapshot notPending = state(tempDir.resolve("flag3"), tempDir.resolve("wrong-flag"), tempDir.resolve("drain3")).read();
         assertFalse(notPending.isRebootPending());
+        assertEquals("", notPending.getRebootReason());
+        assertEquals("", notPending.getRebootScheduledAt());
+    }
+
+    @Test
+    public void ignoresStaleReasonAndOutOfRangeScheduledAtWithoutPending() throws IOException {
+        Path pending = tempDir.resolve("stale");
+        Files.writeString(pending, "pending=0\nreason=libc6\nscheduledAt=999999999999999999999999\n");
+        UpdaterRuntimeState.Snapshot snapshot = state(tempDir.resolve("flag4"), pending, tempDir.resolve("drain4")).read();
+        assertFalse(snapshot.isRebootPending());
+        assertEquals("", snapshot.getRebootReason());
+        assertEquals("", snapshot.getRebootScheduledAt());
+        assertEquals("idle", snapshot.getDrainState());
+    }
+
+    @Test
+    public void corruptScheduledAtDoesNotFailRead() throws IOException {
+        Path pending = tempDir.resolve("corrupt-scheduled");
+        Files.writeString(pending, "pending=1\nreason=libc6\nscheduledAt=9223372036854775807\n");
+        UpdaterRuntimeState.Snapshot snapshot = state(tempDir.resolve("flag5"), pending, tempDir.resolve("drain5")).read();
+        assertTrue(snapshot.isRebootPending());
+        assertEquals("libc6", snapshot.getRebootReason());
+        assertEquals("", snapshot.getRebootScheduledAt());
     }
 }

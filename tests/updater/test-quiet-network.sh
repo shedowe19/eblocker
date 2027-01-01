@@ -200,8 +200,10 @@ apt-get() {
     local args="$*"
     local rc=0
     : > apt.lock
-    if [[ -e "$EBLOCKER_UPDATE_RUNNING_MARKER" ]]; then
+    if [[ -e "$EBLOCKER_UPDATE_RUNNING_MARKER" ]] && grep -Eq '^[0-9]+$' "$EBLOCKER_UPDATE_RUNNING_MARKER"; then
         printf 'running-marker-present %s\n' "$fake_now" >> events
+    else
+        printf 'running-marker-invalid %s\n' "$fake_now" >> events
     fi
     if [[ "$args" == "-y update" ]]; then
         record update
@@ -353,6 +355,12 @@ for item in "${cases[@]}"; do
     fi
     if [[ -e now-marker ]]; then
         fail "$scenario: manual-preemption marker left behind"
+    fi
+    if [[ -e running-marker ]]; then
+        fail "$scenario: updater running marker left behind"
+    fi
+    if grep -q '^running-marker-invalid ' events; then
+        fail "$scenario: updater running marker lacked a PID"
     fi
     cp events "events-$scenario"
     for state_file in reboot-pending reboot-required reboot-required.pkgs restart-needed drain-state; do

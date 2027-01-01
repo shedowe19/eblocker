@@ -104,6 +104,51 @@ drain_state_file() {
     echo "${EBLOCKER_UPDATER_DRAIN_STATE_FILE:-/run/eblocker-updater-drain-state}"
 }
 
+automatic_marker_file() {
+    echo "${EBLOCKER_UPDATE_AUTOMATIC_MARKER:-/run/eblocker-updater-automatic}"
+}
+
+update_now_marker_file() {
+    echo "${EBLOCKER_UPDATE_NOW_MARKER:-/run/eblocker-updater-now}"
+}
+
+reboot_now_marker_file() {
+    echo "${EBLOCKER_UPDATER_REBOOT_NOW_MARKER:-/run/eblocker-updater-reboot-now}"
+}
+
+# Check that a root/current-user marker references a live process whose
+# command line contains the expected script name. Stale markers (dead PID,
+# symlink, wrong owner, malformed content) are not treated as active.
+updater_marker_live() {
+    local marker=$1 pattern=$2 pid cmdline mode
+    if [[ ! -f "$marker" || -L "$marker" || ! -r "$marker" ]]; then
+        return 1
+    fi
+    if [[ "$(stat -c %u "$marker" 2>/dev/null || echo bad)" != "$(id -u)" ]]; then
+        return 1
+    fi
+    mode=$(stat -c %a "$marker" 2>/dev/null || echo bad)
+    case "$mode" in
+        600|640|644) ;;
+        *) return 1 ;;
+    esac
+    pid=$(sed -n '1p' "$marker" 2>/dev/null | tr -cd '0-9')
+    if [[ -z "$pid" || ${#pid} -gt 7 ]]; then
+        return 1
+    fi
+    kill -0 "$pid" 2>/dev/null || return 1
+    cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)
+    case "$cmdline" in
+        *"$pattern"*) return 0 ;;
+    esac
+    return 1
+}
+
+updater_active_live() {
+    updater_marker_live "$(running_marker_file)" "updates.sh" && return 0
+    return 1
+}
+
 # Quiet-network and drain configuration. Defaults come from environment
 # variables loaded by the updater units from the dpkg conffile
 # /etc/default/eblocker-updater; a backend-written settings file may override
@@ -174,12 +219,13 @@ apply_managed_quiet_settings() {
 }
 
 # Arguments: maximum delay, required quiet period, sample period (seconds),
-# bytes/s and optional action label (default: automatic installation).
+# bytes/s, optional action label (default: automatic installation) and
+# optional preemption-marker path (default: installer /run/eblocker-updater-now).
 wait_for_quiet_network() {
     local limit=$1 quiet=$2 interval=$3 threshold=$4
     local action=${5:-automatic installation}
     local start last idle_since before after now delay elapsed busy=0
-    local now_marker="${EBLOCKER_UPDATE_NOW_MARKER:-/run/eblocker-updater-now}"
+    local now_marker=${6:-${EBLOCKER_UPDATE_NOW_MARKER:-/run/eblocker-updater-now}}
     MANUAL_PREEMPTED=0
     start=$(now_seconds)
     last=$start
@@ -239,17 +285,21 @@ run_bounded() {
         timeout "$limit" "$@"
         return $?
     fi
+    local pid elapsed=0 status=0
     "$@" &
-    local pid=$!
-    local status=0
-    (
-        sleep "$limit"
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null && (( elapsed < limit )); do
+        sleep 1
+        elapsed=$((elapsed + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
         kill -TERM "$pid" 2>/dev/null || true
-    ) &
-    local watchdog=$!
-    wait "$pid" || status=$?
-    kill "$watchdog" 2>/dev/null || true
-    wait "$watchdog" 2>/dev/null || true
+        sleep 1
+        if kill -0 "$pid" 2>/dev/null; then
+            kill -KILL "$pid" 2>/dev/null || true
+        fi
+    fi
+    wait "$pid" 2>/dev/null || status=$?
     return "$status"
 }
 
@@ -261,7 +311,7 @@ write_state_file() {
     local dir tmp
     dir=$(dirname "$file")
     mkdir -p "$dir" 2>/dev/null || return 1
-    tmp="${file}.tmp.$$"
+    tmp="$file.tmp.$$"
     (
         umask 077
         printf '%s\n' "$@" > "$tmp"
@@ -364,6 +414,7 @@ sanitize_reason_tokens() {
     local -A seen=()
     read -r -a raw <<< "$input"
     for token in "${raw[@]}"; do
+        token=${token%%:*}
         if [[ ! "$token" =~ ^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$ ]]; then
             continue
         fi
@@ -399,6 +450,7 @@ classify_reboot_reasons() {
     if [[ -f "$pkgs_file" && ! -L "$pkgs_file" && -r "$pkgs_file" ]]; then
         while IFS= read -r pkg || [[ -n "$pkg" ]]; do
             pkg=${pkg%%[[:space:]]*}
+            pkg=${pkg%%:*}
             if [[ "$pkg" =~ ^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$ ]]; then
                 echo "$pkg"
             fi
@@ -407,6 +459,7 @@ classify_reboot_reasons() {
     while IFS= read -r line; do
         [[ "$line" =~ ^Inst[[:space:]]+([^[:space:]]+) ]] || continue
         pkg=${BASH_REMATCH[1]}
+        pkg=${pkg%%:*}
         case "$pkg" in
             linux-image|linux-image-*|linux-base|libc6|libc-bin|systemd|systemd-*|libsystemd0|udev|initramfs-tools|initramfs-tools-core|grub-*|shim-*|kmod|dmsetup|busybox)
                 echo "$pkg"

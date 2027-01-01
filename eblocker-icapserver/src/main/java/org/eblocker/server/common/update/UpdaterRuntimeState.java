@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
@@ -55,17 +56,20 @@ public class UpdaterRuntimeState {
         } catch (SecurityException e) {
             flagExists = false;
         }
-        boolean rebootPending = "1".equals(pending.get("pending")) || flagExists;
-        String reason = sanitizeReason(pending.get("reason"));
-        if (rebootPending && reason.isEmpty()) {
-            reason = "package-requested";
-        }
-        String scheduledAt = formatScheduledAt(pending.get("scheduledAt"));
         String drain = readState(drainState).getOrDefault("state", "idle");
         if (!DRAIN_STATES.contains(drain)) {
             drain = "idle";
         }
-        return new Snapshot(rebootPending, scheduledAt, reason, drain);
+        boolean rebootPending = "1".equals(pending.get("pending")) || flagExists;
+        if (!rebootPending) {
+            return new Snapshot(false, "", "", drain);
+        }
+        String reason = sanitizeReason(pending.get("reason"));
+        if (reason.isEmpty()) {
+            reason = "package-requested";
+        }
+        String scheduledAt = formatScheduledAt(pending.get("scheduledAt"));
+        return new Snapshot(true, scheduledAt, reason, drain);
     }
 
     private Map<String, String> readState(Path file) {
@@ -126,7 +130,7 @@ public class UpdaterRuntimeState {
                 timestamp = timestamp.substring(0, bracket);
             }
             return timestamp;
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException | DateTimeException e) {
             return "";
         }
     }

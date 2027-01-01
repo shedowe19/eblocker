@@ -11,6 +11,25 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Updater: PR #184 review/security hardening (issue #80, part 3 follow-up):**
+  fixed Maven resource filtering corrupting `${file}` in packaged
+  `updater-common.sh` (state writes now work from the built deb and a
+  packaged-deb content/execution check verifies extracted helpers); hardened
+  `/run/eblocker-updater-reboot.lock` to mode 0600 root/current-user with
+  owner/mode/symlink validation, fail-closed errors and `UMask=0077`;
+  separated `/run/eblocker-updater-reboot-now` preemption from the installer
+  marker and blocked `updates-start`/`updates-start-automatic` from starting
+  apt/dpkg while reboot is pending (manual request starts/forces the gated
+  reboot only), with updater-active checks and rollback/restart of previously
+  active Squid/TLS/QUIC frontends on abort/reboot-command failure; made
+  updater-active markers PID/cmdline/owner validated with stale cleanup,
+  signal traps and `ExecStopPost`, and removed the pre-#184
+  `systemctl status` staging fallback so first upgrade restarts icapserver
+  immediately; raised reboot unit timeout to 90000 s, bounded
+  `run_bounded` fallback with TERM→KILL, stripped multiarch suffixes in
+  reboot classification, handled `DateTimeException` and empty runtime status
+  when no reboot is pending, and updated RUNBOOK/DEVELOPER_MODE/tests.
+
 - **Updater: restart bundling, reboot gating and connection drain (issue #80, part 3):**
   maintainer scripts of `eblocker-icapserver`, `eblocker-baseconfig`,
   `eblocker-certificate-validator` and `eblocker-squid` now detect an active

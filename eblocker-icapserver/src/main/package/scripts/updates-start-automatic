@@ -2,9 +2,26 @@
 # Automatic/timer-triggered update: mark the run so install-eblocker-updates.sh
 # may defer installation during sustained network traffic. Clear any stale
 # manual-preemption marker so this automatic run uses the normal quiet wait.
-rm -f /run/eblocker-updater-now
-touch /run/eblocker-updater-automatic
+# Do not start a new apt/dpkg run while a reboot is pending or being gated.
+export PATH="${EBLOCKER_UPDATER_PATH:-/usr/sbin:/usr/bin:/sbin:/bin}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../bin/updater-common.sh
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/../bin/updater-common.sh"
+
+AUTOMATIC_MARKER=$(automatic_marker_file)
+NOW_MARKER=$(update_now_marker_file)
+REBOOT_PENDING=$(reboot_pending_file)
+REBOOT_FLAG=$(reboot_flag_file)
+
+if [[ -e "$REBOOT_PENDING" ]] || [[ -e "$REBOOT_FLAG" ]]; then
+    echo "Update: reboot pending, skipping automatic update start"
+    exit 0
+fi
+
+rm -f "$NOW_MARKER"
+( umask 077; printf '%s\n' "$$" > "$AUTOMATIC_MARKER" ) 2>/dev/null || touch "$AUTOMATIC_MARKER"
 systemctl start eblocker-updater.service || {
-    rm -f /run/eblocker-updater-automatic
+    rm -f "$AUTOMATIC_MARKER"
     exit 1
 }

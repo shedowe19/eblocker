@@ -512,25 +512,43 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   lock is held during the wait (the download-only apt process has exited) and
   `updates-running` still prevents a second updater. Manual preemption takes
   effect at the next wait-loop check (at most one sample interval, default
-  5 s), not synchronously. Deferral can delay `OnSuccess=eblocker-reboot.service`
-  along with the installation by up to ~15 minutes.
+  5 s), not synchronously. Each bounded quiet wait defaults to at most 900 s
+  (`EBLOCKER_QUIET_UPDATE_MAX_WAIT`, max 86400 s): an automatic update can
+  wait before installation, again before staged core service restarts (if no
+  reboot is pending), and the gated reboot can wait a third time; at defaults
+  that can total ~45 minutes, up to ~72 hours plus bounded drain at the
+  configured maximum; `EBLOCKER_QUIET_UPDATE=0`, manual updates and
+  `/run/eblocker-updater-now` / `/run/eblocker-updater-reboot-now` skip the
+  respective waits.
 
 ### Restart bundling, reboot gating and connection drain
 
 - **Updater-active markers:** `install-eblocker-updates.sh` creates
-  `/run/eblocker-updater-running` (root-owned) before apt operations and
-  removes it on exit; `recover-eblocker-updates.sh` keeps it during
-  `dpkg --configure -a`. `eblocker-updater.service` additionally sets
-  `EBLOCKER_UPDATER_RUNNING=1`. Maintainer scripts in `eblocker-icapserver`,
-  `eblocker-baseconfig`, `eblocker-certificate-validator` and
-  `eblocker-squid` check these markers/legacy `/run/eblocker-updater-automatic`
-  and, instead of `systemctl restart`/`try-restart`, append canonical unit
-  names (`icapserver`, `certvalidator`, `eblocker-tls-forwarder`,
+  `/run/eblocker-updater-running` (root-owned mode 0600, containing its PID)
+  before apt operations and removes it via EXIT/TERM/INT/HUP traps;
+  `recover-eblocker-updates.sh` keeps its PID marker during
+  `dpkg --configure -a` (override path `EBLOCKER_UPDATE_RUNNING_MARKER` for
+  tests); `eblocker-updater.service` sets `EBLOCKER_UPDATER_RUNNING=1` and
+  has `ExecStopPost=/bin/rm -f /run/eblocker-updater-running`.
+  `updates-start-automatic` writes its PID to
+  `/run/eblocker-updater-automatic`. Maintainer scripts in
+  `eblocker-icapserver`, `eblocker-baseconfig`,
+  `eblocker-certificate-validator` and `eblocker-squid` treat an updater as
+  active only when `EBLOCKER_UPDATER_RUNNING=1`, or a marker is a regular
+  non-symlink file owned by the caller with mode 600/640/644 whose PID is
+  alive and whose `/proc/<pid>/cmdline` matches `updates.sh`
+  (`install-eblocker-updates.sh` / `recover-eblocker-updates.sh`) or
+  `updates-start-automatic`; stale markers are removed and ignored so manual
+  `dpkg`/`apt` keeps immediate restarts. When active, instead of
+  `systemctl restart`/`try-restart`, the scripts append canonical unit names
+  (`icapserver`, `certvalidator`, `eblocker-tls-forwarder`,
   `eblocker-quic-proxy`, `eblocker-quic-proxy.path`, `squid`) to the
   root-owned mode-0600 file `/run/eblocker-updater-restart-needed` (atomic
   write, deduplicated, allow-listed names only). `daemon-reload`/`enable` and
-  dpkg state repair are never skipped. Outside an updater run (manual
-  `dpkg`/`apt`) services are restarted immediately as before.
+  dpkg state repair are never skipped. A pre-#184 updater run has no new
+  marker/env so the new icapserver postinst performs the immediate
+  `icapserver` restart bootstrap instead of staging without a controlled
+  phase.
 - **Pure eBlocker updates do not request reboot:** the old unconditional
   `touch /run/reboot-required` in the icapserver `postinst` was removed.
   After package installation, `classify_reboot_reasons` records a reboot need
@@ -538,9 +556,10 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   `/run/reboot-required.pkgs`, or the apt plan installs a kernel/base-OS/
   libc/systemd/initramfs/GRUB class package (`linux-image*`, `linux-base`,
   `libc6`, `libc-bin`, `systemd*`, `libsystemd0`, `udev`,
-  `initramfs-tools*`, `grub-*`, `shim-*`, `kmod`, `dmsetup`, `busybox`).
-  Reasons are sanitized package tokens (`package-requested` plus package
-  names), never packet/target data.
+  `initramfs-tools*`, `grub-*`, `shim-*`, `kmod`, `dmsetup`, `busybox`;
+  multiarch `:arch` suffixes are stripped before matching). Reasons are
+  sanitized package tokens (`package-requested` plus package names), never
+  packet/target data.
 - **Controlled restart phase:** when no reboot is pending,
   `/opt/eblocker-icap/bin/updater-restart-services.sh` drains and restarts
   only staged units. For core staged units it performs a final automatic
@@ -552,28 +571,41 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   `eblocker-tls-forwarder`, `eblocker-quic-proxy`,
   `eblocker-quic-proxy.path`, and starts previously active frontends again
   (`squid` last). `icapserver.service` keeps its existing bounded
-  `TimeoutStopSec=30s`. `eblocker-updater.service` stop timeout is bounded
-  with `timeout`/fallback watchdog; failures/timeouts log and continue
-  without hanging the update. If a reboot is pending, staged service
-  restarts are deferred until the reboot (no double restart).
+  `TimeoutStopSec=30s`. `updater-restart-services.sh` stop/start actions are
+  bounded with `timeout` or a TERM→KILL fallback watchdog; failures/timeouts
+  log and continue without hanging the update. If a reboot is pending, staged
+  service restarts are deferred until the reboot (no double restart).
 - **Reboot gating/coalescing:** reboot requests are coalesced in
   root-owned `/run/eblocker-updater-reboot-pending`
   (`pending=1`, sanitized `reason`, `requestedAt`, `automatic`,
   `state=pending|waiting|draining|rebooting`, `scheduledAt` epoch seconds)
   and `/run/reboot-required` is kept as the Debian package contract flag.
   `/opt/eblocker-icap/bin/eblocker-reboot.sh` (run by
-  `eblocker-reboot.service`, `Type=oneshot`) acquires a lock, coalesces
-  reasons/earliest request, logs `Update: reboot pending: reason=...`,
-  writes the latest deadline (`now + EBLOCKER_QUIET_UPDATE_MAX_WAIT`), waits
-  for a quiet window using the same `/proc/net/dev` heuristic (manual pending
-  or `/run/eblocker-updater-now` preemption proceeds immediately), drains
-  connections (Squid graceful stop, then QUIC/TLS stop after Squid), sets
-  `drainState=rebooting`, calls `sync`, then `systemctl reboot`. The pending
-  file and `/run/reboot-required[.pkgs]` are cleared only after
-  `systemctl reboot` returns success; failure keeps them pending and exits
-  non-zero. `recover-eblocker-updates.sh` still forces the safety reboot
-  immediately after `dpkg --configure -a` (while keeping the active marker
-  during repair so maintainer scripts stage instead of restarting).
+  `eblocker-reboot.service`, `Type=oneshot`, `UMask=0077`,
+  `TimeoutStartSec=90000s`) acquires `/run/eblocker-updater-reboot.lock`
+  (root/current-user owned mode 0600; invalid owner/mode/symlink or open
+  failure logs and fails closed; valid concurrent holder exits 0 as
+  `already running` without clearing flags), coalesces reasons/earliest
+  request, logs `Update: reboot pending: reason=...`, writes the latest
+  deadline (`now + EBLOCKER_QUIET_UPDATE_MAX_WAIT`), waits for a quiet window
+  using the same `/proc/net/dev` heuristic (manual pending or the separate
+  `/run/eblocker-updater-reboot-now` preemption marker proceeds immediately),
+  drains connections (Squid graceful stop, then QUIC/TLS stop after Squid),
+  sets `drainState=rebooting`, calls `sync`, then `systemctl reboot`. Before
+  drain and before reboot (and after wait) the gate defers/fails closed if a
+  live updater marker or active `eblocker-updater.service` is detected and
+  restores previously stopped frontends. On reboot-command failure — or any
+  abort/signal exit after drain — previously active Squid/TLS/QUIC frontends
+  are restarted in order TLS → QUIC → Squid before exiting non-zero. The
+  pending file and `/run/reboot-required[.pkgs]` are cleared only after
+  `systemctl reboot` returns success. `updates-start` during pending reboot
+  (and no live updater marker) only touches `/run/eblocker-updater-reboot-now`
+  and starts `eblocker-reboot.service` — it never starts apt/dpkg;
+  `updates-start-automatic` skips while a reboot is pending. Manual
+  preemption of an install wait still uses `/run/eblocker-updater-now`.
+  `recover-eblocker-updates.sh` still forces the safety reboot immediately
+  after `dpkg --configure -a` (while keeping the active marker during repair
+  so maintainer scripts stage instead of restarting).
 - **Drain limits:** `EBLOCKER_UPDATE_DRAIN_SECONDS` (new key in
   `/etc/default/eblocker-updater`, default `15`, bounded `1..300`) bounds
   service-stop/timeout actions. Squid closes remaining connections after

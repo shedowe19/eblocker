@@ -27,14 +27,21 @@ export DEBIAN_FRONTEND=noninteractive
 # Mark the updater as active while dpkg reconfigures packages so maintainer
 # scripts stage restarts instead of interrupting services mid-repair. The
 # recovery path still forces the safety reboot immediately afterwards.
-RUNNING_MARKER=/run/eblocker-updater-running
+RUNNING_MARKER="${EBLOCKER_UPDATE_RUNNING_MARKER:-/run/eblocker-updater-running}"
 cleanup_running_marker() {
     rm -f "$RUNNING_MARKER"
 }
+on_signal() {
+    cleanup_running_marker
+    exit "$1"
+}
 trap cleanup_running_marker EXIT
+trap 'on_signal 143' TERM
+trap 'on_signal 130' INT
+trap 'on_signal 129' HUP
 rm -f "$RUNNING_MARKER"
-if ( umask 077; : > "$RUNNING_MARKER" ) 2>/dev/null; then
-    chmod 0644 "$RUNNING_MARKER" 2>/dev/null || true
+if ( umask 077; printf '%s\n' "$$" > "$RUNNING_MARKER" ) 2>/dev/null; then
+    chmod 0600 "$RUNNING_MARKER" 2>/dev/null || true
 fi
 
 echo "Attempting update recovery"

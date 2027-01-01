@@ -2814,7 +2814,13 @@ changes:
   for eBlocker package/UI/list updates, and `eblocker-reboot.service` gates
   reboots on a bounded quiet wait and connection drain with additive
   `UpdatingStatus` fields (`rebootPending`, `rebootScheduledAt`,
-  `rebootReason`, `drainState`). Recovery keeps its forced safety reboot.
+  `rebootReason`, `drainState`). The gate lock
+  (`/run/eblocker-updater-reboot.lock`) is mode 0600 root-only with
+  owner/mode/symlink validation (fail closed), manual preemption of a pending
+  reboot uses `/run/eblocker-updater-reboot-now` without starting apt/dpkg,
+  stopped frontends are restored on reboot failure/abort, updater-active
+  markers carry/validate PIDs with stale cleanup, and recovery keeps its
+  forced safety reboot.
 * `eblocker-icapserver/src/main/package/scripts/factory_reset` removes
   `/opt/eblocker-icap/developer/` (token, `debug.json`, state), stops and
   disables `ssh.service`/`ssh.socket`, removes

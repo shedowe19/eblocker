@@ -116,10 +116,41 @@ esac
 # mid-installation. They append affected unit names to a root-owned, mode 0600
 # staging file instead; install-eblocker-updates.sh drains and restarts them
 # once in a controlled phase after package installation.
+updater_marker_active() {
+    marker=$1
+    pattern=$2
+    if [ ! -f "$marker" ] || [ -L "$marker" ] || [ ! -r "$marker" ]; then return 1; fi
+    if [ "$(stat -c %u "$marker" 2>/dev/null || echo bad)" != "$(id -u)" ]; then return 1; fi
+    mode=$(stat -c %a "$marker" 2>/dev/null || echo bad)
+    case "$mode" in
+        600|640|644) ;;
+        *) return 1 ;;
+    esac
+    pid=$(sed -n '1p' "$marker" 2>/dev/null | tr -cd '0-9')
+    if [ -z "$pid" ] || [ "${#pid}" -gt 7 ]; then return 1; fi
+    if ! kill -0 "$pid" 2>/dev/null; then return 1; fi
+    cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)
+    case "$cmdline" in
+        *"$pattern"*) return 0 ;;
+    esac
+    return 1
+}
+
+cleanup_stale_marker() {
+    marker=$1
+    if [ ! -e "$marker" ] || [ -L "$marker" ]; then return 0; fi
+    if [ "$(stat -c %u "$marker" 2>/dev/null || echo bad)" != "$(id -u)" ]; then return 0; fi
+    rm -f "$marker" 2>/dev/null || true
+}
+
 updater_active() {
     if [ "${EBLOCKER_UPDATER_RUNNING:-0}" = "1" ]; then return 0; fi
-    if [ -e "${EBLOCKER_UPDATER_RUNNING_MARKER:-/run/eblocker-updater-running}" ]; then return 0; fi
-    if [ -e "${EBLOCKER_UPDATER_AUTOMATIC_MARKER:-/run/eblocker-updater-automatic}" ]; then return 0; fi
+    running_marker=${EBLOCKER_UPDATER_RUNNING_MARKER:-/run/eblocker-updater-running}
+    automatic_marker=${EBLOCKER_UPDATER_AUTOMATIC_MARKER:-/run/eblocker-updater-automatic}
+    if updater_marker_active "$running_marker" "updates.sh"; then return 0; fi
+    if updater_marker_active "$automatic_marker" "updates-start-automatic"; then return 0; fi
+    cleanup_stale_marker "$running_marker"
+    cleanup_stale_marker "$automatic_marker"
     return 1
 }
 

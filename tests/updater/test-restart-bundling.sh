@@ -9,7 +9,8 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 temp=$(mktemp -d)
-trap 'rm -rf -- "$temp"' EXIT
+live_pid=""
+trap 'if [ -n "$live_pid" ]; then kill "$live_pid" 2>/dev/null || true; wait "$live_pid" 2>/dev/null || true; fi; rm -rf -- "$temp"' EXIT
 cd "$temp"
 
 fail() {
@@ -40,10 +41,18 @@ postinsts=(
     "$root/eblocker-certificate-validator/src/deb/control/postinst"
     "$root/subprojects/eblocker-squid/debian/eblocker-squid.postinst"
 )
+live_script="$temp/install-eblocker-updates.sh"
+printf '#!/bin/bash\nsleep 60\n' > "$live_script"
+chmod +x "$live_script"
+bash "$live_script" &
+live_pid=$!
+
 for postinst in "${postinsts[@]}"; do
     sh -n "$postinst" || fail "postinst syntax error: $postinst"
     grep -Fq '# BEGIN updater restart staging helpers' "$postinst" \
         || fail "$postinst lacks updater restart staging helpers"
+    grep -Fq 'updater_marker_active' "$postinst" \
+        || fail "$postinst lacks live marker validation"
     if grep -Fq 'touch /run/reboot-required' "$postinst"; then
         fail "$postinst still touches /run/reboot-required for eBlocker package updates"
     fi
@@ -55,19 +64,44 @@ for postinst in "${postinsts[@]}"; do
         EBLOCKER_UPDATER_RESTART_NEEDED="$PWD/restart-needed" \
         sh -c '. ./helpers.sh; if updater_active; then echo active; else echo inactive; fi')
     [[ "$out" == inactive ]] || fail "$postinst reported active without marker/env"
+    # Empty/legacy marker files are stale and ignored/removed for manual dpkg.
     : > running-marker
+    chmod 600 running-marker
     out=$(EBLOCKER_UPDATER_RUNNING_MARKER="$PWD/running-marker" \
         EBLOCKER_UPDATER_AUTOMATIC_MARKER="$PWD/automatic-marker" \
         EBLOCKER_UPDATER_RESTART_NEEDED="$PWD/restart-needed" \
-        sh -c '. ./helpers.sh; updater_active; stage_restart icapserver; stage_restart icapserver.service; stage_restart squid.service; stage_restart eblocker-quic-proxy.path; stage_restart unknown-unit; stage_restart "bad;unit"')
+        sh -c '. ./helpers.sh; if updater_active; then echo active; else echo inactive; fi')
+    [[ "$out" == inactive && ! -e running-marker ]] \
+        || fail "$postinst treated an empty stale running marker as active or did not clean it"
+    printf '99999999\n' > automatic-marker
+    chmod 600 automatic-marker
+    out=$(EBLOCKER_UPDATER_RUNNING_MARKER="$PWD/running-marker" \
+        EBLOCKER_UPDATER_AUTOMATIC_MARKER="$PWD/automatic-marker" \
+        EBLOCKER_UPDATER_RESTART_NEEDED="$PWD/restart-needed" \
+        sh -c '. ./helpers.sh; if updater_active; then echo active; else echo inactive; fi')
+    [[ "$out" == inactive && ! -e automatic-marker ]] \
+        || fail "$postinst treated a dead automatic marker as active or did not clean it"
+    # Live PID marker matching an updater script is active.
+    printf '%s\n' "$live_pid" > running-marker
+    chmod 600 running-marker
+    out=$(EBLOCKER_UPDATER_RUNNING_MARKER="$PWD/running-marker" \
+        EBLOCKER_UPDATER_AUTOMATIC_MARKER="$PWD/automatic-marker" \
+        EBLOCKER_UPDATER_RESTART_NEEDED="$PWD/restart-needed" \
+        sh -c '. ./helpers.sh; updater_active && echo active; stage_restart icapserver; stage_restart icapserver.service; stage_restart squid.service; stage_restart eblocker-quic-proxy.path; stage_restart unknown-unit; stage_restart "bad;unit"')
+    [[ "$out" == active ]] || fail "$postinst did not accept live running marker"
     [[ "$(cat restart-needed)" == $'icapserver\nsquid\neblocker-quic-proxy.path' ]] \
         || fail "$postinst staged unexpected names: $(tr '\n' ' ' < restart-needed)"
     [[ "$(stat -c %a restart-needed)" == 600 ]] || fail "$postinst staging file mode is not 600"
+    rm -f restart-needed running-marker
     out=$(EBLOCKER_UPDATER_RUNNING=1 EBLOCKER_UPDATER_RESTART_NEEDED="$PWD/restart-needed" \
-        sh -c '. ./helpers.sh; stage_restart certvalidator')
+        sh -c '. ./helpers.sh; updater_active && echo active; stage_restart certvalidator')
+    [[ "$out" == active ]] || fail "$postinst env marker not active"
     grep -Fxq certvalidator restart-needed || fail "$postinst env marker did not stage token"
     rm -f restart-needed running-marker automatic-marker
 done
+kill "$live_pid" 2>/dev/null || true
+wait "$live_pid" 2>/dev/null || true
+live_pid=""
 grep -Fq 'stage_restart icapserver' "$root/eblocker-icapserver/src/deb/control/postinst" \
     || fail "icapserver postinst does not stage icapserver"
 grep -Fq 'stage_restart eblocker-tls-forwarder' "$root/eblocker-icapserver/src/deb/control/postinst" \
@@ -88,6 +122,9 @@ grep -Fq 'stage_restart certvalidator' "$root/eblocker-certificate-validator/src
     || fail "certvalidator postinst does not stage certvalidator"
 for postinst in "${postinsts[@]}"; do
     grep -Fq 'systemctl daemon-reload' "$postinst" || fail "$postinst skips daemon-reload"
+    if grep -Fq 'systemctl status eblocker-updater' "$postinst"; then
+        fail "$postinst stages based on systemctl status (pre-#184 bootstrap would skip restart)"
+    fi
     while IFS= read -r line_no; do
         if ! sed -n "$((line_no - 5)),$((line_no - 1))p" "$postinst" | grep -Eq '(else|elif)'; then
             fail "$postinst has unguarded service restart at line $line_no"
@@ -113,6 +150,9 @@ printf '%s\n' "$*" >> "${FAKE_SYSTEMCTL_LOG:?}"
 case "$1" in
     is-active)
         unit=$3
+        if [ "$unit" = "eblocker-updater.service" ] && [ -n "${FAKE_UPDATER_ACTIVE_MARKER:-}" ] && [ -e "$FAKE_UPDATER_ACTIVE_MARKER" ]; then
+            exit 0
+        fi
         case " ${FAKE_ACTIVE_UNITS:-} " in
             *" $unit "*) exit 0 ;;
             *) exit 1 ;;
@@ -120,6 +160,9 @@ case "$1" in
         ;;
     stop)
         unit=$2
+        if [ -n "${FAKE_STOP_TOUCH_FILE:-}" ]; then
+            : > "$FAKE_STOP_TOUCH_FILE"
+        fi
         if [ "${FAKE_STOP_FAIL_UNIT:-}" = "$unit" ]; then
             exit 1
         fi
@@ -254,8 +297,13 @@ reasons=$(lib classify_reboot_reasons "$plan_base" | sort -u | tr '\n' ',')
 reasons=${reasons%,}
 [[ "$reasons" == "libc6,linux-image-amd64,systemd" ]] \
     || fail "unexpected base-OS reboot classification: $reasons"
+plan_multiarch=$'Inst libc6:amd64 (2.36) [amd64]\nInst linux-image-amd64:amd64 (6.1) [amd64]\nInst eblocker-icapserver:all (2) [all]\n'
+reasons=$(lib classify_reboot_reasons "$plan_multiarch" | sort -u | tr '\n' ',')
+reasons=${reasons%,}
+[[ "$reasons" == "libc6,linux-image-amd64" ]] \
+    || fail "multiarch reboot classification unexpected: $reasons"
 touch reboot-required
-printf 'libc6\nsystemd\n../evil\nbad;token\n' > reboot-required.pkgs
+printf 'libc6:amd64\nsystemd\n../evil\nbad;token\n' > reboot-required.pkgs
 reasons=$(lib classify_reboot_reasons "" | sort -u | tr '\n' ',')
 reasons=${reasons%,}
 [[ "$reasons" == "libc6,package-requested,systemd" ]] \
@@ -292,6 +340,18 @@ rm -f restart-needed reboot-pending
 [[ "$(EBLOCKER_UPDATE_DRAIN_SECONDS=0 bash -c 'source "$1"; env_uint_max EBLOCKER_UPDATE_DRAIN_SECONDS 15 300' -- "$common_lib")" == 15 ]]
 [[ "$(EBLOCKER_UPDATE_DRAIN_SECONDS=301 bash -c 'source "$1"; env_uint_max EBLOCKER_UPDATE_DRAIN_SECONDS 15 300' -- "$common_lib")" == 15 ]]
 [[ "$(EBLOCKER_UPDATE_DRAIN_SECONDS=300 bash -c 'source "$1"; env_uint_max EBLOCKER_UPDATE_DRAIN_SECONDS 15 300' -- "$common_lib")" == 300 ]]
+nobin_sleep="$temp/nobin-sleep"
+mkdir -p "$nobin_sleep"
+ln -s "$(command -v sleep)" "$nobin_sleep/sleep"
+fallback_start=$(date +%s)
+set +e
+# shellcheck disable=SC2016
+env PATH="$nobin_sleep" "$BASH" -c 'source "$1"; run_bounded 1 "$2" -c "trap \"\" TERM; sleep 5"' -- "$common_lib" "$BASH" >/dev/null 2>&1
+fallback_rc=$?
+set -e
+fallback_elapsed=$(( $(date +%s) - fallback_start ))
+[[ $fallback_rc -ne 0 ]] || fail "run_bounded fallback unexpectedly succeeded for killed child"
+(( fallback_elapsed < 4 )) || fail "run_bounded TERM-ignoring fallback not bounded (${fallback_elapsed}s)"
 pass "reboot classification, coalescing, staging core check and drain bounds"
 
 # --- 4. Gated reboot behaviour ---------------------------------------------
@@ -307,7 +367,7 @@ sleep() {
     local next=$((fake_now + $1))
     if [[ "${REBOOT_PREEMPT:-0}" == 1 && $next -ge 10 ]]; then
         fake_now=10
-        : > "$EBLOCKER_UPDATE_NOW_MARKER"
+        : > "$EBLOCKER_UPDATER_REBOOT_NOW_MARKER"
         return 0
     fi
     fake_now=$next
@@ -328,7 +388,7 @@ EOF
 chmod +x run-reboot
 
 reset_reboot_state() {
-    rm -f reboot-pending reboot-required reboot-required.pkgs drain-state systemctl.log now-marker reboot.lock recovery-marker
+    rm -f reboot-pending reboot-required reboot-required.pkgs drain-state systemctl.log now-marker reboot-now-marker running-marker automatic-marker reboot.lock updater-active-marker recovery-marker
 }
 
 run_reboot_case() {
@@ -342,6 +402,9 @@ run_reboot_case() {
         EBLOCKER_UPDATER_RESTART_NEEDED="$PWD/restart-needed" \
         EBLOCKER_UPDATER_REBOOT_LOCK="$PWD/reboot.lock" \
         EBLOCKER_UPDATE_NOW_MARKER="$PWD/now-marker" \
+        EBLOCKER_UPDATER_REBOOT_NOW_MARKER="$PWD/reboot-now-marker" \
+        EBLOCKER_UPDATE_RUNNING_MARKER="$PWD/running-marker" \
+        EBLOCKER_UPDATE_AUTOMATIC_MARKER="$PWD/automatic-marker" \
         EBLOCKER_UPDATE_SETTINGS_FILE="$PWD/no-settings" \
         EBLOCKER_UPDATE_DRAIN_SECONDS=2 \
         FAKE_SYSTEMCTL_LOG="$PWD/systemctl.log" \
@@ -366,6 +429,12 @@ grep -Fq 'state=idle' drain-state || fail "drain state not reset after reboot"
 actions=$(grep -v '^is-active' systemctl.log)
 [[ "$actions" == $'stop squid.service\nstop eblocker-quic-proxy\nstop eblocker-tls-forwarder\nreboot' ]] \
     || fail "unexpected reboot drain order: $actions"
+[[ "$(stat -c %a reboot.lock)" == 600 ]] || fail "reboot gate lock mode is not 600"
+if [[ "$(id -u)" == 0 ]] && command -v setpriv >/dev/null 2>&1; then
+    if setpriv --reuid=65534 --regid=65534 --clear-groups flock -x "$PWD/reboot.lock" true >/dev/null 2>&1; then
+        fail "unprivileged user could open/flock root-owned reboot lock"
+    fi
+fi
 
 write_pending 1 libc6
 run_reboot_case busy NET_MODE=busy EBLOCKER_QUIET_UPDATE_WINDOW=30 EBLOCKER_QUIET_UPDATE_MAX_WAIT=10 EBLOCKER_QUIET_UPDATE_INTERVAL=5
@@ -389,7 +458,8 @@ grep -Fq 'manual update requested, proceeding after 10 seconds' reboot-preempt.l
     || fail "manual preemption wait log missing"
 grep -Fq 'Update: manual update requested, proceeding with reboot' reboot-preempt.log \
     || fail "manual preemption gate log missing"
-[[ ! -e now-marker ]] || fail "manual preemption marker left behind"
+[[ ! -e reboot-now-marker ]] || fail "reboot preemption marker left behind"
+[[ ! -e now-marker ]] || fail "install preemption marker unexpectedly created"
 
 write_pending 1 libc6
 run_reboot_case missing NET_MODE=missing EBLOCKER_QUIET_UPDATE_WINDOW=30 EBLOCKER_QUIET_UPDATE_MAX_WAIT=60 EBLOCKER_QUIET_UPDATE_INTERVAL=5
@@ -403,7 +473,7 @@ grep -Fq 'Update: quiet-network deferral disabled' reboot-disabled.log \
 
 write_pending 1 libc6
 touch reboot-required
-if run_reboot_case fails NET_MODE=idle FAKE_REBOOT_RC=1 FAKE_EPOCH=1000 EBLOCKER_QUIET_UPDATE_WINDOW=5 EBLOCKER_QUIET_UPDATE_MAX_WAIT=20 EBLOCKER_QUIET_UPDATE_INTERVAL=5; then
+if run_reboot_case fails NET_MODE=idle FAKE_REBOOT_RC=1 FAKE_EPOCH=1000 EBLOCKER_QUIET_UPDATE_WINDOW=5 EBLOCKER_QUIET_UPDATE_MAX_WAIT=20 EBLOCKER_QUIET_UPDATE_INTERVAL=5 FAKE_ACTIVE_UNITS="squid.service eblocker-tls-forwarder eblocker-quic-proxy"; then
     fail "expected reboot command failure"
 fi
 grep -Fq 'reboot command failed; keeping reboot pending' reboot-fails.log \
@@ -411,6 +481,12 @@ grep -Fq 'reboot command failed; keeping reboot pending' reboot-fails.log \
 [[ -e reboot-pending && -e reboot-required ]] || fail "reboot failure cleared flags"
 grep -Fxq 'state=pending' reboot-pending || fail "reboot failure state wrong"
 grep -Fxq 'scheduledAt=1020' reboot-pending || fail "scheduledAt not persisted on reboot failure"
+actions=$(grep -v '^is-active' systemctl.log)
+expected=$'stop squid.service\nstop eblocker-quic-proxy\nstop eblocker-tls-forwarder\nreboot\nstart eblocker-tls-forwarder\nstart eblocker-quic-proxy\nstart squid.service'
+[[ "$actions" == "$expected" ]] || fail "reboot failure did not restore frontends:
+$actions"
+grep -Fq 'Update: restarting squid.service after aborted reboot' reboot-fails.log \
+    || fail "reboot failure rollback log missing"
 
 write_pending 1 libc6
 touch reboot-required
@@ -442,17 +518,135 @@ grep -Fq 'no reboot pending' reboot-none.log || fail "no-pending gate output mis
 [[ ! -s systemctl.log ]] || fail "no-pending gate called systemctl"
 pass "gated reboot quiet wait/announcement/manual override/timeout/failure/coalescing"
 
+# F1 lock validation failures and valid concurrent holder
+write_pending 0 libc6
+printf '' > reboot.lock
+chmod 644 reboot.lock
+if run_reboot_case lock-mode NET_MODE=idle EBLOCKER_QUIET_UPDATE=0; then
+    fail "reboot gate accepted mode-0644 lock"
+fi
+grep -Fq 'lock invalid mode (644)' reboot-lock-mode.log || fail "lock mode error log missing"
+[[ -e reboot-pending ]] || fail "lock mode failure cleared pending"
+[[ ! -s systemctl.log ]] || fail "lock mode failure still called systemctl"
+
+write_pending 0 libc6
+printf '' > real-lock
+chmod 600 real-lock
+ln -s real-lock reboot.lock
+if run_reboot_case lock-symlink NET_MODE=idle EBLOCKER_QUIET_UPDATE=0; then
+    fail "reboot gate accepted symlink lock"
+fi
+grep -Fq 'lock invalid (symlink)' reboot-lock-symlink.log || fail "lock symlink error log missing"
+[[ -e reboot-pending ]] || fail "lock symlink failure cleared pending"
+
+write_pending 0 libc6
+touch reboot-required
+printf '' > reboot.lock
+chmod 600 reboot.lock
+flock -x reboot.lock sleep 4 &
+lock_holder=$!
+sleep 0.3
+if ! run_reboot_case lock-held NET_MODE=idle EBLOCKER_QUIET_UPDATE=0; then
+    fail "concurrent valid lock holder should make gate exit success"
+fi
+grep -Fq 'Update: reboot gate already running' reboot-lock-held.log || fail "already-running log missing"
+[[ -e reboot-pending && -e reboot-required ]] || fail "already-running gate cleared flags"
+[[ ! -s systemctl.log ]] || fail "already-running gate called systemctl"
+kill "$lock_holder" 2>/dev/null || true
+wait "$lock_holder" 2>/dev/null || true
+
+# F2: updater active before drain and becoming active during drain abort/rollback
+write_pending 0 libc6
+touch reboot-required
+if run_reboot_case updater-active NET_MODE=idle EBLOCKER_QUIET_UPDATE=0 FAKE_ACTIVE_UNITS="eblocker-updater.service"; then
+    fail "reboot gate did not defer while updater service active"
+fi
+grep -Fq 'reboot gate: updater active, deferring reboot' reboot-updater-active.log \
+    || fail "updater-active deferral log missing"
+[[ -e reboot-pending && -e reboot-required ]] || fail "updater-active deferral cleared flags"
+if grep -qE '^(stop|start|try-restart|reboot)' systemctl.log; then
+    fail "updater-active gate touched services"
+fi
+
+write_pending 0 libc6
+touch reboot-required
+if run_reboot_case abort-after-drain NET_MODE=idle EBLOCKER_QUIET_UPDATE=0 \
+    FAKE_ACTIVE_UNITS="squid.service eblocker-tls-forwarder eblocker-quic-proxy" \
+    FAKE_STOP_TOUCH_FILE="$PWD/updater-active-marker" \
+    FAKE_UPDATER_ACTIVE_MARKER="$PWD/updater-active-marker"; then
+    fail "reboot gate did not abort when updater became active during drain"
+fi
+grep -Fq 'aborting reboot and restoring frontends' reboot-abort-after-drain.log \
+    || fail "abort-after-drain log missing"
+actions=$(grep -v '^is-active' systemctl.log)
+expected=$'stop squid.service\nstop eblocker-quic-proxy\nstop eblocker-tls-forwarder\nstart eblocker-tls-forwarder\nstart eblocker-quic-proxy\nstart squid.service'
+[[ "$actions" == "$expected" ]] || fail "abort-after-drain rollback order wrong:
+$actions"
+[[ -e reboot-pending && -e reboot-required ]] || fail "abort-after-drain cleared flags"
+if grep -qx 'reboot' systemctl.log; then fail "abort-after-drain still ran reboot"; fi
+
+# F2: updates-start/automatic coordinators and separate reboot-now marker
+start_script="$root/eblocker-icapserver/src/main/package/scripts/updates-start"
+start_auto_script="$root/eblocker-icapserver/src/main/package/scripts/updates-start-automatic"
+reset_coord() {
+    rm -f reboot-pending reboot-required reboot-now-marker updater-now-marker automatic-marker running-marker systemctl.log
+}
+run_start() {
+    local script=$1
+    local label=$2
+    env EBLOCKER_UPDATER_PATH="$fakebin:/usr/bin:/bin" \
+        EBLOCKER_UPDATER_REBOOT_PENDING_FILE="$PWD/reboot-pending" \
+        EBLOCKER_REBOOT_FLAG="$PWD/reboot-required" \
+        EBLOCKER_UPDATER_REBOOT_NOW_MARKER="$PWD/reboot-now-marker" \
+        EBLOCKER_UPDATE_NOW_MARKER="$PWD/updater-now-marker" \
+        EBLOCKER_UPDATE_AUTOMATIC_MARKER="$PWD/automatic-marker" \
+        EBLOCKER_UPDATE_RUNNING_MARKER="$PWD/running-marker" \
+        FAKE_SYSTEMCTL_LOG="$PWD/systemctl.log" \
+        "$BASH" "$script" > "coord-$(basename "$script")-$label.log" 2>&1
+}
+reset_coord
+printf 'pending=1\nreason=libc6\nrequestedAt=900\nautomatic=1\nstate=waiting\nscheduledAt=1000\n' > reboot-pending
+: > automatic-marker
+run_start "$start_script" pending
+grep -Fxq 'start eblocker-reboot.service' systemctl.log || fail "updates-start pending did not start reboot gate"
+if grep -Fxq 'start eblocker-updater.service' systemctl.log; then
+    fail "updates-start pending started updater concurrently with reboot gate"
+fi
+[[ -e reboot-now-marker ]] || fail "updates-start pending did not touch reboot-now marker"
+[[ ! -e updater-now-marker && ! -e automatic-marker ]] || fail "updates-start pending left marker state wrong"
+
+reset_coord
+run_start "$start_script" normal
+grep -Fxq 'start eblocker-updater.service' systemctl.log || fail "normal updates-start lost updater start"
+[[ -e updater-now-marker && ! -e reboot-now-marker ]] || fail "normal updates-start preemption marker wrong"
+
+reset_coord
+printf 'pending=1\nreason=libc6\nrequestedAt=900\nautomatic=1\nstate=waiting\nscheduledAt=1000\n' > reboot-pending
+run_start "$start_auto_script" pending
+if [ -s systemctl.log ]; then fail "updates-start-automatic started service while reboot pending"; fi
+[[ ! -e automatic-marker && ! -e updater-now-marker ]] || fail "automatic skip changed marker state"
+
+reset_coord
+run_start "$start_auto_script" normal
+grep -Fxq 'start eblocker-updater.service' systemctl.log || fail "normal updates-start-automatic lost start"
+[[ -e automatic-marker ]] || fail "normal automatic start did not set automatic marker"
+grep -Eq '^[0-9]+$' automatic-marker || fail "automatic marker does not contain PID"
+[[ ! -e updater-now-marker ]] || fail "normal automatic start did not clear stale now marker"
+pass "reboot gate lock validation, updater-active/rollback guards and start-script coordination"
+
 # --- 5. Recovery path: staged marker during dpkg, forced reboot ------------
 recovery_test="$temp/recover-test.sh"
 sed \
     -e "s#export PATH=/usr/sbin:/usr/bin:/sbin:/bin#export PATH=\"$fakebin:/usr/bin:/bin\"#" \
-    -e "s#RUNNING_MARKER=/run/eblocker-updater-running#RUNNING_MARKER=$temp/recovery-marker#" \
     -e "s#/var/log/eblocker/install-eblocker-updates.errors.log#$temp/recovery-errors.log#" \
     "$recovery_script" > "$recovery_test"
 cat > "$fakebin/dpkg" <<EOF
 #!/bin/sh
 printf '%s\\n' "\$*" >> "$temp/dpkg.log"
-if [ -e "$temp/recovery-marker" ]; then echo marker-present >> "$temp/dpkg.log"; fi
+if [ -e "\$EBLOCKER_UPDATE_RUNNING_MARKER" ]; then
+    echo marker-present >> "$temp/dpkg.log"
+    if grep -Eq '^[0-9]+$' "\$EBLOCKER_UPDATE_RUNNING_MARKER"; then echo marker-pid >> "$temp/dpkg.log"; fi
+fi
 exit "\${FAKE_DPKG_RC:-0}"
 EOF
 chmod +x "$fakebin/dpkg"
@@ -463,6 +657,7 @@ EOF
 chmod +x "$fakebin/sync"
 rm -f dpkg.log systemctl.log recovery-marker recovery-errors.log
 if ! env FAKE_SYSTEMCTL_LOG="$PWD/systemctl.log" FAKE_ACTIVE_UNITS="" FAKE_DPKG_RC=0 \
+    EBLOCKER_UPDATE_RUNNING_MARKER="$temp/recovery-marker" \
     bash "$recovery_test" > recovery.log 2>&1; then
     fail "recovery script failed"
 fi
@@ -470,10 +665,12 @@ grep -Fq -- '--force-confold --force-confdef --configure -a' dpkg.log \
     || fail "recovery did not run dpkg configure repair"
 grep -Fq 'marker-present' dpkg.log \
     || fail "recovery did not mark updater active during dpkg configure"
+grep -Fq 'marker-pid' dpkg.log || fail "recovery active marker lacks PID"
 [[ ! -e recovery-marker ]] || fail "recovery left running marker behind"
 grep -Fxq 'reboot' systemctl.log || fail "recovery did not force reboot"
 rm -f dpkg.log systemctl.log recovery-marker
 if env FAKE_SYSTEMCTL_LOG="$PWD/systemctl.log" FAKE_ACTIVE_UNITS="" FAKE_DPKG_RC=1 \
+    EBLOCKER_UPDATE_RUNNING_MARKER="$temp/recovery-marker" \
     bash "$recovery_test" > recovery-fail.log 2>&1; then
     fail "recovery should fail when dpkg configure fails"
 fi

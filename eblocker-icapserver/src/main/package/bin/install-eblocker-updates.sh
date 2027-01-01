@@ -80,10 +80,17 @@ RUNNING_MARKER=$(running_marker_file)
 cleanup_running_marker() {
     rm -f "$RUNNING_MARKER"
 }
+on_signal() {
+    cleanup_running_marker
+    exit "$1"
+}
 trap cleanup_running_marker EXIT
+trap 'on_signal 143' TERM
+trap 'on_signal 130' INT
+trap 'on_signal 129' HUP
 rm -f "$RUNNING_MARKER"
-if ( umask 077; : > "$RUNNING_MARKER" ) 2>/dev/null; then
-    chmod 0644 "$RUNNING_MARKER" 2>/dev/null || true
+if ( umask 077; printf '%s\n' "$$" > "$RUNNING_MARKER" ) 2>/dev/null; then
+    chmod 0600 "$RUNNING_MARKER" 2>/dev/null || true
 fi
 
 apt-get -y update || {
