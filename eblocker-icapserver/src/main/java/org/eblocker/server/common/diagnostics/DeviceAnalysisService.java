@@ -127,9 +127,12 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
 
     /**
      * Direct-construction constructor (tests/back-compat): preparation runs
-     * on the calling thread. Production uses the injected async executor so
-     * the PENDING/preparing phase and pre-roll capture are observable before
-     * the run transitions to RUNNING.
+     * on the calling thread. Production uses the injected async executor for
+     * the short capture-arming handoff (typically only milliseconds; there is
+     * no artificial delay). The preparing phase/pre-roll ring is bounded by
+     * {@code analysis.run.preRollSeconds}/{@code preRollMaxEvents}; it bounds
+     * events actually captured while PENDING rather than guaranteeing a
+     * two-minute capture window before RUNNING.
      */
     public DeviceAnalysisService(DiagnosticRunService runService,
                                  DiagnosticRunStore store,
@@ -1427,7 +1430,9 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
     }
 
     // ---------------------------------------------------------------------
-    // Two-phase tool preparation (called with the run service lock held)
+    // Two-phase tool preparation (called with the run service lock held):
+    // async capture-arming handoff, typically milliseconds in production;
+    // tests/runners can hold it to exercise pre-roll capture deterministically.
     // ---------------------------------------------------------------------
 
     @Override

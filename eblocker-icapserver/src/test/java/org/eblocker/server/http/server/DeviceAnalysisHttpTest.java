@@ -480,6 +480,53 @@ class DeviceAnalysisHttpTest {
     }
 
     @Test
+    void endAndCancelDuringPendingAreAcceptedAndLatePreparationIsIgnored() throws Exception {
+        preparationExecutor.hold(true);
+        HttpResult start = send("POST", BASE + "/runs",
+                "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-1\"}", TOKEN);
+        assertEquals(200, start.status(), start.body());
+        String runId = mapper.readTree(start.body()).path("id").asText();
+        assertEquals("PENDING", mapper.readTree(start.body()).path("state").asText());
+        clock.advanceSeconds(1);
+        eventRecorder.recordDnsQuery("device-1", "end-pending.example", "A", "request-handler");
+
+        HttpResult ended = send("POST", BASE + "/runs/" + runId + "/end", null, TOKEN);
+        assertEquals(200, ended.status(), ended.body());
+        JsonNode endedJson = mapper.readTree(ended.body());
+        assertEquals("COMPLETED", endedJson.path("state").asText());
+        assertTrue(endedJson.path("startedAt").isNull() || endedJson.path("startedAt").isMissingNode());
+        assertEquals(0, endedJson.path("result").path("eventCount").asInt());
+        assertEquals(0, endedJson.path("result").path("preRollEventCount").asInt());
+        assertTrue(endedJson.path("result").path("preRollSupported").asBoolean());
+        assertFalse(eventRecorder.isCapturingDevice("device-1"));
+        assertEquals(0, mapper.readTree(send("GET", BASE + "/runs/" + runId + "/events", null, TOKEN).body())
+                .path("events").size());
+        assertEquals(0, mapper.readTree(send("GET", BASE + "/runs/" + runId + "/summary", null, TOKEN).body())
+                .path("eventCount").asInt());
+
+        preparationExecutor.runAll();
+        JsonNode reloaded = mapper.readTree(send("GET", BASE + "/runs/" + runId, null, TOKEN).body());
+        assertEquals("COMPLETED", reloaded.path("state").asText());
+        assertTrue(reloaded.path("startedAt").isNull() || reloaded.path("startedAt").isMissingNode());
+        assertFalse(eventRecorder.isCapturingDevice("device-1"));
+
+        // cancel during PENDING still works and also ignores late preparation
+        preparationExecutor.hold(true);
+        HttpResult startSecond = send("POST", BASE + "/runs",
+                "{\"tool\":\"DEVICE_ANALYSIS\",\"deviceId\":\"device-2\"}", TOKEN);
+        assertEquals(200, startSecond.status(), startSecond.body());
+        String secondId = mapper.readTree(startSecond.body()).path("id").asText();
+        assertEquals("PENDING", mapper.readTree(startSecond.body()).path("state").asText());
+        HttpResult cancelled = send("POST", BASE + "/runs/" + secondId + "/cancel", null, TOKEN);
+        assertEquals(200, cancelled.status(), cancelled.body());
+        assertEquals("CANCELLED", mapper.readTree(cancelled.body()).path("state").asText());
+        preparationExecutor.runAll();
+        assertEquals("CANCELLED", mapper.readTree(send("GET", BASE + "/runs/" + secondId, null, TOKEN).body())
+                .path("state").asText());
+        assertFalse(eventRecorder.isCapturingDevice("device-2"));
+    }
+
+    @Test
     void markerRenameReferenceRemoveHttpAndStrictValidation() throws Exception {
         String run = startDefaultRun();
         clock.advanceSeconds(2);

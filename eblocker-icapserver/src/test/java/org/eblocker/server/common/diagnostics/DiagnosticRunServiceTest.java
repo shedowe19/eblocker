@@ -549,6 +549,7 @@ class DiagnosticRunServiceTest {
         assertEquals(20, createService(TTL, 2, 0, -1).getMaxMarkers());
         assertEquals(100, createService(TTL, 2, 999, 9999).getMaxMarkers());
         assertEquals(120L, createService(TTL, 2, 0, -1).getPreRollSeconds());
+        assertEquals(120L, createService(TTL, 2, 0, 0).getPreRollSeconds());
         assertEquals(600L, createService(TTL, 2, 20, 9999).getPreRollSeconds());
 
         DiagnosticRunService shortTtl = createService(10L, 2);

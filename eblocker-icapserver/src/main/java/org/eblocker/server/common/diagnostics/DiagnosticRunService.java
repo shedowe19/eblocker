@@ -260,7 +260,7 @@ public class DiagnosticRunService {
     }
 
     public static long clampPreRollSeconds(long value) {
-        if (value < 0) {
+        if (value <= 0) {
             return DEFAULT_PRE_ROLL_SECONDS;
         }
         return Math.min(value, MAX_PRE_ROLL_SECONDS);
@@ -522,6 +522,12 @@ public class DiagnosticRunService {
         }
     }
 
+    /**
+     * Preparing is the bounded async capture-arming phase (typically only
+     * milliseconds in production; tests/runners may hold it). Its timeout is
+     * capped by the configured pre-roll window, which is clamped to at least
+     * the 120 s default (values <= 0 use the default; hard cap 600 s).
+     */
     private long preparingTimeoutSeconds(long effectiveDuration) {
         long boundedPreRoll = Math.max(1L, preRollSeconds);
         return Math.max(1L, Math.min(effectiveDuration, boundedPreRoll));
@@ -749,9 +755,11 @@ public class DiagnosticRunService {
                 enrichRunLocked(run);
                 return run;
             }
-            if (run.getState() != DiagnosticRunState.RUNNING) {
+            if (run.getState() != DiagnosticRunState.RUNNING
+                    && run.getState() != DiagnosticRunState.PENDING) {
                 throw new ConflictException(ERROR_INVALID_STATE);
             }
+            clearPreparingLocked(run.getId());
             transition(run, DiagnosticRunState.COMPLETED);
             run.setFinishedAt(now);
             run.setExpiresAt(now.plusSeconds(runTtlSeconds));
@@ -1984,7 +1992,8 @@ public class DiagnosticRunService {
                 || next == DiagnosticRunState.CANCELLED
                 || next == DiagnosticRunState.EXPIRED
                 || next == DiagnosticRunState.INTERRUPTED))
-                || (current == DiagnosticRunState.PENDING && (next == DiagnosticRunState.CANCELLED
+                || (current == DiagnosticRunState.PENDING && (next == DiagnosticRunState.COMPLETED
+                || next == DiagnosticRunState.CANCELLED
                 || next == DiagnosticRunState.INTERRUPTED
                 || next == DiagnosticRunState.EXPIRED
                 || next == DiagnosticRunState.FAILED));

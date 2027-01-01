@@ -466,6 +466,14 @@ class DeviceEventRecorderTest {
         } finally {
             defaults.shutdown();
         }
+        DeviceEventRecorder zeroPreRoll = new DeviceEventRecorder(store, mapper, clock, executor,
+                100, 2097152L, 0, 0L);
+        try {
+            assertEquals(DeviceEventRecorder.DEFAULT_PRE_ROLL_MAX_EVENTS, zeroPreRoll.getPreRollMaxEvents());
+            assertEquals(DeviceEventRecorder.DEFAULT_PRE_ROLL_SECONDS, zeroPreRoll.getPreRollSeconds());
+        } finally {
+            zeroPreRoll.shutdown();
+        }
     }
 
     @Test

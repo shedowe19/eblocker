@@ -11,6 +11,24 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Device analysis pre-roll review follow-ups (#99, PR #172 review):**
+  `endRun` now accepts a `PENDING`/preparing `DEVICE_ANALYSIS` run
+  (`POST /runs/{id}/end` → `COMPLETED` with honest empty/truncated result:
+  `startedAt:null`, `eventCount:0`, `preRollEventCount:0`, honest
+  `preRollDropped`; pre-roll capture released, preparing handoff cleared,
+  runner `onEnd` invoked, audit `END`; late async preparation completion is a
+  no-op; `cancelRun` remains `CANCELLED`). Wording/docs/contract corrected to
+  state honestly that preparing is the short async capture-arming handoff
+  (typically milliseconds in production; deterministic tests can hold it), the
+  2 min/500-event ring is a bounded retention window over events actually
+  captured while `PENDING` (not a guaranteed 2-minute pre-start capture), and
+  retroactive markers reach back up to `preRollSeconds` only over captured
+  events. `analysis.run.preRollSeconds <= 0` now uses the 120 s default
+  (consistent with other clamps; config reference stays 455 keys) instead of
+  producing a 1 s preparing timeout with `preRollSupported:true`. Tests:
+  service/HTTP end-during-PENDING and cancel-during-PENDING with late
+  preparation, preRollSeconds=0 clamp assertions.
+
 - **Device analysis PF exception closure (#99):** the temporary exception
   contract now declares the PF (Personal Firewall) layer as covered:
   `DEVICE_ANALYSIS` descriptor `exceptionLayers` is
@@ -50,9 +68,12 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   failure. While `PENDING`, hooks/local sinks for the device (and markers
   added during preparing) append metadata-only candidates into a bounded
   in-memory per-device pre-roll ring (`analysis.run.preRollSeconds` default
-  120 s, `analysis.run.preRollMaxEvents` default 500, event byte cap; oldest
-  evicted, time-window/oversize/sink drops counted honestly in
-  `preRollDropped`, never persisted before merge). On `PENDING → RUNNING`
+  120 s; values <=0 use default 120; `analysis.run.preRollMaxEvents` default
+  500, event byte cap; oldest evicted, time-window/oversize/sink drops counted
+  honestly in `preRollDropped`, never persisted before merge). The preparing
+  phase is the short async capture-arming handoff (typically milliseconds in
+  production; tests can hold it); the ring is a bounded retention window over
+  actually captured events, not a guaranteed 2-minute pre-start capture. On `PENDING → RUNNING`
   retained candidates merge into the run event sequence with monotonic
   `seq`/`runId` and preserved timestamps (`ts < startedAt` allowed inside
   the pre-roll window), then obey the normal 5,000-event/2 MiB ring and

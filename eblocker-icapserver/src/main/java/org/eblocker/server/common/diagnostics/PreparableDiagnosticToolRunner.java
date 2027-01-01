@@ -5,9 +5,11 @@ import java.util.Map;
 /**
  * Two-phase tool start extension: the run service creates a PENDING run,
  * arms capture/pre-roll where supported, then asks the runner to prepare the
- * tool asynchronously. The run transitions to RUNNING only after
- * {@link PreparationControl#complete()} is invoked (or fails on
- * {@link PreparationControl#fail(String)} or the bounded preparing timeout).
+ * tool asynchronously (a short capture-arming handoff, typically milliseconds
+ * in production; deterministic tests may hold it). The run transitions to
+ * RUNNING only after {@link PreparationControl#complete()} is invoked (or
+ * fails on {@link PreparationControl#fail(String)} or the bounded preparing
+ * timeout). Ending a PENDING run cancels the handoff and discards pre-roll.
  */
 public interface PreparableDiagnosticToolRunner extends DiagnosticToolRunner {
 

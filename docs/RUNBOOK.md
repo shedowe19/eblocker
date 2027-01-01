@@ -1091,30 +1091,38 @@ removed.
   `noMeasurement:true` ("keine Messung im Zeitraum"), not an error.
 * **Preparing phase / pre-roll / timing:** `DEVICE_ANALYSIS` start is
   two-phase: `POST /runs` creates the run `PENDING` with `createdAt` and
-  `startedAt:null`, arms per-device pre-roll capture, and runs capture
-  preparation asynchronously; the run becomes `RUNNING` with
-  `startedAt = transition time` only when preparation completes. The
+  `startedAt:null`, arms per-device pre-roll capture, and runs the short
+  async capture-arming handoff; the run becomes `RUNNING` with
+  `startedAt = transition time` only when preparation completes. In
+  production this handoff is typically only milliseconds (deterministic
+  tests/runners can hold it); there is no artificial waiting period. The
   requested duration is unchanged (`300|600|900|1800` s) and preparing counts
   against it (`endsAt = createdAt + requested duration`, total active time
   ≤30 min); preparing is bounded by `min(requested duration, preRollSeconds)`
   and fails the run (`FAILED`, `error.timeout`) if preparation does not
-  complete, while explicit preparation failures mark `FAILED`. Events
-  (including markers) emitted while `PENDING` enter a bounded in-memory
-  per-device pre-roll ring (`analysis.run.preRollSeconds` default 120 s,
-  `analysis.run.preRollMaxEvents` default 500; oldest evicted, drops counted
-  in `preRollDropped` honestly) and are merged into the run sequence on
-  `PENDING → RUNNING` with monotonic `seq`, runId and preserved timestamps
-  (`ts < startedAt` inside the window allowed); timeline/summary/comparison
-  include them. Retroactive markers are accepted from `startedAt -
-  preRollSeconds` to now/finish and align with merged pre-roll events;
-  outside the window returns 400 `invalidMarker`. Descriptor exposes
-  `preRollSupported:true`, `preRollReason:null`, `preRollSeconds:120`,
-  `preRollMaxEvents:500`; summary/result expose `preRollEventCount` and
-  `preRollDropped` (plus seconds/max in summary/result). Comparison windows
-  use the pre-roll floor `startedAt - preRollSeconds` so pre-roll events are
-  included. Pre-roll state is discarded on cancel/fail/timeout/delete/
-  Developer Mode deactivation/restart without persisting candidates for a run
-  that never reached `RUNNING`.
+  complete, while explicit preparation failures mark `FAILED`. `POST
+  …/runs/{id}/end` on a `PENDING` run returns `COMPLETED` with an honest
+  empty/truncated result (`startedAt:null`, `eventCount:0`,
+  `preRollEventCount:0`, honest `preRollDropped`), stops pre-roll capture and
+  ignores late preparation; `…/cancel` returns `CANCELLED`. Events (including
+  markers) actually emitted while `PENDING` enter a bounded in-memory
+  per-device pre-roll ring (`analysis.run.preRollSeconds` default 120 s;
+  values <= 0 use default 120; `analysis.run.preRollMaxEvents` default 500;
+  oldest evicted, drops counted in `preRollDropped` honestly) and are merged
+  into the run sequence on `PENDING → RUNNING` with monotonic `seq`, runId
+  and preserved timestamps (`ts < startedAt` inside the window allowed);
+  timeline/summary/comparison include them. The ring is a bounded retention
+  window over captured events, not a guaranteed 2-minute pre-start capture
+  period. Retroactive markers are accepted from `startedAt - preRollSeconds`
+  to now/finish over whatever captured events exist; outside the window
+  returns 400 `invalidMarker`. Descriptor exposes `preRollSupported:true`,
+  `preRollReason:null`, `preRollSeconds:120`, `preRollMaxEvents:500`;
+  summary/result expose `preRollEventCount` and `preRollDropped` (plus
+  seconds/max in summary/result). Comparison windows use the pre-roll floor
+  `startedAt - preRollSeconds` so pre-roll events are included. Pre-roll
+  state is discarded on end/cancel/fail/timeout/delete/Developer Mode
+  deactivation/restart without persisting candidates for a run that never
+  reached `RUNNING`.
 * **Read APIs:** `GET …/runs/{id}/events` (existing), `GET …/runs/{id}/timeline`
   (grouped "Vorgänge" by device+domain+2 s proximity, facts only, read-time
   list/rule resolution: indexed ADS/TRACKER_BLOCKER/MALWARE lists report

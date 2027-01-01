@@ -47,10 +47,14 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@code analysis:run:{id}:events}.</p>
  *
  * <p>While a DEVICE_ANALYSIS run is PENDING/preparing, hooks feed a bounded
- * per-device in-memory pre-roll ring (2 min / 500 events by default). When the
- * run transitions to RUNNING the retained candidates are merged into the run
- * sequence with fresh monotonic {@code seq} values; dropped pre-roll
- * candidates are accounted separately and carried into total drops.</p>
+ * per-device in-memory pre-roll ring (2 min / 500 events by default). The ring
+ * is a bounded retention window over events actually captured while PENDING,
+ * not a guaranteed capture period before start: production preparing is a
+ * short async capture-arming handoff (typically milliseconds; deterministic
+ * tests can hold it). When the run transitions to RUNNING the retained
+ * candidates are merged into the run sequence with fresh monotonic
+ * {@code seq} values; dropped pre-roll candidates are accounted separately and
+ * carried into total drops.</p>
  */
 @Singleton
 public class DeviceEventRecorder {
@@ -258,7 +262,7 @@ public class DeviceEventRecorder {
     }
 
     public static long clampPreRollSeconds(long value) {
-        if (value < 0) {
+        if (value <= 0) {
             return DEFAULT_PRE_ROLL_SECONDS;
         }
         return Math.min(value, MAX_PRE_ROLL_SECONDS);

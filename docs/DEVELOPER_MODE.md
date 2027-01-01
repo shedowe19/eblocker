@@ -488,8 +488,15 @@ timeline/exceptions) follows in P1–P4.
   `PENDING`, `startedAt` is null), and the preparing phase is bounded by
   `min(requested duration, analysis.run.preRollSeconds)`; preparation
   failure or timeout marks `FAILED` (`adminconsole.diagnostics.error.runFailed`
-  or `...error.timeout`) and releases pre-roll state. Runs without a
-  preparable runner keep the synchronous `PENDING → RUNNING` start.
+  or `...error.timeout`) and releases pre-roll state. `endRun` on a `PENDING`
+  run is accepted (`COMPLETED`, honest empty result: `startedAt:null`,
+  `eventCount:0`, `preRollEventCount:0`, honest `preRollDropped`), cancels
+  the preparing handoff and releases pre-roll so a late preparation callback
+  is a no-op (`cancelRun` remains `CANCELLED`). Preparing is the short async
+  capture-arming handoff (typically only milliseconds in production;
+  deterministic tests/runners can hold it), not a guaranteed 2-minute capture
+  before start. Runs without a preparable runner keep the synchronous
+  `PENDING → RUNNING` start.
 * **Markers and audit:** `POST /runs/{id}/markers` `{at?,label?}` and
   `GET /runs/{id}/markers` return `{run,markers}`; markers are stored in
   Redis `analysis:run:{id}:markers` (≤ `analysis.run.maxMarkers`, default
@@ -827,12 +834,18 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   While preparing, hooks/local sinks for the device append candidate events
   (including run-API markers added during preparing) into a bounded
   in-memory per-device ring honoring `analysis.run.preRollSeconds` (time
-  window, default 120 s, cap 600) and `analysis.run.preRollMaxEvents`
-  (default 500) plus the event byte cap; oldest candidates are evicted and
-  counted in `preRollDropped` (never silent), and nothing is persisted until
-  merge. On merge, events get monotonic `seq` starting at 1 and the run id
-  with original timestamps preserved (`ts < startedAt` is allowed inside the
-  pre-roll window), then pass through the normal run ring/persistence caps.
+  window, default 120 s, cap 600; values <= 0 use default 120) and
+  `analysis.run.preRollMaxEvents` (default 500) plus the event byte cap;
+  oldest candidates are evicted and counted in `preRollDropped` (never
+  silent), and nothing is persisted until merge. The ring is a bounded
+  retention window over events actually captured while PENDING, not a
+  guaranteed pre-start capture period (production preparing is normally only
+  the async executor handoff, typically milliseconds). On merge, events get
+  monotonic `seq` starting at 1 and the run id with original timestamps
+  preserved (`ts < startedAt` is allowed inside the pre-roll window), then
+  pass through the normal run ring/persistence caps. Retroactive markers can
+  reach back up to `preRollSeconds` over whatever captured events exist
+  (there is no claim of guaranteed pre-start events).
   `progress {events,dropped}` reports buffered candidates while preparing
   and merged events after; `dropped` includes pre-roll candidate drops.
   Timeline/summary/comparison/export read the merged pre-roll events.
@@ -841,10 +854,12 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   and `preRollDropped`; `run.result` (on finish) exposes
   `preRollSupported:true`, `preRollReason:null`, `preRollSeconds`,
   `preRollMaxEvents`, `preRollEventCount`, `preRollDropped` (eventCount 0
-  when a run is cancelled/failed/timed out before `RUNNING`). Pre-roll state
-  is released on cancel, fail, timeout, delete, Developer Mode deactivation
-  and restart recovery (`INTERRUPTED`), without persisting candidate events
-  for a run that never reached `RUNNING`.
+  when a run is ended/cancelled/failed/timed out before `RUNNING`). Pre-roll
+  state is released on end/cancel/fail/timeout/delete, Developer Mode
+  deactivation and restart recovery (`INTERRUPTED`), without persisting
+  candidate events for a run that never reached `RUNNING`; `POST
+  /runs/{id}/end` on a PENDING run returns `COMPLETED` (empty/truncated
+  result) and ignores any late async preparation completion.
 * **Markers:** existing `POST /runs/{id}/markers` adds `PLAYBACK_MARKER`
   events (no label in event/audit). New endpoints rename or remove markers
   retroactively while the run is retained

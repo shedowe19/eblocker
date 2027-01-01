@@ -464,7 +464,7 @@ generation time.
 | `analysis.run.maxConcurrent` | `2` | Maximum number of concurrent active diagnostic runs. |
 | `analysis.run.maintenanceIntervalSeconds` | `30` | Interval in seconds between scheduled diagnostic run expiry/cleanup passes. |
 | `analysis.run.maxMarkers` | `20` | Maximum number of playback markers kept per diagnostic run (bounded at 100). |
-| `analysis.run.preRollSeconds` | `120` | Pre-roll window in seconds for a preparing (PENDING) DEVICE_ANALYSIS run and retroactive marker window before startedAt; also bounds the preparing phase (default 120, hard cap 600). |
+| `analysis.run.preRollSeconds` | `120` | Pre-roll retention window in seconds for a preparing (PENDING) DEVICE_ANALYSIS run and retroactive marker window before startedAt; bounds events actually captured while PENDING and caps the preparing handoff (default 120; values <= 0 use default 120; hard cap 600). |
 | `analysis.run.maxEvents` | `5000` | Maximum number of retained events per diagnostic run (device event recorder; 5000 default, hard cap 20000). |
 | `analysis.run.maxEventBytes` | `2097152` | Maximum serialized event bytes retained per diagnostic run (device event recorder; 2 MiB default, hard cap 64 MiB). |
 | `analysis.run.preRollMaxEvents` | `500` | Maximum candidate events kept in the bounded in-memory per-device pre-roll ring while a DEVICE_ANALYSIS run is preparing (PENDING); oldest are evicted and counted as pre-roll drops (default 500). |

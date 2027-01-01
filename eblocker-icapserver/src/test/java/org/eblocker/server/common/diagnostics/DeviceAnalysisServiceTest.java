@@ -849,6 +849,48 @@ class DeviceAnalysisServiceTest {
     }
 
     @Test
+    void endDuringPreparingCompletesHonestlyReleasesPreRollAndBlocksLatePreparation() {
+        DiagnosticRun pending = startHeldAnalysis("device-1", null);
+        recorder.recordDnsQuery("device-1", "end.example", "A", "request-handler");
+        recorder.recordExternalEvent("device-1", DeviceEventStage.TLS_HANDSHAKE, "old.example",
+                443, "tcp", 10L, "ok", "tls-forwarder", clock.instant().minusSeconds(121));
+        assertEquals(1, recorder.getProgress(pending.getId()).getEvents());
+        assertEquals(1, recorder.getProgress(pending.getId()).getDropped());
+
+        DiagnosticRun ended = runService.endRun(pending.getId(), DiagnosticActor.adminconsole());
+        assertEquals(DiagnosticRunState.COMPLETED, ended.getState());
+        assertNull(ended.getStartedAt());
+        assertNotNull(ended.getFinishedAt());
+        assertEquals(Boolean.TRUE, ended.getResult().get("preRollSupported"));
+        assertEquals(0, ((Number) ended.getResult().get("eventCount")).intValue());
+        assertEquals(0, ((Number) ended.getResult().get("preRollEventCount")).intValue());
+        assertEquals(1, ((Number) ended.getResult().get("preRollDropped")).intValue());
+        assertEquals(1, ((Number) ended.getResult().get("dropped")).intValue());
+        assertEquals(Boolean.TRUE, ended.getResultAvailable());
+        assertEquals(0, ended.getProgress().getEvents());
+        assertEquals(1, ended.getProgress().getDropped());
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        assertTrue(store.listEventJson(ended.getId()).isEmpty());
+        assertTrue(auditStore.list(200).stream().anyMatch(e -> "END".equals(e.getAction())));
+
+        DeviceAnalysisSummary summary = service.getSummary(ended.getId());
+        assertEquals(0, summary.getEventCount());
+        assertEquals(1, summary.getDropped());
+        assertEquals(0, summary.getPreRollEventCount());
+        assertEquals(1, summary.getPreRollDropped());
+
+        // late async preparation completion must not resurrect or transition the ended run
+        finishPreparation();
+        DiagnosticRun reloaded = runService.getRun(ended.getId());
+        assertEquals(DiagnosticRunState.COMPLETED, reloaded.getState());
+        assertNull(reloaded.getStartedAt());
+        assertFalse(recorder.isCapturingDevice("device-1"));
+        assertTrue(store.listEventJson(ended.getId()).isEmpty());
+        assertTrue(runService.listEvents(ended.getId(),
+                new DiagnosticEventQuery(0, null, null, 100)).getEvents().isEmpty());
+    }
+
+    @Test
     void preparingTimeoutPreparationFailureAndRecoveryCleanUpPreRoll() {
         // timeout during preparing
         DiagnosticRun timedOut = startHeldAnalysis("device-1", null);
