@@ -663,11 +663,15 @@ in responses/logs, no Tor control-protocol work and no DNS resolver changes.
   device-filtered since-boot filter totals are computed from the last-reset
   timestamp with device IPs only when the last reset lies within the
   filter-statistics retention (`filter.stats.days`, default 7 days; cutoff =
-  start of day minus retention, mirroring counter pruning). If the last reset
-  predates that retention cutoff or the filtered scan fails, the retained
-  scan is not reported as measured: global totals remain visible but marked
+  start of day minus the raw configured retention, mirroring counter pruning
+  without clamping — `0` means start of today, negative values mean a future
+  cutoff and always fall back). If the last reset predates that retention
+  cutoff, the filtered scan fails, or no device IP exists, the retained scan
+  is not reported as measured: global totals remain visible but marked
   `partial`/`device_filter_partial` with `deviceFilter.unfilteredFields` and
-  `deviceFilter.partial:true` (same for the overview since-boot strip). VPN profile truncation has its own
+  `deviceFilter.partial:true` (same for the overview since-boot strip). A
+  null `totalStats.begin` falls back to the boot reference/kind
+  (`reference = bootTime`, `referenceKind:"boot"`). VPN profile truncation has its own
   `vpnProfilesTruncated` flag; `routedDevicesTruncated` only describes
   routed devices. List outputs are bounded (500 devices, 50 top domains, 100
   failures, 20 apps, 50 local zones, 4 resolvers/nameservers, 50 VPN

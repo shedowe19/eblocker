@@ -220,7 +220,7 @@ public class StatisticsHubService {
         this.responseCache = responseCache != null
                 ? responseCache
                 : new StatisticsCache(this.clock, Duration.ofSeconds(CACHE_TTL_SECONDS), MAX_CACHE_ENTRIES);
-        this.filterStatsRetentionDays = Math.max(1, filterStatsRetentionDays);
+        this.filterStatsRetentionDays = filterStatsRetentionDays;
     }
 
     public StatisticsCache getResponseCache() {
@@ -2663,7 +2663,16 @@ public class StatisticsHubService {
             return snapshot;
         }
         Instant begin = totalStats.getBegin();
-        String reference = iso(begin);
+        String reference;
+        String referenceKind;
+        if (begin != null) {
+            reference = iso(begin);
+            referenceKind = "lastReset";
+        } else {
+            Instant bootReference = context.getBootTime() != null ? context.getBootTime() : clock.instant();
+            reference = iso(bootReference);
+            referenceKind = "boot";
+        }
         FilterStats.Bin total = totalStats.getSummary();
         if (deviceFilter) {
             long queries = total.getQueries();
@@ -2686,9 +2695,9 @@ public class StatisticsHubService {
             }
             if (filtered) {
                 addSinceBoot(snapshot.items, "firewall.total.queries", queries, "count",
-                        reference, "lastReset", SOURCE_MEASURED, null);
+                        reference, referenceKind, SOURCE_MEASURED, null);
                 addSinceBoot(snapshot.items, "firewall.total.blocked", blocked, "count",
-                        reference, "lastReset", SOURCE_MEASURED, null);
+                        reference, referenceKind, SOURCE_MEASURED, null);
                 snapshot.sourceStatus = SOURCE_MEASURED;
                 snapshot.sourceCaptureStart = begin != null ? begin : captureStart;
                 return snapshot;
@@ -2697,9 +2706,9 @@ public class StatisticsHubService {
             // present them as fully device-filtered: mark the block and filtering partial
             // and list the fields that remain global.
             addSinceBoot(snapshot.items, "firewall.total.queries", queries, "count",
-                    reference, "lastReset", SOURCE_PARTIAL, REASON_DEVICE_FILTER_PARTIAL);
+                    reference, referenceKind, SOURCE_PARTIAL, REASON_DEVICE_FILTER_PARTIAL);
             addSinceBoot(snapshot.items, "firewall.total.blocked", blocked, "count",
-                    reference, "lastReset", SOURCE_PARTIAL, REASON_DEVICE_FILTER_PARTIAL);
+                    reference, referenceKind, SOURCE_PARTIAL, REASON_DEVICE_FILTER_PARTIAL);
             snapshot.unfilteredGlobal = true;
             snapshot.unfilteredFields.add("sinceBoot:firewall.total.queries");
             snapshot.unfilteredFields.add("sinceBoot:firewall.total.blocked");
@@ -2709,9 +2718,9 @@ public class StatisticsHubService {
             return snapshot;
         }
         addSinceBoot(snapshot.items, "firewall.total.queries", (long) total.getQueries(), "count",
-                reference, "lastReset", SOURCE_MEASURED, null);
+                reference, referenceKind, SOURCE_MEASURED, null);
         addSinceBoot(snapshot.items, "firewall.total.blocked", (long) total.getBlockedQueries(), "count",
-                reference, "lastReset", SOURCE_MEASURED, null);
+                reference, referenceKind, SOURCE_MEASURED, null);
         snapshot.sourceStatus = SOURCE_MEASURED;
         snapshot.sourceCaptureStart = begin != null ? begin : captureStart;
         return snapshot;

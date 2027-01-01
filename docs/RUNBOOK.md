@@ -932,9 +932,12 @@ existing services and require admin-console JWT plus active Developer Mode.
   `partiallyBlocked`). With a device filter, since-boot filter totals are
   recomputed for the device IPs from the filter-total reset timestamp only
   when that reset lies within the `filter.stats.days` retention cutoff
-  (default 7 days, same start-of-day cutoff as counter pruning); a reset
-  older than retention cannot be reconstructed because per-IP counters are
-  pruned while global totals persist. If the reset predates the cutoff or the
+  (default 7 days, same start-of-day cutoff as counter pruning, using the
+  raw configured value without clamping; `0` puts the cutoff at start of
+  today and negative values put it in the future, so they always fall
+  back); a reset older than retention cannot be reconstructed because
+  per-IP counters are pruned while global totals persist. A missing/null
+  total reset timestamp uses the boot reference/kind (`bootTime`, `boot`). If the reset predates the cutoff or the
   scan fails, global totals are still shown but marked
   `partial`/`device_filter_partial` with `deviceFilter.partial:true` and
   `deviceFilter.unfilteredFields` naming `sinceBoot:firewall.total.queries`

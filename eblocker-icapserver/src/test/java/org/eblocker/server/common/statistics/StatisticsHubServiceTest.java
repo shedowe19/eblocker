@@ -187,11 +187,17 @@ class StatisticsHubServiceTest {
     }
 
     private StatisticsHubService newService() {
+        return newStatisticsHubService(DEFAULT_FILTER_STATS_RETENTION_DAYS);
+    }
+
+    private static final int DEFAULT_FILTER_STATS_RETENTION_DAYS = 7;
+
+    private StatisticsHubService newStatisticsHubService(int retentionDays) {
         return new StatisticsHubService(clock, analysisWindow, deviceService, domainRequestRecorder,
                 filterStatisticsService, dnsStatisticsService, dnsService, squidWarningService, appModuleService,
                 torController, openVpnService, openVpnServerService, developerPrivilegedService, systemUpdater,
                 eventService, () -> systemInfo,
-                new StatisticsCache(clock, Duration.ofSeconds(10), 64));
+                new StatisticsCache(clock, Duration.ofSeconds(10), 64), retentionDays);
     }
 
     private static Device device(String id, String name, String... ips) {
@@ -1813,6 +1819,186 @@ class StatisticsHubServiceTest {
         assertEquals("no_time_resolution", guardedResolver.aggregateComparison.reason);
         assertEquals(guardedResolver.aggregateComparison.status, guardedKpi.comparison.status);
         assertEquals(guardedResolver.aggregateComparison.reason, guardedKpi.comparison.reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Round 3 review regressions (R3-1 raw retention, R3-2 null reset reference)
+    // ------------------------------------------------------------------
+
+    @Test
+    void firewallSinceBootRetentionMatchesRawConfigForZeroNegativeOneDefault() throws Exception {
+        Device device1 = devices.get("device-1");
+        Instant cutoffZero = LocalDate.now(clock).atStartOfDay(ZoneId.systemDefault()).toInstant();
+        long windowQueries = 12;
+        long windowBlocked = 4;
+
+        // retention 0: reset one hour before the actual (start-of-day) pruning cutoff must fall back.
+        Instant resetBeforeZeroCutoff = cutoffZero.minusSeconds(3600);
+        when(filterStatisticsService.getTotalStatistics(any())).thenReturn(
+                filterStats(resetBeforeZeroCutoff, NOW, 1000, 500));
+        when(filterStatisticsService.getStatistics(any(), any(), anyInt(), any(), eq(device1.getIpAddresses())))
+                .thenAnswer(inv -> filterStatsOrNull(inv.getArgument(0), inv.getArgument(1),
+                        resetBeforeZeroCutoff.truncatedTo(ChronoUnit.MINUTES), 700, 200, windowQueries, windowBlocked));
+        FirewallResponse zeroFallback = newStatisticsHubService(0)
+                .getFirewall(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem zeroQ = zeroFallback.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(1000L, zeroQ.value);
+        assertEquals("partial", zeroQ.status);
+        assertEquals("device_filter_partial", zeroQ.reason);
+        assertTrue(zeroFallback.deviceFilter.partial);
+        assertNotNull(zeroFallback.deviceFilter.unfilteredFields);
+        assertTrue(zeroFallback.deviceFilter.unfilteredFields.contains("sinceBoot:firewall.total.queries"));
+
+        // retention 0: reset exactly at the actual cutoff is complete -> measured filtered.
+        when(filterStatisticsService.getTotalStatistics(any())).thenReturn(
+                filterStats(cutoffZero, NOW, 1000, 500));
+        when(filterStatisticsService.getStatistics(any(), any(), anyInt(), any(), eq(device1.getIpAddresses())))
+                .thenAnswer(inv -> filterStatsOrNull(inv.getArgument(0), inv.getArgument(1),
+                        cutoffZero.truncatedTo(ChronoUnit.MINUTES), 700, 200, windowQueries, windowBlocked));
+        FirewallResponse zeroBoundary = newStatisticsHubService(0)
+                .getFirewall(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem zeroMeasured = zeroBoundary.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(700L, zeroMeasured.value);
+        assertEquals("measured", zeroMeasured.status);
+        assertEquals("lastReset", zeroMeasured.referenceKind);
+        assertFalse(zeroBoundary.deviceFilter.partial);
+
+        // retention -1: pruning cutoff is in the future (all counters pruned) -> never measured.
+        Instant negativeReset = NOW.minusSeconds(3600);
+        when(filterStatisticsService.getTotalStatistics(any())).thenReturn(
+                filterStats(negativeReset, NOW, 1000, 500));
+        when(filterStatisticsService.getStatistics(any(), any(), anyInt(), any(), eq(device1.getIpAddresses())))
+                .thenAnswer(inv -> filterStatsOrNull(inv.getArgument(0), inv.getArgument(1),
+                        negativeReset.truncatedTo(ChronoUnit.MINUTES), 700, 200, windowQueries, windowBlocked));
+        FirewallResponse negative = newStatisticsHubService(-1)
+                .getFirewall(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem negativeQ = negative.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(1000L, negativeQ.value);
+        assertEquals("partial", negativeQ.status);
+        assertEquals("device_filter_partial", negativeQ.reason);
+        assertTrue(negative.deviceFilter.partial);
+        assertTrue(negative.deviceFilter.unfilteredFields.contains("sinceBoot:firewall.total.queries"));
+
+        // retention 1: boundary inclusive measured, one second before cutoff fallback.
+        Instant cutoffOne = cutoffZero.minus(Duration.ofDays(1));
+        when(filterStatisticsService.getTotalStatistics(any())).thenReturn(
+                filterStats(cutoffOne, NOW, 1000, 500));
+        when(filterStatisticsService.getStatistics(any(), any(), anyInt(), any(), eq(device1.getIpAddresses())))
+                .thenAnswer(inv -> filterStatsOrNull(inv.getArgument(0), inv.getArgument(1),
+                        cutoffOne.truncatedTo(ChronoUnit.MINUTES), 700, 200, windowQueries, windowBlocked));
+        FirewallResponse oneBoundary = newStatisticsHubService(1)
+                .getFirewall(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem oneMeasured = oneBoundary.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(700L, oneMeasured.value);
+        assertEquals("measured", oneMeasured.status);
+        assertFalse(oneBoundary.deviceFilter.partial);
+
+        Instant resetBeforeOne = cutoffOne.minusSeconds(1);
+        when(filterStatisticsService.getTotalStatistics(any())).thenReturn(
+                filterStats(resetBeforeOne, NOW, 1000, 500));
+        when(filterStatisticsService.getStatistics(any(), any(), anyInt(), any(), eq(device1.getIpAddresses())))
+                .thenAnswer(inv -> filterStatsOrNull(inv.getArgument(0), inv.getArgument(1),
+                        resetBeforeOne.truncatedTo(ChronoUnit.MINUTES), 700, 200, windowQueries, windowBlocked));
+        FirewallResponse oneFallback = newStatisticsHubService(1)
+                .getFirewall(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem oneFallbackQ = oneFallback.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(1000L, oneFallbackQ.value);
+        assertEquals("partial", oneFallbackQ.status);
+        assertTrue(oneFallback.deviceFilter.partial);
+
+        // default (7 days): boundary measured, one second before fallback.
+        Instant cutoffDefault = cutoffZero.minus(Duration.ofDays(7));
+        when(filterStatisticsService.getTotalStatistics(any())).thenReturn(
+                filterStats(cutoffDefault, NOW, 1000, 500));
+        when(filterStatisticsService.getStatistics(any(), any(), anyInt(), any(), eq(device1.getIpAddresses())))
+                .thenAnswer(inv -> filterStatsOrNull(inv.getArgument(0), inv.getArgument(1),
+                        cutoffDefault.truncatedTo(ChronoUnit.MINUTES), 700, 200, windowQueries, windowBlocked));
+        FirewallResponse defaultBoundary = newStatisticsHubService(DEFAULT_FILTER_STATS_RETENTION_DAYS)
+                .getFirewall(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem defaultMeasured = defaultBoundary.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(700L, defaultMeasured.value);
+        assertEquals("measured", defaultMeasured.status);
+        assertFalse(defaultBoundary.deviceFilter.partial);
+
+        Instant resetBeforeDefault = cutoffDefault.minusSeconds(1);
+        when(filterStatisticsService.getTotalStatistics(any())).thenReturn(
+                filterStats(resetBeforeDefault, NOW, 1000, 500));
+        when(filterStatisticsService.getStatistics(any(), any(), anyInt(), any(), eq(device1.getIpAddresses())))
+                .thenAnswer(inv -> filterStatsOrNull(inv.getArgument(0), inv.getArgument(1),
+                        resetBeforeDefault.truncatedTo(ChronoUnit.MINUTES), 700, 200, windowQueries, windowBlocked));
+        FirewallResponse defaultFallback = newStatisticsHubService(DEFAULT_FILTER_STATS_RETENTION_DAYS)
+                .getFirewall(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem defaultFallbackQ = defaultFallback.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(1000L, defaultFallbackQ.value);
+        assertEquals("partial", defaultFallbackQ.status);
+        assertTrue(defaultFallback.deviceFilter.partial);
+    }
+
+    @Test
+    void firewallSinceBootNullLastResetUsesBootReference() throws Exception {
+        Device device1 = devices.get("device-1");
+        when(filterStatisticsService.getTotalStatistics(any())).thenReturn(
+                filterStats(null, NOW, 1000, 500));
+        when(filterStatisticsService.getStatistics(any(), any(), anyInt(), any(), eq(device1.getIpAddresses())))
+                .thenAnswer(inv -> filterStatsOrNull(inv.getArgument(0), inv.getArgument(1),
+                        null, 700, 200, 100, 50));
+
+        FirewallResponse filtered = service.getFirewall(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem queries = filtered.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        StatisticsEnvelope.SinceBootItem blocked = filtered.sinceBoot.stream()
+                .filter(i -> "firewall.total.blocked".equals(i.id)).findFirst().orElseThrow();
+        String bootReference = NOW.minus(Duration.ofDays(3)).toString();
+        assertEquals(1000L, queries.value);
+        assertEquals("partial", queries.status);
+        assertEquals("device_filter_partial", queries.reason);
+        assertEquals(bootReference, queries.reference);
+        assertEquals("boot", queries.referenceKind);
+        assertEquals(500L, blocked.value);
+        assertEquals(bootReference, blocked.reference);
+        assertEquals("boot", blocked.referenceKind);
+        assertTrue(filtered.deviceFilter.partial);
+        assertTrue(filtered.deviceFilter.unfilteredFields.contains("sinceBoot:firewall.total.queries"));
+
+        service.getResponseCache().clear();
+        OverviewResponse overview = service.getOverview(Map.of("preset", "1h", "deviceId", "device-1"));
+        StatisticsEnvelope.SinceBootItem overviewQueries = overview.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertNotNull(overviewQueries.reference);
+        assertEquals(bootReference, overviewQueries.reference);
+        assertEquals("boot", overviewQueries.referenceKind);
+        assertEquals("partial", overviewQueries.status);
+
+        // Without a device filter the global totals also keep a non-null boot reference.
+        service.getResponseCache().clear();
+        FirewallResponse global = service.getFirewall(Map.of("preset", "1h"));
+        StatisticsEnvelope.SinceBootItem globalQueries = global.sinceBoot.stream()
+                .filter(i -> "firewall.total.queries".equals(i.id)).findFirst().orElseThrow();
+        assertEquals(1000L, globalQueries.value);
+        assertNotNull(globalQueries.reference);
+        assertEquals(bootReference, globalQueries.reference);
+        assertEquals("boot", globalQueries.referenceKind);
+    }
+
+    private static FilterStats filterStatsOrNull(Object fromValue, Object toValue, Instant specialFrom,
+                                                 long specialQueries, long specialBlocked,
+                                                 long windowQueries, long windowBlocked) {
+        if (!(fromValue instanceof Instant) || !(toValue instanceof Instant)) {
+            return null;
+        }
+        Instant from = (Instant) fromValue;
+        Instant to = (Instant) toValue;
+        if (specialFrom != null && from.equals(specialFrom)) {
+            return filterStats(from, to, (int) specialQueries, (int) specialBlocked);
+        }
+        return filterStats(from, to, (int) windowQueries, (int) windowBlocked);
     }
 
     private static final class MutableClock extends Clock {

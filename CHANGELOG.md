@@ -11,6 +11,17 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Developer statistics hub backend P1 round 3 review fixes (PR #157):**
+  `filter.stats.days` retention is mirrored raw without clamping (matching
+  `FilterStatisticsService.deleteOldCounters`) so configured `0`/negative
+  values place the cutoff at start of today/future and device-filtered
+  since-boot filter totals always use the partial/global fallback markers
+  instead of marking a truncated retained subset as `measured`; when
+  `totalStats.begin` is null, since-boot items use the boot reference/kind
+  (`bootTime`, `boot`) instead of a null `lastReset` reference. Adds
+  regression tests for raw retention `0`, `-1`, `1` and default `7` days
+  (measured boundary vs fallback) and null-reset reference for firewall and
+  overview; docs and api-contract updated.
 - **Developer statistics hub backend P1 round 2 review fixes (PR #157):**
   device-filtered since-boot filter totals are now retention-aware: the
   per-device recomputation from `lastReset` is only reported
