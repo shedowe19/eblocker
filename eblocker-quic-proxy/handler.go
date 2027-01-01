@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func (p *Proxy) logf(format string, args ...any) {
@@ -60,15 +61,19 @@ func readBoundedBody(r io.Reader, max int64) ([]byte, bool, error) {
 }
 
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	started := time.Now()
 	if r.TLS == nil {
 		writeHTTPError(w, http.StatusMisdirectedRequest, "Misdirected Request")
 		return
 	}
 	sni, err := normalizeDNSName(r.TLS.ServerName)
 	if err != nil {
+		clientIP, _ := clientIPFromRemoteAddr(r.RemoteAddr)
+		p.emitQuic(clientIP, sanitizeSinkHost(r.TLS.ServerName), "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusMisdirectedRequest, "Misdirected Request")
 		return
 	}
+	eventClientIP, _ := clientIPFromRemoteAddr(r.RemoteAddr)
 	// Minimal verbose logging: method, validated SNI and path without query
 	// string, headers or payload.
 	p.verbosef("request method=%q host=%s path=%q", r.Method, sni, requestPathForLog(r))
@@ -76,6 +81,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// replayable. Reject them before any ICAP, upstream or tunnel side effect;
 	// the resumed connection stays usable once the handshake completes.
 	if r.ProtoMajor == 3 && !r.TLS.HandshakeComplete {
+		p.emitQuic(eventClientIP, sni, "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusTooEarly, "Too Early")
 		return
 	}
@@ -84,23 +90,28 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isValidHTTPToken(r.Method) {
+		p.emitQuic(eventClientIP, sni, "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusBadRequest, "Bad Request")
 		return
 	}
 	if r.Header.Get("Upgrade") != "" {
+		p.emitQuic(eventClientIP, sni, "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusBadRequest, "Bad Request")
 		return
 	}
 	authorityHost, err := hostFromAuthority(r.Host)
 	if err != nil {
+		p.emitQuic(eventClientIP, sni, "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusBadRequest, "Bad Request")
 		return
 	}
 	if authorityHost != sni {
+		p.emitQuic(eventClientIP, sni, "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusMisdirectedRequest, "Misdirected Request")
 		return
 	}
 	if r.URL == nil || !strings.EqualFold(r.URL.Scheme, "https") || r.URL.User != nil || r.URL.Opaque != "" || r.URL.Fragment != "" || !strings.HasPrefix(r.URL.Path, "/") {
+		p.emitQuic(eventClientIP, sni, "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusBadRequest, "Bad Request")
 		return
 	}
@@ -119,11 +130,13 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeHTTPError(w, http.StatusInternalServerError, "Internal Server Error")
 		return
 	}
+	eventClientIP = clientIP
 
 	if r.Body != nil {
 		defer r.Body.Close()
 	}
 	if r.ContentLength > p.cfg.MaxICAPBody {
+		p.emitQuic(eventClientIP, sni, "blocked", latencySince(started))
 		writeHTTPError(w, http.StatusRequestEntityTooLarge, "Payload Too Large")
 		return
 	}
@@ -132,10 +145,12 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var tooLarge bool
 		body, tooLarge, err = readBoundedBody(r.Body, p.cfg.MaxICAPBody)
 		if err != nil {
+			p.emitQuic(eventClientIP, sni, "blocked", latencySince(started))
 			writeHTTPError(w, http.StatusBadRequest, "Bad Request")
 			return
 		}
 		if tooLarge {
+			p.emitQuic(eventClientIP, sni, "blocked", latencySince(started))
 			writeHTTPError(w, http.StatusRequestEntityTooLarge, "Payload Too Large")
 			return
 		}
@@ -152,20 +167,24 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	decision, err := p.icap.REQMOD(r.Context(), reqMsg, clientIP)
 	if err != nil {
+		p.emitQuic(eventClientIP, sni, "error", latencySince(started))
 		p.logf("ICAP REQMOD failed for %s %s", r.Method, authorityHost)
 		writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
 		return
 	}
 	finalReq, prepared, err := p.applyREQMODDecision(reqMsg, decision, sni, authorityHost, false)
 	if err != nil {
+		p.emitQuic(eventClientIP, sni, "error", latencySince(started))
 		p.logf("ICAP REQMOD returned invalid decision for %s %s", r.Method, authorityHost)
 		writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
 		return
 	}
 	if prepared != nil {
+		p.emitQuic(eventClientIP, sni, "blocked", latencySince(started))
 		p.writePreparedOrAbort(w, r.Method, authorityHost, prepared)
 		return
 	}
+	p.emitQuic(eventClientIP, sni, "allowed", latencySince(started))
 	p.forwardUpstream(w, r, finalReq, clientIP)
 }
 

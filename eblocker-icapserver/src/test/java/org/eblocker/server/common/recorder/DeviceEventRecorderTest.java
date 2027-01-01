@@ -534,12 +534,172 @@ class DeviceEventRecorderTest {
     }
 
     @Test
-    void availabilityAlwaysReportsTlsHandshakeNotInstrumentedPerQ7() {
+    void availabilityDistinguishesMeasuredNoDataAndNotInstrumentedForConditionalStages() {
         Set<DeviceEventStage> present = java.util.EnumSet.of(DeviceEventStage.TLS_HANDSHAKE);
-        List<DeviceEventStageAvailability> availability = DeviceEventRecorder.availabilityFor(0, present);
-        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED, availability.stream()
-                .filter(a -> a.getStage() == DeviceEventStage.TLS_HANDSHAKE)
-                .findFirst().orElseThrow().getAvailability());
+        List<DeviceEventStageAvailability> withEvent = DeviceEventRecorder.availabilityFor(0, present);
+        assertEquals(DeviceEventAvailability.MEASURED, availabilityOfList(withEvent, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED, availabilityOfList(withEvent, DeviceEventStage.QUIC));
+
+        Set<DeviceEventStage> instrumented = java.util.EnumSet.of(
+                DeviceEventStage.TLS_HANDSHAKE, DeviceEventStage.QUIC, DeviceEventStage.DNS_CNAME);
+        List<DeviceEventStageAvailability> registered = DeviceEventRecorder.availabilityFor(0,
+                java.util.Collections.emptySet(), instrumented);
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOfList(registered, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOfList(registered, DeviceEventStage.QUIC));
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED,
+                availabilityOfList(registered, DeviceEventStage.DNS_CNAME));
+        assertTrue(DeviceEventRecorder.NOT_INSTRUMENTED_STAGES.contains(DeviceEventStage.DNS_CNAME));
+        assertFalse(DeviceEventRecorder.NOT_INSTRUMENTED_STAGES.contains(DeviceEventStage.TLS_HANDSHAKE));
+        assertFalse(DeviceEventRecorder.NOT_INSTRUMENTED_STAGES.contains(DeviceEventStage.QUIC));
+    }
+
+    @Test
+    void externalSinkEventsRequireSinkRegistrationForNoDataAndAllowlistedMetadataOnly() {
+        DeviceEventInstrumentationRegistry registry = new DeviceEventInstrumentationRegistry(clock);
+        recorder.setInstrumentationRegistry(registry);
+        DiagnosticRun run = run("run-000000000000000000000021", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+
+        DeviceEventQueryResult unregistered = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED,
+                availabilityOf(unregistered, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED,
+                availabilityOf(unregistered, DeviceEventStage.QUIC));
+
+        registry.recordHeartbeat(DeviceEventInstrumentationRegistry.SOURCE_TLS_FORWARDER, clock.millis());
+        DeviceEventQueryResult tlsOnly = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(tlsOnly, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED, availabilityOf(tlsOnly, DeviceEventStage.QUIC));
+
+        registry.recordHeartbeat(DeviceEventInstrumentationRegistry.SOURCE_QUIC_PROXY, clock.millis());
+        DeviceEventQueryResult bothRegistered = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(bothRegistered, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(bothRegistered, DeviceEventStage.QUIC));
+
+        Instant ts = clock.instant();
+        recorder.recordExternalEvent("device-1", DeviceEventStage.TLS_HANDSHAKE, "music.example", 443, "tcp",
+                41L, "ok", "tls-forwarder", ts);
+        recorder.recordExternalEvent("device-1", DeviceEventStage.QUIC, "video.example", 443, "quic",
+                null, "allowed", "quic-proxy", ts);
+        // Rejected: non-allowlisted decision, wrong stage, inactive device and content-like domain gets sanitized.
+        recorder.recordExternalEvent("device-1", DeviceEventStage.TLS_HANDSHAKE, "x.example", 443, "tcp",
+                10L, "allowed", "tls-forwarder", ts);
+        recorder.recordExternalEvent("device-1", DeviceEventStage.DNS_QUERY, "x.example", null, null,
+                null, "ok", "tls-forwarder", ts);
+        recorder.recordExternalEvent("device-2", DeviceEventStage.QUIC, "x.example", 443, "quic",
+                null, "allowed", "quic-proxy", ts);
+        recorder.recordExternalEvent("device-1", DeviceEventStage.TLS_HANDSHAKE,
+                "https://secret.example/path?token=SECRET", 443, "tcp", 5L, "timeout", "tls-forwarder", ts);
+
+        List<DeviceEvent> events = recorder.listAllEvents(run);
+        assertEquals(3, events.size());
+        DeviceEvent tls = events.get(0);
+        assertEquals(DeviceEventStage.TLS_HANDSHAKE, tls.getStage());
+        assertEquals("music.example", tls.getDomain());
+        assertEquals("tls-forwarder", tls.getSource());
+        assertEquals("ok", tls.getDecision());
+        assertEquals(41L, tls.getLatencyMs());
+        assertEquals(ts, tls.getTs());
+        DeviceEvent quic = events.get(1);
+        assertEquals(DeviceEventStage.QUIC, quic.getStage());
+        assertEquals("allowed", quic.getDecision());
+        DeviceEvent timeout = events.get(2);
+        assertEquals("timeout", timeout.getDecision());
+        assertEquals("secret.example", timeout.getDomain());
+        assertFalse(events.stream().anyMatch(e -> "x.example".equals(e.getDomain())));
+        assertTrue(events.stream().noneMatch(e -> e.getDomain() != null && e.getDomain().contains("SECRET")));
+
+        DeviceEventQueryResult measured = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(DeviceEventAvailability.MEASURED, availabilityOf(measured, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.MEASURED, availabilityOf(measured, DeviceEventStage.QUIC));
+
+        clock.advanceSeconds(11);
+        DeviceEventQueryResult stale = recorder.queryEvents(run, 0, null, null, 100);
+        // present events remain measured; instrumented-but-absent stage drops back to not_instrumented
+        assertEquals(DeviceEventAvailability.MEASURED, availabilityOf(stale, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.MEASURED, availabilityOf(stale, DeviceEventStage.QUIC));
+        DiagnosticRun emptyRun = run("run-000000000000000000000022", "device-2", DiagnosticRunState.RUNNING,
+                clock.instant());
+        recorder.onRunStarted(emptyRun);
+        DeviceEventQueryResult staleEmpty = recorder.queryEvents(emptyRun, 0, null, null, 100);
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED,
+                availabilityOf(staleEmpty, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED, availabilityOf(staleEmpty, DeviceEventStage.QUIC));
+    }
+
+    @Test
+    void quicProxyHeartbeatAloneMarksOnlyQuicInstrumentedNotTlsHandshake() {
+        DeviceEventInstrumentationRegistry registry = new DeviceEventInstrumentationRegistry(clock);
+        recorder.setInstrumentationRegistry(registry);
+        DiagnosticRun run = run("run-000000000000000000000026", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        registry.recordHeartbeat(DeviceEventInstrumentationRegistry.SOURCE_QUIC_PROXY, clock.millis());
+        DeviceEventQueryResult quicOnly = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(DeviceEventAvailability.NOT_INSTRUMENTED, availabilityOf(quicOnly, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(quicOnly, DeviceEventStage.QUIC));
+        registry.recordHeartbeat(DeviceEventInstrumentationRegistry.SOURCE_TLS_FORWARDER, clock.millis());
+        DeviceEventQueryResult both = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(both, DeviceEventStage.TLS_HANDSHAKE));
+        assertEquals(DeviceEventAvailability.NO_DATA, availabilityOf(both, DeviceEventStage.QUIC));
+    }
+
+    @Test
+    void externalDroppedEventsAreAccountedInProgressAndSystemMarker() {
+        DiagnosticRun run = run("run-000000000000000000000023", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        recorder.recordDroppedEvents("device-1", 4, "tls-forwarder");
+        recorder.recordDroppedEvents("device-1", 0, "tls-forwarder");
+        recorder.recordDroppedEvents("device-2", 9, "tls-forwarder");
+        DiagnosticRunProgress progress = recorder.getProgress(run.getId());
+        assertEquals(0, progress.getEvents());
+        assertEquals(4, progress.getDropped());
+        DeviceEventQueryResult result = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(4, result.getDropped());
+        assertTrue(result.getAvailability().stream().anyMatch(a ->
+                a.getStage() == DeviceEventStage.SYSTEM
+                        && a.getAvailability() == DeviceEventAvailability.DROPPED
+                        && Integer.valueOf(4).equals(a.getCount())));
+        recorder.recordExternalEvent("device-1", DeviceEventStage.QUIC, "example.com", 443, "quic",
+                null, "allowed", "quic-proxy", clock.instant());
+        DeviceEventQueryResult afterEvent = recorder.queryEvents(run, 0, null, null, 100);
+        assertEquals(4, afterEvent.getDropped());
+        assertEquals(1, afterEvent.getEvents().size());
+    }
+
+    @Test
+    void captureStateListenerAndActiveDeviceIdsTrackRunLifecycle() {
+        java.util.concurrent.atomic.AtomicInteger notifications = new java.util.concurrent.atomic.AtomicInteger();
+        recorder.setCaptureStateListener(notifications::incrementAndGet);
+        assertTrue(recorder.getActiveDeviceIds().isEmpty());
+        DiagnosticRun run = run("run-000000000000000000000024", "device-1", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        assertEquals(Set.of("device-1"), recorder.getActiveDeviceIds());
+        assertEquals(1, notifications.get());
+        DiagnosticRun nonAnalysis = run("run-000000000000000000000025", "device-2", DiagnosticRunState.RUNNING,
+                clock.instant());
+        nonAnalysis.setTool("SYSTEM_INFO");
+        recorder.onRunStarted(nonAnalysis);
+        assertEquals(1, notifications.get());
+        recorder.onRunFinished(run);
+        assertTrue(recorder.getActiveDeviceIds().isEmpty());
+        assertEquals(2, notifications.get());
+        recorder.onRunStarted(run);
+        recorder.onRunRemoved(run.getId());
+        assertTrue(recorder.getActiveDeviceIds().isEmpty());
+        assertEquals(4, notifications.get());
+        recorder.onRunStarted(run);
+        recorder.clearAll();
+        assertTrue(recorder.getActiveDeviceIds().isEmpty());
+        assertEquals(6, notifications.get());
+    }
+
+    private DeviceEventAvailability availabilityOfList(List<DeviceEventStageAvailability> availability,
+                                                       DeviceEventStage stage) {
+        return availability.stream()
+                .filter(a -> a.getStage() == stage)
+                .map(DeviceEventStageAvailability::getAvailability)
+                .findFirst()
+                .orElse(null);
     }
 
     @Test

@@ -306,12 +306,16 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
             answer.put("resolver", event.getResolver());
             ((List<Map<String, Object>>) group.get("answers")).add(answer);
         }
-        if (event.getStage() == DeviceEventStage.CONNECT_TCP) {
+        if (event.getStage() == DeviceEventStage.CONNECT_TCP
+                || event.getStage() == DeviceEventStage.TLS_HANDSHAKE
+                || event.getStage() == DeviceEventStage.QUIC) {
             Map<String, Object> connection = new LinkedHashMap<>();
             connection.put("eventSeq", event.getSeq());
             connection.put("ts", event.getTs() != null ? event.getTs().toString() : null);
             connection.put("port", event.getPort());
             connection.put("transport", event.getTransport());
+            connection.put("stage", event.getStage().name());
+            connection.put("decision", event.getDecision());
             ((List<Map<String, Object>>) group.get("connections")).add(connection);
         }
     }
@@ -647,9 +651,21 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
         metrics.put("tcp", tcp);
         insufficient |= tcpInsufficient;
 
-        // TLS / QUIC are not instrumented in P4.1
-        metrics.put("tls", missingMetric("not_instrumented"));
-        metrics.put("quic", missingMetric("not_instrumented"));
+        // TLS / QUIC outcomes (P4.2 local sinks; missing only when not registered and no events)
+        Set<DeviceEventStage> instrumented = eventRecorder != null
+                ? eventRecorder.getInstrumentedStages() : Collections.emptySet();
+        boolean tlsInstrumented = instrumented.contains(DeviceEventStage.TLS_HANDSHAKE)
+                || stageCount(summary, "TLS_HANDSHAKE") > 0;
+        boolean quicInstrumented = instrumented.contains(DeviceEventStage.QUIC)
+                || stageCount(summary, "QUIC") > 0;
+        Map<String, Object> tls = stageMetric(beforeEvents, duringEvents, DeviceEventStage.TLS_HANDSHAKE,
+                "handshakes", tlsInstrumented);
+        metrics.put("tls", tls);
+        insufficient |= Boolean.TRUE.equals(tls.get("insufficientData"));
+        Map<String, Object> quic = stageMetric(beforeEvents, duringEvents, DeviceEventStage.QUIC,
+                "connections", quicInstrumented);
+        metrics.put("quic", quic);
+        insufficient |= Boolean.TRUE.equals(quic.get("insufficientData"));
 
         // Aborts
         Map<String, Object> aborts = new LinkedHashMap<>();
@@ -696,6 +712,31 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
         entry.put("reason", source.getReason());
         entry.put("textKey", "adminconsole.diagnostics.deviceAnalysis.noMeasurement");
         return entry;
+    }
+
+    private static int stageCount(DeviceAnalysisSummary summary, String stage) {
+        if (summary == null || summary.getCountsByStage() == null) {
+            return 0;
+        }
+        Integer count = summary.getCountsByStage().get(stage);
+        return count != null ? count : 0;
+    }
+
+    private Map<String, Object> stageMetric(List<DeviceEvent> beforeEvents, List<DeviceEvent> duringEvents,
+                                            DeviceEventStage stage, String countKey, boolean instrumented) {
+        if (!instrumented) {
+            return missingMetric("not_instrumented");
+        }
+        int before = countStage(beforeEvents, stage);
+        int during = countStage(duringEvents, stage);
+        boolean insufficientData = before < MIN_SAMPLES || during < MIN_SAMPLES;
+        Map<String, Object> metric = new LinkedHashMap<>();
+        metric.put("before", countMap(countKey, before));
+        metric.put("during", countMap(countKey, during));
+        metric.put("delta", singletonDelta(countKey, before, during));
+        metric.put("insufficientData", insufficientData);
+        metric.put("status", insufficientData ? "insufficient_data" : "measured");
+        return metric;
     }
 
     private Map<String, Object> missingMetric(String reason) {
@@ -888,7 +929,8 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
             }
         }
         summary.setCountsByStage(counts);
-        List<DeviceEventStageAvailability> availability = DeviceEventRecorder.availabilityFor(dropped, present);
+        List<DeviceEventStageAvailability> availability = DeviceEventRecorder.availabilityFor(dropped, present,
+                eventRecorder.getInstrumentedStages());
         summary.setAvailability(availability);
         List<DeviceAnalysisSource> sources = buildSources(availability, counts, run);
         summary.setSources(sources);
@@ -1013,7 +1055,7 @@ public class DeviceAnalysisService implements DiagnosticRunService.DeviceAnalysi
             return false;
         }
         String d = decision.toLowerCase(Locale.ROOT);
-        return d.contains("error") || "timeout".equals(d) || "exception".equals(d);
+        return d.contains("error") || "timeout".equals(d) || "exception".equals(d) || "failed".equals(d);
     }
 
     private static int compareInstants(Instant a, Instant b) {

@@ -11,6 +11,76 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Device analysis P4.2 instrumentation (#99, local TLS/QUIC event sinks):**
+  `eblocker-tls-forwarder` and `eblocker-quic-proxy` now emit metadata-only
+  `TLS_HANDSHAKE` and `QUIC` events for active `DEVICE_ANALYSIS` runs to
+  icapserver over a local icapserver-owned Unix domain stream socket
+  (`analysis.eventSink.socketPath`, default
+  `/run/eblocker-icap/device-events.sock`, mode 0600 `icapd:icapd`, no TCP
+  port/HTTP route/token; strict trust-boundary validation of version/source/
+  stage/transport/decision/host/timestamps/size/rate with unknown or
+  content-like fields rejected and payload data never logged). TLS-forwarder
+  emits `TLS_HANDSHAKE` (`ok|failed|timeout|blocked`, host-only SNI,
+  port/transport/latencyMs, `source:"tls-forwarder"`) for upstream uTLS
+  handshake attempts, attributed via the local `X-eBlocker-Device-Id` header
+  set by `UpstreamTlsForwarderProcessor` and scrubbed before upstream
+  requests (client-spoofed header rejected); QUIC-proxy emits `QUIC`
+  (`allowed|blocked|error|unsupported`, host-only SNI, port 443,
+  transport `quic`, latencyMs) for HTTP/3 policy outcomes and inner
+  `TLS_HANDSHAKE` (`ok|failed|blocked`) for QUIC TLS handshake results
+  (`source:"quic-proxy"`), with client IP resolved to the device at ingest
+  and never persisted/logged/audited/Redis. Both sinks use a bounded
+  non-blocking 256-event queue with visible drop/failure counters and short
+  timeouts (fail-open in proxy hot paths), batch up to 16 events per
+  device/client, report sender-dropped counts, and stay inert without
+  capture via an atomic 0600 active-run registration file
+  (`analysis.eventSink.statePath`, default
+  `/run/eblocker-icap/device-analysis-active.json`, device ids only,
+  refreshed every 2 s/removed on run end/cancel/expire/remove/clear/Developer
+  Mode deactivation/shutdown) plus content-free heartbeats. Icapserver
+  validates/re-ingests only for the active run's device via a bounded queue
+  (1024) into the existing single-worker recorder; ingest/sender drops are
+  accounted in run `dropped` (progress/summary/SYSTEM marker), preserving
+  seq ordering/final snapshots/markers. Availability semantics: `measured`
+  with real events, `no_data` while the stage source heartbeat is fresh
+  (tls-forwarder for `TLS_HANDSHAKE`, quic-proxy for `QUIC`),
+  `not_instrumented` when that source is not registered (service down/not
+  started);
+  `TLS_HANDSHAKE`/`QUIC` timeline groups now include `connections` entries
+  with `stage`/`decision`, summary counts/sources reflect conditional
+  availability, and comparison exposes measured `tls`/`quic` metrics when
+  instrumented or present (still missing/not_instrumented otherwise).
+  `DNS_CNAME` remains honestly `not_instrumented` (per-query CNAME/resolver
+  attribution is not observable in icapserver's resolver path without
+  packet capture; no resolver values fabricated); no content fields, URL
+  paths/queries, headers, cookies, bodies, payloads, keys/certificates or
+  stored client IPs; event schema v1 unchanged. Two new configuration keys
+  (config reference **455 keys**), no new Redis keys/ports; tests in both Go
+  modules (metadata-only, sanitization/no-content, gating/inert, heartbeat,
+  overflow/non-blocking, absent sink, shutdown, device/client attribution,
+  e2e QUIC/TLS events) and icapserver (strict validator, real Unix-socket
+  e2e ingest, gating, drop accounting, lifecycle, availability/timeline/
+  summary/comparison, device-header scrub); docs (`DEVELOPER_MODE`,
+  `RUNBOOK`, evidence contract) updated. Remaining deferrals: `DNS_CNAME`/
+  per-query resolver attribution, Vue Device Analysis UI, preparing-phase
+  pre-roll buffer, PF packet-filter exception override, opt-in report export.
+- **P4.2 review round 1 fixes (PR #167):** F1 provision the default runtime
+  directory in production using systemd `RuntimeDirectory=eblocker-icap` +
+  `RuntimeDirectoryMode=0700` on `icapserver.service` (packaging test asserts
+  unit + default config paths), and surface sink startup failures via a
+  `startupFailures` counter plus warning log instead of a silent disable;
+  F2 never chmod existing/shared parent directories (only a leaf directory
+  created by the sink gets 0700; socket/state files stay 0600; tests cover
+  shared 0755 parent vs created dedicated dir and startup failure); F3
+  deduplicate rejected QUIC handshake `TLS_HANDSHAKE` events so each
+  handshake outcome emits exactly one event (ClientHello rejection marker
+  consumed by the ConnContext close path; e2e tests for rejected/allowed/
+  failed paths); F4 track sink registration per service/stage (`TLS_HANDSHAKE`
+  requires tls-forwarder heartbeat, `QUIC` requires quic-proxy; quic-proxy
+  inner TLS events still measured when present) with updated tests/docs; F5
+  null-recorder events fallback uses registered sink heartbeats; F6 remove
+  unused `fallback` QUIC decision from allowlists/docs; F7 pre-existing
+  tls-forwarder `-race` test note unchanged. Config reference stays 455 keys.
 - **Tor status `exitNodes.actual.reason` for non-routed/disabled devices (QA DEFECT-01, #92):** `TorStatusService` now keeps the intended actual-exit reason for devices that are not Tor-routed/disabled (`tor_disabled`, `not_routed`, `device_disabled`) and for routed devices with an unreachable control connection (`control_unavailable`); previously the reason was written onto `response.exitNodes.actual` and then overwritten by the fresh empty `ActualExit` object, producing `actual:{}` in the API. Configured exit-country intent (`configuredCountries`/`configuredSource` from the Tor controller) is still shown for non-Tor devices, no actual circuit/relay/country is fabricated, mismatch stays `null`, and existing state warnings (`tor_disabled`, `device_not_routed_through_tor`, `device_disabled`) remain unchanged. No new label/error keys (existing UI DE/EN `EXIT_REASON` keys cover these reasons), no UI/config changes (config reference stays 453 keys); unit and HTTP regression tests added for routed/unavailable/non-routed/disabled devices.
 - **Tor-Doktor UI (#92, PR follow-up):** the Doctor's `Tor` view is now a real
   per-device read model view instead of a placeholder: device selector/context
@@ -92,7 +162,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   decision with PF deferred, no persistence), before/after comparison with
   insufficient-data/missing markers, bounded authenticated JSON download,
   manual `DELETE /runs/{id}`, no-content/allowlist tests, docs/contract
-  updates; no new config/Redis keys (reference stays 453 including merged P3 Tor keys). Review round 1
+  updates; no new config/Redis keys (P4 adds none; reference was 453 including merged P3 Tor keys; P4.2 above adds two keys, now 455). Review round 1
   fixes: honest read-time rule resolution against real `FilterManager`
   (indexed ADS/TRACKER_BLOCKER/MALWARE lists are not falsely reported
   removed; disabled/deleted-rule/removed-list states distinguished), manual

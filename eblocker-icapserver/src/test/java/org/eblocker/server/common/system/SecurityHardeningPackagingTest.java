@@ -105,6 +105,15 @@ public class SecurityHardeningPackagingTest {
         assertTrue(service.get("ReadWritePaths").contains("/run"));
         assertTrue(service.get("ReadWritePaths").contains("/etc/squid"));
         assertTrue(service.get("ReadWritePaths").contains("/etc/network"));
+        assertEquals("eblocker-icap", service.get("RuntimeDirectory"),
+                "icapserver.service must provision the dedicated runtime directory for the P4.2 device event sink");
+        assertEquals("0700", service.get("RuntimeDirectoryMode"),
+                "the device event sink runtime directory must be 0700 icapd:icapd");
+        String properties = readProjectFile("eblocker-icapserver/src/main/resources/configuration.properties");
+        assertTrue(properties.contains("analysis.eventSink.socketPath = /run/eblocker-icap/device-events.sock"),
+                "default sink socket must live under the provisioned RuntimeDirectory=eblocker-icap path");
+        assertTrue(properties.contains("analysis.eventSink.statePath = /run/eblocker-icap/device-analysis-active.json"),
+                "default active-run file must live under the provisioned RuntimeDirectory=eblocker-icap path");
     }
 
     @Test

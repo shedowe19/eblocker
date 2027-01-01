@@ -13,6 +13,10 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=icapd
+# Private runtime directory for the local P4.2 device-analysis event sink
+# (Unix socket and active-run registration file, 0700 icapd:icapd).
+RuntimeDirectory=eblocker-icap
+RuntimeDirectoryMode=0700
 Restart=on-failure
 RestartSec=5s
 TimeoutStartSec=5min
