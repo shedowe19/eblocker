@@ -234,7 +234,7 @@ describe('Devices rules tab prefill and scope-confirmed handoff from PF decision
         await pf.get('table.pf-decisions-table tbody tr[data-decision-target="blocked.example"] [data-action="handoff"]').trigger('click');
         await settleSettings();
 
-        expect(window.location.hash).toBe('#!/devices/details?deviceId=1&tab=rules&domain=blocked.example&action=ALLOW&includeSubdomains=false');
+        expect(window.location.hash).toBe('#!/devices/details?deviceId=1&tab=rules&domain=blocked.example&action=ALLOW&includeSubdomains=false&source=decisions');
         expect(wrapper!.find('.settings-device-details').exists()).toBe(true);
         expect(wrapper!.find('.settings-tab.is-active').text()).toBe('Central rules');
         expect((wrapper!.get('#central-rule-domain').element as HTMLInputElement).value).toBe('blocked.example');
@@ -313,7 +313,7 @@ describe('Devices rules tab prefill and scope-confirmed handoff from PF decision
         await pf.get('table.pf-decisions-table tbody tr[data-decision-target="allowed.example"] [data-action="handoff"]').trigger('click');
         await settleSettings();
 
-        expect(window.location.hash).toBe('#!/devices/details?deviceId=1&tab=rules&domain=allowed.example&action=BLOCK&includeSubdomains=false');
+        expect(window.location.hash).toBe('#!/devices/details?deviceId=1&tab=rules&domain=allowed.example&action=BLOCK&includeSubdomains=false&source=decisions');
         expect((wrapper!.get('#central-rule-domain').element as HTMLInputElement).value).toBe('allowed.example');
         const radios = wrapper!.findAll('.settings-central-rules input[type="radio"]');
         expect((radios.find((radio) => (radio.element as HTMLInputElement).value === 'BLOCK')!.element as HTMLInputElement).checked).toBe(true);
@@ -330,5 +330,82 @@ describe('Devices rules tab prefill and scope-confirmed handoff from PF decision
         await settleSettings();
         expect(state.previewBodies[0]).toMatchObject({ domain: 'allowed.example', action: 'ALLOW', scope: 'DEVICE', deviceId: '1' });
         expect(state.applyBodies).toHaveLength(0);
+    });
+
+    it('keeps the decision prefill source when the handoff URL is reloaded without the in-memory prefill param', async () => {
+        const { state } = await start('#!/devices/details?deviceId=1&tab=rules&domain=blocked.example&action=ALLOW&includeSubdomains=false&source=decisions');
+
+        expect(wrapper!.find('.settings-device-details').exists()).toBe(true);
+        expect(wrapper!.find('.settings-tab.is-active').text()).toBe('Central rules');
+        expect((wrapper!.get('#central-rule-domain').element as HTMLInputElement).value).toBe('blocked.example');
+        const radios = wrapper!.findAll('.settings-central-rules input[type="radio"]');
+        expect((radios.find((radio) => (radio.element as HTMLInputElement).value === 'ALLOW')!.element as HTMLInputElement).checked).toBe(true);
+        expect((radios.find((radio) => (radio.element as HTMLInputElement).value === 'BLOCK')!.element as HTMLInputElement).checked).toBe(false);
+        expect((wrapper!.get('#central-rule-subdomains').element as HTMLInputElement).checked).toBe(false);
+        const note = wrapper!.get('.central-rules-prefill-note').text();
+        expect(note).toContain('Prefilled from a Personal Firewall decision');
+        expect(note).not.toContain('HTTPS failure page');
+        expect(wrapper!.find('.central-rules-preview-panel').exists()).toBe(false);
+        expect(state.previewBodies).toHaveLength(0);
+        expect(state.applyBodies).toHaveLength(0);
+    });
+
+    it('invalidates preview and confirm state when form fields change after preview', async () => {
+        const { mock, state } = await start('#!/devices/details?deviceId=1&tab=rules&domain=blocked.example&action=ALLOW&includeSubdomains=false&source=decisions');
+        const preview = async () => {
+            await wrapper!.get('.central-rules-preview').trigger('click');
+            await settleSettings();
+        };
+        const assertPreviewGone = () => {
+            expect(wrapper!.find('.central-rules-preview-panel').exists()).toBe(false);
+            expect(wrapper!.find('.central-rules-confirm').exists()).toBe(false);
+        };
+        const setRadio = async (value: string) => {
+            const radio = wrapper!.findAll('.settings-central-rules input[type="radio"]')
+                .find((entry) => (entry.element as HTMLInputElement).value === value)!;
+            await radio.setValue(true);
+            await nextTick();
+        };
+
+        await preview();
+        expect(state.previewBodies).toHaveLength(1);
+        expect(state.previewBodies[0]).toMatchObject({ domain: 'blocked.example', action: 'ALLOW', scope: 'DEVICE' });
+        expect(wrapper!.find('.central-rules-preview-panel').exists()).toBe(true);
+
+        await setRadio('BLOCK');
+        assertPreviewGone();
+        expect(state.previewBodies).toHaveLength(1);
+        await preview();
+        expect(state.previewBodies[1]).toMatchObject({ domain: 'blocked.example', action: 'BLOCK' });
+        expect(wrapper!.find('.central-rules-preview-panel').exists()).toBe(true);
+
+        await wrapper!.get('#central-rule-subdomains').setValue(true);
+        await nextTick();
+        assertPreviewGone();
+        await preview();
+        expect(state.previewBodies[2]).toMatchObject({ includeSubdomains: true });
+
+        await wrapper!.get('#central-rule-domain').setValue('changed.example');
+        await nextTick();
+        assertPreviewGone();
+        await preview();
+        expect(state.previewBodies[3]).toMatchObject({ domain: 'changed.example' });
+
+        await setRadio('USER');
+        assertPreviewGone();
+        expect(wrapper!.find('#central-rule-user').exists()).toBe(true);
+        await preview();
+        expect(state.previewBodies[4]).toMatchObject({ scope: 'USER', userId: 1 });
+        expect(wrapper!.find('.central-rules-preview-panel').exists()).toBe(true);
+
+        await wrapper!.get('#central-rule-user').setValue('2');
+        await nextTick();
+        assertPreviewGone();
+        await preview();
+        expect(state.previewBodies[5]).toMatchObject({ scope: 'USER', userId: 2 });
+
+        expect(state.applyBodies).toHaveLength(0);
+        expect(mock.count('POST', '/api/adminconsole/centraldomainrules')).toBe(0);
+        expect(wrapper!.find('.central-rules-preview-panel').exists()).toBe(true);
     });
 });

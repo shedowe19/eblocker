@@ -568,6 +568,8 @@ const ERROR_SUFFIX_BY_CODE: Record<string, string> = {
     adminpasswordrequired: 'ADMIN_PASSWORD_REQUIRED',
     cagenerationfailed: 'CA_GENERATION_FAILED',
     cacheclearfailed: 'CACHE_CLEAR_FAILED',
+    historyunavailable: 'HISTORY_UNAVAILABLE',
+    historyprotected: 'HISTORY_PROTECTED',
     wireguardinvalidmode: 'WIREGUARD_INVALID_MODE',
     wireguardinvalidendpoint: 'WIREGUARD_INVALID_ENDPOINT',
     wireguardinvalidpeername: 'WIREGUARD_INVALID_PEER_NAME',

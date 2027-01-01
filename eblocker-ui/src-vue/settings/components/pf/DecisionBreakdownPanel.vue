@@ -715,6 +715,11 @@ function jumpTitle(item: DecisionItemDto): string {
     return reason || i18n.t(jumpState(item).labelKey);
 }
 
+function jumpReasonId(item: DecisionItemDto, variant: 'table' | 'card'): string {
+    const safeId = String(item.id || '').replace(/[^A-Za-z0-9_-]/g, '-');
+    return panelUid + '-jump-reason-' + variant + '-' + safeId;
+}
+
 function openJump(item: DecisionItemDto): void {
     const state = jumpState(item);
     if (!state.enabled) {
@@ -1055,11 +1060,12 @@ function openDevice(item: DecisionItemDto): void {
                                         :data-jump-kind="item.jump?.kind || 'none'"
                                         :disabled="!jumpState(item).enabled"
                                         :title="jumpTitle(item)"
-                                        :aria-label="jumpTitle(item)"
+                                        :aria-describedby="!jumpState(item).enabled ? jumpReasonId(item, 'table') : undefined"
                                         @click="openJump(item)"
                                     >{{ i18n.t(jumpState(item).labelKey) }}</button>
                                     <span
                                         v-if="!jumpState(item).enabled"
+                                        :id="jumpReasonId(item, 'table')"
                                         class="pf-decisions-action-reason"
                                         :data-jump-reason="jumpState(item).reasonKey"
                                     >{{ jumpReasonText(item) }}</span>
@@ -1181,11 +1187,12 @@ function openDevice(item: DecisionItemDto): void {
                                         :data-jump-kind="item.jump?.kind || 'none'"
                                         :disabled="!jumpState(item).enabled"
                                         :title="jumpTitle(item)"
-                                        :aria-label="jumpTitle(item)"
+                                        :aria-describedby="!jumpState(item).enabled ? jumpReasonId(item, 'card') : undefined"
                                         @click="openJump(item)"
                                     >{{ i18n.t(jumpState(item).labelKey) }}</button>
                                     <span
                                         v-if="!jumpState(item).enabled"
+                                        :id="jumpReasonId(item, 'card')"
                                         class="pf-decisions-action-reason"
                                         :data-jump-reason="jumpState(item).reasonKey"
                                     >{{ jumpReasonText(item) }}</span>

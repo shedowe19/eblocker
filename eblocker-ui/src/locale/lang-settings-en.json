@@ -523,6 +523,8 @@
                 "CREDENTIALS_REQUIRED": "Set a root password or add an SSH key first.",
                 "CA_GENERATION_FAILED": "The eBlocker CA could not be generated.",
                 "CACHE_CLEAR_FAILED": "The certificate cache could not be cleared.",
+                "HISTORY_UNAVAILABLE": "The stored history is currently unavailable. Please try again later.",
+                "HISTORY_PROTECTED": "This history data is protected from direct deletion. Clear selected records in Developer Mode under Tools or use the verified factory reset.",
                 "WIREGUARD_INVALID_MODE": "Invalid WireGuard mode.",
                 "WIREGUARD_INVALID_ENDPOINT": "Invalid WireGuard endpoint.",
                 "WIREGUARD_INVALID_PEER_NAME": "Invalid WireGuard peer name.",
@@ -5449,7 +5451,9 @@
                 "SEARCH_PREFILLED": "Search preselected: {term}",
                 "MISSING": "The referenced filter list (#{id}) was not found in this category.",
                 "CONTENT_MATCHES": "Matching entries in the list content:",
-                "NO_ENTRY_MATCH": "The captured entry \"{term}\" was not found in the list content shown (the list may be indexed or updated externally)."
+                "NO_ENTRY_MATCH": "The captured entry \"{term}\" was not found in the list content shown (the list may be indexed or updated externally).",
+                "LOAD_ERROR": "The filter lists could not be loaded to resolve the referenced list.",
+                "RETRY": "Retry"
             },
             "ELEMENT_HIDING": {
                 "STATUS_ERROR": "Could not save the status.",

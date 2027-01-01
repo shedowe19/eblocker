@@ -129,7 +129,7 @@ describe('StatisticsFirewallPanel decision breakdown integration', () => {
             initialTab: 'rules',
             query: {
                 deviceId: 'device:1', tab: 'rules', domain: 'mix.example',
-                action: 'ALLOW', includeSubdomains: 'false'
+                action: 'ALLOW', includeSubdomains: 'false', source: 'decisions'
             }
         }));
         expect(mounted.testCtx.mock.requests.filter((request) =>

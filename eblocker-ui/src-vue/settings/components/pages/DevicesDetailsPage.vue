@@ -511,6 +511,21 @@ function cancelCentralPreview(): void {
     centralFormError.value = '';
 }
 
+// A preview and its confirm button are bound to the previewed request snapshot.
+// Any edit to the form invalidates them so a fresh preview is required first.
+watch(
+    [centralScope, centralTargetUserId, centralAction, centralDomain, centralIncludeSubdomains],
+    () => {
+        if (!centralPreview.value && !centralPreviewRequest.value) {
+            return;
+        }
+        centralPreviewRequestId++;
+        centralPreview.value = null;
+        centralPreviewRequest.value = null;
+        centralFormError.value = '';
+    }
+);
+
 async function confirmCentralRule(): Promise<void> {
     const preview = centralPreview.value;
     const baseRequest = centralPreviewRequest.value;
