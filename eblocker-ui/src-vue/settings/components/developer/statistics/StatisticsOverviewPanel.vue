@@ -125,6 +125,13 @@ function kpiDoctorHref(kpi: KpiCardDto): string {
     const tool = kpiDoctorTool(kpi);
     return tool ? doctorHrefForStatistics(tool, props.requestedContext) : '';
 }
+
+function deviceAnalysisHref(): string {
+    return doctorHrefForStatistics('DEVICE_ANALYSIS', {
+        ...props.requestedContext,
+        range: { ...props.requestedContext.range }
+    });
+}
 </script>
 
 <template>
@@ -136,6 +143,16 @@ function kpiDoctorHref(kpi: KpiCardDto): string {
                 :device-filter="props.data.deviceFilter"
                 :requested-context="props.requestedContext"
             />
+            <div class="settings-statistics-open-doctor-row">
+                <a
+                    class="settings-orange-link settings-statistics-open-doctor"
+                    :href="deviceAnalysisHref()"
+                    data-open-doctor="DEVICE_ANALYSIS"
+                    data-panel-doctor="DEVICE_ANALYSIS"
+                >
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.DEVICE_ANALYSIS_ACTION') }}
+                </a>
+            </div>
             <div v-if="kpis.length === 0" class="settings-statistics-state settings-empty">
                 {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.OVERVIEW.EMPTY') }}
             </div>

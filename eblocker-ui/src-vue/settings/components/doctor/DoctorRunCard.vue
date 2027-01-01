@@ -4,6 +4,7 @@ import { settingsContextKey } from '../../context';
 import {
     diagnosticBackendErrorKeyToUi,
     diagnosticErrorKey,
+    deviceAnalysisPreRollReasonKey,
     diagnosticPlaceholderReasonKey,
     diagnosticRemainingSeconds,
     diagnosticRunStateKey,
@@ -38,6 +39,7 @@ const emit = defineEmits<{
     (e: 'cancel', run: DiagnosticRun): void;
     (e: 'return', run: DiagnosticRun): void;
     (e: 'toggle-result'): void;
+    (e: 'openAnalysis', runId: string): void;
 }>();
 
 const ctx = inject(settingsContextKey)!;
@@ -80,6 +82,12 @@ const finishedAtText = computed(() => formatDiagnosticDateTime(props.run.finishe
 const expiresAtText = computed(() => formatDiagnosticDateTime(props.run.expiresAt, locale.value));
 
 const isPf = computed(() => props.run.tool === 'PF_DOMAIN_RECORDING');
+const isDeviceAnalysis = computed(() => props.run.tool === 'DEVICE_ANALYSIS');
+const deviceAnalysisException = computed(() => (isDeviceAnalysis.value && props.run.exception
+    && props.run.exception.status === 'ACTIVE' ? props.run.exception : null));
+const deviceAnalysisExceptionEndsAt = computed(() => formatDiagnosticTime(
+    deviceAnalysisException.value?.endsAt, locale.value
+));
 const endLabel = computed(() => (isPf.value
     ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.STOP')
     : i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.END')));
@@ -447,8 +455,36 @@ const recordingFields = computed<Array<{ labelKey: string; value: string }>>(() 
     return fields;
 });
 
+const deviceAnalysisSummaryFields = computed<Array<{ key: string; value: string }>>(() => {
+    if (!isDeviceAnalysis.value) {
+        return [];
+    }
+    const r = result.value;
+    const fields: Array<{ key: string; value: string }> = [];
+    if (typeof r.eventCount === 'number') {
+        fields.push({
+            key: 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.EVENTS',
+            value: String(r.eventCount)
+        });
+    }
+    if (typeof r.dropped === 'number') {
+        fields.push({
+            key: 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.DROPPED',
+            value: String(r.dropped)
+        });
+    }
+    if (typeof r.markerCount === 'number') {
+        fields.push({
+            key: 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.MARKER.TITLE',
+            value: String(r.markerCount)
+        });
+    }
+    return fields;
+});
+
 const genericResult = computed<Record<string, unknown> | null>(() => {
-    if (outputKind.value || diagnoses.value.length > 0 || systemInfo.value || isReport.value || isRecording.value || isTorProbe.value) {
+    if (outputKind.value || diagnoses.value.length > 0 || systemInfo.value || isReport.value || isRecording.value
+        || isDeviceAnalysis.value || isTorProbe.value) {
         return null;
     }
     if (!hasResult.value || Object.keys(result.value).length === 0) {
@@ -593,7 +629,29 @@ const resultVisible = computed(() => {
             {{ i18n.t(props.actionError) }}
         </div>
 
-        <div v-if="isActive || hasResult || props.showResultToggle" class="doctor-run-actions-row">
+        <p
+            v-if="deviceAnalysisException"
+            class="settings-info-text device-analysis-run-exception"
+            role="status"
+            data-run-exception
+        >
+            {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.BANNER_ACTIVE', {
+                target: deviceAnalysisException.target,
+                device: deviceLabel,
+                time: deviceAnalysisExceptionEndsAt
+            }) }}
+        </p>
+
+        <div v-if="isActive || hasResult || props.showResultToggle || isDeviceAnalysis" class="doctor-run-actions-row">
+            <button
+                v-if="isDeviceAnalysis"
+                type="button"
+                class="eb-button eb-button-primary"
+                data-run-open-analysis
+                @click="emit('openAnalysis', props.run.id)"
+            >
+                {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.OPEN') }}
+            </button>
             <template v-if="isActive">
                 <button
                     v-if="showEnd"
@@ -845,6 +903,31 @@ const resultVisible = computed(() => {
                         {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.RESULT_MANAGE_SSL') }}
                     </button>
                 </div>
+            </template>
+
+            <template v-else-if="isDeviceAnalysis">
+                <dl v-if="deviceAnalysisSummaryFields.length > 0" class="doctor-run-dl">
+                    <div v-for="field in deviceAnalysisSummaryFields" :key="field.key" class="doctor-run-dl-row">
+                        <dt>{{ i18n.t(field.key) }}</dt>
+                        <dd data-run-device-analysis-field>{{ field.value }}</dd>
+                    </div>
+                </dl>
+                <p
+                    v-if="result.preRollSupported === false"
+                    class="settings-info-text"
+                    role="note"
+                    data-run-device-analysis-preroll
+                >
+                    {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_UNSUPPORTED', {
+                        reason: i18n.t(deviceAnalysisPreRollReasonKey(
+                            typeof result.preRollReason === 'string' ? result.preRollReason : null
+                        )),
+                        seconds: typeof result.preRollSeconds === 'number' ? result.preRollSeconds : 120
+                    }) }}
+                </p>
+                <p v-else-if="!hasResult" class="settings-info-text" data-run-device-analysis-pending>
+                    {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.TIMELINE_PENDING') }}
+                </p>
             </template>
 
             <template v-else-if="isTorProbe">

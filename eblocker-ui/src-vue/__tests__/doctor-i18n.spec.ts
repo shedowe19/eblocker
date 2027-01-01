@@ -5,7 +5,9 @@ import enSettings from '../../src/locale/lang-settings-en.json';
 import deSettings from '../../src/locale/lang-settings-de.json';
 import {
     DIAGNOSTIC_TOOL_IDS,
+    deviceAnalysisPreRollReasonKey,
     diagnosticBackendErrorKeyToUi,
+    diagnosticDeviceAnalysisTextKey,
     diagnosticToolLocaleKey
 } from '../settings/services/diagnosticTools';
 
@@ -45,6 +47,21 @@ function backendDiagnosticsDir(): string {
     const dir = candidates.find((candidate) => existsSync(candidate));
     expect(dir, 'diagnostics backend source directory must exist').toBeDefined();
     return dir!;
+}
+
+function backendDiagnosticControllerFiles(): string[] {
+    const candidates = [
+        resolve(process.cwd(), '../eblocker-icapserver/src/main/java/org/eblocker/server/http/controller'),
+        resolve(process.cwd(), 'eblocker-icapserver/src/main/java/org/eblocker/server/http/controller')
+    ];
+    const dir = candidates.find((candidate) => existsSync(candidate));
+    expect(dir, 'diagnostic tools controller directory must exist').toBeDefined();
+    const files = [
+        join(dir!, 'DiagnosticToolsController.java'),
+        join(dir!, 'impl/DiagnosticToolsControllerImpl.java')
+    ];
+    files.forEach((file) => expect(existsSync(file), file).toBe(true));
+    return files;
 }
 
 describe('Doctor diagnostics i18n', () => {
@@ -100,11 +117,57 @@ describe('Doctor diagnostics i18n', () => {
         }
     });
 
+    it('translates every DEVICE_ANALYSIS start-confirmation and note key from the backend registry', () => {
+        const registry = readFileSync(join(backendDiagnosticsDir(), 'DiagnosticToolRegistry.java'), 'utf8');
+        const found: string[] = [];
+        for (const match of registry.matchAll(/KEY_PREFIX\s*\+\s*"(deviceAnalysis\.(?:privacyNote|notRecordedNote|visibilityNote|retentionNote))"/g)) {
+            found.push('adminconsole.diagnostics.tools.' + match[1]);
+        }
+        expect(found.sort()).toEqual([
+            'adminconsole.diagnostics.tools.deviceAnalysis.notRecordedNote',
+            'adminconsole.diagnostics.tools.deviceAnalysis.privacyNote',
+            'adminconsole.diagnostics.tools.deviceAnalysis.retentionNote',
+            'adminconsole.diagnostics.tools.deviceAnalysis.visibilityNote'
+        ]);
+        for (const backendKey of found) {
+            const localeKey = diagnosticToolLocaleKey(backendKey);
+            expect(localeKey).toMatch(/^ADMINCONSOLE\.DIAGNOSTICS\.TOOLS\.DEVICE_ANALYSIS\.(PRIVACY|NOT_RECORDED|VISIBILITY|RETENTION)_NOTE$/);
+            const en = lookup(enSettings, localeKey);
+            const de = lookup(deSettings, localeKey);
+            expect(typeof en, 'EN ' + localeKey).toBe('string');
+            expect(typeof de, 'DE ' + localeKey).toBe('string');
+            expect(String(en).trim().length).toBeGreaterThan(0);
+            expect(String(de).trim().length).toBeGreaterThan(0);
+        }
+        expect(lookup(enSettings, 'ADMINCONSOLE.DIAGNOSTICS.TOOLS.DEVICE_ANALYSIS.PRIVACY_NOTE')).toBe(
+            'Domains, IP addresses, resolvers, decisions, timestamps — no content, no URL paths, no headers, no packet captures'
+        );
+        expect(lookup(deSettings, 'ADMINCONSOLE.DIAGNOSTICS.TOOLS.DEVICE_ANALYSIS.PRIVACY_NOTE')).toBe(
+            'Domains, IP-Adressen, Resolver, Entscheidungen, Zeitpunkte — keine Inhalte, keine URL-Pfade, keine Header, keine Paketmitschnitte'
+        );
+        const preRollKey = deviceAnalysisPreRollReasonKey('sync_start_no_preparing_phase');
+        expect(preRollKey).toBe('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_SYNC_START');
+        expect(typeof lookup(enSettings, preRollKey)).toBe('string');
+        expect(typeof lookup(deSettings, preRollKey)).toBe('string');
+        for (const key of [
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_UNSUPPORTED',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.NO_MEASUREMENT',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.LIST_REMOVED',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.RULE_REMOVED',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.COMPARISON.INSUFFICIENT_DATA',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.COMPARISON.DESCRIPTIVE_ONLY',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.COMPARISON.NO_REFERENCE',
+            'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXPORT.NOT_INCLUDED_IN_REPORT'
+        ]) {
+            expect(typeof lookup(enSettings, key), 'EN ' + key).toBe('string');
+            expect(typeof lookup(deSettings, key), 'DE ' + key).toBe('string');
+        }
+    });
+
     it('maps every backend diagnostic error key to a translated UI key', () => {
         const dir = backendDiagnosticsDir();
         const found = new Set<string>();
-        readdirSync(dir).filter((file) => file.endsWith('.java')).forEach((file) => {
-            const source = readFileSync(join(dir, file), 'utf8');
+        const scanSource = (source: string): void => {
             for (const match of source.matchAll(/adminconsole\.diagnostics\.[A-Za-z0-9_.]*/g)) {
                 const key = match[0].replace(/\.+$/, '');
                 if (key === 'adminconsole.diagnostics.tools' || key.startsWith('adminconsole.diagnostics.tools.')) {
@@ -118,20 +181,32 @@ describe('Doctor diagnostics i18n', () => {
             for (const match of source.matchAll(/adminconsole\.developer\.error\.inactive/g)) {
                 found.add(match[0]);
             }
+        };
+        readdirSync(dir).filter((file) => file.endsWith('.java')).forEach((file) => {
+            scanSource(readFileSync(join(dir, file), 'utf8'));
+        });
+        backendDiagnosticControllerFiles().forEach((file) => {
+            scanSource(readFileSync(file, 'utf8'));
         });
         const expectedBackendKeys = [
             'adminconsole.developer.error.inactive',
             'adminconsole.diagnostics.abortUnavailable',
+            'adminconsole.diagnostics.error.bodyTooLarge',
             'adminconsole.diagnostics.error.conflictActiveDevice',
             'adminconsole.diagnostics.error.conflictActiveDiagnosticsReport',
+            'adminconsole.diagnostics.error.conflictActiveException',
             'adminconsole.diagnostics.error.conflictActiveManualRecording',
+            'adminconsole.diagnostics.error.conflictActiveTorProbe',
             'adminconsole.diagnostics.error.conflictMaxConcurrent',
             'adminconsole.diagnostics.error.deviceRequired',
+            'adminconsole.diagnostics.error.exceptionLimit',
             'adminconsole.diagnostics.error.interrupted',
             'adminconsole.diagnostics.error.invalidDevice',
+            'adminconsole.diagnostics.error.invalidException',
             'adminconsole.diagnostics.error.invalidMarker',
             'adminconsole.diagnostics.error.invalidOrigin',
             'adminconsole.diagnostics.error.invalidParams',
+            'adminconsole.diagnostics.error.invalidRequest',
             'adminconsole.diagnostics.error.invalidState',
             'adminconsole.diagnostics.error.invalidTool',
             'adminconsole.diagnostics.error.markerLimit',
@@ -143,10 +218,16 @@ describe('Doctor diagnostics i18n', () => {
         for (const expected of expectedBackendKeys) {
             expect(Array.from(found), 'scanned backend error key ' + expected).toContain(expected);
         }
+        const errorKeys = Array.from(found).filter((key) => key.startsWith('adminconsole.diagnostics.error.')
+            || key === 'adminconsole.diagnostics.abortUnavailable'
+            || key === 'adminconsole.developer.error.inactive');
+        const labelKeys = Array.from(found).filter((key) => key.startsWith('adminconsole.diagnostics.deviceAnalysis.'));
+        expect(errorKeys.length + labelKeys.length, 'all backend keys classified').toBe(found.size);
         const uiKeys = new Set<string>();
-        for (const backendKey of Array.from(found).sort()) {
+        for (const backendKey of errorKeys.sort()) {
             const uiKey = diagnosticBackendErrorKeyToUi(backendKey);
             expect(uiKey, backendKey).toMatch(/^ADMINCONSOLE\.DIAGNOSTICS\.ERRORS\.[A-Z_]+$/);
+            expect(uiKey, 'non-vacuous error mapping for ' + backendKey).not.toBe('ADMINCONSOLE.DIAGNOSTICS.ERRORS.UNKNOWN');
             uiKeys.add(uiKey);
             const en = lookup(enSettings, uiKey);
             const de = lookup(deSettings, uiKey);
@@ -157,11 +238,39 @@ describe('Doctor diagnostics i18n', () => {
             expect(String(en)).not.toBe(uiKey);
         }
         expect(uiKeys.size).toBeGreaterThanOrEqual(expectedBackendKeys.length);
+        expect(uiKeys.has('ADMINCONSOLE.DIAGNOSTICS.ERRORS.INVALID_EXCEPTION')).toBe(true);
+        expect(uiKeys.has('ADMINCONSOLE.DIAGNOSTICS.ERRORS.CONFLICT_ACTIVE_EXCEPTION')).toBe(true);
+        expect(uiKeys.has('ADMINCONSOLE.DIAGNOSTICS.ERRORS.EXCEPTION_LIMIT')).toBe(true);
+        expect(uiKeys.has('ADMINCONSOLE.DIAGNOSTICS.ERRORS.CONFLICT_ACTIVE_TOR_PROBE')).toBe(true);
+
+        const expectedLabelKeys = [
+            'adminconsole.diagnostics.deviceAnalysis.comparison.descriptiveOnly',
+            'adminconsole.diagnostics.deviceAnalysis.comparison.insufficientData',
+            'adminconsole.diagnostics.deviceAnalysis.comparison.noReference',
+            'adminconsole.diagnostics.deviceAnalysis.export.notIncludedInReport',
+            'adminconsole.diagnostics.deviceAnalysis.listRemoved',
+            'adminconsole.diagnostics.deviceAnalysis.noMeasurement',
+            'adminconsole.diagnostics.deviceAnalysis.ruleRemoved'
+        ];
+        expect(labelKeys.sort()).toEqual(expectedLabelKeys);
+        for (const backendKey of labelKeys) {
+            const textKey = diagnosticDeviceAnalysisTextKey(backendKey);
+            expect(textKey, backendKey).toMatch(/^ADMINCONSOLE\.DIAGNOSTICS\.DEVICE_ANALYSIS\.[A-Z_.]+$/);
+            expect(textKey).not.toBe('');
+            const en = lookup(enSettings, textKey);
+            const de = lookup(deSettings, textKey);
+            expect(typeof en, 'EN ' + textKey + ' (' + backendKey + ')').toBe('string');
+            expect(typeof de, 'DE ' + textKey + ' (' + backendKey + ')').toBe('string');
+            expect(String(en).trim().length).toBeGreaterThan(0);
+            expect(String(de).trim().length).toBeGreaterThan(0);
+            expect(String(en)).not.toBe(textKey);
+        }
         const extraKeys = [
             'INVALID_REQUEST', 'INVALID_CONTEXT', 'RANGE_UNAVAILABLE', 'BODY_TOO_LARGE',
             'NETWORK', 'UNKNOWN', 'CONFLICT_TITLE', 'CONFLICT_OPEN_RUN', 'CONFLICT_ACTIVE_RUN',
             'CONFLICT_REASON_DEVICE', 'CONFLICT_REASON_MANUAL_RECORDING',
-            'CONFLICT_REASON_DIAGNOSTICS_REPORT', 'CONFLICT_REASON_MAX_CONCURRENT'
+            'CONFLICT_REASON_DIAGNOSTICS_REPORT', 'CONFLICT_REASON_MAX_CONCURRENT',
+            'INVALID_EXCEPTION', 'CONFLICT_ACTIVE_EXCEPTION', 'EXCEPTION_LIMIT', 'CONFLICT_ACTIVE_TOR_PROBE'
         ];
         for (const suffix of extraKeys) {
             const key = 'ADMINCONSOLE.DIAGNOSTICS.ERRORS.' + suffix;

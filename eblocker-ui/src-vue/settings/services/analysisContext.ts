@@ -27,7 +27,7 @@ export const ANALYSIS_CONTEXT_KEYS = [
     'markerLabel'
 ] as const;
 
-const ROUTE_QUERY_KEYS = new Set(['tab', 'view', 'tool', 'returnTo', 'origin', 'subtab']);
+const ROUTE_QUERY_KEYS = new Set(['tab', 'view', 'tool', 'returnTo', 'origin', 'subtab', 'runId']);
 const DEFAULT_PRESET: AnalysisPreset = '1h';
 const DEFAULT_COMPARE: AnalysisCompare = 'previous';
 const DEFAULT_UNIT: AnalysisUnit = 'auto';
