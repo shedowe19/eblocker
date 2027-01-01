@@ -73,7 +73,9 @@ describe('UndoToast and ActionMenu components', () => {
         expect(wrapper.find('[role="menu"]').exists()).toBe(false);
 
         await trigger.trigger('click');
+        await nextTick();
         expect(trigger.attributes('aria-expanded')).toBe('true');
+        expect(document.activeElement?.textContent?.trim()).toBe('Test once');
         const menu = wrapper.get('#test-menu');
         expect(menu.attributes('role')).toBe('menu');
         expect(menu.attributes('aria-label')).toBe('Actions for api.example-app.com');
@@ -109,6 +111,22 @@ describe('UndoToast and ActionMenu components', () => {
         await trigger.trigger('click');
         expect(trigger.attributes('aria-expanded')).toBe('true');
         document.body.click();
+        await nextTick();
+        expect(trigger.attributes('aria-expanded')).toBe('false');
+
+        // Tab from the trigger while open closes the menu; focusout to outside closes it too
+        await trigger.trigger('click');
+        await nextTick();
+        expect(trigger.attributes('aria-expanded')).toBe('true');
+        await trigger.trigger('keydown', { key: 'Tab' });
+        await nextTick();
+        expect(trigger.attributes('aria-expanded')).toBe('false');
+        await trigger.trigger('click');
+        await nextTick();
+        expect(trigger.attributes('aria-expanded')).toBe('true');
+        const outsideButton = document.createElement('button');
+        document.body.appendChild(outsideButton);
+        outsideButton.focus();
         await nextTick();
         expect(trigger.attributes('aria-expanded')).toBe('false');
 

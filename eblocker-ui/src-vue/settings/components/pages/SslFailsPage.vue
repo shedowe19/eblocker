@@ -591,29 +591,32 @@ async function loadSuggestionsData(resetPages: boolean): Promise<void> {
     }
 }
 
-async function loadOverview(): Promise<void> {
+async function loadOverview(): Promise<boolean> {
     const seq = ++overviewSeq;
     overviewError.value = '';
     try {
         if (!ctx.sslExceptions || typeof ctx.sslExceptions.getOverview !== 'function') {
             overview.value = normalizeSslExceptionsOverview({});
-            return;
+            return false;
         }
         const result = await ctx.sslExceptions.getOverview();
         if (seq !== overviewSeq) {
-            return;
+            return false;
         }
         overview.value = result;
+        return true;
     } catch (error) {
         if (seq !== overviewSeq) {
-            return;
+            return false;
         }
         overviewError.value = sslExceptionErrorText(i18n, error, 'ADMINCONSOLE.SSL_FAILS.ERROR.LOAD_EXCEPTIONS_FAILED');
+        return false;
     }
 }
 
-async function reconcileAll(): Promise<void> {
-    await Promise.all([loadSuggestionsData(false), loadOverview()]);
+async function reconcileAll(): Promise<{ overviewOk: boolean }> {
+    const [, overviewOk] = await Promise.all([loadSuggestionsData(false), loadOverview()]);
+    return { overviewOk };
 }
 
 async function loadAll(): Promise<void> {
@@ -643,6 +646,8 @@ async function toggleSslErrorRecording(): Promise<void> {
             return;
         }
         sync();
+        suggestionsSeq++;
+        suggestionsError.value = '';
         if (ctx.sslSuggestions && typeof ctx.sslSuggestions.resetSuggestions === 'function') {
             ctx.sslSuggestions.resetSuggestions();
         }
@@ -682,6 +687,8 @@ function applyModuleEnabled(moduleId: string, enabled: boolean): void {
 
 function showUndoToastForAudit(auditId: string | undefined): void {
     if (!auditId) {
+        pendingUndo.value = null;
+        undoToast.value = null;
         return;
     }
     pendingUndo.value = { kind: 'audit', auditId };
@@ -703,10 +710,24 @@ function showUndoToastForApp(moduleId: string, moduleName: string): void {
 
 function dismissUndoToast(): void {
     undoToast.value = null;
+    if (pendingUndo.value && pendingUndo.value.kind === 'appToggle') {
+        pendingUndo.value = null;
+    }
 }
 
-function findLatestAudit(action: string, predicate: (entry: SslExceptionAuditEntry) => boolean): SslExceptionAuditEntry | undefined {
-    return overview.value.audit.find((entry) => entry.action === action && !entry.undone && predicate(entry));
+function snapshotAuditIds(): Set<string> {
+    return new Set(overview.value.audit.map((entry) => entry.id));
+}
+
+function findNewMatchingAudit(
+    action: string,
+    predicate: (entry: SslExceptionAuditEntry) => boolean,
+    knownAuditIds: Set<string>
+): SslExceptionAuditEntry | undefined {
+    return overview.value.audit.find((entry) => entry.action === action
+        && !entry.undone
+        && !knownAuditIds.has(entry.id)
+        && predicate(entry));
 }
 
 async function undoException(auditId: string): Promise<void> {
@@ -748,16 +769,63 @@ async function handleUndoToastAction(): Promise<void> {
     undoToast.value = null;
     pendingUndo.value = null;
     try {
+        const currentEnabled = await readAuthoritativeAppEnabled(pending.moduleId);
+        if (currentEnabled !== pending.enable) {
+            if (ctx.trustedApps && typeof ctx.trustedApps.invalidateCache === 'function') {
+                ctx.trustedApps.invalidateCache();
+            }
+            setActionError(i18n.t('ADMINCONSOLE.SSL_FAILS.ERROR.APP_UNDO_CONFLICT'));
+            await loadApps();
+            await reconcileAll();
+            return;
+        }
         if (ctx.trustedApps && typeof ctx.trustedApps.toggleAppModule === 'function') {
             await ctx.trustedApps.toggleAppModule({ id: pending.moduleId, name: pending.moduleName, enabled: !pending.enable } as unknown as TrustedAppModule);
         }
         applyModuleEnabled(pending.moduleId, !pending.enable);
+        if (ctx.trustedApps && typeof ctx.trustedApps.invalidateCache === 'function') {
+            ctx.trustedApps.invalidateCache();
+        }
+        await loadApps();
+        await reconcileAll();
         pageNotice.value = i18n.t('ADMINCONSOLE.SSL_FAILS.NOTICE.UNDONE');
     } catch (error) {
         setActionError(sslExceptionErrorText(i18n, error, 'ADMINCONSOLE.TRUSTED_APPS.NOTIFICATION.ERROR_SAVE'));
     } finally {
         setBusy('undo', false);
     }
+}
+
+async function readAuthoritativeAppEnabled(moduleId: string): Promise<boolean | undefined> {
+    if (ctx.trustedApps) {
+        if (typeof ctx.trustedApps.get === 'function' && /^\d+$/.test(moduleId)) {
+            try {
+                const response = await ctx.trustedApps.get(Number(moduleId));
+                const data = response && response.data ? response.data as Record<string, unknown> : undefined;
+                if (data && typeof data.enabled === 'boolean') {
+                    return data.enabled;
+                }
+            } catch (error) {
+                // fall through to full list
+            }
+        }
+        if (typeof ctx.trustedApps.getAll === 'function') {
+            try {
+                const response = await ctx.trustedApps.getAll(true);
+                const found = (response.data || []).find((entry) => String(entry.id) === String(moduleId));
+                if (found && typeof found.enabled === 'boolean') {
+                    return found.enabled;
+                }
+            } catch (error) {
+                // fall through to local state
+            }
+        }
+    }
+    const local = suggestions.value.modules.find((entry) => String(entry.id) === String(moduleId));
+    if (local && typeof local.enabled === 'boolean') {
+        return local.enabled === true;
+    }
+    return undefined;
 }
 
 async function markAsTrusted(): Promise<void> {
@@ -768,6 +836,10 @@ async function markAsTrusted(): Promise<void> {
     if (selected.length === 0) {
         return;
     }
+    clearActionError();
+    pendingUndo.value = null;
+    undoToast.value = null;
+    pageNotice.value = '';
     savingApps.value = true;
     try {
         await Promise.all(selected.map(async (item) => {
@@ -793,6 +865,9 @@ async function trustSingleApp(row: Record<string, any>): Promise<void> {
     }
     setBusy(key, true);
     clearActionError();
+    pendingUndo.value = null;
+    undoToast.value = null;
+    pageNotice.value = '';
     try {
         await ctx.trustedApps.toggleAppModule({ ...row, enabled: true } as TrustedAppModule);
         applyModuleEnabled(String(row.id), true);
@@ -872,23 +947,39 @@ async function openExact(row: Record<string, any>): Promise<void> {
     }
 }
 
-async function confirmLegacySubdomainWarning(row: Record<string, any>): Promise<boolean> {
-    let warnings: string[] = [];
-    try {
-        if (ctx.sslExceptions && typeof ctx.sslExceptions.preview === 'function') {
-            const preview = await ctx.sslExceptions.preview({ action: 'EXACT', host: row.domainIp });
-            warnings = preview.warnings.map((warning) => previewWarningText(i18n, warning, deviceNameMap.value));
-        }
-    } catch (error) {
-        warnings = [];
+async function confirmLegacySubdomainWarning(rowsInput: Record<string, any> | Array<Record<string, any>>): Promise<boolean> {
+    const rows = Array.isArray(rowsInput) ? rowsInput : [rowsInput];
+    if (rows.length === 0) {
+        return true;
+    }
+    const warnings: string[] = [];
+    if (ctx.sslExceptions && typeof ctx.sslExceptions.preview === 'function') {
+        await Promise.all(rows.map(async (row) => {
+            try {
+                const preview = await ctx.sslExceptions.preview({ action: 'EXACT', host: row.domainIp });
+                preview.warnings.forEach((warning) => {
+                    const text = previewWarningText(i18n, warning, deviceNameMap.value);
+                    if (warnings.indexOf(text) === -1) {
+                        warnings.push(text);
+                    }
+                });
+            } catch (error) {
+                // Preview warnings are best-effort; the legacy warning is always shown.
+            }
+        }));
     }
     if (!ctx.dialogService || typeof ctx.dialogService.confirm !== 'function') {
         return true;
     }
+    const bulk = rows.length > 1;
     const options: Record<string, unknown> = {
         titleKey: 'ADMINCONSOLE.SSL_FAILS.LEGACY_WARN.TITLE',
-        textKey: 'ADMINCONSOLE.SSL_FAILS.LEGACY_WARN.TEXT',
-        textParams: { host: row.domainIp, warnings: warnings.join(' ') },
+        textKey: bulk ? 'ADMINCONSOLE.SSL_FAILS.LEGACY_WARN.BULK_TEXT' : 'ADMINCONSOLE.SSL_FAILS.LEGACY_WARN.TEXT',
+        textParams: {
+            host: rows[0].domainIp,
+            domains: rows.map((row) => row.domainIp).join(', '),
+            warnings: warnings.join(' ')
+        },
         okKey: 'ADMINCONSOLE.SSL_FAILS.LEGACY_WARN.CONTINUE',
         cancelKey: 'ADMINCONSOLE.SSL_FAILS.LEGACY_WARN.CANCEL'
     };
@@ -983,6 +1074,9 @@ async function newTrustedApp(): Promise<void> {
     if (connections.length === 0 || !ctx.dialogService || typeof ctx.dialogService.openTrustedAppAdd !== 'function') {
         return;
     }
+    if (!(await confirmLegacySubdomainWarning(connections))) {
+        return;
+    }
     const domainsAndIps = connections.map((row) => row.domainIp).join('\n');
     const ips: string[] = [];
     const domains: string[] = [];
@@ -1027,6 +1121,9 @@ async function addDomainToApp(): Promise<void> {
     if (selectedDomains.length === 0 || !ctx.dialogService || typeof ctx.dialogService.openAddDomainToApp !== 'function') {
         return;
     }
+    if (!(await confirmLegacySubdomainWarning(selectedVisibleDomains.value))) {
+        return;
+    }
     try {
         const savedModule = await ctx.dialogService.openAddDomainToApp(appModules.value, suggestions.value, selectedDomains);
         if (savedModule !== undefined) {
@@ -1041,6 +1138,9 @@ async function addDomainToApp(): Promise<void> {
 async function addToExceptionList(): Promise<void> {
     const connections = selectedVisibleDomains.value;
     if (connections.length === 0 || !ctx.dialogService || typeof ctx.dialogService.openTrustedDomainAddEdit !== 'function') {
+        return;
+    }
+    if (!(await confirmLegacySubdomainWarning(connections))) {
         return;
     }
     const module = { label: '', domainsText: connections.map((row) => row.domainIp).join('\n') };
@@ -1079,11 +1179,14 @@ async function dismissSuggestion(key: string, label: string): Promise<void> {
     clearActionError();
     undoToast.value = null;
     pendingUndo.value = null;
+    const knownAuditIds = snapshotAuditIds();
     try {
         await ctx.sslExceptions.dismiss(key);
-        await reconcileAll();
+        const { overviewOk } = await reconcileAll();
         pageNotice.value = i18n.t('ADMINCONSOLE.SSL_FAILS.NOTICE.HIDDEN', { target: label });
-        const audit = findLatestAudit('DISMISS', (entry) => entry.targetId === key || entry.host === key);
+        const audit = overviewOk
+            ? findNewMatchingAudit('DISMISS', (entry) => entry.targetId === key || entry.host === key, knownAuditIds)
+            : undefined;
         showUndoToastForAudit(audit ? audit.id : undefined);
     } catch (error) {
         setActionError(sslExceptionErrorText(i18n, error, 'ADMINCONSOLE.SSL_FAILS.ERROR.DISMISS_FAILED'), () => dismissSuggestion(key, label));
@@ -1104,11 +1207,14 @@ async function undismissSuggestion(key: string, label: string): Promise<void> {
     clearActionError();
     undoToast.value = null;
     pendingUndo.value = null;
+    const knownAuditIds = snapshotAuditIds();
     try {
         await ctx.sslExceptions.undismiss(key);
-        await reconcileAll();
+        const { overviewOk } = await reconcileAll();
         pageNotice.value = i18n.t('ADMINCONSOLE.SSL_FAILS.NOTICE.UNHIDDEN', { target: label });
-        const audit = findLatestAudit('UNDISMISS', (entry) => entry.targetId === key || entry.host === key);
+        const audit = overviewOk
+            ? findNewMatchingAudit('UNDISMISS', (entry) => entry.targetId === key || entry.host === key, knownAuditIds)
+            : undefined;
         showUndoToastForAudit(audit ? audit.id : undefined);
     } catch (error) {
         setActionError(sslExceptionErrorText(i18n, error, 'ADMINCONSOLE.SSL_FAILS.ERROR.DISMISS_FAILED'), () => undismissSuggestion(key, label));
@@ -1138,12 +1244,15 @@ async function revokeActiveTestForRow(row: Record<string, any>): Promise<void> {
     clearActionError();
     undoToast.value = null;
     pendingUndo.value = null;
+    const knownAuditIds = snapshotAuditIds();
     try {
         await ctx.sslExceptions.revokeTemporary(test.id);
-        await reconcileAll();
+        const { overviewOk } = await reconcileAll();
         knownTests.delete(test.id);
         pageNotice.value = i18n.t('ADMINCONSOLE.SSL_FAILS.NOTICE.TEMP_REVOKED', { host: row.domainIp });
-        const audit = findLatestAudit('TEMP_REVOKE', (entry) => entry.targetId === test.id);
+        const audit = overviewOk
+            ? findNewMatchingAudit('TEMP_REVOKE', (entry) => entry.targetId === test.id, knownAuditIds)
+            : undefined;
         showUndoToastForAudit(audit ? audit.id : undefined);
     } catch (error) {
         setActionError(sslExceptionErrorText(i18n, error, 'ADMINCONSOLE.SSL_FAILS.ERROR.REVOKE_FAILED'), () => revokeActiveTestForRow(row));
@@ -1483,6 +1592,8 @@ async function clearErrors(): Promise<void> {
         if (ctx.ssl && typeof ctx.ssl.clearErrors === 'function') {
             await ctx.ssl.clearErrors();
         }
+        suggestionsSeq++;
+        suggestionsError.value = '';
         if (ctx.sslSuggestions && typeof ctx.sslSuggestions.resetSuggestions === 'function') {
             ctx.sslSuggestions.resetSuggestions();
         }

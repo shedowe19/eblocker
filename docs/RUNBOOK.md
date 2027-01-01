@@ -1894,16 +1894,31 @@ points:
   ACL files for retry by the next 10 s sweep (reload itself is asynchronous).
 * HTTPS suggested exceptions UI (#101 P4–P7): the HTTPS tabs add
   "HTTPS exceptions" (`#!/https/exceptions`) next to Communication
-  Failures. Test-once/stop/undo, permanent exact allow, legacy
-  app/website dialogs, dismissal and "Open rule" all call the backend
-  endpoints above and reload `GET /ssl/errors` + `GET /ssl/exceptions`
-  after each action; stale responses are ignored by request generation.
+  Failures. Test-once/stop/undo, permanent exact allow, dismissal,
+  undismiss, audit undo and "Open rule" call the backend endpoints above;
+  new exception/dismiss/undo mutations reconcile `GET /ssl/errors` +
+  `GET /ssl/exceptions` after each action and stale in-flight responses are
+  ignored by request generation (clearing recordings and recording toggles
+  also invalidate the suggestion epoch before resetting local rows).
+  Legacy bulk/per-row app/website dialogs require the subdomain-coverage
+  confirmation and refresh suggestions/overview after success; legacy app
+  trust updates the row from the successful enable request (no
+  `/ssl/errors` reload), its inverse-toggle undo is limited to the ~8 s
+  toast and revalidates app state, showing the app-undo conflict message
+  instead of disabling a changed app. Derived undo for dismiss/undismiss/
+  revoke/delete is only offered when the post-action overview refresh
+  succeeded and contains the newly added audit entry. "Delete all
+  recordings" clears suggestions locally (and reloads the overview), keeping
+  exceptions, dismissals and audit; turning recording off revokes active
+  temporary tests (`RECORDING_DISABLED` audit, shown as "Not undoable
+  (recording disabled)") and refreshes the overview.
   A failed undo returns `409 UNDO_CONFLICT` (target changed or 24 h
   window expired) and the UI refreshes and shows a localized message;
   `500 SSL_EXCEPTION_ARTIFACT_FAILED` rolls back on the server and stays
-  retryable in the dialog/alert. "Delete all recordings" keeps exceptions,
-  dismissals and audit; turning recording off revokes active temporary
-  tests (`RECORDING_DISABLED`) and the exceptions view refreshes.
+  retryable in the dialog/alert. Preview hints for an active test use
+  `overview.tempExceptions.createdAt` because the `activeTest` DTO has no
+  `createdAt`; if the overview fails the countdown still works from
+  `expiresAt` but the new-failure/keep hint is hidden.
   "DNS-Freigabe…" only opens device details → Rules tab prefilled with
   `domain`, `action=ALLOW`, `includeSubdomains=false` and the suggestion
   device (URL query contract:

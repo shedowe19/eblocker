@@ -4597,11 +4597,11 @@
         },
         "SSL_FAILS" : {
             "ACTION" : {
-                "ADD_DOMAINS_EXISTING_APP" : "Add to existing App",
-                "ADD_DOMAINS_TO_WHITELIST" : "Allow HTTPS exception",
+                "ADD_DOMAINS_EXISTING_APP" : "Add to existing trusted app (legacy, includes subdomains)",
+                "ADD_DOMAINS_TO_WHITELIST" : "Add to trusted websites (legacy, includes subdomains)",
                 "CLEAR_ERRORS" : "Delete all Recordings",
                 "MARK_TRUSTED" : "Mark as trusted",
-                "NEW_APP_DEFINITION" : "Add new App",
+                "NEW_APP_DEFINITION" : "New trusted app (legacy, includes subdomains)",
                 "ACTIONS" : "Actions",
                 "ACTIONS_FOR" : "Actions for {{host}}",
                 "ALLOW_PERMANENT" : "Allow permanently",
@@ -4658,7 +4658,7 @@
                     "LAST_SEEN" : "Last Seen"
                 },
                 "NO_ACTION" : "-",
-                "WHITELIST_ENABLED" : "HTTPS exception allowed"
+                "WHITELIST_ENABLED" : "Trusted website (legacy)"
             },
             "TITLE" : "HTTPS Communication Failures",
             "TITLE_APP_SUGGESTIONS" : "Suggested trusted apps",
@@ -4668,7 +4668,7 @@
                 "APP_ENABLED" : "App is trusted",
                 "DOMAIN_APP" : "Added to app",
                 "DOMAIN_NO_ACTION" : "No action executed.",
-                "DOMAIN_WHITELIST" : "HTTPS exception allowed"
+                "DOMAIN_WHITELIST" : "Trusted website (legacy)"
             },
             "NOTIFICATION" : {
                 "ERROR_SAVE_RECORDING" : "Could not save the HTTPS error recording setting.",
@@ -4810,7 +4810,8 @@
                 "TEXT" : "Apps and trusted websites are legacy exceptions: Squid stores them with a leading dot, so they cover {{host}} and all subdomains. The recommended exact HTTPS exception covers only {{host}}.",
                 "PREVIEW_WARNINGS" : "Preview warnings: {{warnings}}",
                 "CONTINUE" : "Continue",
-                "CANCEL" : "Cancel"
+                "CANCEL" : "Cancel",
+                "BULK_TEXT" : "Trusted apps and trusted websites are legacy exceptions: Squid stores them with a leading dot, so they cover {{domains}} and all subdomains. The recommended exact HTTPS exception covers only one exact host; use the per-row “Exact domain only (recommended)” action for that."
             },
             "HIDDEN" : {
                 "TITLE" : "Hidden suggestions ({{count}})",
@@ -4863,7 +4864,8 @@
                 "TEMP_LIMIT" : "Too many temporary test exceptions are active (limit 20).",
                 "TEST_FAILED" : "The temporary test exception could not be created.",
                 "UNDO_CONFLICT" : "This change can no longer be undone because the target changed or the 24-hour window expired. The view was refreshed.",
-                "UNDO_FAILED" : "The change could not be undone."
+                "UNDO_FAILED" : "The change could not be undone.",
+                "APP_UNDO_CONFLICT" : "The app state changed in the meantime, so undo is no longer possible. The view was refreshed."
             },
             "AUDIT" : {
                 "ACTION" : {
@@ -4920,7 +4922,8 @@
                 "STATE_ACTIVE" : "Active",
                 "TEMP_EMPTY" : "No active temporary test exceptions.",
                 "TEMP_HEADING" : "Active temporary test exceptions",
-                "TEMP_INTRO" : "Temporary exact-host exceptions expire automatically on the server; you can stop them early. The device admin still has to retry the app."
+                "TEMP_INTRO" : "Temporary exact-host exceptions expire automatically on the server; you can stop them early. The device admin still has to retry the app.",
+                "AUDIT_STATE_NOT_UNDOABLE" : "Not undoable (recording disabled)"
             }
         },
         "SSL_EXCEPTIONS" : {

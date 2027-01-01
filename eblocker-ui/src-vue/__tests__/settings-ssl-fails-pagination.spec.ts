@@ -416,6 +416,12 @@ describe('Settings HTTPS communication failure tables pagination, sorting and se
         expect((wrapper!.get('.settings-action-bar select').element as HTMLSelectElement).disabled).toBe(false);
         await wrapper!.get('.settings-action-bar select').setValue('WHITELIST');
         await settleSettings();
+        const legacyWarning = wrapper!.find('.settings-confirm-dialog');
+        expect(legacyWarning.exists()).toBe(true);
+        expect(legacyWarning.text()).toContain('Apps and trusted websites are legacy exceptions');
+        expect(legacyWarning.text()).toContain('cover domain-0016.example and all subdomains');
+        await legacyWarning.get('form').trigger('submit');
+        await settleSettings();
         const dialog = wrapper!.find('.settings-trusted-domain-dialog');
         expect(dialog.exists()).toBe(true);
         const textarea = dialog.get('textarea');

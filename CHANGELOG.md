@@ -40,17 +40,23 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   countdown and `aria-live` start/1-minute/expiry announcements,
   new-failure hint), permanent exact-host dialog (optional label, preview
   warnings, conflict handling), legacy app/website dialogs behind an
-  explicit subdomain-coverage warning, server-side hide/unhide with a
-  hidden-suggestions section, rule-open deep links, undo toast and panel
-  undo reconciled from API (stale-response guards; 409 `UNDO_CONFLICT`
-  reload + localized message), DNS-allow deep link into device details
+  explicit subdomain-coverage warning (also for bulk legacy actions, which
+  are labelled as legacy trusted-app/trusted-website actions), server-side
+  hide/unhide with a hidden-suggestions section, rule-open deep links, undo
+  toast and panel undo reconciled from API (stale-response guards incl.
+  clear-recordings/recording-toggle epoch invalidation; derived undo only
+  from a successful refresh containing the new audit; app-trust undo bounded
+  to the toast and state-revalidated with conflict refresh; 409
+  `UNDO_CONFLICT` reload + localized message), DNS-allow deep link into
+  device details
   Rules tab with prefilled `domain`/`action=ALLOW`/`includeSubdomains=false`
   and device (never auto-applied), and a new "HTTPS exceptions" tab
   (`#!/https/exceptions`) listing active temporary/permanent exact
   exceptions, delete confirmation, remaining time and last-50/24h audit
-  with undo. Persistent wording callout distinguishes HTTPS exceptions
-  from DNS allow, "Add to whitelist" becomes "Allow HTTPS exception",
-  help topic/template text updated, all new strings DE/EN with parity,
+  with undo (recording-disabled entries shown as not undoable). Persistent
+  wording callout distinguishes HTTPS exceptions from DNS allow, bulk legacy
+  actions carry legacy labels, help topic/template text updated, all new
+  strings DE/EN with parity,
   recording-off refreshes revoked temp tests while "Delete all
   recordings" keeps exceptions/dismissals/audit; no backend changes.
 - **HTTPS suggested exceptions backend (#101 P4–P6):**

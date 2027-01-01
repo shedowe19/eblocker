@@ -118,6 +118,8 @@ function isBusy(key: string): boolean {
 
 function showUndoToast(auditId: string | null, messageKey: string = 'ADMINCONSOLE.SSL_FAILS.TOAST.SAVED'): void {
     if (!auditId) {
+        latestUndoId.value = null;
+        undoToast.value = null;
         return;
     }
     latestUndoId.value = auditId;
@@ -174,7 +176,7 @@ async function loadDevices(): Promise<void> {
     }
 }
 
-async function loadOverview(options: { silent?: boolean } = {}): Promise<void> {
+async function loadOverview(options: { silent?: boolean } = {}): Promise<boolean> {
     const seq = ++overviewSeq;
     if (!options.silent) {
         loading.value = true;
@@ -183,16 +185,18 @@ async function loadOverview(options: { silent?: boolean } = {}): Promise<void> {
     try {
         const result = await ctx.sslExceptions.getOverview();
         if (seq !== overviewSeq) {
-            return;
+            return false;
         }
         overview.value = result;
         loaded.value = true;
         result.tempExceptions.forEach((entry) => handledExpiry.delete(entry.id));
+        return true;
     } catch (error) {
         if (seq !== overviewSeq) {
-            return;
+            return false;
         }
         loadError.value = sslExceptionErrorText(i18n, error, 'ADMINCONSOLE.SSL_FAILS.ERROR.LOAD_FAILED');
+        return false;
     } finally {
         if (seq === overviewSeq) {
             loading.value = false;
@@ -230,8 +234,15 @@ function tick(): void {
     }
 }
 
-function findLatestAudit(action: string, targetId: string): string | null {
-    const found = overview.value.audit.find((entry) => entry.action === action && entry.targetId === targetId && !entry.undone);
+function snapshotAuditIds(): Set<string> {
+    return new Set(overview.value.audit.map((entry) => entry.id));
+}
+
+function findNewMatchingAudit(action: string, targetId: string, knownAuditIds: Set<string>): string | null {
+    const found = overview.value.audit.find((entry) => entry.action === action
+        && entry.targetId === targetId
+        && !entry.undone
+        && !knownAuditIds.has(entry.id));
     return found ? found.id : null;
 }
 
@@ -243,11 +254,12 @@ async function revokeTemp(temp: SslTempException): Promise<void> {
     setBusy(key, true);
     clearActionError();
     clearUndo();
+    const knownAuditIds = snapshotAuditIds();
     try {
         await ctx.sslExceptions.revokeTemporary(temp.id);
-        await loadOverview({ silent: true });
+        const overviewOk = await loadOverview({ silent: true });
         pageNotice.value = i18n.t('ADMINCONSOLE.SSL_FAILS.NOTICE.TEMP_REVOKED', { host: temp.host });
-        showUndoToast(findLatestAudit('TEMP_REVOKE', temp.id));
+        showUndoToast(overviewOk ? findNewMatchingAudit('TEMP_REVOKE', temp.id, knownAuditIds) : null);
     } catch (error) {
         const message = sslExceptionErrorText(i18n, error, 'ADMINCONSOLE.SSL_FAILS.ERROR.REVOKE_FAILED');
         setActionError(message, () => revokeTemp(temp));
@@ -286,11 +298,12 @@ async function deleteExact(entry: SslExactException): Promise<void> {
     }
     setBusy(key, true);
     clearUndo();
+    const knownAuditIds = snapshotAuditIds();
     try {
         await ctx.sslExceptions.deleteExact(entry.id);
-        await loadOverview({ silent: true });
+        const overviewOk = await loadOverview({ silent: true });
         pageNotice.value = i18n.t('ADMINCONSOLE.SSL_FAILS.NOTICE.EXACT_DELETED', { host: entry.host });
-        showUndoToast(findLatestAudit('EXACT_DELETE', entry.id));
+        showUndoToast(overviewOk ? findNewMatchingAudit('EXACT_DELETE', entry.id, knownAuditIds) : null);
     } catch (error) {
         const message = sslExceptionErrorText(i18n, error, 'ADMINCONSOLE.SSL_FAILS.ERROR.DELETE_FAILED');
         setActionError(message, () => deleteExact(entry));
@@ -523,6 +536,7 @@ onBeforeUnmount(() => {
                                 <td data-label="Target">{{ entry.host || entry.targetId || '—' }}</td>
                                 <td data-label="State">
                                     <span v-if="entry.undone">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.EXCEPTIONS.AUDIT_STATE_UNDONE') }}</span>
+                                    <span v-else-if="entry.action === 'RECORDING_DISABLED'">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.EXCEPTIONS.AUDIT_STATE_NOT_UNDOABLE') }}</span>
                                     <span v-else-if="!isUndoable(entry)">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.EXCEPTIONS.AUDIT_STATE_EXPIRED') }}</span>
                                     <span v-else>{{ i18n.t('ADMINCONSOLE.SSL_FAILS.EXCEPTIONS.AUDIT_STATE_UNDOABLE') }}</span>
                                 </td>

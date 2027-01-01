@@ -334,8 +334,13 @@ describe('SSL exceptions service and helpers', () => {
         const de = createI18n(settingsMessages, 'de');
         expect(en.t('ADMINCONSOLE.SSL_EXCEPTIONS.LABEL')).toBe('HTTPS exceptions');
         expect(de.t('ADMINCONSOLE.SSL_EXCEPTIONS.LABEL')).toBe('HTTPS-Ausnahmen');
-        expect(en.t('ADMINCONSOLE.SSL_FAILS.ACTION.ADD_DOMAINS_TO_WHITELIST')).toBe('Allow HTTPS exception');
-        expect(de.t('ADMINCONSOLE.SSL_FAILS.ACTION.ADD_DOMAINS_TO_WHITELIST')).toBe('HTTPS-Ausnahme erlauben');
+        expect(en.t('ADMINCONSOLE.SSL_FAILS.ACTION.ADD_DOMAINS_TO_WHITELIST')).toBe('Add to trusted websites (legacy, includes subdomains)');
+        expect(de.t('ADMINCONSOLE.SSL_FAILS.ACTION.ADD_DOMAINS_TO_WHITELIST')).toBe('Zu vertrauenswürdigen Websites (bisher, inkl. Subdomains)');
+        expect(en.t('ADMINCONSOLE.SSL_FAILS.ACTION.NEW_APP_DEFINITION')).toContain('legacy, includes subdomains');
+        expect(de.t('ADMINCONSOLE.SSL_FAILS.ACTION.ADD_DOMAINS_EXISTING_APP')).toContain('bisher, inkl. Subdomains');
+        expect(en.t('ADMINCONSOLE.SSL_FAILS.LEGACY_WARN.BULK_TEXT', { domains: 'a.example, b.example' })).toContain('cover a.example, b.example and all subdomains');
+        expect(de.t('ADMINCONSOLE.SSL_FAILS.EXCEPTIONS.AUDIT_STATE_NOT_UNDOABLE')).toBe('Nicht widerrufbar (Aufzeichnung deaktiviert)');
+        expect(en.t('ADMINCONSOLE.SSL_FAILS.ERROR.APP_UNDO_CONFLICT')).toContain('app state changed');
         const enWindowOne = en.t('ADMINCONSOLE.SSL_FAILS.FREQUENCY.WINDOW', { count: 1, days: 7, first: 'A', last: 'B' });
         const enWindowMany = en.t('ADMINCONSOLE.SSL_FAILS.FREQUENCY.WINDOW', { count: 3, days: 7, first: 'A', last: 'B' });
         const deWindowOne = de.t('ADMINCONSOLE.SSL_FAILS.FREQUENCY.WINDOW', { count: 1, days: 7, first: 'A', last: 'B' });

@@ -189,6 +189,8 @@ function initCentralRulesForDevice(entry: DeviceData | undefined): void {
     centralFormError.value = '';
     centralNotice.value = '';
     centralLastAppliedRuleId.value = null;
+    centralPrefilledFromHttps.value = false;
+    centralHighlightDomain.value = '';
     centralBusy.value = false;
     centralPreviewRequestId++;
     void loadCentralRules();
@@ -364,6 +366,7 @@ async function confirmCentralRule(): Promise<void> {
         centralPreviewRequest.value = null;
         centralDomain.value = '';
         centralIncludeSubdomains.value = false;
+        centralPrefilledFromHttps.value = false;
         centralLastAppliedRuleId.value = saved && saved.rule && typeof saved.rule.id === 'number' ? saved.rule.id : null;
         centralNotice.value = i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.APPLY_SUCCESS', { domain: preview.domain });
         await loadCentralRules();

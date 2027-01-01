@@ -1282,6 +1282,14 @@ describe('HTTPS suggested exceptions UI', () => {
             deviceId: 'device:1'
         });
         expect(wrapper!.get('.central-rules-notice').text()).toContain('Central rule for api.example-app.com was saved.');
+        expect(wrapper!.find('.central-rules-prefill-note').exists()).toBe(false);
+        const nextDeviceButton = wrapper!.find('.settings-details-paginator button:last-child');
+        if (!nextDeviceButton.attributes('disabled')) {
+            await nextDeviceButton.trigger('click');
+            await settleSettings();
+            expect((wrapper!.get('#central-rule-domain').element as HTMLInputElement).value).toBe('');
+            expect(wrapper!.find('.central-rules-prefill-note').exists()).toBe(false);
+        }
 
         // Direct hash deep link resolves the device via query params
         const directBackend = makeSslBackend();
@@ -1615,6 +1623,9 @@ describe('HTTPS suggested exceptions UI', () => {
         expect(page.find('.ssl-exceptions-audit-table').text()).toContain('Temporary test created');
         expect(page.find('.ssl-exceptions-audit-table').text()).toContain('Exact HTTPS exception created');
         expect(page.find('.ssl-exceptions-audit-table').text()).toContain('Recording disabled – test revoked');
+        const recordingAuditRow = page.findAll('.ssl-audit-row').find((row) => row.text().includes('Recording disabled – test revoked'))!;
+        expect(recordingAuditRow.text()).toContain('Not undoable (recording disabled)');
+        expect(recordingAuditRow.text()).not.toContain('Undo window expired');
         expect(page.find('.ssl-exceptions-audit-table').text()).toContain('Undo window expired');
         expect(page.find('.ssl-exceptions-audit-table').text()).toContain('Undone');
         expect(page.findAll('.ssl-audit-undo')).toHaveLength(3);
@@ -1817,4 +1828,309 @@ describe('HTTPS suggested exceptions UI', () => {
         expect(wrapper!.find('.ssl-temp-row').exists()).toBe(false);
         expect(wrapper!.find('.ssl-exceptions-temp-empty').exists()).toBe(true);
     });
+    it('gates all bulk legacy actions behind the subdomain warning and labels them as legacy', async () => {
+        const ipEntry = {
+            domain: '203.0.113.7', kind: 'IP', deviceIds: ['device:1'],
+            devices: [{ id: 'device:1', name: 'Laptop', sslEnabled: true, sslRecordErrorsEnabled: true }],
+            errors: ['OTHER'], rawErrors: ['some raw tls error'], occurrences: [NOW_S - 300],
+            occurrenceCount: 2, firstOccurrence: NOW_S - 300, lastOccurrence: NOW_S - 300,
+            windowDays: 7, existingRules: [], activeTest: null, dismissed: false
+        };
+        const backend = makeSslBackend({
+            domains: [defaultDomainEntry(), ipEntry],
+            exactWarnings: ['LEGACY_SUBDOMAIN_RULE']
+        });
+        const mock = await start('#!/https/fails', backend);
+        const domainBar = () => wrapper!.findAll('.settings-action-bar')[1];
+        await domainBar().findAll('.eb-button-flat').find((button) => button.text().trim() === 'Edit')!.trigger('click');
+        await nextTick();
+        const domainCheckboxes = wrapper!.findAll('.ssl-fails-domains-table tbody tr.ssl-domain-row input[type="checkbox"]');
+        expect(domainCheckboxes).toHaveLength(2);
+        await domainCheckboxes[0].setValue(true);
+        await domainCheckboxes[1].setValue(true);
+        await nextTick();
+        const select = () => domainBar().get('select');
+        const optionTexts = select().findAll('option').map((option) => option.text());
+        expect(optionTexts).toContain('Add to trusted websites (legacy, includes subdomains)');
+        expect(optionTexts).toContain('New trusted app (legacy, includes subdomains)');
+        expect(optionTexts).toContain('Add to existing trusted app (legacy, includes subdomains)');
+        expect(optionTexts.join(' ')).not.toContain('Allow HTTPS exception');
+
+        // WHITELIST: cancel warning first -> nothing opened
+        await select().setValue('WHITELIST');
+        await settleSettings();
+        let warning = wrapper!.find('.settings-confirm-dialog');
+        expect(warning.exists()).toBe(true);
+        expect(warning.text()).toContain('Trusted apps and trusted websites are legacy exceptions');
+        expect(warning.text()).toContain('cover api.example-app.com, 203.0.113.7 and all subdomains');
+        expect(warning.text()).toContain('Preview warnings:');
+        expect(warning.text()).toContain('leading-dot');
+        await warning.get('.eb-button-secondary').trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-trusted-domain-dialog').exists()).toBe(false);
+        expect(mock.find('POST', '/api/adminconsole/ssl/whitelist')).toHaveLength(0);
+
+        // WHITELIST: confirm opens TrustedDomainDialog with both hosts
+        await select().setValue('WHITELIST');
+        await settleSettings();
+        await wrapper!.find('.settings-confirm-dialog form').trigger('submit');
+        await settleSettings();
+        let dialog = wrapper!.find('.settings-trusted-domain-dialog');
+        expect(dialog.exists()).toBe(true);
+        expect((dialog.get('textarea').element as HTMLTextAreaElement).value).toBe('api.example-app.com\n203.0.113.7');
+        await dialog.get('.eb-button-secondary').trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-trusted-domain-dialog').exists()).toBe(false);
+
+        // APP: warning then AddDomainToAppDialog prefilled
+        await select().setValue('APP');
+        await settleSettings();
+        warning = wrapper!.find('.settings-confirm-dialog');
+        expect(warning.exists()).toBe(true);
+        await warning.get('.eb-button-secondary').trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog-title').exists()).toBe(false);
+        await select().setValue('APP');
+        await settleSettings();
+        await wrapper!.find('.settings-confirm-dialog form').trigger('submit');
+        await settleSettings();
+        dialog = wrapper!.find('.settings-dialog');
+        expect(dialog.exists()).toBe(true);
+        expect(dialog.get('.settings-dialog-title').text()).toContain('Add domains to an app');
+        expect((dialog.findAll('textarea')[0].element as HTMLTextAreaElement).value).toBe('api.example-app.com\n203.0.113.7');
+        await dialog.get('.eb-button-secondary').trigger('click');
+        await nextTick();
+
+        // NEW: warning then TrustedAppAddDialog prefilled
+        await select().setValue('NEW');
+        await settleSettings();
+        warning = wrapper!.find('.settings-confirm-dialog');
+        expect(warning.exists()).toBe(true);
+        expect(warning.text()).toContain('cover api.example-app.com, 203.0.113.7 and all subdomains');
+        await warning.get('form').trigger('submit');
+        await settleSettings();
+        dialog = wrapper!.find('.settings-trusted-app-dialog');
+        expect(dialog.exists()).toBe(true);
+        const textareas = dialog.findAll('textarea');
+        expect((textareas[textareas.length - 1].element as HTMLTextAreaElement).value).toBe('api.example-app.com\n203.0.113.7');
+        await dialog.get('.eb-button-secondary').trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-trusted-app-dialog').exists()).toBe(false);
+    });
+
+    it('ignores a stale suggestion load that resolves after clearError invalidates it', async () => {
+        const deferred = <T,>() => {
+            let resolve!: (value: T) => void;
+            const promise = new Promise<T>((res) => { resolve = res; });
+            return { promise, resolve };
+        };
+        const backend = makeSslBackend();
+        let errorsCalls = 0;
+        let initialBody: any;
+        const stale = deferred<MockResponseSpec>();
+        const mock = await start('#!/https/fails', backend, {
+            'GET /api/adminconsole/ssl/errors': (request: MockRequest) => {
+                errorsCalls += 1;
+                const response = backend.fallback(request)!;
+                if (errorsCalls === 1) {
+                    initialBody = clone(response.body);
+                    return response;
+                }
+                if (errorsCalls === 2) {
+                    return stale.promise;
+                }
+                return response;
+            }
+        });
+        expect(wrapper!.findAll('.ssl-domain-row')).toHaveLength(1);
+        await chooseMenuAction('api.example-app.com', 'Hide');
+        expect(errorsCalls).toBe(2);
+        await wrapper!.get('.ssl-clear-errors').trigger('click');
+        await settleSettings();
+        expect(mock.count('DELETE', '/api/adminconsole/ssl/errors')).toBe(1);
+        expect(wrapper!.findAll('.ssl-domain-row')).toHaveLength(0);
+        expect(wrapper!.find('.ssl-fails-apps-table').exists()).toBe(false);
+        stale.resolve({ body: initialBody });
+        await settleSettings();
+        expect(wrapper!.findAll('.ssl-domain-row')).toHaveLength(0);
+        expect(wrapper!.find('.ssl-fails-apps-table').exists()).toBe(false);
+        expect(wrapper!.find('.ssl-fails-suggestions-error').exists()).toBe(false);
+    });
+
+    it('ignores stale suggestion loads after recording toggle invalidation on both off and on transitions', async () => {
+        const deferred = <T,>() => {
+            let resolve!: (value: T) => void;
+            const promise = new Promise<T>((res) => { resolve = res; });
+            return { promise, resolve };
+        };
+        const backend = makeSslBackend();
+        let errorsCalls = 0;
+        let initialBody: any;
+        const stale = deferred<MockResponseSpec>();
+        const mock = await start('#!/https/fails', backend, {
+            'GET /api/adminconsole/ssl/errors': (request: MockRequest) => {
+                errorsCalls += 1;
+                const response = backend.fallback(request)!;
+                if (errorsCalls === 1) {
+                    initialBody = clone(response.body);
+                    return response;
+                }
+                if (errorsCalls === 2) {
+                    return stale.promise;
+                }
+                return response;
+            }
+        });
+        expect(wrapper!.findAll('.ssl-domain-row')).toHaveLength(1);
+        await chooseMenuAction('api.example-app.com', 'Hide');
+        expect(errorsCalls).toBe(2);
+        const recordingToggle = () => wrapper!.get('.settings-ssl-fails .config-frame .settings-switch-row input[type="checkbox"]');
+        await recordingToggle().setValue(false);
+        await settleSettings();
+        await recordingToggle().setValue(true);
+        await settleSettings();
+        const puts = mock.find('PUT', '/api/adminconsole/ssl/errors/recording');
+        expect(puts.map((put) => put.body)).toEqual([{ enabled: false }, { enabled: true }]);
+        stale.resolve({ body: initialBody });
+        await settleSettings();
+        expect(wrapper!.findAll('.ssl-domain-row')).toHaveLength(0);
+        expect(wrapper!.find('.ssl-fails-apps-table').exists()).toBe(false);
+        expect(wrapper!.find('.ssl-fails-suggestions-error').exists()).toBe(false);
+    });
+
+    it('suppresses derived undo when the post-mutation overview refresh fails and targets only the newly added audit on success', async () => {
+        const olderDismiss = {
+            id: 'audit-old', action: 'DISMISS', targetId: 'api.example-app.com', host: 'api.example-app.com',
+            deviceIds: [], createdAt: NOW_S - 100, actorRef: 'adminconsole', before: null,
+            undone: false, undoneAt: null, expiresAt: NOW_S + 86000
+        };
+        const backend = makeSslBackend({ audit: [clone(olderDismiss)] });
+        const mock = await start('#!/https/fails', backend);
+        backend.state.failOnce['overview'] = { status: 500, body: { message: 'boom' } };
+        await chooseMenuAction('api.example-app.com', 'Hide');
+        expect(wrapper!.find('[data-undo-toast]').exists()).toBe(false);
+        expect(wrapper!.find('.ssl-fails-undo-latest').exists()).toBe(false);
+        expect(wrapper!.get('.ssl-fails-overview-error').text()).toContain('The server reported an error.');
+        const newAudit = backend.state.audit.find((entry) => entry.id !== 'audit-old' && entry.action === 'DISMISS' && !entry.undone);
+        expect(newAudit).toBeTruthy();
+        expect(backend.state.audit.find((entry) => entry.id === 'audit-old').undone).toBe(false);
+        expect(mock.requests.some((request) => request.method === 'POST' && request.url.includes('/ssl/exceptions/undo/'))).toBe(false);
+        await wrapper!.get('.ssl-fails-overview-retry').trigger('click');
+        await settleSettings();
+        expect(wrapper!.find('[data-undo-toast]').exists()).toBe(false);
+        expect(wrapper!.find('.ssl-fails-undo-latest').exists()).toBe(false);
+
+        // successful refresh with older same-target history must use the newly added audit
+        const backend2 = makeSslBackend({ audit: [clone(olderDismiss)] });
+        const mock2 = await start('#!/https/fails', backend2);
+        await chooseMenuAction('api.example-app.com', 'Hide');
+        const newAudit2 = backend2.state.audit.find((entry) => entry.id !== 'audit-old' && entry.action === 'DISMISS' && !entry.undone);
+        expect(newAudit2).toBeTruthy();
+        await wrapper!.get('[data-undo-toast] .settings-undo-toast-action').trigger('click');
+        await settleSettings();
+        const undoPosts = mock2.requests.filter((request) => request.method === 'POST' && request.url.startsWith('/api/adminconsole/ssl/exceptions/undo/'));
+        expect(undoPosts).toHaveLength(1);
+        expect(undoPosts[0].url).toBe('/api/adminconsole/ssl/exceptions/undo/' + newAudit2.id);
+        expect(backend2.state.audit.find((entry) => entry.id === 'audit-old').undone).toBe(false);
+        expect(backend2.state.audit.find((entry) => entry.id === newAudit2.id).undone).toBe(true);
+        expect(backend2.state.dismissals.some((entry) => entry.key === 'api.example-app.com')).toBe(false);
+    });
+
+    it('suppresses exceptions-page undo after a failed overview refresh and undoes only the newly added revoke audit', async () => {
+        const temp = {
+            id: 'tmp-1', host: 'api.example-app.com', scope: 'ALL_DEVICES', deviceIds: [],
+            createdAt: NOW_S - 600, expiresAt: NOW_S + 3600, state: 'ACTIVE', source: 'ADMINCONSOLE',
+            createdBy: 'adminconsole', revokedAt: null, auditId: 'audit-create'
+        };
+        const olderRevoke = {
+            id: 'audit-old-revoke', action: 'TEMP_REVOKE', targetId: 'tmp-1', host: 'api.example-app.com',
+            deviceIds: [], createdAt: NOW_S - 100, actorRef: 'adminconsole', before: null,
+            undone: false, undoneAt: null, expiresAt: NOW_S + 86000
+        };
+        const auditBase = [
+            { id: 'audit-create', action: 'TEMP_CREATE', targetId: 'tmp-1', host: 'api.example-app.com', deviceIds: [], createdAt: NOW_S - 600, actorRef: 'adminconsole', before: null, undone: false, undoneAt: null, expiresAt: NOW_S + 85800 },
+            clone(olderRevoke)
+        ];
+        const backend = makeSslBackend({ domains: [], modules: [], temp: [clone(temp)], exact: [], audit: clone(auditBase) });
+        const mock = await start('#!/https/exceptions', backend);
+        backend.state.failOnce['overview'] = { status: 500, body: { message: 'boom' } };
+        await wrapper!.get('.ssl-temp-revoke').trigger('click');
+        await settleSettings();
+        expect(wrapper!.find('[data-undo-toast]').exists()).toBe(false);
+        expect(wrapper!.find('.ssl-exceptions-undo-latest').exists()).toBe(false);
+        const newRevoke = backend.state.audit.find((entry) => entry.action === 'TEMP_REVOKE' && entry.id !== 'audit-old-revoke' && !entry.undone);
+        expect(newRevoke).toBeTruthy();
+        expect(backend.state.audit.find((entry) => entry.id === 'audit-old-revoke').undone).toBe(false);
+        expect(mock.requests.some((request) => request.method === 'POST' && request.url.includes('/ssl/exceptions/undo/'))).toBe(false);
+
+        const backend2 = makeSslBackend({ domains: [], modules: [], temp: [clone(temp)], exact: [], audit: clone(auditBase) });
+        const mock2 = await start('#!/https/exceptions', backend2);
+        await wrapper!.get('.ssl-temp-revoke').trigger('click');
+        await settleSettings();
+        const newRevoke2 = backend2.state.audit.find((entry) => entry.action === 'TEMP_REVOKE' && entry.id !== 'audit-old-revoke' && !entry.undone);
+        expect(newRevoke2).toBeTruthy();
+        await wrapper!.get('.ssl-exceptions-undo-latest').trigger('click');
+        await settleSettings();
+        const undoPosts = mock2.requests.filter((request) => request.method === 'POST' && request.url.startsWith('/api/adminconsole/ssl/exceptions/undo/'));
+        expect(undoPosts).toHaveLength(1);
+        expect(undoPosts[0].url).toBe('/api/adminconsole/ssl/exceptions/undo/' + newRevoke2.id);
+        expect(backend2.state.audit.find((entry) => entry.id === 'audit-old-revoke').undone).toBe(false);
+        expect(backend2.state.audit.find((entry) => entry.id === newRevoke2.id).undone).toBe(true);
+        expect(backend2.state.temp[0].state).toBe('ACTIVE');
+    });
+
+    it('bounds app-trust undo to the toast lifetime and rejects a stale inverse toggle with conflict refresh', async () => {
+        const backend = makeSslBackend();
+        await start('#!/https/fails', backend);
+        await wrapper!.get('.ssl-app-trust').trigger('click');
+        await settleSettings();
+        expect(wrapper!.find('[data-undo-toast]').exists()).toBe(true);
+        expect(wrapper!.find('.ssl-fails-undo-latest').exists()).toBe(true);
+        await vi.advanceTimersByTimeAsync(8000);
+        await settleSettings();
+        expect(wrapper!.find('[data-undo-toast]').exists()).toBe(false);
+        expect(wrapper!.find('.ssl-fails-undo-latest').exists()).toBe(false);
+        expect(backend.state.apps[0].enabled).toBe(true);
+
+        const backend2 = makeSslBackend();
+        const mock2 = await start('#!/https/fails', backend2);
+        await wrapper!.get('.ssl-app-trust').trigger('click');
+        await settleSettings();
+        expect(wrapper!.find('[data-undo-toast]').exists()).toBe(true);
+        // Simulate another admin changing the app state; inverse undo must not blindly disable it again
+        backend2.state.apps[0].enabled = false;
+        backend2.state.modules[0].enabled = false;
+        await wrapper!.get('[data-undo-toast] .settings-undo-toast-action').trigger('click');
+        await settleSettings();
+        expect(wrapper!.get('.ssl-fails-action-error').text()).toContain('The app state changed in the meantime, so undo is no longer possible. The view was refreshed.');
+        expect(wrapper!.find('[data-undo-toast]').exists()).toBe(false);
+        expect(wrapper!.find('.ssl-fails-undo-latest').exists()).toBe(false);
+        const enablePuts = mock2.find('PUT', '/api/adminconsole/trustedapps/enable');
+        expect(enablePuts).toHaveLength(1);
+        expect(enablePuts[0].body).toEqual({ setEnabled: 'true', id: '12' });
+        expect(backend2.state.apps[0].enabled).toBe(false);
+        expect(wrapper!.find('.ssl-fails-apps-table tbody tr.ssl-app-row .ssl-app-trust').exists()).toBe(true);
+    });
+
+    it('clears a prior pending undo when bulk mark-as-trusted runs', async () => {
+        const backend = makeSslBackend();
+        await start('#!/https/fails', backend);
+        await chooseMenuAction('api.example-app.com', 'Hide');
+        expect(wrapper!.find('[data-undo-toast]').exists()).toBe(true);
+        expect(wrapper!.find('.ssl-fails-undo-latest').exists()).toBe(true);
+        const appBar = wrapper!.findAll('.settings-action-bar')[0];
+        await appBar.findAll('.eb-button-flat').find((button) => button.text().trim() === 'Edit')!.trigger('click');
+        await nextTick();
+        await wrapper!.get('input[aria-label="Example App"]').setValue(true);
+        await nextTick();
+        await wrapper!.get('.settings-action-bar .eb-button-primary').trigger('click');
+        await settleSettings();
+        expect(backend.state.apps[0].enabled).toBe(true);
+        expect(wrapper!.find('[data-undo-toast]').exists()).toBe(false);
+        expect(wrapper!.find('.ssl-fails-undo-latest').exists()).toBe(false);
+        expect(wrapper!.find('.ssl-fails-notice').exists()).toBe(false);
+        expect(backend.state.dismissals.some((entry) => entry.key === 'api.example-app.com')).toBe(true);
+        expect(wrapper!.find('.settings-ssl-fails-hidden').text()).toContain('api.example-app.com');
+    });
+
 });

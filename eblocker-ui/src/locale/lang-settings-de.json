@@ -4597,11 +4597,11 @@
         },
         "SSL_FAILS" : {
             "ACTION" : {
-                "ADD_DOMAINS_EXISTING_APP" : "Zu App hinzufügen",
-                "ADD_DOMAINS_TO_WHITELIST" : "HTTPS-Ausnahme erlauben",
+                "ADD_DOMAINS_EXISTING_APP" : "Zu bestehender vertrauenswürdiger App (bisher, inkl. Subdomains)",
+                "ADD_DOMAINS_TO_WHITELIST" : "Zu vertrauenswürdigen Websites (bisher, inkl. Subdomains)",
                 "CLEAR_ERRORS" : "Alle Aufzeichnungen löschen",
                 "MARK_TRUSTED" : "App vertrauen",
-                "NEW_APP_DEFINITION" : "Neue App anlegen",
+                "NEW_APP_DEFINITION" : "Neue vertrauenswürdige App (bisher, inkl. Subdomains)",
                 "ACTIONS" : "Aktionen",
                 "ACTIONS_FOR" : "Aktionen für {{host}}",
                 "ALLOW_PERMANENT" : "Dauerhaft erlauben",
@@ -4658,7 +4658,7 @@
                     "LAST_SEEN" : "Zuletzt aufgezeichnet"
                 },
                 "NO_ACTION" : "-",
-                "WHITELIST_ENABLED" : "HTTPS-Ausnahme erlaubt"
+                "WHITELIST_ENABLED" : "Vertrauenswürdige Website (bisher)"
             },
             "TITLE" : "HTTPS-Verbindungsfehler",
             "TITLE_APP_SUGGESTIONS" : "Mögliche vertrauenswürdige Apps",
@@ -4668,7 +4668,7 @@
                 "APP_ENABLED" : "App wird vertraut",
                 "DOMAIN_APP" : "Zu App hinzugefügt.",
                 "DOMAIN_NO_ACTION" : "Keine Aktion ausgeführt.",
-                "DOMAIN_WHITELIST" : "HTTPS-Ausnahme erlaubt"
+                "DOMAIN_WHITELIST" : "Vertrauenswürdige Website (bisher)"
             },
             "NOTIFICATION" : {
                 "ERROR_SAVE_RECORDING" : "Einstellung für die HTTPS-Fehleraufzeichnung konnte nicht gespeichert werden.",
@@ -4810,7 +4810,8 @@
                 "TEXT" : "Apps und vertrauenswürdige Websites sind bisherige Ausnahmen: Squid speichert sie mit führendem Punkt, daher gelten sie für {{host}} und alle Subdomains. Die empfohlene genaue HTTPS-Ausnahme gilt nur für {{host}}.",
                 "PREVIEW_WARNINGS" : "Vorschau-Warnungen: {{warnings}}",
                 "CONTINUE" : "Weiter",
-                "CANCEL" : "Abbrechen"
+                "CANCEL" : "Abbrechen",
+                "BULK_TEXT" : "Vertrauenswürdige Apps und vertrauenswürdige Websites sind bisherige Ausnahmen: Squid speichert sie mit führendem Punkt, daher gelten sie für {{domains}} und alle Subdomains. Die empfohlene genaue HTTPS-Ausnahme gilt nur für einen exakten Host; verwende dafür die Aktion „Nur genaue Domain (empfohlen)“ pro Zeile."
             },
             "HIDDEN" : {
                 "TITLE" : "Ausgeblendete Vorschläge ({{count}})",
@@ -4863,7 +4864,8 @@
                 "TEMP_LIMIT" : "Zu viele temporäre Test-Ausnahmen sind aktiv (Grenze 20).",
                 "TEST_FAILED" : "Die temporäre Test-Ausnahme konnte nicht angelegt werden.",
                 "UNDO_CONFLICT" : "Diese Änderung kann nicht mehr rückgängig gemacht werden, weil sich das Ziel geändert hat oder das 24-Stunden-Fenster abgelaufen ist. Die Ansicht wurde aktualisiert.",
-                "UNDO_FAILED" : "Die Änderung konnte nicht rückgängig gemacht werden."
+                "UNDO_FAILED" : "Die Änderung konnte nicht rückgängig gemacht werden.",
+                "APP_UNDO_CONFLICT" : "Der App-Status hat sich inzwischen geändert, daher ist Rückgängig nicht mehr möglich. Die Ansicht wurde aktualisiert."
             },
             "AUDIT" : {
                 "ACTION" : {
@@ -4920,7 +4922,8 @@
                 "STATE_ACTIVE" : "Aktiv",
                 "TEMP_EMPTY" : "Keine aktiven temporären Test-Ausnahmen.",
                 "TEMP_HEADING" : "Aktive temporäre Test-Ausnahmen",
-                "TEMP_INTRO" : "Temporäre Ausnahmen für exakte Hosts laufen serverseitig automatisch ab; du kannst sie vorzeitig beenden. Die App muss weiterhin auf dem Gerät erneut gestartet werden."
+                "TEMP_INTRO" : "Temporäre Ausnahmen für exakte Hosts laufen serverseitig automatisch ab; du kannst sie vorzeitig beenden. Die App muss weiterhin auf dem Gerät erneut gestartet werden.",
+                "AUDIT_STATE_NOT_UNDOABLE" : "Nicht widerrufbar (Aufzeichnung deaktiviert)"
             }
         },
         "SSL_EXCEPTIONS" : {

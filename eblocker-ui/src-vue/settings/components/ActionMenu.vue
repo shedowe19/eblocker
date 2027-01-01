@@ -46,7 +46,7 @@ function focusItem(index: number): void {
     target.focus();
 }
 
-function openMenu(focusFirst: boolean = false): void {
+function openMenu(focusFirst: boolean = true): void {
     if (props.disabled) {
         return;
     }
@@ -70,7 +70,7 @@ function toggle(): void {
     if (open.value) {
         closeMenu(false);
     } else {
-        openMenu(false);
+        openMenu(true);
     }
 }
 
@@ -84,6 +84,18 @@ function onTriggerKeydown(event: KeyboardEvent): void {
     } else if (event.key === 'Escape' && open.value) {
         event.preventDefault();
         closeMenu(true);
+    } else if (event.key === 'Tab' && open.value) {
+        closeMenu(false);
+    }
+}
+
+function onFocusOut(event: FocusEvent): void {
+    if (!open.value) {
+        return;
+    }
+    const next = event.relatedTarget as Node | null;
+    if (!next || !root.value || !root.value.contains(next)) {
+        closeMenu(false);
     }
 }
 
@@ -161,7 +173,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <span ref="root" class="settings-action-menu-root">
+    <span ref="root" class="settings-action-menu-root" @focusout="onFocusOut">
         <button
             ref="trigger"
             type="button"
