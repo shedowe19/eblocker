@@ -198,6 +198,8 @@ class TorControlClientTest {
         server.closeAfterFirstCommand = true;
         client = newClient(2000, 65536);
         assertTrue(client.execute("GETINFO key1").isOk());
+        assertTrue(server.firstCommandClosed.await(3, TimeUnit.SECONDS),
+                "first connection must be closed before rotating the cookie");
         assertEquals(1, server.authCommands.size());
 
         byte[] rotated = new byte[32];
@@ -302,6 +304,7 @@ class TorControlClientTest {
         volatile long commandDelayMillis;
         volatile boolean closeAfterFirstCommand;
         private final AtomicBoolean firstCommandHandled = new AtomicBoolean();
+        final CountDownLatch firstCommandClosed = new CountDownLatch(1);
         private volatile Socket eventConnection;
         private volatile BufferedWriter eventWriter;
         private final CountDownLatch eventSubscribed = new CountDownLatch(1);
@@ -385,6 +388,11 @@ class TorControlClientTest {
                     }
                     activeCommands.decrementAndGet();
                     if (closeAfterFirstCommand && firstCommandHandled.compareAndSet(false, true)) {
+                        try {
+                            s.close();
+                        } catch (IOException ignored) {
+                        }
+                        firstCommandClosed.countDown();
                         return;
                     }
                 }
