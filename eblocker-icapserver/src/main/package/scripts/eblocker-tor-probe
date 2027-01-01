@@ -18,6 +18,7 @@
 #   teardown
 
 set -euo pipefail
+umask 077
 
 HOST_LINK="ebtorp0"
 NS_LINK="ebtorp1"
@@ -30,6 +31,7 @@ SETSID_BIN="$(command -v setsid || echo /usr/bin/setsid)"
 SLEEP_BIN="$(command -v sleep || echo /bin/sleep)"
 STATE_FILE="/run/eblocker-tor-probe.state"
 LOCK_FILE="/run/eblocker-tor-probe.lock"
+OWNER_FILE="/run/eblocker-tor-probe.owner"
 PID_FILE="/run/eblocker-tor-probe.netns"
 TARGETS_FILE="/opt/eblocker-icap/network/tor-probe-targets.json"
 STRICT_STATE_FILE="/opt/eblocker-icap/network/tor-strict.state"
@@ -121,12 +123,46 @@ take_lock() {
     local cmd="$1"
     local mode="$2"
     command -v flock >/dev/null 2>&1 || fail "$cmd" flock_unavailable 3
-    exec 9>"$LOCK_FILE" || fail "$cmd" lock_failed 3
+    exec 9>>"$LOCK_FILE" || fail "$cmd" lock_failed 3
+    chmod 0600 "$LOCK_FILE" 2>/dev/null || true
     if [[ "$mode" == "nonblock" ]]; then
         flock -n 9 || fail "$cmd" probe_busy 3
     else
         flock -w 3 9 || fail "$cmd" probe_busy 3
     fi
+}
+
+read_owner_generation() {
+    local value=""
+    if [[ -f "$OWNER_FILE" ]]; then
+        IFS= read -r value < "$OWNER_FILE" 2>/dev/null || value=""
+    fi
+    if [[ "$value" =~ ^[0-9]{1,18}$ ]]; then
+        printf '%s\n' "$value"
+    else
+        printf '0\n'
+    fi
+}
+
+bump_owner_generation() {
+    local current next tmp
+    current="$(read_owner_generation)"
+    next=$((current + 1))
+    tmp="${OWNER_FILE}.tmp.$$"
+    if ! (umask 077; printf '%s\n' "$next" > "$tmp") 2>/dev/null; then
+        rm -f "$tmp" >/dev/null 2>&1 || true
+        return 1
+    fi
+    if [[ -d "$OWNER_FILE" ]]; then
+        rm -f "$tmp" >/dev/null 2>&1 || true
+        return 1
+    fi
+    chmod 0600 "$tmp" 2>/dev/null || true
+    if ! mv -f "$tmp" "$OWNER_FILE" 2>/dev/null; then
+        rm -f "$tmp" >/dev/null 2>&1 || true
+        return 1
+    fi
+    printf '%s\n' "$next"
 }
 
 proc_starttime() {
@@ -370,6 +406,9 @@ cleanup_runtime_artifacts() {
     if link_exists "$HOST_LINK"; then
         "$IP_BIN" link del "$HOST_LINK" >/dev/null 2>&1 || true
     fi
+    # Held under the command lock: no live probe can own another out file, so
+    # remove our own plus any stale out files left by SIGKILLed helpers.
+    rm -f /run/eblocker-tor-probe.out.* >/dev/null 2>&1 || true
     if [[ -n "${OUT_FILE:-}" ]]; then
         rm -f "$OUT_FILE" >/dev/null 2>&1 || true
     fi
@@ -387,6 +426,7 @@ write_state_file() {
 
 start_watchdog() {
     local timeout_ms="$1"
+    local expected_generation="${2:-}"
     local parent_pid="$PPID"
     local script_pid="$$"
     local timeout_s=$(( (10#$timeout_ms + 999) / 1000 + 4 ))
@@ -401,11 +441,26 @@ start_watchdog() {
             fi
             sleep 0.2
         done
+        # Ownership gate: clean up only when no live helper command holds the
+        # lock (fd 9 reopened as fd 7) and the runtime generation still
+        # matches this probe's generation. setup/probe/teardown bump the
+        # generation while holding the lock, so a stale watchdog from a
+        # SIGKILLed probe exits without touching a newly started holder,
+        # veth, route or state within its death delay.
+        command -v flock >/dev/null 2>&1 || exit 0
+        exec 7>>"$LOCK_FILE" 2>/dev/null || exit 0
+        if ! flock -n 7 2>/dev/null; then
+            exit 0
+        fi
+        current_generation="$(read_owner_generation)"
+        if [[ -z "$expected_generation" || "$current_generation" != "$expected_generation" ]]; then
+            exit 0
+        fi
         if [[ -f "$STATE_FILE" ]] && grep -qx "TOKEN=$PROBE_TOKEN" "$STATE_FILE" 2>/dev/null; then
             cleanup_from_state_file
         fi
-        # Script or parent disappeared (SIGKILL/crash) or probe exceeded its
-        # watchdog bound: remove route/neighbor/netns/state and kill holder/veth.
+        # No live helper owns this runtime generation: remove route/neighbor/
+        # netns/state and kill any stale holder/veth.
         cleanup_runtime_artifacts
     ) &
     WATCHDOG_PID=$!
@@ -530,6 +585,7 @@ cmd_setup() {
     [[ -x "$UNSHARE_BIN" ]] || fail setup unshare_unavailable 3
     [[ -x "$SETSID_BIN" ]] || fail setup setsid_unavailable 3
     take_lock setup block
+    bump_owner_generation >/dev/null || fail setup state_write_failed 3
     cleanup_runtime_artifacts
     "$IP_BIN" netns del eb-tor-probe >/dev/null 2>&1 || true
     cleanup_failed_setup() {
@@ -563,6 +619,7 @@ cmd_teardown() {
     [[ $# -eq 1 ]] || fail teardown invalid_arguments
     check_caller teardown
     take_lock teardown block
+    bump_owner_generation >/dev/null || fail teardown state_write_failed 3
     cleanup_runtime_artifacts
     "$IP_BIN" netns del eb-tor-probe >/dev/null 2>&1 || true
     printf '{"cmd":"teardown","ok":true}\n'
@@ -628,8 +685,10 @@ cmd_probe() {
         fail "$cmd" source_neighbor_conflict 3
     fi
 
+    local probe_generation
+    probe_generation="$(bump_owner_generation)" || fail "$cmd" state_write_failed 3
     write_state_file || fail "$cmd" state_write_failed 3
-    start_watchdog "$timeout_ms"
+    start_watchdog "$timeout_ms" "$probe_generation"
 
     # Minimal route window: return path for packets addressed to the injected
     # source (temporary host /32 or /128 route + permanent neighbor to the
@@ -655,7 +714,7 @@ cmd_probe() {
     local outer_s
     printf -v outer_s '%d.%03d' $((outer_ms / 1000)) $((outer_ms % 1000))
     holder_cmd "$TIMEOUT_BIN" --signal=TERM --kill-after=1 "$outer_s" \
-        "$PYTHON_BIN" - "$family" "$src" "$dst" "$port" "$timeout_ms" "$mode" > "$OUT_FILE" 2>/dev/null <<'PY' &
+        "$PYTHON_BIN" - "$family" "$src" "$dst" "$port" "$timeout_ms" "$mode" > "$OUT_FILE" 2>/dev/null 9>&- <<'PY' &
 import errno
 import json
 import os

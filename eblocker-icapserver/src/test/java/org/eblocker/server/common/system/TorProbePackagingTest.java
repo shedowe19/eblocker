@@ -113,6 +113,14 @@ class TorProbePackagingTest {
         assertTrue(source.contains("start_watchdog"));
         assertFalse(source.contains("local end=$((SECONDS"));
         assertTrue(source.contains("end=$((SECONDS + timeout_s))"));
+        assertTrue(source.contains("OWNER_FILE=\"/run/eblocker-tor-probe.owner\""));
+        assertTrue(source.contains("read_owner_generation"));
+        assertTrue(source.contains("bump_owner_generation"));
+        assertTrue(source.contains("start_watchdog \"$timeout_ms\" \"$probe_generation\""));
+        assertTrue(source.contains("flock -n 7"));
+        assertTrue(source.contains("current_generation=\"$(read_owner_generation)\""));
+        assertTrue(source.contains("expected_generation"));
+        assertTrue(source.contains("2>/dev/null 9>&- <<'PY' &"));
         assertTrue(source.contains("cleanup_runtime_artifacts"));
         assertTrue(source.contains("stop_holder"));
         assertTrue(source.contains("kill -TERM"));
@@ -127,6 +135,22 @@ class TorProbePackagingTest {
         assertFalse(source.contains("nslookup"));
         assertFalse(source.contains("curl "));
         assertFalse(source.contains("wget "));
+    }
+
+    @Test
+    void watchdogOwnershipSmokeTestIsExecutableAndWiredIntoCi() throws Exception {
+        Path smoke = projectRoot().resolve("tests/ci/test-tor-probe-watchdog.sh");
+        assertTrue(Files.isRegularFile(smoke));
+        assertTrue(Files.isExecutable(smoke));
+        assertEquals(0, run("bash", "-n", smoke.toString()).exitCode);
+        String source = Files.readString(smoke, StandardCharsets.UTF_8);
+        assertTrue(source.startsWith("#!/usr/bin/env bash"));
+        assertTrue(source.contains("stale watchdog left live new holder/veth/state intact"));
+        assertTrue(source.contains("stale watchdog left new holder/veth intact without an active probe"));
+        assertTrue(source.contains("stale watchdog cleaned dead-probe holder/veth/route/state residue"));
+        assertTrue(source.contains("kill -KILL \"$OLD_PROBE_PID\""));
+        String verify = readProjectFile(".github/workflows/verify.yml");
+        assertTrue(verify.contains("sudo bash tests/ci/test-tor-probe-watchdog.sh"));
     }
 
     @Test

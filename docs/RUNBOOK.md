@@ -1292,12 +1292,19 @@ separately.
   route/neighbor for the probe source (`source_route_conflict`/
   `source_neighbor_conflict`) and uses a short-lived host `/32`/`/128` route
   + permanent veth neighbor while a probe runs (no LAN ARP/ND); traps plus a
-  watchdog `/run/eblocker-tor-probe.state` cleanup handle SIGKILL/parent
-  death by removing route/neighbor/state AND killing the holder/removing
-  veth/pid file; startup/teardown reconcile stale holder/veth artifacts.
-  Inspect `ip route`, `ip neigh`, `ip link show ebtorp0` and
-  `/run/eblocker-tor-probe.netns`, and remove `/run/eblocker-tor-probe.state`
-  only after confirming no probe is active.
+  watchdog whose cleanup is gated by the helper's exclusive
+  `/run/eblocker-tor-probe.lock` (0600) and runtime generation in
+  `/run/eblocker-tor-probe.owner` handle SIGKILL/parent death by removing
+  route/neighbor/state AND killing the holder/removing veth/pid file. A
+  stale watchdog from a SIGKILLed probe exits without touching a newer
+  holder/veth/state if a helper command is running or setup/probe/teardown
+  has bumped the generation; dead-probe residue is still cleaned when no
+  newer helper owns the runtime. Startup/teardown reconcile stale
+  holder/veth artifacts. Inspect `ip route`, `ip neigh`,
+  `ip link show ebtorp0`, `/run/eblocker-tor-probe.netns`,
+  `/run/eblocker-tor-probe.lock` and `/run/eblocker-tor-probe.owner`, and
+  remove `/run/eblocker-tor-probe.state` only after confirming no probe is
+  active.
   When unavailable the capability stays false with note
   `device_bound_probe_unavailable` and device rows are `unsupported
   (probe_helper_unavailable)`; helper timeout/crash yields `failed` rows and
