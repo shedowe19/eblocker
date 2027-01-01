@@ -17,6 +17,7 @@
 package org.eblocker.server.common.data.dns;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -31,4 +32,8 @@ public interface DnsDataSource {
     void clearLocalDnsZoneStats();
 
     Map<String, String> getCacheStats();
+
+    default DnsCacheBins getCacheStatsBins() {
+        return DnsCacheBins.ok(Collections.emptyList());
+    }
 }

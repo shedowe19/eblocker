@@ -1328,10 +1328,13 @@ existing services and require admin-console JWT plus active Developer Mode.
   window across spring-forward), keeping both within 240 points. Overview
   DNS KPI comparisons propagate resolver compare-source failures/limitations
   (`unavailable/source_unavailable` or `unavailable/no_time_resolution`),
-  matching the DNS endpoint. DNS cache counters are a snapshot of the
-  CoreDNS cachestats window (`not_window_scoped`, comparison
+  matching the DNS endpoint. Legacy DNS cache counters remain a snapshot of
+  the CoreDNS cachestats window (`not_window_scoped`, comparison
   `insufficientData`), while restarts/flushes/last restart/last flush appear
-  in the `sinceBoot` strip.
+  in the `sinceBoot` strip. Window-filtered cache counters come from the
+  additive `dns_cache_bins` hash (1-minute UTC bins) when available; without
+  bins the response falls back to `windowScoped:false` with
+  `no_time_dimension` and `binsReason:"no_time_bins"`.
 * **Firewall/HTTPS markers:** `FilterStatisticsService` provides
   minute-resolution window totals and series (bins clipped to the requested
   window); `DomainRequestRecorder` aggregates per-domain counters over the
@@ -1379,7 +1382,8 @@ existing services and require admin-console JWT plus active Developer Mode.
 ### P1.5 statistics hub DNS/firewall/HTTPS aggregates (issue #96)
 
 Additive backend extension of the P1 statistics hub endpoints; no new
-config keys (reference stays 449), no Redis keys, no Go/CoreDNS changes.
+config keys (reference stays 455). CoreDNS `cachestats` adds the additive
+Redis hash `dns_cache_bins` (legacy `dns_cache_stats` semantics unchanged).
 
 * **DNS:** `resolvers[]`/`nameservers[]` now expose `timeouts` (count, total,
   rate/status/reason, compare counts/rate, timeout/rate comparison) and DNS
@@ -1393,15 +1397,30 @@ config keys (reference stays 449), no Redis keys, no Go/CoreDNS changes.
   source reason (`no_data`/`source_unavailable`) is used; compare
   failures/bucket guard limits propagate
   `unavailable/source_unavailable` or `unavailable/no_time_resolution`.
-* **DNS cache:** CoreDNS `cachestats` still stores one cumulative window in
-  the `dns_cache_stats` hash (no time bins/history), so window-filtered
-  cache counters cannot be derived honestly. `cache.hits/misses/hitRate`
-  remain the legacy snapshot (`partial`/`not_window_scoped`), restarts/
-  flushes stay in `sinceBoot`, and the response now marks
-  `cache.windowScoped:false`, `windowScopedReason:"no_time_dimension"` and
-  `cache.windowCounters.status:"missing"`/`reason:"no_time_dimension"` for
-  the UI. A real window split requires a future timestamped cachestats
-  source (not faked here).
+* **DNS cache windowed counters:** CoreDNS `cachestats` publishes unpublished
+  hit/miss deltas per UTC minute bin every 5 s to `dns_cache_bins`
+  (`<binStartEpochMillis>:hits`/`:misses`), trims bins older than 24 h + one
+  bin once a minute and refreshes a 26 h TTL; cache flushes keep published
+  history bins and drop only unpublished deltas (≤5 s can be lost on
+  crash/restart/Redis error). `cache.windowCounters` reports hits/misses/
+  hitRate and comparison counts/rates/deltas clipped to the analysis and
+  compare windows, with `resolutionSeconds:60`, `flushIntervalSeconds:5`,
+  `firstBin`/`lastBin`, `coveredFrom`/`coveredTo`, `binsIncluded`,
+  `boundaryBins`/`boundaryPartial`, `coveragePartial`,
+  `retentionSeconds`/`retentionTruncated` and window status priority
+  `partial/retention_truncated` > `partial/coverage_partial` >
+  `partial/boundary_partial` > `measured`; empty windows are
+  `missing/no_data` with null counters, hit rate is omitted with
+  `missing/no_denominator` when the denominator is 0, and Redis read errors
+  mark `missing/source_unavailable` with `windowScoped:false`. Legacy
+  `cache.hits/misses/hitRate` stay the snapshot (`partial`/
+  `not_window_scoped`), restarts/flushes stay in `sinceBoot`. Without bins
+  (old CoreDNS) the fallback keeps `windowScoped:false`,
+  `windowScopedReason:"no_time_dimension"`,
+  `windowCounters.status:"missing"`/`reason:"no_time_dimension"` and adds
+  `binsReason:"no_time_bins"`. A `dns.cache.window` source mirrors the
+  window status/reason (`captureStart` = `firstBin` when bins exist). No
+  series is emitted for cache in this increment (counts + comparison only).
 * **Firewall:** `windowDomains` is computed from recorder bins
   (`domainRecorder.binLengthInSeconds`, default 3600 s; bins are detached
   copies; persisted reads happen outside the recorder monitor so Redis I/O

@@ -124,9 +124,10 @@ public class DnsResponse extends StatisticsEnvelope {
 
     /**
      * Additive P1.5 (#96) UI model for analysis-window filtered cache counters.
-     * CoreDNS cachestats only stores one cumulative counter window in the
-     * dns_cache_stats hash (no time bins/history), so these counters are
-     * honestly reported unavailable until a timestamped cache source exists.
+     * Built from CoreDNS cachestats 1-minute time bins (dns_cache_bins Redis
+     * hash) clipped to the requested and comparison windows. When no bins are
+     * available (legacy CoreDNS/source) the block falls back to the honest
+     * missing/no_time_dimension model.
      */
     public static class WindowCacheCounters {
         public String status;
@@ -134,13 +135,44 @@ public class DnsResponse extends StatisticsEnvelope {
         public String captureStart;
         public String from;
         public String to;
+        public String binsStatus;
+        public String binsReason;
+        public Long resolutionSeconds;
+        public Long retentionSeconds;
+        public Long flushIntervalSeconds;
+        public String coverageNote;
+        public String firstBin;
+        public String lastBin;
+        public String coveredFrom;
+        public String coveredTo;
+        public int binsIncluded;
+        public int boundaryBins;
+        public boolean boundaryPartial;
+        public boolean coveragePartial;
+        public boolean retentionTruncated;
+        public int compareBinsIncluded;
+        public int compareBoundaryBins;
+        public boolean compareBoundaryPartial;
+        public boolean compareCoveragePartial;
+        public boolean compareRetentionTruncated;
+        public String compareCoveredFrom;
+        public String compareCoveredTo;
         public Long hits;
         public Long misses;
         public Long totalLookups;
         public Double hitRate;
         public String hitRateStatus;
         public String hitRateReason;
+        public Long compareHits;
+        public Long compareMisses;
+        public Long compareTotalLookups;
+        public Double compareHitRate;
+        public String compareHitRateStatus;
+        public String compareHitRateReason;
         public StatisticsEnvelope.Comparison comparison;
+        public StatisticsEnvelope.Comparison hitsComparison;
+        public StatisticsEnvelope.Comparison missesComparison;
+        public StatisticsEnvelope.Comparison hitRateComparison;
     }
 
     public static class CacheSinceBoot {

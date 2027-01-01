@@ -21,6 +21,23 @@ Redis hash `dns_cache_stats`:
 | `last_restart` / `restarts` | CoreDNS process starts |
 | `flushes` | Confirmed cache flushes |
 
+In addition, unpublished hits/misses are accumulated per UTC minute bin
+(`binStartEpochMillis = floor(epochMillis / 60000) * 60000`) and flushed every
+5 seconds to the Redis hash `dns_cache_bins`:
+
+| Field | Meaning |
+|-------|---------|
+| `<binStartEpochMillis>:hits` | Cache hits in that UTC minute |
+| `<binStartEpochMillis>:misses` | Cache misses in that UTC minute |
+
+Bins are retained for at least 24 hours (fields older than 24 h + one bin are
+trimmed on a once-per-minute schedule; the key carries a 26 h TTL refreshed
+when bins are written). The legacy `dns_cache_stats` hash keeps its existing
+flush/reset/restart semantics: a confirmed cache flush discards unpublished
+counters (at most 5 s of deltas can be lost on a crash or Redis error), while
+already published bins stay as historical coverage. Clock changes are handled
+by keying bins in UTC epoch minutes; events are merged into the matching bin.
+
 Local zones are answered by the *localzones* plugin before the cache and keep
 their own `dns_localzone_stats:*` counters. Upstream resolver statistics are
 collected separately by *resolverstats*.
