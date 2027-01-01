@@ -1288,8 +1288,32 @@ separately.
   (never trusted for fail-open). After a failed apply the last safe rules
   are kept and retried with 1 s..5 s backoff; firewall rules and the state
   file survive icapserver shutdown/restart (boot re-applies UNKNOWN
-  fail-closed before health is proven). Check rules with
+  fail-closed before health is proven and cleans stale blocked DNS/state
+  file artifacts when no strict device exists). Check rules with
   `iptables -t mangle -S TOR-STRICT` / `ip6tables -t mangle -S TOR-STRICT`.
+  **Known IP-change limitation:** strict firewall rules are keyed on the
+  device's known IP addresses (same set feeding DNS resolver/REFUSED
+  mapping) plus MAC fail-closed rules. A not-yet-known/secondary IPv4 of a
+  strict device is dropped by the MAC rule in every state incl. LAN/admin
+  (no MAC-based DNS); a not-yet-known/rotating IPv6 address can still use
+  destination-restricted ND/RS/NA but cannot use IPv6 DNS and is otherwise
+  dropped. Ensure DHCP/device refresh learns the address; the device-change
+  listener reconciles firewall/DNS/state file immediately when learned. In
+  ACTIVE, IPv4 DNS via the known IPv4 works; during outage DNS to eBlocker
+  answers REFUSED for external names while local names/zones continue.
+  Resolver state is re-asserted and verified (`tor` mapping) before
+  `enforced=true`; a pending/unverified resolver reports
+  `enforcement_pending`. Squid ACL update/reload is verified (last reload
+  unknown/failed forces synchronous reload); a failed reload leaves strict
+  `enforcement_failed`/retrying rather than reported enforced. **Apply
+  failure degradation:** if ACTIVE→OUTAGE apply fails, the previous ACTIVE
+  strict rules remain until retry succeeds (internet IPv4 stays fail-closed
+  via the Tor path, IPv6/QUIC block remains, unknown-IPv4 MAC drops remain,
+  but known strict IPv4 LAN/admin access stays reachable for the retry
+  window). Strict-abort precondition no-ops without touching Tor when the
+  device is not strict-enabled/enforced/ACTIVE (`strict_mode_not_enabled`/
+  `strict_enforcement_not_applied`); restore verification requires applied
+  ACTIVE enforcement, not only health state.
 * **Config keys:** four new keys at P3 (total **453** then; P4.2 adds two,
   strict mode adds `tor.strict.poll.seconds=2` (1..10, 0 → default) and
   `tor.strict.recovery.stable-polls=3` (1..10, 0 → default), reference now

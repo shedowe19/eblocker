@@ -88,6 +88,7 @@ public class TorStrictModeService {
     private volatile Set<String> appliedStrictDeviceIds = Collections.emptySet();
     private volatile String appliedSignature;
     private volatile long lastRetryDelayMillis;
+    private volatile boolean runtimeArtifactsSynced;
     private volatile boolean initialized;
     private volatile Runnable statusInvalidator;
 
@@ -221,11 +222,28 @@ public class TorStrictModeService {
         if (!isStrictEffective(device)) {
             return false;
         }
+        if (dnsServer != null) {
+            try {
+                if (!"tor".equals(dnsServer.getAssignedResolver(deviceId))) {
+                    return false;
+                }
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
         return isEnforced() && appliedStrictDeviceIds.contains(deviceId);
     }
 
     public boolean isStrictModeEnforced(String deviceId) {
         return isEnforcedFor(deviceId);
+    }
+
+    public boolean isStrictModeEnabled(String deviceId) {
+        if (deviceId == null) {
+            return false;
+        }
+        Device device = deviceService != null ? deviceService.getDeviceById(deviceId) : null;
+        return isStrictEffective(device);
     }
 
     @SubSystemInit
@@ -239,6 +257,7 @@ public class TorStrictModeService {
                 deviceService.addListener(new DeviceService.DeviceChangeListener() {
                     @Override
                     public void onChange(Device device) {
+                        reconcileOnDeviceChange(device);
                     }
 
                     @Override
@@ -254,6 +273,9 @@ public class TorStrictModeService {
             }
             if (scheduler != null) {
                 pollFuture = scheduler.scheduleWithFixedDelay(this::pollSafe, 0, pollSeconds, TimeUnit.SECONDS);
+            }
+            if (deviceService != null && collectStrictDevices().isEmpty() && !runtimeArtifactsSynced) {
+                reconcileEmptyRuntimeArtifacts();
             }
         }
     }
@@ -299,6 +321,23 @@ public class TorStrictModeService {
     public void reconcileAll(String reason) {
         synchronized (lock) {
             applyIfNeeded(reason, true);
+        }
+    }
+
+    private void reconcileOnDeviceChange(Device device) {
+        if (device == null || deviceService == null) {
+            return;
+        }
+        synchronized (lock) {
+            Set<Device> strictDevices = collectStrictDevices();
+            if (strictDevices.isEmpty() && (appliedSignature == null || appliedSignature.isEmpty())) {
+                return;
+            }
+            String signature = buildSignature(healthState, strictDevices);
+            if (!applyFailed && signature.equals(appliedSignature)) {
+                return;
+            }
+            applyEnforcement("device_change", strictDevices, signature);
         }
     }
 
@@ -442,10 +481,13 @@ public class TorStrictModeService {
         Set<Device> strictDevices = collectStrictDevices();
         String signature = buildSignature(healthState, strictDevices);
         boolean noDevices = strictDevices.isEmpty();
-        if (!force && !applyFailed) {
-            if (noDevices && (appliedSignature == null || appliedSignature.isEmpty())) {
-                return;
+        if (noDevices && (appliedSignature == null || appliedSignature.isEmpty())) {
+            if (!runtimeArtifactsSynced || applyFailed) {
+                reconcileEmptyRuntimeArtifacts();
             }
+            return;
+        }
+        if (!force && !applyFailed) {
             if (signature.equals(appliedSignature)) {
                 return;
             }
@@ -453,35 +495,91 @@ public class TorStrictModeService {
         applyEnforcement(reason, strictDevices, signature);
     }
 
+    /**
+     * Clears persisted runtime artifacts (CoreDNS blocked client list and Go
+     * state file) when no strict devices exist, including after a failed
+     * disable followed by restart where the in-memory applied signature is
+     * unknown/empty.
+     */
+    private void reconcileEmptyRuntimeArtifacts() {
+        try {
+            if (dnsServer == null) {
+                throw new ApplyFailureException("dns_unavailable");
+            }
+            if (stateFile == null) {
+                throw new ApplyFailureException("state_file_unavailable");
+            }
+            dnsServer.setStrictTorBlockedIps(Collections.emptyList());
+            stateFile.write(generation, healthState, Collections.emptyList());
+            appliedSignature = "";
+            appliedState = null;
+            applied = false;
+            appliedStrictDeviceIds = Collections.emptySet();
+            applyFailed = false;
+            lastApplyFailureReason = null;
+            runtimeArtifactsSynced = true;
+            writeRuntimeState();
+            invalidateStatus();
+        } catch (Exception e) {
+            String failureReason = e instanceof ApplyFailureException
+                    ? ((ApplyFailureException) e).token : "artifact_cleanup_failed";
+            applyFailed = true;
+            lastApplyFailureReason = failureReason;
+            AUDIT.info("event=tor_strict_apply_failed state={} reason={}", healthState.token(), failureReason);
+            writeRuntimeState();
+            invalidateStatus();
+            scheduleRetry();
+        }
+    }
+
     private void applyEnforcement(String reason, Set<Device> strictDevices, String signature) {
         long nextGeneration = generation + 1;
         try {
-            if (networkStateMachineProvider != null) {
-                NetworkStateMachine stateMachine = networkStateMachineProvider.get();
-                if (stateMachine != null) {
-                    stateMachine.updateFirewall();
+            NetworkStateMachine stateMachine = networkStateMachineProvider != null
+                    ? networkStateMachineProvider.get() : null;
+            if (stateMachine == null) {
+                throw new ApplyFailureException("firewall_unavailable");
+            }
+            stateMachine.updateFirewall();
+
+            if (dnsServer == null) {
+                throw new ApplyFailureException("dns_unavailable");
+            }
+            for (Device device : strictDevices) {
+                if (!"tor".equals(dnsServer.getAssignedResolver(device.getId()))) {
+                    dnsServer.useTorResolver(device);
                 }
             }
-            if (dnsServer != null) {
-                List<String> blocked = new ArrayList<>();
-                if (healthState != TorPathState.ACTIVE) {
-                    for (Device device : strictDevices) {
-                        for (IpAddress address : device.getIpAddresses()) {
-                            String ip = address.toString();
-                            if (!blocked.contains(ip)) {
-                                blocked.add(ip);
-                            }
+            for (Device device : strictDevices) {
+                if (!"tor".equals(dnsServer.getAssignedResolver(device.getId()))) {
+                    throw new ApplyFailureException("resolver_not_tor");
+                }
+            }
+            List<String> blocked = new ArrayList<>();
+            if (healthState != TorPathState.ACTIVE) {
+                for (Device device : strictDevices) {
+                    for (IpAddress address : device.getIpAddresses()) {
+                        String ip = address.toString();
+                        if (!blocked.contains(ip)) {
+                            blocked.add(ip);
                         }
                     }
                 }
-                Collections.sort(blocked);
-                dnsServer.setStrictTorBlockedIps(blocked);
             }
-            if (squidConfigControllerProvider != null) {
-                SquidConfigController squid = squidConfigControllerProvider.get();
-                if (squid != null && !squid.ensureTorClientAclUpToDate()) {
-                    throw new ApplyFailureException("squid_acl_reload_failed");
-                }
+            Collections.sort(blocked);
+            dnsServer.setStrictTorBlockedIps(blocked);
+
+            SquidConfigController squid = squidConfigControllerProvider != null
+                    ? squidConfigControllerProvider.get() : null;
+            if (squid == null) {
+                throw new ApplyFailureException("squid_unavailable");
+            }
+            if (!squid.ensureTorClientAclUpToDate()) {
+                throw new ApplyFailureException("squid_acl_reload_failed");
+            }
+
+            if (stateFile == null) {
+                throw new ApplyFailureException("state_file_unavailable");
             }
             List<TorStrictStateFile.StrictDevice> stateFileDevices = new ArrayList<>();
             for (Device device : strictDevices) {
@@ -498,8 +596,16 @@ public class TorStrictModeService {
                 Collections.sort(ip6);
                 stateFileDevices.add(new TorStrictStateFile.StrictDevice(device.getId(), ip4, ip6));
             }
-            if (stateFile != null) {
-                stateFile.write(nextGeneration, healthState, stateFileDevices);
+            stateFile.write(nextGeneration, healthState, stateFileDevices);
+
+            // Resolver normalization may have changed the device state; verify
+            // and record the post-apply signature so enforced implies verified
+            // DNS-over-Tor mapping and failure cannot leave a stale signature.
+            String verifiedSignature = buildSignature(healthState, strictDevices);
+            for (Device device : strictDevices) {
+                if (!"tor".equals(dnsServer.getAssignedResolver(device.getId()))) {
+                    throw new ApplyFailureException("resolver_not_tor");
+                }
             }
 
             generation = nextGeneration;
@@ -509,12 +615,13 @@ public class TorStrictModeService {
             applyFailed = false;
             lastApplyFailureReason = null;
             appliedAt = clock.instant();
-            appliedSignature = signature;
+            appliedSignature = verifiedSignature;
             Set<String> ids = new LinkedHashSet<>();
             for (Device device : strictDevices) {
                 ids.add(device.getId());
             }
             appliedStrictDeviceIds = Collections.unmodifiableSet(ids);
+            runtimeArtifactsSynced = true;
             retryAttempt = 0;
             cancelRetry();
             AUDIT.info("event=tor_strict_state state={} generation={}", healthState.token(), generation);
@@ -523,7 +630,12 @@ public class TorStrictModeService {
         } catch (Exception e) {
             String failureReason = e instanceof ApplyFailureException
                     ? ((ApplyFailureException) e).token : "apply_failed";
-            applyFailed = true;
+            applied = false;
+            if ("resolver_not_tor".equals(failureReason)) {
+                applyFailed = false;
+            } else {
+                applyFailed = true;
+            }
             lastApplyFailureReason = failureReason;
             AUDIT.info("event=tor_strict_apply_failed state={} reason={}", healthState.token(), failureReason);
             log.warn("Tor strict mode enforcement apply failed ({}): {}", reason, failureReason);
@@ -592,7 +704,7 @@ public class TorStrictModeService {
         return result;
     }
 
-    private static String buildSignature(TorPathState state, Set<Device> devices) {
+    private String buildSignature(TorPathState state, Set<Device> devices) {
         if (devices == null || devices.isEmpty()) {
             return "";
         }
@@ -609,19 +721,45 @@ public class TorStrictModeService {
             Collections.sort(ips);
             sb.append(String.join(",", ips));
             sb.append(':').append(device.getHardwareAddress());
+            sb.append(":res=").append(resolverToken(device));
         }
         return sb.toString();
+    }
+
+    private String resolverToken(Device device) {
+        if (dnsServer == null || device == null || device.getId() == null) {
+            return "missing";
+        }
+        try {
+            String assigned = dnsServer.getAssignedResolver(device.getId());
+            return assigned == null || assigned.trim().isEmpty() ? "default" : assigned.trim();
+        } catch (RuntimeException e) {
+            return "error";
+        }
     }
 
     public TorStrictFirewallSnapshot buildFirewallSnapshot(Collection<Device> devices,
                                                            Collection<String> eblockerIp4,
                                                            Collection<String> eblockerIp6) {
+        return buildFirewallSnapshot(healthState, devices, eblockerIp4, eblockerIp6);
+    }
+
+    /**
+     * Builds the immutable firewall view for an explicit state. Also used by
+     * NetworkServicesUnix as fail-closed fallback (UNKNOWN) if the strict
+     * service is not injected, so a wiring regression cannot silently render
+     * no strict rules while reporting enforced.
+     */
+    public static TorStrictFirewallSnapshot buildFirewallSnapshot(TorPathState state,
+                                                                  Collection<Device> devices,
+                                                                  Collection<String> eblockerIp4,
+                                                                  Collection<String> eblockerIp6) {
         List<String> ip4 = new ArrayList<>();
         List<String> ip6 = new ArrayList<>();
         List<String> macs = new ArrayList<>();
         if (devices != null) {
             for (Device device : devices) {
-                if (!isStrictEffective(device)) {
+                if (!isStrictEffective(device) || device.isGateway() || device.isEblocker()) {
                     continue;
                 }
                 if (device.getIpAddresses() != null) {
@@ -638,12 +776,13 @@ public class TorStrictModeService {
                     }
                 }
                 String mac = device.getHardwareAddress();
-                if (mac != null && !device.isGateway() && !device.isEblocker() && !macs.contains(mac)) {
+                if (mac != null && !macs.contains(mac)) {
                     macs.add(mac);
                 }
             }
         }
-        return new TorStrictFirewallSnapshot(healthState, ip4, ip6, macs, eblockerIp4, eblockerIp6);
+        return new TorStrictFirewallSnapshot(state != null ? state : TorPathState.UNKNOWN,
+                ip4, ip6, macs, eblockerIp4, eblockerIp6);
     }
 
     private void writeRuntimeState() {

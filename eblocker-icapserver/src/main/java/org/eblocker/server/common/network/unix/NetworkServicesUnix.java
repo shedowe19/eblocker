@@ -107,9 +107,6 @@ public class NetworkServicesUnix extends NetworkServicesBase {
 
     private TorStrictFirewallSnapshot buildTorStrictSnapshot(Set<Device> allDevices) {
         TorStrictModeService service = torStrictModeService;
-        if (service == null) {
-            return TorStrictFirewallSnapshot.empty();
-        }
         List<String> eblockerIp4 = new ArrayList<>();
         List<String> eblockerIp6 = new ArrayList<>();
         try {
@@ -133,6 +130,13 @@ public class NetworkServicesUnix extends NetworkServicesBase {
             }
         } catch (RuntimeException e) {
             log.warn("Could not resolve eBlocker addresses for Tor strict snapshot: {}", e.getClass().getSimpleName());
+        }
+        if (service == null) {
+            // Fail-closed fallback if injection is missing: strict devices get
+            // outage rules under UNKNOWN rather than silently no rules.
+            return TorStrictModeService.buildFirewallSnapshot(
+                    org.eblocker.server.common.tor.TorPathState.UNKNOWN,
+                    allDevices, eblockerIp4, eblockerIp6);
         }
         return service.buildFirewallSnapshot(allDevices, eblockerIp4, eblockerIp6);
     }

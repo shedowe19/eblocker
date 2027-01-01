@@ -795,7 +795,8 @@ public class SquidConfigController {
      */
     public synchronized boolean ensureTorClientAclUpToDate() {
         boolean changed = torClientsAcl.update();
-        if (!changed && !reloadingService.hasPendingReload()) {
+        if (!changed && !reloadingService.hasPendingReload()
+                && reloadingService.getLastReloadOutcome() == SquidReloadingService.ReloadOutcome.SUCCESS) {
             return true;
         }
         return reloadingService.reloadNow();

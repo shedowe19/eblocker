@@ -228,7 +228,7 @@ class TorDoctorHttpTest {
                         ? new TorPathProbeService.TcpProbeResult(true, "direct", null)
                         : new TorPathProbeService.TcpProbeResult(false, "blocked", "refused"),
                 () -> true, 500, clock, "ipv4.eblocker.org", "ipv6.eblocker.org");
-        TorStrictAbortVerifier verifier = new TorStrictAbortVerifier(new HttpFakeControl(clock), pathProbe, null);
+        TorStrictAbortVerifier verifier = new TorStrictAbortVerifier(new HttpFakeControl(clock), pathProbe, null, strictModeService);
         TorProbeService probeService = new TorProbeService(torStatusService, pathProbe, verifier,
                 new TorProbeHistory(), deviceService, clock, strictModeService);
         executor = Executors.newCachedThreadPool(r -> {
@@ -486,13 +486,14 @@ class TorDoctorHttpTest {
         JsonNode strictDone = awaitTerminal(JSON.readTree(strict.body()).get("id").asText());
         assertEquals("COMPLETED", strictDone.get("state").asText(), strictDone.toString());
         JsonNode strictAbort = strictDone.get("result").get("strictAbort");
-        assertTrue(strictAbort.get("interrupted").asBoolean());
-        assertTrue(strictAbort.get("restored").asBoolean());
-        assertTrue(strictAbort.get("restoreVerified").asBoolean());
+        assertFalse(strictAbort.get("executed").asBoolean());
+        assertFalse(strictAbort.get("interrupted").asBoolean());
+        assertFalse(strictAbort.get("restored").asBoolean());
+        assertFalse(strictAbort.get("restoreVerified").asBoolean());
         assertFalse(strictAbort.get("strictModeEnforced").asBoolean());
         assertFalse(strictAbort.get("passed").asBoolean());
-        assertEquals("strict_mode_not_enforced", strictAbort.get("result").asText());
-        assertEquals("global", strictAbort.get("interruptScope").asText());
+        assertEquals("strict_mode_not_enabled", strictAbort.get("result").asText());
+        assertFalse(strictAbort.has("interruptScope"));
         boolean hasGlobalNote = false;
         for (JsonNode note : strictDone.get("result").get("notes")) {
             if ("strict_abort_interrupts_tor_globally".equals(note.asText())) {
@@ -607,6 +608,11 @@ class TorDoctorHttpTest {
         org.mockito.Mockito.verify(strictModeService).setStrictMode(device, true);
         assertFalse(enabled.body().contains("cookie"));
 
+        HttpResult tooLarge = send("PUT", strictPath,
+                "{\"enabled\":false,\"pad\":\"" + "a".repeat(70 * 1024) + "\"}", TOKEN);
+        assertEquals(413, tooLarge.status, tooLarge.body());
+        assertTrue(tooLarge.body().contains("adminconsole.tor.strict.error.requestTooLarge"));
+
         HttpResult disabled = send("PUT", strictPath, "{\"enabled\":false}", TOKEN);
         assertEquals(200, disabled.status, disabled.body());
         JsonNode disabledJson = JSON.readTree(disabled.body());
@@ -618,7 +624,22 @@ class TorDoctorHttpTest {
 
     @Test
     void torProbeStrictAbortPassesOnlyWhenRealStrictServiceIsEnforced() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<TorPathState> state =
+                new java.util.concurrent.atomic.AtomicReference<>(TorPathState.ACTIVE);
+        when(strictModeService.getState()).thenAnswer(inv -> state.get());
+        when(strictModeService.getAppliedState()).thenAnswer(inv -> state.get());
+        when(strictModeService.isStrictModeEnabled("device-1")).thenReturn(true);
+        when(strictModeService.isEnforcedFor("device-1")).thenReturn(true);
         when(strictModeService.isStrictModeEnforced("device-1")).thenReturn(true);
+        doAnswer(inv -> {
+            String trigger = inv.getArgument(0);
+            if ("strict_abort".equals(trigger)) {
+                state.set(TorPathState.OUTAGE);
+            } else if ("strict_abort_restore".equals(trigger)) {
+                state.set(TorPathState.ACTIVE);
+            }
+            return null;
+        }).when(strictModeService).evaluateNow(anyString());
         HttpResult strict = send("POST", PROBE_ALIAS,
                 "{\"deviceId\":\"device-1\",\"params\":{\"mode\":\"strict-abort\",\"confirm\":true}}", TOKEN);
         assertEquals(200, strict.status, strict.body());

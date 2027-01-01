@@ -41,10 +41,21 @@ class TorStrictAbortVerifierStrictServiceTest {
                                                AtomicBoolean enforced,
                                                TorPathState probeState,
                                                TorPathState restoreState) {
+        return strictService(state, enforced, probeState, restoreState, true);
+    }
+
+    private TorStrictModeService strictService(AtomicReference<TorPathState> state,
+                                               AtomicBoolean enforced,
+                                               TorPathState probeState,
+                                               TorPathState restoreState,
+                                               boolean strictEnabled) {
         TorStrictModeService service = mock(TorStrictModeService.class);
         when(service.getState()).thenAnswer(inv -> state.get());
         when(service.getAppliedState()).thenAnswer(inv -> state.get());
+        when(service.isStrictModeEnabled(anyString())).thenReturn(strictEnabled);
         when(service.isStrictModeEnforced(anyString())).thenAnswer(inv -> enforced.get() && state.get() != TorPathState.UNKNOWN);
+        when(service.isEnforcedFor(anyString())).thenAnswer(inv -> enforced.get() && state.get() == TorPathState.ACTIVE);
+        when(service.isApplyFailed()).thenReturn(false);
         doAnswer(inv -> {
             String trigger = inv.getArgument(0);
             if ("strict_abort_restore".equals(trigger)) {
@@ -58,30 +69,47 @@ class TorStrictAbortVerifierStrictServiceTest {
     }
 
     @Test
-    void notEnabledAndPendingReportStrictModeNotEnforcedHonestly() {
+    void notEnabledAndPendingNoOpWithoutInterruptingTor() {
         TorStrictAbortVerifierTest.FakeControl control = new TorStrictAbortVerifierTest.FakeControl(CLOCK);
         TorStrictModeService notEnabled = strictService(new AtomicReference<>(TorPathState.ACTIVE),
-                new AtomicBoolean(false), TorPathState.ACTIVE, TorPathState.ACTIVE);
+                new AtomicBoolean(false), TorPathState.ACTIVE, TorPathState.ACTIVE, false);
         TorProbeExecution.StrictAbortOutcome notEnabledOutcome = new TorStrictAbortVerifier(
                 control, blockedProbeService(CLOCK), null, notEnabled).verify("run-1", "device-1", control(CLOCK), true);
-        assertTrue(notEnabledOutcome.interrupted);
-        assertTrue(notEnabledOutcome.restored);
-        assertTrue(notEnabledOutcome.restoreVerified);
+        assertFalse(notEnabledOutcome.executed);
+        assertFalse(notEnabledOutcome.interrupted);
+        assertFalse(notEnabledOutcome.restored);
+        assertFalse(notEnabledOutcome.restoreVerified);
         assertFalse(notEnabledOutcome.strictModeEnforced);
-        assertEquals("strict_mode_not_enforced", notEnabledOutcome.result);
+        assertEquals("strict_mode_not_enabled", notEnabledOutcome.result);
+        assertEquals("strict_mode_not_enabled", notEnabledOutcome.reason);
         assertFalse(notEnabledOutcome.passed);
-        assertTrue(notEnabledOutcome.strictRestoreVerified);
+        assertTrue(control.commands.isEmpty(), "precondition must not touch Tor: " + control.commands);
         assertFalse(control.present);
 
         TorStrictAbortVerifierTest.FakeControl pendingControl = new TorStrictAbortVerifierTest.FakeControl(CLOCK);
         TorStrictModeService pending = strictService(new AtomicReference<>(TorPathState.ACTIVE),
-                new AtomicBoolean(false), TorPathState.ACTIVE, TorPathState.ACTIVE);
+                new AtomicBoolean(false), TorPathState.ACTIVE, TorPathState.ACTIVE, true);
         TorProbeExecution.StrictAbortOutcome pendingOutcome = new TorStrictAbortVerifier(
                 pendingControl, blockedProbeService(CLOCK), null, pending).verify("run-p", "device-1", control(CLOCK), false);
-        assertTrue(pendingOutcome.restored);
+        assertFalse(pendingOutcome.executed);
+        assertFalse(pendingOutcome.interrupted);
+        assertFalse(pendingOutcome.restored);
         assertFalse(pendingOutcome.strictModeEnforced);
-        assertEquals("strict_mode_not_enforced", pendingOutcome.result);
+        assertEquals("strict_enforcement_not_applied", pendingOutcome.result);
         assertFalse(pendingOutcome.passed);
+        assertTrue(pendingControl.commands.isEmpty(), "pending enforcement must not interrupt Tor");
+
+        // Degraded pre-state (OUTAGE) with active enforcement is not a valid precondition either.
+        TorStrictAbortVerifierTest.FakeControl degradedControl = new TorStrictAbortVerifierTest.FakeControl(CLOCK);
+        TorStrictModeService degraded = strictService(new AtomicReference<>(TorPathState.OUTAGE),
+                new AtomicBoolean(true), TorPathState.OUTAGE, TorPathState.ACTIVE, true);
+        TorProbeExecution.StrictAbortOutcome degradedOutcome = new TorStrictAbortVerifier(
+                degradedControl, blockedProbeService(CLOCK), null, degraded).verify("run-d", "device-1", control(CLOCK), true);
+        assertFalse(degradedOutcome.executed);
+        assertFalse(degradedOutcome.interrupted);
+        assertEquals("strict_enforcement_not_applied", degradedOutcome.result);
+        assertFalse(degradedOutcome.passed);
+        assertTrue(degradedControl.commands.isEmpty());
     }
 
     @Test
@@ -151,6 +179,69 @@ class TorStrictAbortVerifierStrictServiceTest {
         assertEquals("restore_unverified", unverified.result);
         assertEquals("outage", unverified.strictState);
         assertFalse(restoredControl.present);
+    }
+
+    @Test
+    void enforcementLostDuringProbeCannotPass() {
+        AtomicReference<TorPathState> state = new AtomicReference<>(TorPathState.ACTIVE);
+        AtomicBoolean enforced = new AtomicBoolean(true);
+        TorStrictModeService service = mock(TorStrictModeService.class);
+        when(service.getState()).thenAnswer(inv -> state.get());
+        when(service.getAppliedState()).thenAnswer(inv -> state.get());
+        when(service.isStrictModeEnabled(anyString())).thenReturn(true);
+        when(service.isEnforcedFor(anyString())).thenAnswer(inv -> enforced.get() && state.get() == TorPathState.ACTIVE);
+        when(service.isStrictModeEnforced(anyString())).thenAnswer(inv -> enforced.get());
+        when(service.isApplyFailed()).thenReturn(false);
+        doAnswer(inv -> {
+            String trigger = inv.getArgument(0);
+            if ("strict_abort".equals(trigger)) {
+                state.set(TorPathState.OUTAGE);
+                enforced.set(false);
+            } else if ("strict_abort_restore".equals(trigger)) {
+                state.set(TorPathState.ACTIVE);
+                enforced.set(true);
+            }
+            return null;
+        }).when(service).evaluateNow(anyString());
+        TorStrictAbortVerifierTest.FakeControl control = new TorStrictAbortVerifierTest.FakeControl(CLOCK);
+        TorProbeExecution.StrictAbortOutcome outcome = new TorStrictAbortVerifier(control,
+                blockedProbeService(CLOCK), null, service).verify("run-lost", "device-1", control(CLOCK), true);
+        assertFalse(outcome.strictModeEnforced);
+        assertFalse(outcome.passed);
+        assertEquals("strict_mode_not_enforced", outcome.result);
+        assertTrue(outcome.restored);
+        assertTrue(control.commands.stream().noneMatch(c -> c.equals("SETCONF DisableNetwork=1") && false));
+    }
+
+    @Test
+    void restoreVerifiedRequiresAppliedActiveAndEnforcedNotOnlyHealthState() {
+        AtomicReference<TorPathState> healthState = new AtomicReference<>(TorPathState.ACTIVE);
+        AtomicReference<TorPathState> appliedState = new AtomicReference<>(TorPathState.OUTAGE);
+        TorStrictModeService service = mock(TorStrictModeService.class);
+        when(service.getState()).thenAnswer(inv -> healthState.get());
+        when(service.getAppliedState()).thenAnswer(inv -> appliedState.get());
+        when(service.isStrictModeEnabled(anyString())).thenReturn(true);
+        when(service.isEnforcedFor(anyString())).thenReturn(true);
+        when(service.isStrictModeEnforced(anyString())).thenReturn(true);
+        when(service.isApplyFailed()).thenReturn(false);
+        doAnswer(inv -> {
+            String trigger = inv.getArgument(0);
+            if ("strict_abort".equals(trigger)) {
+                healthState.set(TorPathState.OUTAGE);
+                appliedState.set(TorPathState.OUTAGE);
+            } else if ("strict_abort_restore".equals(trigger)) {
+                healthState.set(TorPathState.ACTIVE);
+                // Apply still pending/failed: health state is ACTIVE but applied state is OUTAGE.
+                appliedState.set(TorPathState.OUTAGE);
+            }
+            return null;
+        }).when(service).evaluateNow(anyString());
+        TorStrictAbortVerifierTest.FakeControl control = new TorStrictAbortVerifierTest.FakeControl(CLOCK);
+        TorProbeExecution.StrictAbortOutcome outcome = new TorStrictAbortVerifier(control,
+                blockedProbeService(CLOCK), null, service, 40L).verify("run-applied", "device-1", control(CLOCK), true);
+        assertEquals(Boolean.FALSE, outcome.strictRestoreVerified);
+        assertEquals("restore_unverified", outcome.result);
+        assertFalse(outcome.passed);
     }
 
     @Test

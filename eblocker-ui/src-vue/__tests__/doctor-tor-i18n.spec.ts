@@ -207,7 +207,8 @@ describe('Tor Doctor backend key and token scan', () => {
         }
         const notes = [
             'tls_quic_bypass_not_inspected', 'ipv6_not_carried_by_tor', 'probes_host_scope_only',
-            'strict_mode_enforcement_deferred', 'device_not_using_tor', 'strict_abort_interrupts_tor_globally'
+            'strict_mode_enforcement_deferred', 'strict_mode_enforced', 'device_not_using_tor',
+            'strict_abort_interrupts_tor_globally'
         ];
         for (const token of notes) {
             expect(allBackendSource, 'note token ' + token).toContain(token);
@@ -254,16 +255,25 @@ describe('Tor Doctor backend key and token scan', () => {
             expectKey(torProbeDetailKey('adminconsole.doctor.tor.probe.detail.' + reason, null));
         }
         expect(torProbeDetailKey('adminconsole.doctor.tor.probe.detail.unknown_token', null)).toBe('ADMINCONSOLE.DOCTOR.TOR.PROBE.DETAIL.UNKNOWN_TOKEN');
-        for (const token of ['restore_failed', 'aborted', 'timeout', 'unsupported', 'strict_mode_not_enforced', 'failed', 'passed']) {
+        for (const token of ['restore_failed', 'aborted', 'timeout', 'unsupported', 'strict_mode_not_enforced', 'strict_mode_not_enabled', 'strict_enforcement_not_applied', 'restore_unverified', 'failed', 'passed']) {
             expect(torBackendSource, 'strict result ' + token).toContain(token);
             expectKey(torProbeStrictResultKey(token));
         }
-        for (const token of ['control_unavailable', 'tor_already_disabled', 'interrupt_failed', 'probe_error', 'restore_failed', 'direct_answer_detected', 'probe_incomplete', 'strict_mode_not_enforced', 'aborted', 'timeout']) {
+        for (const token of ['control_unavailable', 'tor_already_disabled', 'interrupt_failed', 'probe_error', 'restore_failed', 'direct_answer_detected', 'probe_incomplete', 'strict_mode_not_enforced', 'strict_mode_not_enabled', 'strict_enforcement_not_applied', 'restore_unverified', 'aborted', 'timeout']) {
             expect(torBackendSource, 'strict reason ' + token).toContain(token);
             expectKey(torProbeStrictReasonKey(token));
         }
         expect(torBackendSource).toContain('strict_mode_enforcement_deferred');
         expectKey(torStrictModeReasonKey('strict_mode_enforcement_deferred'));
+        for (const reason of ['strict_disabled', 'device_disabled', 'device_not_using_tor', 'enforcement_pending', 'enforcement_failed']) {
+            expectKey(torStrictModeReasonKey(reason));
+        }
+        for (const noteKey of ['adminconsole.doctor.tor.strictMode.enforced', 'adminconsole.doctor.tor.strictMode.disabled', 'adminconsole.doctor.tor.strictMode.deviceDisabled', 'adminconsole.doctor.tor.strictMode.notRouted', 'adminconsole.doctor.tor.strictMode.enforcementPending', 'adminconsole.doctor.tor.strictMode.enforcementFailed']) {
+            const mapped = torBackendKeyToUi(noteKey);
+            expect(mapped, noteKey).toBeTruthy();
+            expect(mapped).not.toBe('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.DEFERRED');
+            expectKey(mapped!);
+        }
         for (const block of ['ipv4', 'ipv6', 'quic', 'lan']) {
             expect(torBackendSource, 'block ' + block).toContain('"' + block + '"');
             expectKey(torStrictBlockKey(block));

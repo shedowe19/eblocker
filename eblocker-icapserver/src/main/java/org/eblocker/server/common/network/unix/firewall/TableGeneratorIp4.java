@@ -590,9 +590,12 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
         if (eblockerIps.isEmpty() && ownIpAddress != null && !ownIpAddress.trim().isEmpty()) {
             eblockerIps.add(ownIpAddress);
         }
+        // Known strict device IPv4 addresses first (IP-keyed rules also serve
+        // the slice-B device-bound probe path without a matching LAN MAC).
         if (torStrictState.isActive()) {
             for (String ip : torStrictState.getIp4Addresses()) {
                 torStrict.rule(new Rule().sourceIp(ip).http3().drop());
+                torStrict.rule(new Rule().sourceIp(ip).returnFromChain());
             }
         } else {
             for (String ip : torStrictState.getIp4Addresses()) {
@@ -602,6 +605,13 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
                 }
                 torStrict.rule(new Rule().sourceIp(ip).drop());
             }
+        }
+        // Fail-closed per strict device MAC: any secondary/spoofed/new IPv4
+        // that is not one of the known addresses above is dropped in every
+        // state (incl. LAN). DNS for unknown IPv4 is deliberately not allowed
+        // by MAC because the CoreDNS blocked/resolver mapping is IP-keyed.
+        for (String mac : torStrictState.getMacAddresses()) {
+            torStrict.rule(new Rule().macSource(mac).drop());
         }
         torStrict.rule(new Rule().returnFromChain());
     }

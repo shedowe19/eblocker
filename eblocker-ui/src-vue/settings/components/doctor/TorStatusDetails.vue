@@ -214,7 +214,12 @@ const stepLabel = (step: TorStatusDnsStepDto): string => {
 
 const strictModeNote = computed(() => {
     const mapped = torBackendKeyToUi(strictMode.value.noteKey);
-    return text(mapped, 'ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.DEFERRED');
+    if (mapped && i18n.has(mapped)) {
+        return i18n.t(mapped);
+    }
+    return i18n.t(strictMode.value.supported === true
+        ? 'ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.NOT_ENFORCED'
+        : 'ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.DEFERRED');
 });
 const strictModeReason = computed(() => {
     const reason = strictMode.value.reason;

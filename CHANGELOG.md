@@ -11,6 +11,38 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Tor strict mode security review fixes (PR #173 / #92):** fail-closed
+  identity model tightened: IPv6 DNS-to-eBlocker mangle exceptions are
+  IP-keyed to the device's known IPv6 addresses (same set as
+  `StrictTorBlockedIps`/resolver mapping); MAC rules remain only for
+  destination-restricted ICMPv6 ND/RS/NA (link-local, `ff02::/16`,
+  eBlocker) and the MAC DROP. IPv4 adds strict-device `-m mac --mac-source`
+  DROP rules in `TOR-STRICT` (all states, incl. LAN/admin; no MAC DNS) so
+  secondary/spoofed IPv4 cannot escape Tor routing, while known IPv4 rules
+  remain for slice-B probes. `TorStrictModeService` enforces and verifies
+  the device resolver `tor` invariant before recording applied (live
+  `isEnforcedFor` also requires it; mismatch keeps `enforcement_pending`),
+  reconciles on device IP changes, cleans stale blocked DNS/state-file
+  artifacts on boot/failed-disable restart, and fails apply rather than
+  silently skipping null firewall/DNS/Squid/state-file layers; snapshot
+  excludes gateway/eBlocker IPs like MACs. Squid reload outcome is tracked
+  (`UNKNOWN/SUCCESS/FAILED`) and strict apply forces a verified synchronous
+  reload when ACL changed or last reload unknown/failed. `TOR_PROBE`
+  strict-abort now resolves the target device and no-ops without touching
+  Tor unless strict is enabled, enforced and global state `ACTIVE`
+  (`strict_mode_not_enabled` / `strict_enforcement_not_applied`), cannot
+  pass if enforcement is lost during/after the probe, and
+  `strictRestoreVerified` checks applied ACTIVE + enforced state (not only
+  health state); legacy service-less verifier unit wiring unchanged.
+  Minimal DE/EN i18n keys/mappings added so the existing Doctor Tor card
+  shows the new strict mode reason/note/probe tokens honestly (no redesign;
+  full slice-C UI remains separate). New tests: IPv4/IPv6 golden firewall
+  rules (IP-keyed DNS, MAC drops, ND destination scope), unlisted IPv6
+  firewall simulation, restore resolver normalization/pending, device IP
+  change reconcile, stale artifact cleanup after failed disable/restart,
+  null-layer failure, Squid failed-async-reload forced reload, strict-abort
+  no-op/precondition/applied-state matrix, endpoint 413, UI i18n mapping
+  spec. No new config keys (reference stays 457).
 - **Tor strict mode enforcement (#92 remainder, slice A):** per-device opt-in
   fail-closed strict Tor mode (`Device.torStrictMode`, default false, Redis
   persistence, v7/legacy backup and redaction allowlist, generic device PUT
@@ -45,7 +77,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   remain false. Device delete/reset and backup restore reconcile the strict
   set; Redis `tor:strict:state` is informational only. New config keys
   `tor.strict.poll.seconds=2` and `tor.strict.recovery.stable-polls=3`
-  (reference now 457 keys). No UI changes in this slice.
+  (reference now 457 keys). Full strict-mode device toggle/redesigned UI remains slice C; minimal DE/EN token-compat i18n was added in the review-fix commit.
 - **Windowed DNS cache hits/misses and hit rate (#96):** CoreDNS
   `cachestats` now accumulates unpublished hit/miss deltas per UTC minute
   bin in memory and flushes them every 5 s to the additive Redis hash

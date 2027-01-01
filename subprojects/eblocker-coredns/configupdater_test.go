@@ -476,6 +476,9 @@ func TestStrictTorBlockedIpsRenderRefusedViewWithoutForward(t *testing.T) {
 			t.Fatalf("blocked view missing %q:\n%s", want, view)
 		}
 	}
+	if strings.Contains(view, "2a00:1111::beef") || strings.Contains(view, "192.168.0.51") {
+		t.Fatalf("unlisted client must not be captured by blocked view:\n%s", view)
+	}
 	if strings.Contains(view, "forward") {
 		t.Fatalf("blocked view must not contain forward:\n%s", view)
 	}

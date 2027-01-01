@@ -79,6 +79,32 @@ public class TorStrictAbortVerifier {
         outcome.aborted = control != null ? control.isAborted() : Boolean.FALSE;
         outcome.abortReason = control != null ? control.getAbortReason() : null;
 
+        // Design precondition: strict mode must be enabled and enforced for
+        // the target device with the global path state ACTIVE. Otherwise do
+        // not interrupt Tor (no control command, no abort guard, no SETCONF).
+        if (strictModeService != null) {
+            if (!strictModeService.isStrictModeEnabled(deviceId)) {
+                outcome.strictModeEnforced = false;
+                outcome.passed = false;
+                outcome.result = "strict_mode_not_enabled";
+                outcome.reason = "strict_mode_not_enabled";
+                outcome.restored = false;
+                outcome.restoreVerified = false;
+                return outcome;
+            }
+            if (!strictModeService.isEnforcedFor(deviceId)
+                    || strictModeService.getState() != TorPathState.ACTIVE) {
+                outcome.strictModeEnforced = false;
+                outcome.passed = false;
+                outcome.result = "strict_enforcement_not_applied";
+                outcome.reason = "strict_enforcement_not_applied";
+                outcome.restored = false;
+                outcome.restoreVerified = false;
+                return outcome;
+            }
+            outcome.strictModeEnforced = true;
+        }
+
         TorControlClient.ConfResult previous = controlClient.getConf("DisableNetwork");
         if (!previous.isSuccess()) {
             outcome.result = "unsupported";
@@ -155,7 +181,8 @@ public class TorStrictAbortVerifier {
                 if (strictModeService != null) {
                     try {
                         strictModeService.evaluateNow("strict_abort");
-                        outcome.strictModeEnforced = strictModeService.isStrictModeEnforced(deviceId);
+                        outcome.strictModeEnforced = strictModeService.isStrictModeEnforced(deviceId)
+                                && strictModeService.getState() == TorPathState.OUTAGE;
                         outcome.strictState = strictModeService.getState().token();
                     } catch (RuntimeException e) {
                         outcome.strictModeEnforced = false;
@@ -220,7 +247,7 @@ public class TorStrictAbortVerifier {
         }
         long waitDeadline = Math.min(restoreDeadlineNanos,
                 System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(strictRestoreWaitMillis));
-        while (strictModeService.getState() != TorPathState.ACTIVE && System.nanoTime() < waitDeadline) {
+        while (!isStrictAppliedActive(deviceId) && System.nanoTime() < waitDeadline) {
             try {
                 Thread.sleep(STRICT_RESTORE_POLL_MILLIS);
             } catch (InterruptedException e) {
@@ -229,7 +256,15 @@ public class TorStrictAbortVerifier {
             }
         }
         outcome.strictState = strictModeService.getState().token();
-        outcome.strictRestoreVerified = strictModeService.getState() == TorPathState.ACTIVE;
+        outcome.strictRestoreVerified = isStrictAppliedActive(deviceId);
+    }
+
+    private boolean isStrictAppliedActive(String deviceId) {
+        return strictModeService != null
+                && strictModeService.getState() == TorPathState.ACTIVE
+                && strictModeService.getAppliedState() == TorPathState.ACTIVE
+                && !strictModeService.isApplyFailed()
+                && strictModeService.isEnforcedFor(deviceId);
     }
 
     private void computeProbeOutcome(TorProbeExecution.StrictAbortOutcome outcome,

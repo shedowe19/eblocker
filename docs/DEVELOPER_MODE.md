@@ -1179,28 +1179,49 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   consecutive healthy polls (control OK, bootstrap done/100 %, circuit
   established true, `DisableNetwork != 1`). Apply order: firewall IPv4+IPv6
   (new mangle `TOR-STRICT` chain jumped first in `PREROUTING` before
-  `vpn-router`: ACTIVE drops UDP/443 only; OUTAGE/UNKNOWN allows DNS to
-  eBlocker then DROPs all including LAN/admin; IPv6 in every state allows
-  DNS to eBlocker and ICMPv6 ND/RS/NA 133–136 then DROPs MAC and IP) → DNS
-  blocked client list (`DnsServerConfig.strictTorBlockedIps`, CoreDNS
+  `vpn-router`: IPv4 known device addresses get IP-specific ACTIVE UDP/443
+  drop + RETURN, OUTAGE/UNKNOWN DNS-to-eBlocker RETURN then DROP; IPv4 MAC
+  DROP rules for strict devices fail-close every other/secondary/spoofed
+  IPv4 in all states incl. LAN/admin, with DNS kept IP-keyed; IPv6 in every
+  state allows DNS to eBlocker only for known device IPv6 addresses, allows
+  ICMPv6 ND/RS/NA 133–136 by MAC and known IPv6 only to link-local,
+  link-local multicast `ff02::/16` or eBlocker destinations, then DROPs
+  known IPs and strict MACs; a not-yet-known IPv6 address cannot use IPv6
+  DNS until learned, while IPv4 DNS via the known IPv4 works in ACTIVE) →
+  DNS blocked client list (`DnsServerConfig.strictTorBlockedIps`, CoreDNS
   `strictrefuse` view answers REFUSED for external names without forward
-  while hosts/local zones still answer) → Squid ACL sync/reload → Go state
-  file `/opt/eblocker-icap/network/tor-strict.state` (atomic, 0644, no
-  secrets) → only then `enforced=true`/generation. Failures keep last safe
-  rules, bounded retry 1 s..5 s, content-free AUDIT, status
-  `enforcement_failed`. `eblocker-quic-proxy` rejects strict client IPs at
-  handshake and `eblocker-tls-forwarder` rejects `X-eBlocker-Device-Id` of
-  strict devices via the state file (defense-in-depth; firewall primary,
-  ~1 s mtime cache, missing/invalid → warn only). Shutdown stops the
-  scheduler but never removes fail-closed rules; Developer-Mode deactivation
-  does not stop enforcement. Device delete/reset and backup restore reconcile
-  the device set; Redis `tor:strict:state` is informational only and never
-  trusted to skip fail-closed at startup. Status `strictMode` reports real
-  `supported/available/enabled/enforced/failClosed/state/reason/
+  while hosts/local zones still answer) → resolver invariant for every
+  strict-effective device (`useTorResolver` if assigned resolver is not
+  `tor`, verified before applied) → Squid ACL sync with verified reload
+  outcome tracking (unknown/failed last reload forces synchronous
+  `reloadNow()`) → Go state file
+  `/opt/eblocker-icap/network/tor-strict.state` (atomic, 0644, no secrets)
+  → only then `enforced=true`/generation. Required layers are never silently
+  skipped: a null/unwired firewall, DNS, Squid or state-file layer fails the
+  apply; resolver verification failure keeps status `enforcement_pending`,
+  other failures set `enforcement_failed`, last safe rules stay, bounded
+  retry 1 s..5 s, content-free AUDIT. Boot with no strict devices cleans
+  stale persisted blocked DNS list/state file; device IP changes trigger
+  reconcile via the device listener; delete/reset and backup restore
+  reconcile. `eblocker-quic-proxy` rejects strict client IPs at handshake
+  and `eblocker-tls-forwarder` rejects `X-eBlocker-Device-Id` of strict
+  devices via the state file (defense-in-depth; firewall primary, ~1 s
+  mtime cache, missing/invalid → warn only). Shutdown stops the scheduler
+  but never removes fail-closed rules; Developer-Mode deactivation does not
+  stop enforcement. Redis `tor:strict:state` is informational only and
+  never trusted to skip fail-closed at startup. Status `strictMode` reports
+  real `supported/available/enabled/enforced/failClosed/state/reason/
   outageSince/lastTransitionAt/appliedAt/generation/blocks`,
   `plannedBlocks=[]`, `capabilities.strictModeEnforcement=true`, note
-  `strict_mode_enforced`; `deviceBoundLeakProbe`/`torTcpEgressProbe` stay
-  false in this slice.
+  `strict_mode_enforced`; `isEnabled`/`isEnforced` require the verified
+  `tor` resolver mapping. Strict-abort precondition: target must be
+  strict-enabled, enforced and global state `ACTIVE` before any control
+  command/`SETCONF`, otherwise it no-ops with `strict_mode_not_enabled` /
+  `strict_enforcement_not_applied`; restore verification requires applied
+  ACTIVE + enforcement (not only healthState). Minimal UI/i18n token mappings
+  were added so the delivered Doctor Tor card shows enabled/disabled/pending/
+  failed honest labels instead of the old deferred fallback;
+  `deviceBoundLeakProbe`/`torTcpEgressProbe` stay false in this slice.
 * **Config/ops:** four new keys at P3 (total **453** then; P4.2 later adds
   two keys, then strict mode adds two, reference now **457**):
   `tor.status.cache.seconds=3` (1..60),

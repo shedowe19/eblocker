@@ -139,10 +139,18 @@ class TableGeneratorTorStrictTest extends TableGeneratorTestBase {
         Chain strict = mangle.chain("TOR-STRICT");
         List<String> rules = strict.getRulesAsStrings();
         assertTrue(rules.contains("-s " + STRICT_IP4 + " -p udp -m udp --dport 443 -j DROP"), rules.toString());
+        assertTrue(rules.contains("-s " + STRICT_IP4 + " -j RETURN"), rules.toString());
         assertTrue(rules.contains("-s " + STRICT_SSL_IP4 + " -p udp -m udp --dport 443 -j DROP"), rules.toString());
+        assertTrue(rules.contains("-s " + STRICT_SSL_IP4 + " -j RETURN"), rules.toString());
+        assertTrue(rules.contains("-m mac --mac-source " + STRICT_MAC + " -j DROP"), rules.toString());
+        assertTrue(rules.contains("-m mac --mac-source " + STRICT_SSL_MAC + " -j DROP"), rules.toString());
         assertFalse(rules.stream().anyMatch(r -> r.contains(NON_STRICT_TOR_IP4)), rules.toString());
+        assertFalse(rules.stream().anyMatch(r -> r.contains(NON_STRICT_TOR_MAC)), rules.toString());
         assertFalse(rules.stream().anyMatch(r -> r.contains("-i ")), rules.toString());
-        assertFalse(rules.stream().anyMatch(r -> r.contains("-j DROP") && !r.contains("--dport 443")), rules.toString());
+        int lastIpRule = Math.max(rules.indexOf("-s " + STRICT_IP4 + " -j RETURN"),
+                rules.indexOf("-s " + STRICT_SSL_IP4 + " -j RETURN"));
+        int firstMacDrop = rules.indexOf("-m mac --mac-source " + STRICT_MAC + " -j DROP");
+        assertTrue(lastIpRule < firstMacDrop, "known-IP rules must precede MAC drops: " + rules);
 
         Simulator sim = new Simulator(mangle.chain("PREROUTING"));
         sim.addSubChain(strict);
@@ -153,6 +161,12 @@ class TableGeneratorTorStrictTest extends TableGeneratorTestBase {
         assertEquals(Action.returnFromChain(), sim.tcpPacket(STRICT_IP4, EXTERNAL_IP4, 443));
         assertEquals(Action.returnFromChain(), sim.tcpPacket(STRICT_IP4, EBLOCKER_IP4, 443));
         assertEquals(Action.returnFromChain(), sim.udpPacket(NON_STRICT_TOR_IP4, EXTERNAL_IP4, 443));
+        // Unknown/secondary/spoofed IPv4 from a strict device MAC is dropped in ACTIVE (incl. LAN/admin/DNS).
+        assertEquals(Action.drop(), sim.tcpPacket("192.168.1.222", EXTERNAL_IP4, 443, STRICT_MAC));
+        assertEquals(Action.drop(), sim.tcpPacket("192.168.1.222", OTHER_IP4, 80, STRICT_MAC));
+        assertEquals(Action.drop(), sim.tcpPacket("192.168.1.222", EBLOCKER_IP4, 443, STRICT_MAC));
+        assertEquals(Action.drop(), sim.udpPacket("192.168.1.222", EBLOCKER_IP4, 53, STRICT_MAC));
+        assertEquals(Action.returnFromChain(), sim.tcpPacket("192.168.1.222", EXTERNAL_IP4, 443, NON_STRICT_TOR_MAC));
     }
 
     @Test
@@ -170,7 +184,9 @@ class TableGeneratorTorStrictTest extends TableGeneratorTestBase {
         int drop = rules.indexOf("-s " + STRICT_IP4 + " -j DROP");
         assertTrue(dnsUdp >= 0 && dnsTcp >= 0 && drop >= 0, rules.toString());
         assertTrue(dnsUdp < drop && dnsTcp < drop, "DNS exceptions must precede the strict drop");
+        assertTrue(rules.contains("-m mac --mac-source " + STRICT_MAC + " -j DROP"), rules.toString());
         assertFalse(rules.stream().anyMatch(r -> r.contains(NON_STRICT_TOR_IP4)), rules.toString());
+        assertFalse(rules.stream().anyMatch(r -> r.contains(NON_STRICT_TOR_MAC)), rules.toString());
         assertFalse(rules.stream().anyMatch(r -> r.contains("-i ")), rules.toString());
 
         Simulator sim = new Simulator(mangle.chain("PREROUTING"));
@@ -184,6 +200,11 @@ class TableGeneratorTorStrictTest extends TableGeneratorTestBase {
         assertEquals(Action.drop(), sim.tcpPacket(STRICT_IP4, OTHER_IP4, 80), "LAN blocked on outage");
         assertEquals(Action.drop(), sim.tcpPacket(STRICT_IP4, EBLOCKER_IP4, 443), "admin blocked on outage");
         assertEquals(Action.returnFromChain(), sim.tcpPacket(NON_STRICT_TOR_IP4, EXTERNAL_IP4, 443));
+        // Unknown IPv4 from a strict MAC is dropped in OUTAGE too (incl. DNS/LAN/admin).
+        assertEquals(Action.drop(), sim.udpPacket("192.168.1.222", EBLOCKER_IP4, 53, STRICT_MAC));
+        assertEquals(Action.drop(), sim.tcpPacket("192.168.1.222", OTHER_IP4, 80, STRICT_MAC));
+        assertEquals(Action.drop(), sim.tcpPacket("192.168.1.222", EBLOCKER_IP4, 443, STRICT_MAC));
+        assertEquals(Action.returnFromChain(), sim.udpPacket("192.168.1.222", EBLOCKER_IP4, 53, NON_STRICT_TOR_MAC));
     }
 
     private String outageRules(TorPathState state) {
@@ -223,6 +244,7 @@ class TableGeneratorTorStrictTest extends TableGeneratorTestBase {
 
     @Test
     void ipv6AlwaysBlocksMacAndIpExceptDnsToEblockerAndNd() {
+        List<String> ndDestinations = List.of("fe80::/10", EBLOCKER_IP6, "ff02::/16");
         for (TorPathState state : List.of(TorPathState.ACTIVE, TorPathState.OUTAGE, TorPathState.UNKNOWN)) {
             generatorIp6.setTorStrictState(snapshot(state));
             Table mangle = generatorIp6.generateMangleTable(filterIp6, Set.of());
@@ -230,22 +252,56 @@ class TableGeneratorTorStrictTest extends TableGeneratorTestBase {
             assertTrue(pre.get(0).toString().contains("-j TOR-STRICT"));
             assertTrue(pre.get(1).toString().contains("-j vpn-router"));
             List<String> rules = mangle.chain("TOR-STRICT").getRulesAsStrings();
-            assertTrue(rules.contains("-d " + EBLOCKER_IP6 + " -m mac --mac-source " + STRICT_MAC + " -p udp -m udp --dport 53 -j RETURN"), rules.toString());
-            assertTrue(rules.contains("-d " + EBLOCKER_IP6 + " -m mac --mac-source " + STRICT_MAC + " -p tcp -m tcp --dport 53 -j RETURN"), rules.toString());
-            assertTrue(rules.contains("-s " + STRICT_IP6 + " -d " + EBLOCKER_IP6 + " -p udp -m udp --dport 53 -j RETURN"), rules.toString());
+
+            // F1: DNS to eBlocker is allowed ONLY for the known device IPv6 addresses, never by MAC.
+            for (String ip : List.of(STRICT_IP6, STRICT_LOCAL_IP6)) {
+                assertTrue(rules.contains("-s " + ip + " -d " + EBLOCKER_IP6 + " -p udp -m udp --dport 53 -j RETURN"), rules.toString());
+                assertTrue(rules.contains("-s " + ip + " -d " + EBLOCKER_IP6 + " -p tcp -m tcp --dport 53 -j RETURN"), rules.toString());
+            }
+            assertFalse(rules.stream().anyMatch(r -> r.contains("--mac-source") && r.contains("--dport 53")),
+                    "no MAC-based DNS exception: " + rules);
+
+            // F6: ND/RS/NA allowed by MAC and known IP, restricted to link-local/eBlocker/multicast destinations.
             for (String type : List.of("133", "134", "135", "136")) {
-                assertTrue(rules.contains("-m mac --mac-source " + STRICT_MAC + " -p icmpv6 --icmpv6-type " + type + " -j RETURN"), rules.toString());
-                assertTrue(rules.contains("-s " + STRICT_IP6 + " -p icmpv6 --icmpv6-type " + type + " -j RETURN"), rules.toString());
+                for (String destination : ndDestinations) {
+                    assertTrue(rules.contains("-d " + destination + " -m mac --mac-source " + STRICT_MAC
+                            + " -p icmpv6 --icmpv6-type " + type + " -j RETURN"), rules.toString());
+                    assertTrue(rules.contains("-s " + STRICT_IP6 + " -d " + destination
+                            + " -p icmpv6 --icmpv6-type " + type + " -j RETURN"), rules.toString());
+                }
+            }
+            for (String rule : rules) {
+                if (rule.contains("--icmpv6-type")) {
+                    assertTrue(ndDestinations.stream().anyMatch(destination -> rule.contains("-d " + destination + " ")),
+                            "ND rule must be destination-restricted: " + rule);
+                }
             }
             assertTrue(rules.contains("-m mac --mac-source " + STRICT_MAC + " -j DROP"), rules.toString());
             assertTrue(rules.contains("-s " + STRICT_IP6 + " -j DROP"), rules.toString());
-            int macDrop = rules.indexOf("-m mac --mac-source " + STRICT_MAC + " -j DROP");
-            int ipDrop = rules.indexOf("-s " + STRICT_IP6 + " -j DROP");
-            int lastMacDns = rules.indexOf("-d " + EBLOCKER_IP6 + " -m mac --mac-source " + STRICT_MAC + " -p tcp -m tcp --dport 53 -j RETURN");
-            int lastIpNd = rules.indexOf("-s " + STRICT_IP6 + " -p icmpv6 --icmpv6-type 136 -j RETURN");
-            assertTrue(lastMacDns < macDrop && lastIpNd < ipDrop);
-            assertFalse(rules.stream().anyMatch(r -> r.contains(NON_STRICT_TOR_MAC)), rules.toString());
             assertTrue(rules.contains("-s " + STRICT_LOCAL_IP6 + " -j DROP"), rules.toString());
+            int lastDns = rules.indexOf("-s " + STRICT_LOCAL_IP6 + " -d " + EBLOCKER_IP6 + " -p tcp -m tcp --dport 53 -j RETURN");
+            int firstDrop = Math.min(rules.indexOf("-s " + STRICT_IP6 + " -j DROP"),
+                    rules.indexOf("-s " + STRICT_LOCAL_IP6 + " -j DROP"));
+            int lastIpDrop = Math.max(rules.indexOf("-s " + STRICT_IP6 + " -j DROP"),
+                    rules.indexOf("-s " + STRICT_LOCAL_IP6 + " -j DROP"));
+            int firstMacDrop = rules.indexOf("-m mac --mac-source " + STRICT_MAC + " -j DROP");
+            assertTrue(lastDns < firstDrop, "DNS exceptions must precede drops");
+            assertTrue(firstMacDrop > lastIpDrop, "known IP drop rules precede MAC drops");
+            assertFalse(rules.stream().anyMatch(r -> r.contains(NON_STRICT_TOR_MAC)), rules.toString());
+
+            Simulator sim = new Simulator(mangle.chain("PREROUTING"));
+            sim.addSubChain(mangle.chain("TOR-STRICT"));
+            sim.setInput(standardInterface);
+            assertEquals(Action.returnFromChain(), sim.udpPacket(STRICT_IP6, EBLOCKER_IP6, 53));
+            assertEquals(Action.returnFromChain(), sim.tcpPacket(STRICT_IP6, EBLOCKER_IP6, 53));
+            assertEquals(Action.drop(), sim.tcpPacket(STRICT_IP6, EXTERNAL_IP6, 443));
+            assertEquals(Action.drop(), sim.tcpPacket(STRICT_IP6, OTHER_IP4, 80));
+            // F1: unknown/rotating IPv6 source of a strict MAC cannot use IPv6 DNS or egress.
+            assertEquals(Action.drop(), sim.udpPacket("2a00:1111::beef", EBLOCKER_IP6, 53, STRICT_MAC));
+            assertEquals(Action.drop(), sim.tcpPacket("2a00:1111::beef", EBLOCKER_IP6, 53, STRICT_MAC));
+            assertEquals(Action.drop(), sim.tcpPacket("2a00:1111::beef", EXTERNAL_IP6, 443, STRICT_MAC));
+            assertEquals(Action.drop(), sim.tcpPacket("2a00:1111::beef", OTHER_IP4, 80, STRICT_MAC));
+            assertEquals(Action.returnFromChain(), sim.udpPacket("2a00:1111::beef", EXTERNAL_IP6, 53, NON_STRICT_TOR_MAC));
         }
     }
 

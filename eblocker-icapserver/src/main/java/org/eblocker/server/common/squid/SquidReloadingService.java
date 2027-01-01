@@ -42,7 +42,14 @@ public class SquidReloadingService {
     private final Clock clock;
     private final int graceTimeBeforeReloads;
     private final int minimumTimeBetweenReloads;
+    public enum ReloadOutcome {
+        UNKNOWN,
+        SUCCESS,
+        FAILED
+    }
+
     private long lastReload = 0;
+    private ReloadOutcome lastReloadOutcome = ReloadOutcome.UNKNOWN;
     private ScheduledFuture reloadFuture;
 
     @Inject
@@ -70,6 +77,13 @@ public class SquidReloadingService {
     }
 
     /**
+     * Last completed reload outcome (UNKNOWN until any reload has finished).
+     */
+    public synchronized ReloadOutcome getLastReloadOutcome() {
+        return lastReloadOutcome;
+    }
+
+    /**
      * Runs the Squid reconfigure script synchronously and reports whether it
      * succeeded. Any pending delayed reload is cancelled to avoid redundant
      * reloads after a synchronous one.
@@ -82,8 +96,10 @@ public class SquidReloadingService {
         try {
             scriptRunner.runScript(squidReconfigureScript);
             lastReload = clock.millis();
+            lastReloadOutcome = ReloadOutcome.SUCCESS;
             return true;
         } catch (Exception e) {
+            lastReloadOutcome = ReloadOutcome.FAILED;
             log.error("Problem while running the squid reload script", e);
             return false;
         }
@@ -116,8 +132,10 @@ public class SquidReloadingService {
             synchronized (SquidReloadingService.this) {
                 scriptRunner.runScript(squidReconfigureScript);
                 lastReload = clock.millis();
+                lastReloadOutcome = ReloadOutcome.SUCCESS;
             }
         } catch (Exception e) {
+            lastReloadOutcome = ReloadOutcome.FAILED;
             log.error("Problem while running the squid reload script", e);
         }
     }
