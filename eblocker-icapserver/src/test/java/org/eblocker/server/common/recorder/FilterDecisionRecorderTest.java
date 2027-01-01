@@ -96,6 +96,11 @@ class FilterDecisionRecorderTest {
         }
         if (executor != null) {
             executor.shutdownNow();
+            try {
+                executor.awaitTermination(2, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
         try (Jedis jedis = pool.getResource()) {
             jedis.flushAll();
@@ -109,6 +114,11 @@ class FilterDecisionRecorderTest {
         }
         if (executor != null) {
             executor.shutdownNow();
+            try {
+                executor.awaitTermination(2, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
         executor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "filter-decision-recorder-test");
@@ -243,6 +253,7 @@ class FilterDecisionRecorderTest {
         assertEquals(2, merged.events.size());
         assertEquals(List.of("two.example", "one.example"),
                 merged.events.stream().map(FilterDecisionEvent::getTarget).collect(Collectors.toList()));
+        assertTrue(recorder.flush());
     }
 
     @Test
@@ -331,11 +342,12 @@ class FilterDecisionRecorderTest {
     }
 
     @Test
-    void restartReloadsPersistedEventsAndContinuesSequence() {
+    void restartReloadsPersistedEventsAndContinuesSequence() throws Exception {
         record(recorder, DEVICE_A, "persisted.example", "blocked");
         assertTrue(recorder.flush());
         recorder.shutdown();
         executor.shutdownNow();
+        assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS));
 
         executor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "filter-decision-recorder-restart-test");

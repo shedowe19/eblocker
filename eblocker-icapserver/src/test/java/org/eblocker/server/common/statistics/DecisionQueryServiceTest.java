@@ -139,6 +139,11 @@ class DecisionQueryServiceTest {
         }
         if (executor != null) {
             executor.shutdownNow();
+            try {
+                executor.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
         try (Jedis jedis = pool.getResource()) {
             jedis.flushAll();
@@ -322,6 +327,7 @@ class DecisionQueryServiceTest {
 
         // Insert a newer event; cursor pagination stays stable for older pages.
         recordAt(NOW.minus(Duration.ofMinutes(1)), DEVICE_A, "new.example", "DNS", "blocked");
+        assertTrue(recorder.flush());
         FirewallDecisionsResponse page2 = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A,
                 "limit", "2", "cursor", page1.page.nextCursor));
         assertEquals(2, page2.items.size());
@@ -392,6 +398,11 @@ class DecisionQueryServiceTest {
         } finally {
             small.shutdown();
             smallExecutor.shutdownNow();
+            try {
+                smallExecutor.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -445,6 +456,11 @@ class DecisionQueryServiceTest {
         } finally {
             fresh.shutdown();
             freshExecutor.shutdownNow();
+            try {
+                freshExecutor.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
