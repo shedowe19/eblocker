@@ -17,8 +17,6 @@ import org.eblocker.server.http.model.WireGuardAuthorizationView;
 import org.eblocker.server.http.model.WireGuardClientConfigurationView;
 import org.eblocker.server.http.model.WireGuardModeRequest;
 import org.eblocker.server.http.model.WireGuardPeerAuthorization;
-import org.eblocker.server.http.model.WireGuardPeerCreateRequest;
-import org.eblocker.server.http.model.WireGuardPeerDeviceRequest;
 import org.eblocker.server.http.model.WireGuardPeerRoutingRequest;
 import org.eblocker.server.http.model.WireGuardPeerView;
 import org.eblocker.server.http.model.WireGuardPreflightReport;
