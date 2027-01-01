@@ -16,6 +16,7 @@ import {
     torSinceLabelKey,
     torStrictBlockKey,
     torStrictModeReasonKey,
+    torStrictStateKey,
     torWarningKey,
     type TorStatusDnsStepDto,
     type TorStatusResponseDto
@@ -212,6 +213,32 @@ const stepLabel = (step: TorStatusDnsStepDto): string => {
     return text(mapped, 'ADMINCONSOLE.DOCTOR.TOR.DNS.STEP.UNKNOWN');
 };
 
+const strictState = computed(() => {
+    const mode = strictMode.value;
+    if (typeof mode.state === 'string' && mode.state.trim().length > 0) {
+        return mode.state.trim();
+    }
+    if (mode.enabled !== true) {
+        return 'disabled';
+    }
+    return mode.enforced === true ? 'active' : 'unknown';
+});
+const strictStateLabel = computed(() => {
+    const key = torStrictStateKey(strictState.value);
+    return text(key, 'ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.STATE.UNKNOWN');
+});
+const strictStateTone = computed(() => {
+    switch (strictState.value) {
+        case 'active':
+            return 'ok';
+        case 'outage':
+            return 'error';
+        case 'unknown':
+            return 'warn';
+        default:
+            return 'neutral';
+    }
+});
 const strictModeNote = computed(() => {
     const mapped = torBackendKeyToUi(strictMode.value.noteKey);
     if (mapped && i18n.has(mapped)) {
@@ -219,7 +246,7 @@ const strictModeNote = computed(() => {
     }
     return i18n.t(strictMode.value.supported === true
         ? 'ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.NOT_ENFORCED'
-        : 'ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.DEFERRED');
+        : 'ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.UNSUPPORTED');
 });
 const strictModeReason = computed(() => {
     const reason = strictMode.value.reason;
@@ -231,6 +258,29 @@ const strictModeReason = computed(() => {
 const plannedBlocks = computed<string[]>(() => (Array.isArray(strictMode.value.plannedBlocks)
     ? strictMode.value.plannedBlocks!.filter((entry) => typeof entry === 'string')
     : []));
+const strictOutageSince = computed(() => {
+    const value = strictMode.value.outageSince;
+    return value ? formatTime(value) : '';
+});
+const strictLastTransition = computed(() => {
+    const value = strictMode.value.lastTransitionAt;
+    return value ? formatTime(value) : '';
+});
+const strictAppliedAt = computed(() => {
+    const value = strictMode.value.appliedAt;
+    return value ? formatTime(value) : '';
+});
+const strictGeneration = computed<number | null>(() => {
+    const value = strictMode.value.generation;
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+});
+const strictBlockValue = (block: string): boolean | null | undefined => {
+    const blocks = strictMode.value.blocks;
+    if (!blocks || typeof blocks !== 'object') {
+        return undefined;
+    }
+    return (blocks as Record<string, boolean | undefined>)[block];
+};
 
 const CAPABILITY_KEYS: Array<{ id: keyof NonNullable<TorStatusResponseDto['capabilities']>; key: string }> = [
     { id: 'pathProbe', key: 'pathProbe' },
@@ -550,8 +600,22 @@ function openTorPage(): void {
             </ul>
         </section>
 
-        <section class="tor-status-section config-frame" aria-labelledby="tor-strict-heading" data-tor-section="strict-mode">
+        <section
+            class="tor-status-section config-frame"
+            aria-labelledby="tor-strict-heading"
+            data-tor-section="strict-mode"
+            :data-tor-strict-state="strictState"
+        >
             <h5 id="tor-strict-heading">{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.TITLE') }}</h5>
+            <div class="tor-strict-badge-row" data-tor-strict-badge-row>
+                <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.STATE_LABEL') }}:</span>
+                <span
+                    class="doctor-badge tor-status-badge"
+                    :class="'tor-status-badge-' + strictStateTone"
+                    data-tor-strict-state-badge
+                    :data-tor-strict-state-value="strictState"
+                >{{ strictStateLabel }}</span>
+            </div>
             <p
                 class="tor-inline-warning"
                 :class="{ 'tor-inline-ok': strictMode.enforced === true }"
@@ -563,27 +627,54 @@ function openTorPage(): void {
                     ? i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.ENFORCED')
                     : i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.NOT_ENFORCED') }}
             </p>
+            <p v-if="strictState === 'outage'" class="tor-inline-warning" role="alert" data-tor-strict-outage>
+                {{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.OUTAGE_WARNING') }}
+                <template v-if="strictOutageSince"> · {{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.OUTAGE_SINCE', { time: strictOutageSince }) }}</template>
+            </p>
+            <p v-else-if="strictState === 'unknown' && strictMode.enabled === true" class="tor-inline-warning" role="alert" data-tor-strict-unknown>
+                {{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.UNKNOWN_WARNING') }}
+            </p>
             <p class="settings-info-text" data-tor-strict-note>{{ strictModeNote }}</p>
             <dl class="doctor-run-dl">
                 <div class="doctor-run-dl-row">
                     <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.SUPPORTED') }}</dt>
-                    <dd>{{ bool(strictMode.supported) }}</dd>
+                    <dd data-tor-strict-supported>{{ bool(strictMode.supported) }}</dd>
+                </div>
+                <div class="doctor-run-dl-row">
+                    <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.STATE_LABEL') }}</dt>
+                    <dd data-tor-strict-state-row>{{ strictStateLabel }}</dd>
                 </div>
                 <div class="doctor-run-dl-row">
                     <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.AVAILABLE') }}</dt>
-                    <dd>{{ bool(strictMode.available) }}</dd>
+                    <dd data-tor-strict-available>{{ bool(strictMode.available) }}</dd>
                 </div>
                 <div class="doctor-run-dl-row">
                     <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.ENABLED') }}</dt>
-                    <dd>{{ bool(strictMode.enabled) }}</dd>
+                    <dd data-tor-strict-enabled>{{ bool(strictMode.enabled) }}</dd>
                 </div>
                 <div class="doctor-run-dl-row">
                     <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.FAIL_CLOSED') }}</dt>
-                    <dd>{{ bool(strictMode.failClosed) }}</dd>
+                    <dd data-tor-strict-fail-closed>{{ bool(strictMode.failClosed) }}</dd>
                 </div>
                 <div v-if="strictModeReason" class="doctor-run-dl-row">
                     <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.REASON') }}</dt>
                     <dd data-tor-strict-reason>{{ strictModeReason }}</dd>
+                </div>
+                <div v-if="strictOutageSince" class="doctor-run-dl-row">
+                    <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.OUTAGE_SINCE_LABEL') }}</dt>
+                    <dd data-tor-strict-outage-since>{{ strictOutageSince }}</dd>
+                </div>
+                <div v-if="strictLastTransition" class="doctor-run-dl-row">
+                    <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.LAST_TRANSITION') }}</dt>
+                    <dd data-tor-strict-last-transition>{{ strictLastTransition }}</dd>
+                </div>
+                <div v-if="strictAppliedAt" class="doctor-run-dl-row">
+                    <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.APPLIED_AT') }}</dt>
+                    <dd data-tor-strict-applied-at>{{ strictAppliedAt }}</dd>
+                </div>
+                <div v-if="strictGeneration !== null" class="doctor-run-dl-row">
+                    <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.GENERATION') }}</dt>
+                    <dd data-tor-strict-generation>{{ strictGeneration }}</dd>
                 </div>
                 <div class="doctor-run-dl-row">
                     <dt>{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.TOR_STRICT_NODES') }}</dt>
@@ -600,8 +691,13 @@ function openTorPage(): void {
             <div class="tor-block-grid" data-tor-strict-blocks>
                 <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DOCTOR.TOR.STRICT_MODE.ACTIVE_BLOCKS') }}:</span>
                 <ul class="tor-token-list">
-                    <li v-for="block in ['ipv4', 'ipv6', 'quic', 'lan']" :key="block" :data-tor-strict-block="block">
-                        {{ text(torStrictBlockKey(block)) }}: {{ bool((strictMode.blocks || {})[block as keyof NonNullable<typeof strictMode.blocks>]) }}
+                    <li
+                        v-for="block in ['ipv4', 'ipv6', 'quic', 'lan']"
+                        :key="block"
+                        :data-tor-strict-block="block"
+                        :data-tor-strict-block-active="strictBlockValue(block) === true ? 'true' : strictBlockValue(block) === false ? 'false' : 'unknown'"
+                    >
+                        {{ text(torStrictBlockKey(block)) }}: {{ bool(strictBlockValue(block)) }}
                     </li>
                 </ul>
             </div>

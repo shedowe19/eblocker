@@ -90,7 +90,9 @@ const torHasMode = computed(() => torTool.value && hasParam('mode'));
 const torStrictAllowed = computed(() => torTool.value && hasParam('mode') && hasParam('confirm'));
 const torStrictAbortSelected = computed(() => torTool.value && torStrictAllowed.value && torMode.value === 'strict-abort');
 const torStrictRiskItems = computed<string[]>(() => [
+    i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_PRECONDITION'),
     i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_GLOBAL'),
+    i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_DEVICE_BLOCK'),
     i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_TIMEOUT'),
     i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_RESTORE'),
     i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOR.DIALOG_STRICT_RISK_SETTINGS')

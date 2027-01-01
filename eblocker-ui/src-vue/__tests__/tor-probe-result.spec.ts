@@ -11,7 +11,7 @@ function baseCapabilities() {
         controlProtocol: true,
         deviceBoundLeakProbe: false,
         torTcpEgressProbe: false,
-        strictModeEnforcement: false
+        strictModeEnforcement: true
     };
 }
 
@@ -29,6 +29,10 @@ function strictBase(overrides: Record<string, any> = {}) {
         directAnswerDetected: false,
         hostDirectEgressDetected: false,
         strictModeEnforced: false,
+        strictState: 'outage',
+        strictRestoreVerified: true,
+        ipv6Unsupported: false,
+        deviceBoundLeakProbe: false,
         passed: false,
         result: 'strict_mode_not_enforced',
         reason: 'strict_mode_not_enforced',
@@ -71,8 +75,9 @@ function strictResult(overrides: Record<string, any> = {}) {
         notes: ['strict_abort_interrupts_tor_globally'],
         capabilities: baseCapabilities(),
         strictMode: {
-            supported: false, available: false, enabled: false, enforced: false, failClosed: false,
-            reason: 'strict_mode_enforcement_deferred', noteKey: 'adminconsole.doctor.tor.strictMode.deferred'
+            deviceId: 'device:1', supported: true, available: true, enabled: true, enforced: false, failClosed: false,
+            reason: 'enforcement_pending', noteKey: 'adminconsole.doctor.tor.strictMode.enforcementPending',
+            state: 'active', blocks: { ipv4: false, ipv6: false, quic: false, lan: false }, plannedBlocks: []
         },
         device: { id: 'device:1', usesTor: true, state: 'routed' },
         rows: [
@@ -164,7 +169,13 @@ describe('TorProbeResult', () => {
         expect(wrapper.get('[data-tor-probe-note="device_not_using_tor"]').text()).toContain('not routed through Tor');
         expect(wrapper.get('[data-tor-probe-note="ipv6_not_carried_by_tor"]').text()).toContain('IPv6 traffic is not carried by Tor');
         expect(wrapper.get('[data-tor-probe-limitations]').text()).toContain('Device-bound leak probe');
-        expect(wrapper.get('[data-tor-probe-limitations]').text()).toContain('Strict-mode enforcement');
+        expect(wrapper.get('[data-tor-probe-limitations]').text()).toContain('Local Tor TCP egress probe');
+        expect(wrapper.get('[data-tor-probe-limitations]').text()).not.toContain('Strict-mode enforcement');
+        const caps = wrapper.get('[data-tor-probe-capabilities]');
+        expect(caps.get('[data-tor-probe-capability="strictModeEnforcement"]').text()).toContain('Yes');
+        expect(caps.get('[data-tor-probe-capability="deviceBoundLeakProbe"]').text()).toContain('No');
+        expect(caps.get('[data-tor-probe-capability="torTcpEgressProbe"]').text()).toContain('No');
+        expect(rowEls[0].get('[data-tor-row-no-direct-answer]').text()).toBe('No direct answer');
         expect(wrapper.get('[data-tor-probe-tor-event]').text()).toContain('Path check: IPv4 Over Tor, IPv6 Failed');
         expect(wrapper.get('[data-tor-probe-open-tor]').attributes('href')).toBe('#!/doctor?tab=tor&deviceId=device%3A1');
         wrapper.unmount();
@@ -262,6 +273,12 @@ describe('TorProbeResult', () => {
         expect(en.wrapper.get('[data-tor-strict-result-label]').text()).toBe('Passed');
         expect(en.wrapper.find('[data-tor-strict-not-enforced]').exists()).toBe(false);
         expect(en.wrapper.get('[data-tor-strict-restore]').attributes('data-tor-strict-restore-state')).toBe('verified');
+        expect(en.wrapper.get('[data-tor-strict-passed-badge]').text()).toBe('Passed');
+        expect(en.wrapper.get('[data-tor-strict-state]').attributes('data-tor-strict-state-value')).toBe('outage');
+        expect(en.wrapper.get('[data-tor-strict-state]').text()).toBe('Outage (fail-closed)');
+        expect(en.wrapper.get('[data-tor-strict-applied-restore-verified]').text()).toBe('Yes');
+        expect(en.wrapper.get('[data-tor-strict-ipv6-unsupported]').text()).toBe('No');
+        expect(en.wrapper.get('[data-tor-strict-device-bound-probe]').text()).toBe('No');
         en.wrapper.unmount();
 
         const de = mountResult(passed, { language: 'de' });
@@ -272,5 +289,203 @@ describe('TorProbeResult', () => {
         expect(de.wrapper.get('[data-tor-probe-tls-quic-note]').text()).toContain('TLS-Forwarder');
         expect(text).not.toContain('ADMINCONSOLE.');
         de.wrapper.unmount();
+    });
+
+    it('renders precondition, device-probe-unavailable and restore-unverified tokens with honest banners', () => {
+        const cases = [
+            {
+                result: 'strict_mode_not_enabled',
+                reason: 'strict_mode_not_enabled',
+                label: 'Strict mode not enabled',
+                banner: 'not enabled for this device',
+                bannerSelector: '[data-tor-strict-not-enforced]',
+                enforced: false
+            },
+            {
+                result: 'strict_enforcement_not_applied',
+                reason: 'strict_enforcement_not_applied',
+                label: 'Strict-mode enforcement not applied',
+                banner: 'enforcement is not applied for this device',
+                bannerSelector: '[data-tor-strict-not-enforced]',
+                enforced: false
+            },
+            {
+                result: 'device_probe_unavailable',
+                reason: 'device_probe_unavailable',
+                label: 'Device-bound leak probe unavailable',
+                banner: 'helper is unavailable',
+                bannerSelector: '[data-tor-strict-device-probe-unavailable]',
+                enforced: true
+            },
+            {
+                result: 'restore_unverified',
+                reason: 'restore_unverified',
+                label: 'Restore not verified',
+                banner: null,
+                bannerSelector: null,
+                enforced: true
+            }
+        ];
+        for (const entry of cases) {
+            const { wrapper } = mountResult(strictResult({
+                strictAbort: strictBase({
+                    executed: entry.result !== 'strict_mode_not_enabled' && entry.result !== 'strict_enforcement_not_applied',
+                    interrupted: entry.result !== 'strict_mode_not_enabled' && entry.result !== 'strict_enforcement_not_applied',
+                    strictModeEnforced: entry.enforced,
+                    passed: false,
+                    result: entry.result,
+                    reason: entry.reason,
+                    restoreError: null
+                })
+            }));
+            expect(wrapper.get('[data-tor-strict-result]').attributes('data-tor-strict-result-value')).toBe(entry.result);
+            expect(wrapper.get('[data-tor-strict-result-label]').text()).toBe(entry.label);
+            expect(wrapper.get('[data-tor-strict-passed]').text()).toBe('No');
+            expect(wrapper.find('[data-tor-strict-passed-badge]').exists()).toBe(false);
+            if (entry.banner) {
+                expect(wrapper.get(entry.bannerSelector!).text()).toContain(entry.banner);
+            }
+            if (entry.result === 'device_probe_unavailable') {
+                expect(wrapper.find('[data-tor-strict-not-enforced]').exists()).toBe(false);
+            }
+            const text = flatText(wrapper);
+            expect(text).not.toContain(entry.result);
+            expect(text).not.toContain('adminconsole.doctor.tor');
+            wrapper.unmount();
+        }
+    });
+
+    it('renders device-scope rows, tor_transport method, directAnswer markers, capabilities and passed badge only when passed', () => {
+        const result = strictResult({
+            capabilities: {
+                pathProbe: true,
+                strictAbortProbe: true,
+                localGeoIp: true,
+                controlProtocol: true,
+                deviceBoundLeakProbe: true,
+                torTcpEgressProbe: true,
+                strictModeEnforcement: true
+            },
+            strictMode: {
+                deviceId: 'device:1', supported: true, available: true, enabled: true, enforced: true,
+                failClosed: true, reason: null, noteKey: 'adminconsole.doctor.tor.strictMode.enforced',
+                state: 'active', blocks: { ipv4: false, ipv6: true, quic: true, lan: false }, plannedBlocks: []
+            },
+            rows: [
+                strictRow({ method: 'device_dns', scope: 'device', outcome: 'blocked', directAnswer: false, reason: 'refused', detailKey: 'adminconsole.doctor.tor.probe.detail.refused' }),
+                strictRow({ method: 'device_tcp', scope: 'device', outcome: 'blocked', directAnswer: false, reason: 'timeout', detailKey: 'adminconsole.doctor.tor.probe.detail.timeout' }),
+                strictRow({ family: 'ipv6', method: 'device_tcp', scope: 'device', outcome: 'unsupported', directAnswer: false, reason: 'ipv6_unavailable', detailKey: 'adminconsole.doctor.tor.probe.detail.ipv6_unavailable' }),
+                strictRow({ method: 'tor_transport', scope: 'tor_path', outcome: 'over_tor', directAnswer: false, reason: 'connection_error', detailKey: 'adminconsole.doctor.tor.probe.detail.connection_error' })
+            ],
+            strictAbort: strictBase({
+                strictModeEnforced: true,
+                passed: true,
+                result: 'passed',
+                reason: null,
+                strictState: 'active',
+                strictRestoreVerified: true,
+                ipv6Unsupported: true,
+                deviceBoundLeakProbe: true
+            })
+        });
+        const { wrapper } = mountResult(result);
+        const rows = wrapper.findAll('[data-tor-probe-row]');
+        expect(rows).toHaveLength(4);
+        expect(rows.map((row) => row.attributes('data-tor-probe-method'))).toEqual(['device_dns', 'device_tcp', 'device_tcp', 'tor_transport']);
+        expect(rows[0].get('[data-tor-row-detail]').text()).toContain('Connection refused');
+        expect(rows[0].get('[data-tor-row-no-direct-answer]').text()).toBe('No direct answer');
+        expect(rows[1].get('[data-tor-row-detail]').text()).toContain('Timeout');
+        expect(rows[2].get('[data-tor-row-detail]').text()).toContain('IPv6 unavailable');
+        expect(rows[0].text()).toContain('DNS from device (device scope)');
+        expect(rows[0].text()).toContain('Client device');
+        expect(rows[1].text()).toContain('TCP from device (device scope)');
+        expect(rows[3].text()).toContain('Tor TransPort TCP egress (Tor path)');
+        expect(rows[3].text()).toContain('Tor path');
+        const caps = wrapper.get('[data-tor-probe-capabilities]');
+        expect(caps.get('[data-tor-probe-capability="deviceBoundLeakProbe"]').text()).toContain('Yes');
+        expect(caps.get('[data-tor-probe-capability="torTcpEgressProbe"]').text()).toContain('Yes');
+        expect(caps.get('[data-tor-probe-capability="strictModeEnforcement"]').text()).toContain('Yes');
+        expect(wrapper.get('[data-tor-strict-state]').text()).toBe('Active (fail-closed)');
+        expect(wrapper.get('[data-tor-strict-applied-restore-verified]').text()).toBe('Yes');
+        expect(wrapper.get('[data-tor-strict-ipv6-unsupported]').text()).toBe('Yes');
+        expect(wrapper.get('[data-tor-strict-device-bound-probe]').text()).toBe('Yes');
+        expect(wrapper.get('[data-tor-strict-passed-badge]').text()).toBe('Passed');
+        expect(wrapper.get('[data-tor-strict-passed]').text()).toBe('Yes');
+        expect(wrapper.find('[data-tor-strict-not-enforced]').exists()).toBe(false);
+        expect(flatText(wrapper)).not.toContain('device_dns');
+        expect(flatText(wrapper)).not.toContain('tor_transport');
+        wrapper.unmount();
+    });
+
+    it('falls back to localized labels for unknown result, reason, state, method, scope, outcome and detail tokens', () => {
+        const result = strictResult({
+            mode: 'future-mode',
+            rows: [
+                strictRow({
+                    method: 'future_method',
+                    scope: 'future_scope',
+                    outcome: 'future_outcome',
+                    detailKey: 'adminconsole.doctor.tor.probe.detail.future_detail',
+                    reason: 'future_detail',
+                    directAnswer: null
+                })
+            ],
+            strictAbort: strictBase({
+                result: 'future_result',
+                reason: 'future_reason',
+                strictState: 'future_state',
+                strictModeEnforced: false,
+                passed: false
+            }),
+            torEvent: { stage: 'TOR', decision: 'strict_abort_future_result' }
+        });
+        const { wrapper } = mountResult(result);
+        const text = flatText(wrapper);
+        expect(wrapper.get('[data-tor-probe-mode-label]').text()).toBe('Unknown');
+        expect(wrapper.get('[data-tor-strict-result-label]').text()).toBe('Unknown result');
+        expect(wrapper.get('[data-tor-strict-reason]').text()).toBe('Unknown reason');
+        expect(wrapper.get('[data-tor-strict-state]').text()).toBe('Unknown (fail-closed)');
+        expect(wrapper.get('[data-tor-probe-row]').text()).toContain('Unknown method');
+        expect(wrapper.get('[data-tor-probe-row]').text()).toContain('Unknown scope');
+        expect(wrapper.get('[data-tor-probe-row]').text()).toContain('Unknown outcome');
+        expect(wrapper.get('[data-tor-row-detail]').text()).toContain('Unknown detail');
+        expect(wrapper.get('[data-tor-probe-tor-event]').text()).toContain('Strict-mode abort: Unknown result');
+        expect(text).not.toContain('future_');
+        expect(text).not.toContain('ADMINCONSOLE.');
+    });
+
+    it('localizes new strict precondition, device scope and device probe labels in German', () => {
+        const result = strictResult({
+            capabilities: {
+                pathProbe: true,
+                strictAbortProbe: true,
+                localGeoIp: true,
+                controlProtocol: true,
+                deviceBoundLeakProbe: false,
+                torTcpEgressProbe: false,
+                strictModeEnforcement: true
+            },
+            rows: [
+                strictRow({ method: 'device_dns', scope: 'device', outcome: 'blocked', directAnswer: false, detailKey: 'adminconsole.doctor.tor.probe.detail.refused', reason: 'refused' })
+            ],
+            strictAbort: strictBase({
+                result: 'strict_enforcement_not_applied',
+                reason: 'strict_enforcement_not_applied',
+                strictModeEnforced: false,
+                passed: false,
+                strictState: 'unknown',
+                deviceBoundLeakProbe: false
+            })
+        });
+        const { wrapper } = mountResult(result, { language: 'de' });
+        const text = flatText(wrapper);
+        expect(wrapper.get('[data-tor-strict-result-label]').text()).toBe('Durchsetzung des strikten Modus nicht angewendet');
+        expect(wrapper.get('[data-tor-strict-not-enforced]').text()).toContain('nicht durchgesetzt');
+        expect(wrapper.get('[data-tor-strict-state]').text()).toBe('Unbekannt (fail-closed)');
+        expect(wrapper.get('[data-tor-probe-row]').text()).toContain('DNS vom Gerät (Gerätebereich)');
+        expect(wrapper.get('[data-tor-probe-row]').text()).toContain('Client-Gerät');
+        expect(wrapper.get('[data-tor-row-no-direct-answer]').text()).toBe('Keine direkte Antwort');
+        expect(wrapper.get('[data-tor-probe-capability="deviceBoundLeakProbe"]').text()).toContain('Gerätegebundene Leckprüfung');
+        expect(text).not.toContain('ADMINCONSOLE.');
     });
 });

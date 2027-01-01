@@ -59,17 +59,18 @@ function makeStatus(deviceId = 'device:1', overrides: Record<string, any> = {}):
             mismatch: false, warnings: [], strictFlags: { strictNodes: true }
         },
         strictMode: {
-            deviceId, supported: false, available: false, enabled: false, enforced: false, failClosed: false,
-            reason: 'strict_mode_enforcement_deferred', noteKey: 'adminconsole.doctor.tor.strictMode.deferred',
+            deviceId, supported: true, available: true, enabled: false, enforced: false, failClosed: false,
+            reason: 'strict_disabled', noteKey: 'adminconsole.doctor.tor.strictMode.disabled',
+            state: 'disabled', generation: 0,
             torStrictNodes: true, exitNodesRestricted: true,
             blocks: { ipv4: false, ipv6: false, quic: false, lan: false },
-            plannedBlocks: ['ipv4', 'ipv6', 'quic', 'lan']
+            plannedBlocks: []
         },
         capabilities: {
             pathProbe: true, strictAbortProbe: true, localGeoIp: true, controlProtocol: true,
-            deviceBoundLeakProbe: false, torTcpEgressProbe: false, strictModeEnforcement: false
+            deviceBoundLeakProbe: false, torTcpEgressProbe: false, strictModeEnforcement: true
         },
-        notes: ['tls_quic_bypass_not_inspected', 'strict_mode_enforcement_deferred'],
+        notes: ['tls_quic_bypass_not_inspected', 'strict_mode_enforced'],
         warnings: [],
         ...overrides
     };
@@ -263,6 +264,49 @@ describe('Statistics VPN/Tor live Tor status card', () => {
         wrapper = mounted.wrapper;
         await settle();
         expect(wrapper.get('[data-tor-status-filter-note]').text()).toContain('only partially applied');
+    });
+
+    it('reflects active and outage strict states read-only in the statistics Tor card', async () => {
+        const activeStatus = makeStatus('device:1', {
+            strictMode: {
+                deviceId: 'device:1', supported: true, available: true, enabled: true, enforced: true,
+                failClosed: true, reason: null, noteKey: 'adminconsole.doctor.tor.strictMode.enforced',
+                state: 'active', generation: 5, appliedAt: '2027-01-01T09:55:00Z',
+                torStrictNodes: true, exitNodesRestricted: true,
+                blocks: { ipv4: false, ipv6: true, quic: true, lan: false }, plannedBlocks: []
+            }
+        });
+        const mounted = mountPanel({ liveTorStatus: true, statusBody: activeStatus });
+        wrapper = mounted.wrapper;
+        await settle();
+        const card = wrapper.get('[data-tor-status-card]');
+        expect(card.get('[data-tor-section="strict-mode"]').attributes('data-tor-strict-state')).toBe('active');
+        expect(card.get('[data-tor-strict-state-badge]').text()).toBe('Active (fail-closed)');
+        expect(card.get('[data-tor-strict-enforced]').attributes('data-tor-strict-enforced-state')).toBe('enforced');
+        expect(card.get('[data-tor-strict-block="ipv6"]').attributes('data-tor-strict-block-active')).toBe('true');
+        expect(card.find('input[type="checkbox"]').exists()).toBe(false);
+        expect(card.find('[data-device-strict-toggle]').exists()).toBe(false);
+        wrapper.unmount();
+        wrapper = undefined;
+
+        const outageStatus = makeStatus('device:1', {
+            strictMode: {
+                deviceId: 'device:1', supported: true, available: true, enabled: true, enforced: true,
+                failClosed: true, reason: null, noteKey: 'adminconsole.doctor.tor.strictMode.enforced',
+                state: 'outage', outageSince: '2027-01-01T09:50:00Z', generation: 6,
+                torStrictNodes: true, exitNodesRestricted: true,
+                blocks: { ipv4: true, ipv6: true, quic: true, lan: true }, plannedBlocks: []
+            }
+        });
+        const outage = mountPanel({ liveTorStatus: true, statusBody: outageStatus });
+        wrapper = outage.wrapper;
+        await settle();
+        const outageCard = wrapper.get('[data-tor-status-card]');
+        expect(outageCard.get('[data-tor-section="strict-mode"]').attributes('data-tor-strict-state')).toBe('outage');
+        expect(outageCard.get('[data-tor-strict-state-badge]').text()).toBe('Outage (fail-closed)');
+        expect(outageCard.get('[data-tor-strict-outage]').text()).toContain('Tor outage');
+        expect(outageCard.get('[data-tor-strict-outage-since]').text()).toContain('2027');
+        expect(outageCard.find('input[type="checkbox"]').exists()).toBe(false);
     });
 
     it('connects the mounted statistics hub VPN/Tor subtab to the live Tor status card and skips fetching when inactive', async () => {

@@ -2263,7 +2263,48 @@
                     "LABEL_CLOAKING_NAME_INVALID" : "Please enter a valid user agent",
                     "LABEL_CLOAKING_OFF" : "Disable",
                     "LABEL_CLOAKING_OFF_LABEL" : "No cloaking",
-                    "TAB_LABEL" : "Anonymization"
+                    "TAB_LABEL" : "Anonymization",
+                    "STRICT" : {
+                        "TITLE": "Strict Tor mode",
+                        "FLAG_ON": "Enabled",
+                        "FLAG_OFF": "Disabled",
+                        "LABEL_ON": "Strict Tor mode enabled",
+                        "LABEL_OFF": "Strict Tor mode disabled",
+                        "HINT_ELIGIBLE": "Strict mode blocks IPv6 and QUIC at all times and fails closed when Tor fails. Turning Tor or VPN off clears strict mode.",
+                        "HINT_ENABLED": "Strict mode is enforced fail-closed for this device. It is cleared automatically when Tor or VPN is turned off.",
+                        "HINT_NOT_ELIGIBLE": "Enable this device and route it through Tor to use strict Tor mode.",
+                        "STATE_LABEL": "Current state",
+                        "STATE_ENFORCED": "Active and enforced (fail-closed)",
+                        "STATE_PENDING": "Enabled, enforcement pending",
+                        "STATE_DISABLED": "Strict mode disabled",
+                        "STATE_UNSUPPORTED": "Strict mode not supported by this backend",
+                        "OUTAGE_WARNING": "Tor outage: all traffic of this device is blocked, including LAN and admin access, except DNS queries to the eBlocker. IPv6 and QUIC remain blocked.",
+                        "UNKNOWN_WARNING": "Tor state unknown: strict mode is fail-closed and blocks all traffic except DNS to the eBlocker until Tor is confirmed active.",
+                        "NOTICE_ENABLED": "Strict Tor mode enabled. Enforcement starts immediately.",
+                        "NOTICE_DISABLED": "Strict Tor mode disabled.",
+                        "CLEARED_BY_TOR_OFF": "Strict mode was disabled because Tor was turned off for this device.",
+                        "CLEARED_BY_VPN_ON": "Strict mode was disabled because a VPN connection was enabled for this device.",
+                        "CONFIRM": {
+                            "TITLE": "Enable strict Tor mode?",
+                            "TEXT": "Strict Tor mode blocks IPv6 and QUIC for this device at all times and fails closed as soon as Tor fails.",
+                            "WARN_BLOCKS": "During a Tor outage, ALL traffic of this device is blocked — including LAN and admin access — except DNS queries to the eBlocker. IPv6 and QUIC stay blocked at all times.",
+                            "WARN_LOCKOUT_CLEAR": "If Tor fails, this device can lose remote/admin access; recover from another LAN device or the local console. Turning Tor or VPN off clears strict mode.",
+                            "OK": "Enable strict Tor mode",
+                            "CANCEL": "Cancel"
+                        },
+                        "ERROR": {
+                            "CONFIRMATION_REQUIRED": "Confirmation is required to enable strict Tor mode.",
+                            "NOT_ROUTED": "The device is not routed through Tor. Enable Tor for this device first.",
+                            "DEVICE_DISABLED": "The device is disabled. Enable the device first.",
+                            "INVALID_REQUEST": "The strict-mode request is invalid.",
+                            "DEVICE_NOT_FOUND": "The device was not found.",
+                            "REQUEST_TOO_LARGE": "The strict-mode request is too large.",
+                            "FORBIDDEN": "You do not have permission to change strict Tor mode.",
+                            "SESSION_EXPIRED": "Your session has expired. Please sign in again.",
+                            "NETWORK": "The eBlocker is unreachable. Strict mode was not changed.",
+                            "UNKNOWN": "Strict Tor mode could not be changed."
+                        }
+                    }
                 },
                 "DEVICE" : {
                     "TAB_LABEL" : "Device",
@@ -2908,15 +2949,17 @@
                     "CONFIRM_LABEL" : "Confirmed"
                 },
                 "DIALOG_STRICT_TITLE" : "Check strict mode (interrupt Tor)",
-                "DIALOG_STRICT_TEXT" : "This check temporarily interrupts Tor for all devices and paths, not only for the selected device. Saved Tor settings are never changed.",
-                "DIALOG_STRICT_RISK_GLOBAL" : "Interrupts Tor globally for all devices during the check (runtime DisableNetwork=1).",
+                "DIALOG_STRICT_TEXT" : "This check only runs when strict mode is enabled and enforced for the selected device and Tor is active; otherwise Tor is not interrupted. When it runs, it temporarily interrupts Tor globally for all devices and paths, not only for the selected device: strict devices block fail-closed during the check (including LAN/admin access except DNS to the eBlocker). Saved Tor settings are never changed.",
+                "DIALOG_STRICT_RISK_PRECONDITION" : "Runs only when strict mode is enabled and enforced for the selected device and Tor is active; otherwise Tor is not interrupted.",
+                "DIALOG_STRICT_RISK_GLOBAL" : "Interrupts Tor globally for all devices during the check (runtime DisableNetwork=1), not only the selected device.",
+                "DIALOG_STRICT_RISK_DEVICE_BLOCK" : "Strict devices block all traffic fail-closed during the check (including LAN/admin access, except DNS to the eBlocker); the strict device may lose remote/admin access until restore completes.",
                 "DIALOG_STRICT_RISK_TIMEOUT" : "The probe is bounded to 30 seconds.",
                 "DIALOG_STRICT_RISK_RESTORE" : "The previous runtime Tor state is restored automatically in a finally guard and verified.",
                 "DIALOG_STRICT_RISK_SETTINGS" : "Saved Tor settings, exit country selection, torrc and device routing are never edited.",
-                "DIALOG_STRICT_CONFIRM_LABEL" : "I understand that Tor is interrupted globally during this check.",
+                "DIALOG_STRICT_CONFIRM_LABEL" : "I understand that Tor is interrupted globally and strict devices block fail-closed during this check.",
                 "PROBE" : {
                     "TITLE" : "Path check (TOR_PROBE)",
-                    "SUBTITLE" : "IPv4/IPv6 path check via Tor's DNSPort and host-scope TCP probes, or the confirmation-gated strict-mode abort check with automatic restore.",
+                    "SUBTITLE" : "IPv4/IPv6 path check via Tor's DNSPort and host/device-scope probes, or the confirmation-gated strict-mode abort check with strict preconditions and automatic restore.",
                     "UNAVAILABLE" : "The TOR_PROBE tool descriptor is not available.",
                     "START_PATH" : "Run path check now",
                     "START_STRICT" : "Check strict mode (abort)",
@@ -4768,6 +4811,21 @@
                 },
                 "STRICT_MODE" : {
                     "TITLE" : "Strict mode",
+                    "STATE_LABEL" : "State",
+                    "STATE" : {
+                        "DISABLED" : "Disabled",
+                        "UNKNOWN" : "Unknown (fail-closed)",
+                        "ACTIVE" : "Active (fail-closed)",
+                        "OUTAGE" : "Outage (fail-closed)"
+                    },
+                    "UNSUPPORTED" : "Strict mode is not supported by this backend.",
+                    "OUTAGE_WARNING" : "Tor outage: strict mode is fail-closed and blocks all device traffic, including LAN and admin access, except DNS queries to the eBlocker. IPv6 and QUIC stay blocked.",
+                    "UNKNOWN_WARNING" : "Tor state is unknown: strict mode is fail-closed and keeps all traffic blocked except DNS to the eBlocker until Tor is confirmed active.",
+                    "OUTAGE_SINCE" : "Outage since {time}",
+                    "OUTAGE_SINCE_LABEL" : "Outage since",
+                    "LAST_TRANSITION" : "Last transition",
+                    "APPLIED_AT" : "Applied at",
+                    "GENERATION" : "Generation",
                     "ENFORCED" : "Strict mode enforced (fail-closed)",
                     "NOT_ENFORCED" : "Strict mode not enforced (fail-closed)",
                     "SUPPORTED" : "Supported",
@@ -4785,10 +4843,10 @@
                     "NOT_ROUTED" : "Strict mode inactive: device is not routed through Tor",
                     "ENFORCEMENT_PENDING" : "Strict-mode enforcement pending",
                     "ENFORCEMENT_FAILED" : "Strict-mode enforcement failed",
-                    "DEFERRED" : "Fail-closed strict mode is not enforced in this version; no Tor routing behaviour is changed."
+                    "DEFERRED" : "Strict mode is not supported by this backend."
                 },
                 "STRICT_MODE_REASON" : {
-                    "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Strict-mode enforcement deferred",
+                    "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Strict mode not supported",
                     "STRICT_DISABLED" : "Strict mode disabled",
                     "DEVICE_DISABLED" : "Device disabled",
                     "DEVICE_NOT_USING_TOR" : "Device not routed through Tor",
@@ -4820,7 +4878,8 @@
                     "TLS_QUIC_BYPASS_NOT_INSPECTED" : "TLS-forwarder and QUIC-proxy bypass paths are not inspected.",
                     "IPV6_NOT_CARRIED_BY_TOR" : "IPv6 traffic is not carried by Tor.",
                     "PROBES_HOST_SCOPE_ONLY" : "Direct TCP probes run from the eBlocker host (host scope), not from the client device.",
-                    "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Per-device fail-closed strict-mode enforcement is deferred.",
+                    "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Per-device fail-closed strict-mode enforcement is not supported by this backend.",
+                    "DEVICE_BOUND_PROBE_UNAVAILABLE" : "The device-bound leak probe helper is unavailable; no device-scope rows were recorded.",
                     "DEVICE_NOT_USING_TOR" : "The target device itself is not routed through Tor; probes ran against the global Tor path.",
                     "STRICT_ABORT_INTERRUPTS_TOR_GLOBALLY" : "This check interrupts Tor globally for all devices (runtime DisableNetwork=1), not only for the selected device.",
                     "STRICT_MODE_ENFORCED" : "Per-device fail-closed strict-mode enforcement is active.",
@@ -4861,11 +4920,15 @@
                     "METHOD" : {
                         "TOR_DNS" : "Tor DNSPort (Tor path)",
                         "DIRECT_HOST" : "Direct TCP from eBlocker host",
+                        "DEVICE_DNS" : "DNS from device (device scope)",
+                        "DEVICE_TCP" : "TCP from device (device scope)",
+                        "TOR_TRANSPORT" : "Tor TransPort TCP egress (Tor path)",
                         "UNKNOWN" : "Unknown method"
                     },
                     "SCOPE" : {
                         "TOR_PATH" : "Tor path",
                         "HOST" : "eBlocker host",
+                        "DEVICE" : "Client device",
                         "UNKNOWN" : "Unknown scope"
                     },
                     "OUTCOME" : {
@@ -4892,6 +4955,7 @@
                         "NO_ADDRESS" : "No address",
                         "DNS_LOOKUP_FAILED" : "DNS lookup failed",
                         "CONNECTION_ERROR" : "Connection error",
+                        "PROBE_HELPER_UNAVAILABLE" : "Device-bound probe helper unavailable",
                         "UNKNOWN" : "Unknown detail"
                     },
                     "ERROR" : {
@@ -4911,6 +4975,7 @@
                         "RESTORE_UNVERIFIED" : "Restore not verified",
                         "STRICT_MODE_NOT_ENABLED" : "Strict mode not enabled",
                         "STRICT_ENFORCEMENT_NOT_APPLIED" : "Strict-mode enforcement not applied",
+                        "DEVICE_PROBE_UNAVAILABLE" : "Device-bound leak probe unavailable",
                                                 "UNKNOWN" : "Unknown result"
                     },
                     "STRICT_REASON" : {
@@ -4927,6 +4992,7 @@
                         "STRICT_MODE_NOT_ENABLED" : "Strict mode not enabled",
                         "STRICT_ENFORCEMENT_NOT_APPLIED" : "Strict-mode enforcement not applied",
                         "RESTORE_UNVERIFIED" : "Restore not verified",
+                        "DEVICE_PROBE_UNAVAILABLE" : "Device-bound leak probe unavailable",
                                                 "UNKNOWN" : "Unknown reason"
                     },
                     "TOR_EVENT" : {
@@ -4948,7 +5014,10 @@
                     "STRICT_TITLE" : "Strict-mode abort check",
                     "STRICT_RESULT_LABEL" : "Result",
                     "STRICT_REASON_LABEL" : "Reason",
-                    "STRICT_NOT_ENFORCED_BANNER" : "Fail-closed strict mode is not enforced in this version. No direct answer was observed on the device path, but this does not prove leak protection; the check is reported as not enforced.",
+                    "STRICT_NOT_ENFORCED_BANNER" : "Strict mode is not enforced for this check. No direct answer was observed on the device path, but this does not prove leak protection unless strict mode is enabled and enforced.",
+                    "STRICT_MODE_NOT_ENABLED_BANNER" : "Strict mode is not enabled for this device. The check was not executed and Tor was not interrupted.",
+                    "STRICT_ENFORCEMENT_NOT_APPLIED_BANNER" : "Strict-mode enforcement is not applied for this device (pending, failed or Tor not active). The check was not executed and Tor was not interrupted.",
+                    "STRICT_DEVICE_PROBE_UNAVAILABLE_BANNER" : "The device-bound leak probe helper is unavailable. No device-scope rows were recorded, so the check cannot prove leak protection.",
                     "RESTORE_VERIFIED" : "Tor runtime state restored and verified.",
                     "RESTORE_FAILED" : "Restoring the Tor runtime state could not be verified. Tor may still be interrupted; an abort guard remains active and recovery is retried automatically.",
                     "RESTORE_UNVERIFIED" : "Tor runtime state was restored but the restore could not be verified.",
@@ -4963,6 +5032,11 @@
                     "STRICT_INTERRUPT_METHOD" : "Interrupt method",
                     "STRICT_INTERRUPT_SCOPE" : "Interrupt scope",
                     "STRICT_SCOPE_GLOBAL" : "Global (all devices)",
+                    "STRICT_STATE" : "Strict state",
+                    "STRICT_APPLIED_RESTORE_VERIFIED" : "Strict-mode restore verified",
+                    "STRICT_IPV6_UNSUPPORTED" : "IPv6 unsupported (recorded separately)",
+                    "STRICT_DEVICE_BOUND_PROBE" : "Device-bound leak probe",
+                    "NO_DIRECT_ANSWER" : "No direct answer",
                     "STRICT_IPV4_NO_DIRECT" : "IPv4: no direct answer",
                     "STRICT_IPV6_NO_DIRECT" : "IPv6: no direct answer",
                     "STRICT_DIRECT_DETECTED" : "Direct answer detected",
@@ -4979,7 +5053,7 @@
                     "COL_DETAIL" : "Detail",
                     "UNEXPECTED_DIRECT_ANSWER" : "Unexpected direct answer",
                     "LATENCY_RESULT" : "Probe latency: {latency} to {target} at {at} ({outcome})",
-                    "LIMITATIONS" : "Not available in this version: {items}.",
+                    "LIMITATIONS" : "Not available: {items}.",
                     "TOR_EVENT_LABEL" : "TOR stage result",
                     "OPEN_TOR_VIEW" : "Open Tor view"
                 }

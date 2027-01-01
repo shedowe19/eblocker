@@ -2263,7 +2263,48 @@
                     "LABEL_CLOAKING_NAME_INVALID": "Bitte gib einen gültigen User-Agent ein",
                     "LABEL_CLOAKING_OFF": "Deaktivieren",
                     "LABEL_CLOAKING_OFF_LABEL": "Nicht tarnen",
-                    "TAB_LABEL": "Anonymisierung"
+                    "TAB_LABEL": "Anonymisierung",
+                    "STRICT" : {
+                        "TITLE": "Strikter Tor-Modus",
+                        "FLAG_ON": "Aktiviert",
+                        "FLAG_OFF": "Deaktiviert",
+                        "LABEL_ON": "Strikter Tor-Modus aktiviert",
+                        "LABEL_OFF": "Strikter Tor-Modus deaktiviert",
+                        "HINT_ELIGIBLE": "Der strikte Modus blockiert IPv6 und QUIC jederzeit und arbeitet fail-closed, sobald Tor ausfällt. Das Deaktivieren von Tor oder VPN hebt den strikten Modus auf.",
+                        "HINT_ENABLED": "Der strikte Modus wird für dieses Gerät fail-closed durchgesetzt. Er wird automatisch aufgehoben, wenn Tor oder VPN deaktiviert wird.",
+                        "HINT_NOT_ELIGIBLE": "Aktiviere dieses Gerät und leite es über Tor, um den strikten Tor-Modus zu verwenden.",
+                        "STATE_LABEL": "Aktueller Status",
+                        "STATE_ENFORCED": "Aktiv und durchgesetzt (fail-closed)",
+                        "STATE_PENDING": "Aktiviert, Durchsetzung ausstehend",
+                        "STATE_DISABLED": "Strikter Modus deaktiviert",
+                        "STATE_UNSUPPORTED": "Strikter Modus wird von diesem Backend nicht unterstützt",
+                        "OUTAGE_WARNING": "Tor-Ausfall: Der gesamte Verkehr dieses Geräts ist blockiert, einschließlich LAN- und Admin-Zugriff, außer DNS-Anfragen an den eBlocker. IPv6 und QUIC bleiben blockiert.",
+                        "UNKNOWN_WARNING": "Tor-Status unbekannt: Der strikte Modus arbeitet fail-closed und blockiert den gesamten Verkehr außer DNS an den eBlocker, bis Tor als aktiv bestätigt ist.",
+                        "NOTICE_ENABLED": "Strikter Tor-Modus aktiviert. Die Durchsetzung startet sofort.",
+                        "NOTICE_DISABLED": "Strikter Tor-Modus deaktiviert.",
+                        "CLEARED_BY_TOR_OFF": "Der strikte Modus wurde deaktiviert, weil Tor für dieses Gerät ausgeschaltet wurde.",
+                        "CLEARED_BY_VPN_ON": "Der strikte Modus wurde deaktiviert, weil eine VPN-Verbindung für dieses Gerät aktiviert wurde.",
+                        "CONFIRM": {
+                            "TITLE": "Strikten Tor-Modus aktivieren?",
+                            "TEXT": "Der strikte Tor-Modus blockiert IPv6 und QUIC für dieses Gerät jederzeit und arbeitet fail-closed, sobald Tor ausfällt.",
+                            "WARN_BLOCKS": "Bei einem Tor-Ausfall wird der gesamte Verkehr dieses Geräts blockiert – einschließlich LAN- und Admin-Zugriff – außer DNS-Anfragen an den eBlocker. IPv6 und QUIC bleiben jederzeit blockiert.",
+                            "WARN_LOCKOUT_CLEAR": "Wenn Tor ausfällt, kann dieses Gerät den Fern-/Admin-Zugriff verlieren; stelle den Zugriff über ein anderes LAN-Gerät oder die lokale Konsole wieder her. Das Deaktivieren von Tor oder VPN hebt den strikten Modus auf.",
+                            "OK": "Strikten Tor-Modus aktivieren",
+                            "CANCEL": "Abbrechen"
+                        },
+                        "ERROR": {
+                            "CONFIRMATION_REQUIRED": "Zum Aktivieren des strikten Tor-Modus ist eine Bestätigung erforderlich.",
+                            "NOT_ROUTED": "Das Gerät wird nicht über Tor geleitet. Aktiviere zuerst Tor für dieses Gerät.",
+                            "DEVICE_DISABLED": "Das Gerät ist deaktiviert. Aktiviere zuerst das Gerät.",
+                            "INVALID_REQUEST": "Die Anfrage für den strikten Modus ist ungültig.",
+                            "DEVICE_NOT_FOUND": "Das Gerät wurde nicht gefunden.",
+                            "REQUEST_TOO_LARGE": "Die Anfrage für den strikten Modus ist zu groß.",
+                            "FORBIDDEN": "Du hast keine Berechtigung, den strikten Tor-Modus zu ändern.",
+                            "SESSION_EXPIRED": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+                            "NETWORK": "Der eBlocker ist nicht erreichbar. Der strikte Modus wurde nicht geändert.",
+                            "UNKNOWN": "Der strikte Tor-Modus konnte nicht geändert werden."
+                        }
+                    }
                 },
                 "DEVICE": {
                     "TAB_LABEL": "Gerät",
@@ -2908,15 +2949,17 @@
                     "CONFIRM_LABEL" : "Bestätigt"
                 },
                 "DIALOG_STRICT_TITLE" : "Strikten Modus prüfen (Abbruch)",
-                "DIALOG_STRICT_TEXT" : "Diese Prüfung unterbricht Tor vorübergehend für alle Geräte und Pfade, nicht nur für das ausgewählte Gerät. Gespeicherte Tor-Einstellungen werden nie geändert.",
-                "DIALOG_STRICT_RISK_GLOBAL" : "Unterbricht Tor während der Prüfung global für alle Geräte (Laufzeit-DisableNetwork=1).",
+                "DIALOG_STRICT_TEXT" : "Diese Prüfung läuft nur, wenn der strikte Modus für das ausgewählte Gerät aktiviert und durchgesetzt ist und Tor aktiv ist; andernfalls wird Tor nicht unterbrochen. Wenn sie läuft, unterbricht sie Tor vorübergehend global für alle Geräte und Pfade, nicht nur für das ausgewählte Gerät: Strikte Geräte blockieren während der Prüfung fail-closed (einschließlich LAN-/Admin-Zugriff außer DNS an den eBlocker). Gespeicherte Tor-Einstellungen werden nie geändert.",
+                "DIALOG_STRICT_RISK_PRECONDITION" : "Läuft nur, wenn der strikte Modus für das ausgewählte Gerät aktiviert und durchgesetzt ist und Tor aktiv ist; andernfalls wird Tor nicht unterbrochen.",
+                "DIALOG_STRICT_RISK_GLOBAL" : "Unterbricht Tor während der Prüfung global für alle Geräte (Laufzeit-DisableNetwork=1), nicht nur das ausgewählte Gerät.",
+                "DIALOG_STRICT_RISK_DEVICE_BLOCK" : "Strikte Geräte blockieren während der Prüfung den gesamten Verkehr fail-closed (einschließlich LAN-/Admin-Zugriff außer DNS an den eBlocker); das strikte Gerät kann bis zum Abschluss der Wiederherstellung den Fernzugriff verlieren.",
                 "DIALOG_STRICT_RISK_TIMEOUT" : "Die Prüfung ist auf 30 Sekunden begrenzt.",
                 "DIALOG_STRICT_RISK_RESTORE" : "Der vorherige Tor-Laufzeitstatus wird in einem Finally-Guard automatisch wiederhergestellt und verifiziert.",
                 "DIALOG_STRICT_RISK_SETTINGS" : "Gespeicherte Tor-Einstellungen, Exit-Länderauswahl, torrc und Geräte-Routing werden nie bearbeitet.",
-                "DIALOG_STRICT_CONFIRM_LABEL" : "Ich verstehe, dass Tor während dieser Prüfung global unterbrochen wird.",
+                "DIALOG_STRICT_CONFIRM_LABEL" : "Ich verstehe, dass Tor während dieser Prüfung global unterbrochen wird und strikte Geräte fail-closed blockieren.",
                 "PROBE" : {
                     "TITLE" : "Pfadprüfung (TOR_PROBE)",
-                    "SUBTITLE" : "IPv4/IPv6-Pfadprüfung über Tor-DNSPort und Host-TCP-Prüfungen oder die bestätigungsgebundene Abbruchprüfung im strikten Modus mit automatischer Wiederherstellung.",
+                    "SUBTITLE" : "IPv4/IPv6-Pfadprüfung über Tor-DNSPort und Host-/Gerätebereichsprüfungen oder die bestätigungsgebundene Abbruchprüfung im strikten Modus mit strikten Vorbedingungen und automatischer Wiederherstellung.",
                     "UNAVAILABLE" : "Die Werkzeugbeschreibung für TOR_PROBE ist nicht verfügbar.",
                     "START_PATH" : "Jetzt prüfen",
                     "START_STRICT" : "Strikten Modus prüfen (Abbruch)",
@@ -4768,6 +4811,21 @@
                 },
                 "STRICT_MODE" : {
                     "TITLE" : "Strikter Modus",
+                    "STATE_LABEL" : "Status",
+                    "STATE" : {
+                        "DISABLED" : "Deaktiviert",
+                        "UNKNOWN" : "Unbekannt (fail-closed)",
+                        "ACTIVE" : "Aktiv (fail-closed)",
+                        "OUTAGE" : "Ausfall (fail-closed)"
+                    },
+                    "UNSUPPORTED" : "Der strikte Modus wird von diesem Backend nicht unterstützt.",
+                    "OUTAGE_WARNING" : "Tor-Ausfall: Der strikte Modus arbeitet fail-closed und blockiert den gesamten Geräteverkehr, einschließlich LAN- und Admin-Zugriff, außer DNS-Anfragen an den eBlocker. IPv6 und QUIC bleiben blockiert.",
+                    "UNKNOWN_WARNING" : "Der Tor-Status ist unbekannt: Der strikte Modus arbeitet fail-closed und blockiert den gesamten Verkehr außer DNS an den eBlocker, bis Tor als aktiv bestätigt ist.",
+                    "OUTAGE_SINCE" : "Ausfall seit {time}",
+                    "OUTAGE_SINCE_LABEL" : "Ausfall seit",
+                    "LAST_TRANSITION" : "Letzter Wechsel",
+                    "APPLIED_AT" : "Angewendet am",
+                    "GENERATION" : "Generation",
                     "ENFORCED" : "Strikter Modus durchgesetzt (fail-closed)",
                     "NOT_ENFORCED" : "Strikter Modus nicht durchgesetzt (fail-closed)",
                     "SUPPORTED" : "Unterstützt",
@@ -4785,10 +4843,10 @@
                     "NOT_ROUTED" : "Strikter Modus inaktiv: Gerät wird nicht über Tor geleitet",
                     "ENFORCEMENT_PENDING" : "Durchsetzung des strikten Modus ausstehend",
                     "ENFORCEMENT_FAILED" : "Durchsetzung des strikten Modus fehlgeschlagen",
-                    "DEFERRED" : "Der fail-closed strikte Modus ist in dieser Version nicht durchgesetzt; das Tor-Routing wird nicht geändert."
+                    "DEFERRED" : "Der strikte Modus wird von diesem Backend nicht unterstützt."
                 },
                 "STRICT_MODE_REASON" : {
-                    "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Durchsetzung des strikten Modus verschoben",
+                    "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Strikter Modus nicht unterstützt",
                     "STRICT_DISABLED" : "Strikter Modus deaktiviert",
                     "DEVICE_DISABLED" : "Gerät deaktiviert",
                     "DEVICE_NOT_USING_TOR" : "Gerät nicht über Tor geleitet",
@@ -4820,7 +4878,8 @@
                     "TLS_QUIC_BYPASS_NOT_INSPECTED" : "TLS-Forwarder- und QUIC-Proxy-Bypass-Pfade werden nicht geprüft.",
                     "IPV6_NOT_CARRIED_BY_TOR" : "IPv6-Verkehr wird nicht über Tor geführt.",
                     "PROBES_HOST_SCOPE_ONLY" : "Direkte TCP-Prüfungen laufen vom eBlocker-Host (Host-Geltungsbereich), nicht vom Client-Gerät.",
-                    "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Die gerätebezogene Fail-Closed-Durchsetzung des strikten Modus ist verschoben.",
+                    "STRICT_MODE_ENFORCEMENT_DEFERRED" : "Die gerätebezogene Fail-Closed-Durchsetzung des strikten Modus wird von diesem Backend nicht unterstützt.",
+                    "DEVICE_BOUND_PROBE_UNAVAILABLE" : "Der Helfer für die gerätegebundene Leckprüfung ist nicht verfügbar; es wurden keine Gerätebereichszeilen erfasst.",
                     "DEVICE_NOT_USING_TOR" : "Das Zielgerät selbst wird nicht über Tor geleitet; die Prüfungen liefen gegen den globalen Tor-Pfad.",
                     "STRICT_ABORT_INTERRUPTS_TOR_GLOBALLY" : "Diese Prüfung unterbricht Tor global für alle Geräte (Laufzeit-DisableNetwork=1), nicht nur für das ausgewählte Gerät.",
                     "STRICT_MODE_ENFORCED" : "Die gerätebezogene Fail-Closed-Durchsetzung des strikten Modus ist aktiv.",
@@ -4861,11 +4920,15 @@
                     "METHOD" : {
                         "TOR_DNS" : "Tor-DNSPort (Tor-Pfad)",
                         "DIRECT_HOST" : "Direktes TCP vom eBlocker-Host",
+                        "DEVICE_DNS" : "DNS vom Gerät (Gerätebereich)",
+                        "DEVICE_TCP" : "TCP vom Gerät (Gerätebereich)",
+                        "TOR_TRANSPORT" : "Tor-TransPort-TCP-Egress (Tor-Pfad)",
                         "UNKNOWN" : "Unbekannte Methode"
                     },
                     "SCOPE" : {
                         "TOR_PATH" : "Tor-Pfad",
                         "HOST" : "eBlocker-Host",
+                        "DEVICE" : "Client-Gerät",
                         "UNKNOWN" : "Unbekannter Geltungsbereich"
                     },
                     "OUTCOME" : {
@@ -4892,6 +4955,7 @@
                         "NO_ADDRESS" : "Keine Adresse",
                         "DNS_LOOKUP_FAILED" : "DNS-Auflösung fehlgeschlagen",
                         "CONNECTION_ERROR" : "Verbindungsfehler",
+                        "PROBE_HELPER_UNAVAILABLE" : "Helfer für gerätegebundene Prüfung nicht verfügbar",
                         "UNKNOWN" : "Unbekanntes Detail"
                     },
                     "ERROR" : {
@@ -4911,6 +4975,7 @@
                         "RESTORE_UNVERIFIED" : "Wiederherstellung nicht bestätigt",
                         "STRICT_MODE_NOT_ENABLED" : "Strikter Modus nicht aktiviert",
                         "STRICT_ENFORCEMENT_NOT_APPLIED" : "Durchsetzung des strikten Modus nicht angewendet",
+                        "DEVICE_PROBE_UNAVAILABLE" : "Gerätegebundene Leckprüfung nicht verfügbar",
                                                 "UNKNOWN" : "Unbekanntes Ergebnis"
                     },
                     "STRICT_REASON" : {
@@ -4927,6 +4992,7 @@
                         "STRICT_MODE_NOT_ENABLED" : "Strikter Modus nicht aktiviert",
                         "STRICT_ENFORCEMENT_NOT_APPLIED" : "Durchsetzung des strikten Modus nicht angewendet",
                         "RESTORE_UNVERIFIED" : "Wiederherstellung nicht bestätigt",
+                        "DEVICE_PROBE_UNAVAILABLE" : "Gerätegebundene Leckprüfung nicht verfügbar",
                                                 "UNKNOWN" : "Unbekannter Grund"
                     },
                     "TOR_EVENT" : {
@@ -4948,7 +5014,10 @@
                     "STRICT_TITLE" : "Abbruchprüfung im strikten Modus",
                     "STRICT_RESULT_LABEL" : "Ergebnis",
                     "STRICT_REASON_LABEL" : "Grund",
-                    "STRICT_NOT_ENFORCED_BANNER" : "Der fail-closed strikte Modus ist in dieser Version nicht durchgesetzt. Auf dem Gerätepfad wurde keine direkte Antwort beobachtet, das beweist jedoch keinen Leckschutz; die Prüfung wird als nicht durchgesetzt gemeldet.",
+                    "STRICT_NOT_ENFORCED_BANNER" : "Der strikte Modus ist für diese Prüfung nicht durchgesetzt. Auf dem Gerätepfad wurde keine direkte Antwort beobachtet, das beweist jedoch keinen Leckschutz, sofern der strikte Modus nicht aktiviert und durchgesetzt ist.",
+                    "STRICT_MODE_NOT_ENABLED_BANNER" : "Der strikte Modus ist für dieses Gerät nicht aktiviert. Die Prüfung wurde nicht ausgeführt und Tor nicht unterbrochen.",
+                    "STRICT_ENFORCEMENT_NOT_APPLIED_BANNER" : "Der strikte Modus ist für dieses Gerät nicht durchgesetzt (ausstehend, fehlgeschlagen oder Tor nicht aktiv). Die Prüfung wurde nicht ausgeführt und Tor nicht unterbrochen.",
+                    "STRICT_DEVICE_PROBE_UNAVAILABLE_BANNER" : "Der Helfer für die gerätegebundene Leckprüfung ist nicht verfügbar. Es wurden keine Gerätebereichszeilen erfasst; die Prüfung kann daher keinen Leckschutz belegen.",
                     "RESTORE_VERIFIED" : "Laufzeitstatus von Tor wiederhergestellt und verifiziert.",
                     "RESTORE_FAILED" : "Die Wiederherstellung des Tor-Laufzeitstatus konnte nicht verifiziert werden. Tor ist möglicherweise noch unterbrochen; ein Abbruch-Wächter bleibt aktiv und die Wiederherstellung wird automatisch wiederholt.",
                     "RESTORE_UNVERIFIED" : "Der Tor-Laufzeitstatus wurde wiederhergestellt, die Wiederherstellung konnte aber nicht verifiziert werden.",
@@ -4963,6 +5032,11 @@
                     "STRICT_INTERRUPT_METHOD" : "Unterbrechungsmethode",
                     "STRICT_INTERRUPT_SCOPE" : "Geltungsbereich der Unterbrechung",
                     "STRICT_SCOPE_GLOBAL" : "Global (alle Geräte)",
+                    "STRICT_STATE" : "Strikter Zustand",
+                    "STRICT_APPLIED_RESTORE_VERIFIED" : "Wiederherstellung des strikten Modus verifiziert",
+                    "STRICT_IPV6_UNSUPPORTED" : "IPv6 nicht unterstützt (separat erfasst)",
+                    "STRICT_DEVICE_BOUND_PROBE" : "Gerätegebundene Leckprüfung",
+                    "NO_DIRECT_ANSWER" : "Keine direkte Antwort",
                     "STRICT_IPV4_NO_DIRECT" : "IPv4: keine direkte Antwort",
                     "STRICT_IPV6_NO_DIRECT" : "IPv6: keine direkte Antwort",
                     "STRICT_DIRECT_DETECTED" : "Direkte Antwort erkannt",
@@ -4979,7 +5053,7 @@
                     "COL_DETAIL" : "Detail",
                     "UNEXPECTED_DIRECT_ANSWER" : "Unerwartete direkte Antwort",
                     "LATENCY_RESULT" : "Prüflatenz: {latency} zu {target} am {at} ({outcome})",
-                    "LIMITATIONS" : "In dieser Version nicht verfügbar: {items}.",
+                    "LIMITATIONS" : "Nicht verfügbar: {items}.",
                     "TOR_EVENT_LABEL" : "Ergebnis der TOR-Stufe",
                     "OPEN_TOR_VIEW" : "Tor-Ansicht öffnen"
                 }
