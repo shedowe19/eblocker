@@ -291,13 +291,44 @@ export interface DnsWindowCountersDto {
     captureStart?: string;
     from?: string | null;
     to?: string | null;
+    binsStatus?: string;
+    binsReason?: string;
+    resolutionSeconds?: number | null;
+    retentionSeconds?: number | null;
+    flushIntervalSeconds?: number | null;
+    coverageNote?: string;
+    firstBin?: string | null;
+    lastBin?: string | null;
+    coveredFrom?: string | null;
+    coveredTo?: string | null;
+    binsIncluded?: number;
+    boundaryBins?: number;
+    boundaryPartial?: boolean;
+    coveragePartial?: boolean;
+    retentionTruncated?: boolean;
+    compareBinsIncluded?: number;
+    compareBoundaryBins?: number;
+    compareBoundaryPartial?: boolean;
+    compareCoveragePartial?: boolean;
+    compareRetentionTruncated?: boolean;
+    compareCoveredFrom?: string | null;
+    compareCoveredTo?: string | null;
     hits?: number | null;
     misses?: number | null;
     totalLookups?: number | null;
     hitRate?: number | null;
     hitRateStatus?: string;
     hitRateReason?: string;
+    compareHits?: number | null;
+    compareMisses?: number | null;
+    compareTotalLookups?: number | null;
+    compareHitRate?: number | null;
+    compareHitRateStatus?: string;
+    compareHitRateReason?: string;
     comparison?: ComparisonDto;
+    hitsComparison?: ComparisonDto;
+    missesComparison?: ComparisonDto;
+    hitRateComparison?: ComparisonDto;
 }
 
 export interface LocalZoneEntryDto {

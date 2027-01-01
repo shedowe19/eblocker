@@ -200,7 +200,8 @@ describe('DNS P1.5 timeout breakdown, compare series and cache window model', ()
     it('renders the honest cache window-unavailable note while keeping snapshot and since-boot values', () => {
         const mounted = mountPanel(StatisticsDnsPanel, { data: dnsP15Data() });
         const text = flatText(mounted.wrapper);
-        expect(text).toContain('Window values not available: cache statistics have no time dimension');
+        expect(text).toContain('Window values not available: this CoreDNS version provides no cache time bins (legacy cumulative counters only)');
+        expect(mounted.wrapper.get('[data-cache-window-note]').text()).toContain('no cache time bins');
         const cache = mounted.wrapper.get('[data-dns-cache]');
         expect(cache.text()).toContain('no time dimension');
         expect(cache.text()).toContain('not window-scoped');
@@ -215,7 +216,7 @@ describe('DNS P1.5 timeout breakdown, compare series and cache window model', ()
     it('renders German cache window wording and timeout labels', () => {
         const mounted = mountPanel(StatisticsDnsPanel, { data: dnsP15Data() }, 'de');
         const text = flatText(mounted.wrapper);
-        expect(text).toContain('Fensterwerte nicht verfügbar: Cache-Statistik ohne Zeitdimension');
+        expect(text).toContain('Fensterwerte nicht verfügbar: Diese CoreDNS-Version liefert keine Cache-Zeit-Bins (nur kumulative Altwerte)');
         expect(text).toContain('Timeout-Aufschlüsselung');
         expect(text).toContain('Quotenvergleich');
         expect(text).toContain('DNS-Vergleich: unbound / 9.9.9.9');
@@ -242,6 +243,10 @@ describe('DNS P1.5 timeout breakdown, compare series and cache window model', ()
         const cacheWindow = mounted.wrapper.get('[data-cache-window]');
         expect(cacheWindow.text()).toContain('66.67 %');
         expect(cacheWindow.text()).not.toContain('Window values not available');
+        expect(cacheWindow.find('[data-cache-window-table]').exists()).toBe(true);
+        expect(mounted.wrapper.find('[data-cache-legacy-title]').exists()).toBe(true);
+        expect(mounted.wrapper.find('[data-cache-snapshot-note]').exists()).toBe(false);
+        expect(cacheWindow.text()).not.toContain('Cache counters are a snapshot');
     });
 
     it('renders an unavailable compareSeries status/reason without a comparison chart', () => {
