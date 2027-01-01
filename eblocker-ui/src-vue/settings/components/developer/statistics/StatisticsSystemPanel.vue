@@ -11,6 +11,7 @@ import {
 } from '../../../services/statisticsFormat';
 import ComparisonValue from './ComparisonValue.vue';
 import EnvelopeNotices from './EnvelopeNotices.vue';
+import { doctorHrefForStatistics, openInDoctorLabel } from '../../doctor/doctorContext';
 import SinceBootStrip from './SinceBootStrip.vue';
 import StatisticsPanelShell from './StatisticsPanelShell.vue';
 import StatisticsStatusBadge from './StatisticsStatusBadge.vue';
@@ -80,6 +81,15 @@ function uptimeText(value: number | null | undefined): string {
                 :device-filter="props.data.deviceFilter"
                 :requested-context="props.requestedContext"
             />
+            <div class="settings-statistics-open-doctor-row">
+                <a
+                    class="settings-orange-link settings-statistics-open-doctor"
+                    :href="doctorHrefForStatistics('SYSTEM_INFO', props.requestedContext)"
+                    data-open-doctor="SYSTEM_INFO"
+                >
+                    {{ openInDoctorLabel(i18n) }}
+                </a>
+            </div>
             <div class="settings-statistics-card-row">
                 <ComparisonValue
                     :comparison="props.data.comparison"

@@ -15,6 +15,7 @@ import {
 } from '../../../services/statisticsFormat';
 import ComparisonValue from './ComparisonValue.vue';
 import EnvelopeNotices from './EnvelopeNotices.vue';
+import { doctorHrefForStatistics, openInDoctorLabel } from '../../doctor/doctorContext';
 import SinceBootStrip from './SinceBootStrip.vue';
 import StatisticsLineChart, { type StatisticsChartSeries } from './StatisticsLineChart.vue';
 import StatisticsPanelShell from './StatisticsPanelShell.vue';
@@ -136,6 +137,22 @@ const noTimeResolution = computed(() => {
                 :device-filter="props.data.deviceFilter"
                 :requested-context="props.requestedContext"
             />
+            <div class="settings-statistics-open-doctor-row">
+                <a
+                    class="settings-orange-link settings-statistics-open-doctor"
+                    :href="doctorHrefForStatistics('PF_DOMAIN_RECORDING', props.requestedContext)"
+                    data-open-doctor="PF_DOMAIN_RECORDING"
+                >
+                    {{ openInDoctorLabel(i18n) }}
+                </a>
+                <a
+                    class="settings-orange-link settings-statistics-open-doctor"
+                    :href="doctorHrefForStatistics('MANUAL_RECORDING', props.requestedContext)"
+                    data-open-doctor="MANUAL_RECORDING"
+                >
+                    {{ openInDoctorLabel(i18n) }}
+                </a>
+            </div>
             <p v-if="noTimeResolution" class="settings-statistics-note settings-statistics-no-time-resolution" role="note">
                 {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.NO_TIME_RESOLUTION') }}
             </p>

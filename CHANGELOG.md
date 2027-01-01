@@ -11,6 +11,37 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Doctor active tools UI review fixes (#98, PR #162):** fixed "To manual
+  recording" navigating to the real `manualrecording` state; result links
+  (`status`/`preview`/recording `status`/`result`) and report download now use
+  the authenticated API/file-download path instead of raw API anchors or
+  `window.location.href` (with bounded inline output and translated 401/
+  unavailable errors); the active-run poller retries with bounded backoff
+  and re-arms after initial/visibility failures (errors surfaced outside the
+  Recordings view with retry); run origin URLs are sanitised to the backend
+  query allowlist (including nested `returnTo`) while the UI back button
+  restores the full prior URL; report job states are localized.
+- **Doctor active tools UI (#98):** the Doctor now has a device/range
+  context header (inherited from analysis context/URL) and views
+  `Diagnose`, `Werkzeuge` (registry cards from `/tools` with gating,
+  capabilities, param forms and honest disabled placeholders for
+  `TOR_PROBE` #92 and `DEVICE_ANALYSIS` #99), `Aufzeichnungen` (active and
+  recent runs with countdown, progress, state badges, end/cancel/stop-all,
+  retention/expiry, result banners for aborted/truncated/limit/external/
+  superseded/expired/placeholder states and bounded output/report/recording
+  results) and `Tor` (placeholder note, no dead actions). Start actions use
+  a confirmation dialog with tool/device/range/privacy+retention note and
+  handle 403 developer-inactive/409 conflicts with `activeRunId`; active
+  runs are polled every 2 s only while active runs exist (paused when the
+  tab is hidden) with a compact "Aufzeichnung läuft · endet …" indicator on
+  the Doctor header and statistics pages. Statistics panels (overview KPIs,
+  device rows, DNS, firewall, HTTPS, VPN/Tor, system) and existing
+  recording/diagnostics pages link via "Im Doktor öffnen" with context and
+  validated `returnTo`; the Doctor restores the exact prior statistics URL
+  ("Zurück zu …"), falls back to statistics/dashboard, and records `RETURN`
+  for run origins. Existing manual recording, PF recording, SSL recording,
+  diagnostics report and diagnosis flows stay unchanged; new DE/EN strings
+  with parity; frontend-only, no new runtime dependencies.
 - **Doctor active tools P2 review round 2 fixes (PR #161):** restart
   interrupt recovery now detects a detached manual recording process on the
   fresh `RecordingService` via `recording_status` and stops it

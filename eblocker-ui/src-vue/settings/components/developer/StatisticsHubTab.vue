@@ -23,6 +23,7 @@ import {
     type VpnTorResponseDto
 } from '../../services/statistics';
 import AnalysisToolbar, { type AnalysisToolbarDevice } from './AnalysisToolbar.vue';
+import DoctorActiveIndicator from '../doctor/DoctorActiveIndicator.vue';
 import StatisticsDevicesPanel from './statistics/StatisticsDevicesPanel.vue';
 import StatisticsDnsPanel from './statistics/StatisticsDnsPanel.vue';
 import StatisticsFirewallPanel from './statistics/StatisticsFirewallPanel.vue';
@@ -504,6 +505,8 @@ onBeforeUnmount(() => {
                     {{ i18n.t(entry.labelKey) }}
                 </button>
             </div>
+
+            <DoctorActiveIndicator />
 
             <AnalysisToolbar
                 :context="requestedContext"

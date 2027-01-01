@@ -21,6 +21,7 @@ import {
 import ComparisonStatusBadge from './ComparisonStatusBadge.vue';
 import ComparisonValue from './ComparisonValue.vue';
 import EnvelopeNotices from './EnvelopeNotices.vue';
+import { doctorHrefForStatistics, openInDoctorLabel } from '../../doctor/doctorContext';
 import SinceBootStrip from './SinceBootStrip.vue';
 import StatisticsLineChart, { type StatisticsChartSeries } from './StatisticsLineChart.vue';
 import StatisticsPanelShell from './StatisticsPanelShell.vue';
@@ -273,6 +274,15 @@ function resolutionLabel(series: StatisticsSeriesDto): string {
                 :device-filter="props.data.deviceFilter"
                 :requested-context="props.requestedContext"
             />
+            <div class="settings-statistics-open-doctor-row">
+                <a
+                    class="settings-orange-link settings-statistics-open-doctor"
+                    :href="doctorHrefForStatistics('DNS_QUERY', props.requestedContext)"
+                    data-open-doctor="DNS_QUERY"
+                >
+                    {{ openInDoctorLabel(i18n) }}
+                </a>
+            </div>
             <section class="settings-statistics-section" aria-labelledby="statistics-dns-resolvers-title">
                 <h4 id="statistics-dns-resolvers-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.DNS.RESOLVERS_TITLE') }}</h4>
                 <div v-if="resolvers.length === 0" class="settings-statistics-state settings-empty">

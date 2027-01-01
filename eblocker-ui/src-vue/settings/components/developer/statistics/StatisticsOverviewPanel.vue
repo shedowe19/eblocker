@@ -20,6 +20,7 @@ import EnvelopeNotices from './EnvelopeNotices.vue';
 import SinceBootStrip from './SinceBootStrip.vue';
 import StatisticsPanelShell from './StatisticsPanelShell.vue';
 import StatisticsStatusBadge from './StatisticsStatusBadge.vue';
+import { doctorHrefForStatistics, openInDoctorLabel } from '../../doctor/doctorContext';
 
 const props = defineProps<{
     data: OverviewResponseDto | null;
@@ -99,6 +100,31 @@ function linkLabel(link: StatisticsLinkHintDto | undefined, view: StatisticsView
     const key = 'ADMINCONSOLE.DEVELOPER.STATISTICS.OVERVIEW.LINK.' + String(view || '').replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
     return i18n.has(key) ? i18n.t(key) : i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.OVERVIEW.LINK.OPEN');
 }
+
+function kpiDoctorTool(kpi: KpiCardDto): string {
+    const id = String(kpi.id || '');
+    if (id.startsWith('dns.')) {
+        return 'DNS_QUERY';
+    }
+    if (id.startsWith('https.')) {
+        return 'SSL_ERROR_RECORDING';
+    }
+    if (id.startsWith('filter.')) {
+        return 'PF_DOMAIN_RECORDING';
+    }
+    if (id.startsWith('tor.')) {
+        return 'TOR_PROBE';
+    }
+    if (id.startsWith('system.') || id.startsWith('update.')) {
+        return 'SYSTEM_INFO';
+    }
+    return '';
+}
+
+function kpiDoctorHref(kpi: KpiCardDto): string {
+    const tool = kpiDoctorTool(kpi);
+    return tool ? doctorHrefForStatistics(tool, props.requestedContext) : '';
+}
 </script>
 
 <template>
@@ -138,14 +164,25 @@ function linkLabel(link: StatisticsLinkHintDto | undefined, view: StatisticsView
                     <div class="settings-statistics-kpi-comparison">
                         <ComparisonValue :comparison="kpi.comparison" :label="i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.COMPARISON.LABEL')" />
                     </div>
-                    <button
-                        v-if="linkView(kpi.link)"
-                        type="button"
-                        class="settings-orange-link settings-statistics-kpi-link"
-                        @click="emit('navigate', linkView(kpi.link)!)"
-                    >
-                        {{ linkLabel(kpi.link, linkView(kpi.link)) }}
-                    </button>
+                    <div class="settings-statistics-kpi-actions">
+                        <button
+                            v-if="linkView(kpi.link)"
+                            type="button"
+                            class="settings-orange-link settings-statistics-kpi-link"
+                            @click="emit('navigate', linkView(kpi.link)!)"
+                        >
+                            {{ linkLabel(kpi.link, linkView(kpi.link)) }}
+                        </button>
+                        <a
+                            v-if="kpiDoctorTool(kpi)"
+                            class="settings-orange-link settings-statistics-kpi-doctor"
+                            :href="kpiDoctorHref(kpi)"
+                            :data-open-doctor="kpiDoctorTool(kpi)"
+                            :data-kpi-doctor="kpi.id"
+                        >
+                            {{ openInDoctorLabel(i18n) }}
+                        </a>
+                    </div>
                 </article>
             </div>
             <SinceBootStrip :items="sinceBoot" :timezone="timezone" />

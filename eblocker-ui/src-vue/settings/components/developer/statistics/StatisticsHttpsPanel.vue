@@ -19,6 +19,7 @@ import {
 import ComparisonStatusBadge from './ComparisonStatusBadge.vue';
 import ComparisonValue from './ComparisonValue.vue';
 import EnvelopeNotices from './EnvelopeNotices.vue';
+import { doctorHrefForStatistics, openInDoctorLabel } from '../../doctor/doctorContext';
 import SinceBootStrip from './SinceBootStrip.vue';
 import StatisticsLineChart, { type StatisticsChartSeries } from './StatisticsLineChart.vue';
 import StatisticsPanelShell from './StatisticsPanelShell.vue';
@@ -188,6 +189,15 @@ function failureChartSeries(points: Array<Record<string, unknown>>): StatisticsC
                 :device-filter="props.data.deviceFilter"
                 :requested-context="props.requestedContext"
             />
+            <div class="settings-statistics-open-doctor-row">
+                <a
+                    class="settings-orange-link settings-statistics-open-doctor"
+                    :href="doctorHrefForStatistics('SSL_ERROR_RECORDING', props.requestedContext)"
+                    data-open-doctor="SSL_ERROR_RECORDING"
+                >
+                    {{ openInDoctorLabel(i18n) }}
+                </a>
+            </div>
             <p class="settings-statistics-note settings-statistics-snapshot-limit" role="note">
                 {{ i18n.t('ADMINCONSOLE.DEVELOPER.STATISTICS.HTTPS.SNAPSHOT_LIMIT') }}
             </p>
