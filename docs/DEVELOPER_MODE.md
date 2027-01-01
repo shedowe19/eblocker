@@ -1315,8 +1315,9 @@ in responses/logs, no Tor control-protocol work and no DNS resolver changes.
 
 Additive, backwards-compatible extension of the P1 hub endpoints (all
 existing fields, ids, statuses and semantics above stay unchanged; no new
-config or Redis keys; 449-key config reference unchanged; no Go/CoreDNS
-plugin changes):
+config keys, 455-key config reference unchanged). The DNS cache window
+extension adds the additive CoreDNS Redis hash `dns_cache_bins` alongside
+the unchanged legacy `dns_cache_stats` hash:
 
 * **DNS timeout breakdown + aligned comparison series:** every resolver and
   nameserver adds `timeouts {count, total, ratePercent, rateStatus,
@@ -1339,20 +1340,52 @@ plugin changes):
   `[compareFrom, compareTo]`); nameserver entries expose
   `compareSeriesId`. `compare=none` keeps entries with
   `unavailable`/`no_comparison` and empty points.
-* **DNS cache window vs since-boot split (honest deferral):** CoreDNS
-  `cachestats` writes one cumulative counter window into the
-  `dns_cache_stats` Redis hash (`hits`, `misses`, `window_start`,
-  `window_end`, `last_restart`, `restarts`, `last_flush`, `flushes`) without
-  time bins or history; there is no timestamped cache source to reconstruct
-  arbitrary analysis windows. The hub therefore keeps the legacy snapshot
-  fields unchanged (`partial`/`not_window_scoped`, hits/misses/hitRate
-  snapshot, `sinceBoot` restarts/flushes/lastFlush/lastRestart) and adds
-  `cache.windowScoped:false`, `windowScopedReason:"no_time_dimension"`,
-  `windowScopedNote` plus `cache.windowCounters {status:"missing",
-  reason:"no_time_dimension", from, to, captureStart, hitRateStatus:"missing",
-  hitRateReason, comparison}` so the UI model has explicit unavailable
-  window fields. No cache counters are fabricated; a timeline needs a future
-  CoreDNS cachestats history/extension.
+* **DNS cache windowed counters and since-boot split:** CoreDNS `cachestats`
+  keeps writing the legacy cumulative `dns_cache_stats` hash unchanged
+  (`hits`, `misses`, `window_start`, `window_end`, `last_restart`,
+  `restarts`, `last_flush`, `flushes`) and additionally accumulates
+  unpublished hit/miss deltas per UTC minute bin, flushing them every 5 s
+  to the Redis hash `dns_cache_bins` (fields
+  `<binStartEpochMillis>:hits`/`<binStartEpochMillis>:misses`; bins kept for
+  at least 24 h + one bin, once-per-minute trim, 26 h key TTL refreshed on
+  writes). A confirmed cache flush (`ResetDefaultRecorderCounters`) drops
+  only unpublished deltas; already published bins stay as history. At most
+  5 s of unpublished deltas can be lost on crash/restart/Redis failure; the
+  hub exposes `resolutionSeconds:60`, `flushIntervalSeconds:5` and a
+  `coverageNote` so this bound is visible. Legacy cache fields
+  (`hits/misses/totalLookups/hitRate/hitRateStatus/windowStart/End/
+  windowStatus/comparison/sinceBoot`) remain byte-compatible snapshots
+  (`partial`/`not_window_scoped`). When `dns_cache_bins` is present the hub
+  adds `cache.windowScoped:true` and fills `cache.windowCounters` from bins
+  overlapping `[from,to]` and the comparison window: `status/reason`,
+  `from/to/captureStart`, `firstBin/lastBin` (earliest/latest bin in the
+  store), `coveredFrom/coveredTo`, `binsIncluded`, `boundaryBins`/
+  `boundaryPartial` (edge-crossing bins are included and marked partial),
+  `coveragePartial` (window starts before first bin or ends after collection
+  end), `retentionTruncated` + `retentionSeconds:86400` (requested window
+  starts before the 24 h bin retention), `hits/misses/totalLookups`,
+  `hitRate` only with `totalLookups > 0` (otherwise `hitRateStatus:"missing"`
+  and `hitRateReason:"no_denominator"`, or `no_data`/`source_unavailable`
+  when the source is missing), compare counts/rates and four comparison
+  objects (`comparison` for total lookups, `hitsComparison`,
+  `missesComparison`, `hitRateComparison`, delta in percentage points for
+  the rate; `ok`, `insufficientData/no_data`, `unavailable/no_comparison`
+  or `unavailable/source_unavailable`). Window status priority:
+  `partial/retention_truncated` > `partial/coverage_partial`
+  > `partial/boundary_partial` > `measured`; empty overlapping window →
+  `missing/no_data` with null counters; Redis read failure →
+  `missing/source_unavailable` and `windowScoped:false` +
+  `windowScopedReason:"source_unavailable"`. If no bins exist (old CoreDNS
+  or source without bins), the legacy fallback is kept:
+  `windowScoped:false`, `windowScopedReason:"no_time_dimension"`,
+  `windowCounters.status:"missing"`/`reason:"no_time_dimension"` (or the
+  cache source reason `no_data`/`source_unavailable`), `binsStatus:"missing"`,
+  `binsReason:"no_time_bins"`, comparison
+  `insufficientData/not_window_scoped` (or `unavailable/no_comparison`).
+  Unknown/malformed bin fields are ignored defensively; no cache counters
+  are fabricated. A `dns.cache.window` source entry mirrors
+  `windowCounters.status/reason` and its `captureStart` is `firstBin` (or
+  the analysis capture start when no bins exist).
 * **Firewall bin-windowed domain aggregate:** a new additive
   `windowDomains` block is built from the recorder's timestamped bins
   (`DomainRequestRecorder.getRecordedDomainBins`, persisted + current bins,
