@@ -7,6 +7,7 @@ import {
     DEVICE_ANALYSIS_EXCEPTION_MAX_DURATION_SECONDS,
     formatDiagnosticTime
 } from '../../../services/diagnosticTools';
+import { exceptionLayerLabelKey } from './deviceAnalysisFormat';
 import { useDoctorDialogFocus } from './useDoctorDialogFocus';
 
 const props = defineProps<{
@@ -17,6 +18,8 @@ const props = defineProps<{
     nowMs: number;
     defaultDurationSeconds?: number | null;
     maxDurationSeconds?: number | null;
+    exceptionLayers?: string[] | null;
+    exceptionDeferredLayers?: string[] | null;
     submitting?: boolean;
     errorKey?: string | null;
 }>();
@@ -40,6 +43,29 @@ const { onKeydown } = useDoctorDialogFocus({
 });
 
 const durationOptions = computed<number[]>(() => DEVICE_ANALYSIS_EXCEPTION_DURATION_OPTIONS.slice());
+
+const coveredLayers = computed<string[]>(() => {
+    const list = Array.isArray(props.exceptionLayers) ? props.exceptionLayers : [];
+    return list
+        .map((layer) => (typeof layer === 'string' ? layer.trim() : ''))
+        .filter((layer) => layer.length > 0);
+});
+const deferredLayers = computed<string[]>(() => {
+    const list = Array.isArray(props.exceptionDeferredLayers) ? props.exceptionDeferredLayers : [];
+    return list
+        .map((layer) => (typeof layer === 'string' ? layer.trim() : ''))
+        .filter((layer) => layer.length > 0);
+});
+
+function layerLabel(layer: string): string {
+    const key = exceptionLayerLabelKey(layer);
+    if (key && i18n.has(key)) {
+        return i18n.t(key);
+    }
+    return i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.LAYER_UNKNOWN', { layer });
+}
+
+const deferredLayersText = computed(() => deferredLayers.value.map((layer) => layerLabel(layer)).join(', '));
 
 function preferredDuration(): number {
     const candidate = props.defaultDurationSeconds || DEVICE_ANALYSIS_EXCEPTION_DEFAULT_DURATION_SECONDS;
@@ -162,6 +188,37 @@ function confirm(): void {
                     </dd>
                 </div>
             </dl>
+            <div class="device-analysis-exception-coverage" role="note" data-exception-coverage>
+                <p v-if="coveredLayers.length > 0" data-exception-layers>
+                    <strong>{{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.DIALOG_LAYERS_LABEL') }}:</strong>
+                    <span
+                        v-for="layer in coveredLayers"
+                        :key="layer.toLowerCase()"
+                        class="doctor-badge doctor-badge-neutral"
+                        :data-exception-layer="layer.toLowerCase()"
+                    >
+                        {{ layerLabel(layer) }}
+                    </span>
+                </p>
+                <p data-exception-caveat-exact>
+                    {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.DIALOG_CAVEAT_EXACT') }}
+                </p>
+                <p data-exception-caveat-lag>
+                    {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.DIALOG_CAVEAT_LAG') }}
+                </p>
+                <p data-exception-caveat-protected>
+                    {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.DIALOG_CAVEAT_PROTECTED') }}
+                </p>
+                <p
+                    v-if="deferredLayers.length > 0"
+                    class="settings-warning-banner"
+                    data-exception-deferred
+                >
+                    {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.DIALOG_DEFERRED_LAYERS', {
+                        layers: deferredLayersText
+                    }) }}
+                </p>
+            </div>
             <p v-if="clampedToRunEnd" class="settings-info-text" role="note" data-exception-cap-clamped>
                 {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.EXCEPTION.DIALOG_CLAMPED', {
                     time: effectiveEndTime

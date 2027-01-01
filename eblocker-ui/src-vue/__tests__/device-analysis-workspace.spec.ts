@@ -4,6 +4,7 @@ import { nextTick } from 'vue';
 import DeviceAnalysisWorkspace from '../settings/components/doctor/device-analysis/DeviceAnalysisWorkspace.vue';
 import { formatClockTime } from '../settings/components/doctor/device-analysis/deviceAnalysisFormat';
 import { analysisContextSessionKey } from '../settings/services/analysisContext';
+import { formatDiagnosticTime } from '../settings/services/diagnosticTools';
 import { ANALYSIS_RUN_ID, ANALYSIS_DEVICES, createAnalysisHarness, markerFixture, timelineFixture, summaryFixture, settingsContextKey } from './device-analysis-test-helpers';
 import { setLocation, settle } from './helpers';
 
@@ -107,9 +108,18 @@ describe('DeviceAnalysisWorkspace timeline, summary and sources', () => {
         expect(root.get('[data-summary-first-error]').text()).toContain('Abort');
         expect(root.get('[data-summary-first-error]').text()).toContain('timeout');
         expect(root.get('[data-summary-first-block]').text()).toContain('blocked');
-        expect(root.get('[data-summary-preroll]').text()).toContain('Pre-roll not available');
-        expect(root.get('[data-summary-preroll]').text()).toContain('synchronous without a preparing phase');
-        expect(root.get('[data-summary-preroll]').text()).toContain('120');
+        expect(root.get('[data-summary-preroll]').attributes('data-summary-preroll')).toBe('supported');
+        expect(root.get('[data-summary-preroll]').text()).toContain('Pre-roll buffer');
+        expect(root.get('[data-summary-preroll]').text()).toContain('3 events captured while preparing');
+        expect(root.get('[data-summary-preroll]').text()).toContain('1 pre-roll events were dropped');
+        expect(root.get('[data-summary-preroll]').text()).toContain('500');
+        expect(root.get('[data-summary-preroll]').text()).toContain('not a guaranteed 120-second pre-start capture');
+        expect(root.get('[data-summary-preroll]').text()).toContain('only over captured events');
+        expect(root.get('[data-summary-preroll]').text()).not.toContain('Pre-roll not available');
+        expect(root.get('[data-summary-preroll]').text()).not.toContain('synchronous without a preparing phase');
+        expect(root.get('[data-summary-preroll]').text()).not.toContain('sync_start_no_preparing_phase');
+        expect(root.get('[data-summary-preroll-events]').text()).toBe('3');
+        expect(root.get('[data-summary-preroll-dropped]').text()).toBe('1');
 
         // Facts-only wording and no cause verdict wording.
         expect(root.get('[data-analysis-timeline]').text()).toContain('Facts and correlations only – no cause verdict.');
@@ -662,5 +672,146 @@ describe('DeviceAnalysisWorkspace download, delete and run actions', () => {
         });
         await flush(40);
         expect(wrapper.emitted('inactive')).toBeTruthy();
+    });
+});
+
+describe('DeviceAnalysisWorkspace preparing phase (PENDING)', () => {
+    function pendingTimeline() {
+        const summary = summaryFixture({
+            state: 'PENDING',
+            eventCount: 0,
+            dropped: 0,
+            markers: [],
+            referenceMarkerId: null,
+            referenceMarker: null,
+            firstErrorAfterMarker: null,
+            firstBlockAfterMarker: null,
+            firstIssueAfterMarker: null,
+            noMeasurement: true,
+            noMeasurementKey: 'adminconsole.diagnostics.deviceAnalysis.noMeasurement',
+            preRollEventCount: 0,
+            preRollDropped: 0
+        });
+        return timelineFixture({
+            state: 'PENDING',
+            startedAt: null,
+            finishedAt: null,
+            progress: { events: 2, dropped: 1 },
+            markers: [],
+            referenceMarkerId: null,
+            dropped: 0,
+            timeline: [],
+            groups: [],
+            summary
+        });
+    }
+
+    it('shows preparing state, countdown, end/cancel and honest placeholders, then transitions to RUNNING via poll', async () => {
+        let current = pendingTimeline();
+        const harness = mountWorkspace({ timeline: () => current });
+        await flush(40);
+        const root = wrapper!;
+
+        expect(root.get('[data-analysis-state]').text()).toBe('Preparing');
+        expect(root.get('[data-analysis-preparing]').attributes('role')).toBe('status');
+        expect(root.get('[data-analysis-preparing]').text()).toContain('Preparing capture');
+        expect(root.get('[data-analysis-preparing]').text()).toContain('Preparing counts against the requested duration');
+        // System time 09:58:00, endsAt 10:05:00 -> honest remaining time from endsAt (not per-run error).
+        expect(root.get('[data-analysis-countdown]').text()).toBe('Remaining 07:00');
+        expect(root.get('[data-analysis-ends-at]').text()).toContain('Ends at ' + formatDiagnosticTime('2027-01-01T10:05:00Z', 'en'));
+        expect(root.get('[data-analysis-progress]').text()).toContain('Buffered while preparing: 2 events, 1 dropped');
+        expect(root.find('[data-analysis-end]').exists()).toBe(true);
+        expect(root.find('[data-analysis-cancel]').exists()).toBe(true);
+        expect(root.find('[data-analysis-load-error]').exists()).toBe(false);
+        expect(root.find('[data-analysis-no-measurement]').exists()).toBe(false);
+        expect(root.find('[data-summary-no-measurement]').exists()).toBe(false);
+        expect(root.get('[data-summary-preparing]').text()).toContain('summary is populated once the run is running');
+        expect(root.get('[data-timeline-empty]').text()).toContain('Capture is being prepared');
+        expect(root.find('[data-missing-sources]').exists()).toBe(false);
+        expect(root.find('[data-timeline-dropped]').exists()).toBe(false);
+        // Markers can still be added during preparing (backend anchors them at createdAt).
+        expect(root.find('[data-marker-playback]').exists()).toBe(true);
+        expect(root.get('[data-analysis-live]').text()).toContain('Device analysis is being prepared');
+        expect(root.text()).not.toContain('ADMINCONSOLE.');
+        const timelineCalls = () => harness.mock.find('GET', '/api/adminconsole/diagnostic-tools/runs/' + ANALYSIS_RUN_ID + '/timeline').length;
+        expect(timelineCalls()).toBe(1);
+
+        // Countdown ticks down honestly while PENDING.
+        await vi.advanceTimersByTimeAsync(1000);
+        await flush(10);
+        expect(root.get('[data-analysis-countdown]').text()).toBe('Remaining 06:59');
+
+        // Backend transitions to RUNNING between polls.
+        current = timelineFixture({
+            state: 'RUNNING',
+            startedAt: '2027-01-01T09:58:05Z'
+        });
+        await vi.advanceTimersByTimeAsync(1000);
+        await flush(50);
+        expect(timelineCalls()).toBeGreaterThanOrEqual(2);
+        expect(root.get('[data-analysis-state]').text()).toBe('Running');
+        expect(root.find('[data-analysis-preparing]').exists()).toBe(false);
+        expect(root.find('[data-summary-preparing]').exists()).toBe(false);
+        expect(root.find('[data-timeline-list]').exists()).toBe(true);
+        expect(root.find('[data-summary-stage-table]').exists()).toBe(true);
+        expect(root.get('[data-analysis-live]').text()).toContain('Preparing finished');
+        expect(root.find('[data-analysis-load-error]').exists()).toBe(false);
+    });
+
+    it('ends a PENDING run via /end and shows the honest empty completed result', async () => {
+        const pending = pendingTimeline();
+        const harness = mountWorkspace({ timeline: pending });
+        await flush(40);
+        const root = wrapper!;
+        expect(root.get('[data-analysis-state]').text()).toBe('Preparing');
+        expect(root.find('[data-analysis-end]').exists()).toBe(true);
+
+        await root.get('[data-analysis-end]').trigger('click');
+        await flush(60);
+        expect(harness.mock.find('POST', '/api/adminconsole/diagnostic-tools/runs/' + ANALYSIS_RUN_ID + '/end')).toHaveLength(1);
+        expect(root.get('[data-analysis-state]').text()).toBe('Completed');
+        expect(root.find('[data-analysis-preparing]').exists()).toBe(false);
+        expect(root.find('[data-analysis-end]').exists()).toBe(false);
+        expect(root.find('[data-analysis-cancel]').exists()).toBe(false);
+        expect(root.get('[data-analysis-terminal-banner]').text()).toContain('ended before capture started');
+        expect(root.get('[data-analysis-terminal-banner]').text()).toContain('No events were recorded');
+        expect(root.get('[data-analysis-no-measurement]').text()).toBe('No measurement in the period');
+        expect(root.get('[data-summary-event-count]').text()).toBe('0');
+        expect(root.find('[data-analysis-finished]').exists()).toBe(true);
+        expect(root.find('[data-analysis-action-error]').exists()).toBe(false);
+        expect(root.text()).not.toContain('ADMINCONSOLE.');
+    });
+
+    it('cancels a PENDING run via /cancel and keeps the cancelled state visible', async () => {
+        const pending = pendingTimeline();
+        const harness = mountWorkspace({ timeline: pending });
+        await flush(40);
+        const root = wrapper!;
+
+        await root.get('[data-analysis-cancel]').trigger('click');
+        await flush(60);
+        expect(harness.mock.find('POST', '/api/adminconsole/diagnostic-tools/runs/' + ANALYSIS_RUN_ID + '/cancel')).toHaveLength(1);
+        expect(root.get('[data-analysis-state]').text()).toBe('Cancelled');
+        expect(root.find('[data-analysis-preparing]').exists()).toBe(false);
+        expect(root.get('[data-analysis-terminal-banner]').text()).toContain('cancelled');
+        expect(root.find('[data-analysis-end]').exists()).toBe(false);
+        expect(root.find('[data-analysis-action-error]').exists()).toBe(false);
+    });
+
+    it('shows a generic unsupported note without the stale preparing-phase reason when preRollSupported is false', async () => {
+        const summary = summaryFixture({
+            preRollSupported: false,
+            preRollReason: 'sync_start_no_preparing_phase',
+            preRollEventCount: 0,
+            preRollDropped: 0
+        });
+        mountWorkspace({ timeline: timelineFixture({ summary }) });
+        await flush(40);
+        const root = wrapper!;
+        expect(root.get('[data-summary-preroll]').attributes('data-summary-preroll')).toBe('unsupported');
+        expect(root.get('[data-summary-preroll]').text()).toBe('Pre-roll capture is not supported for this run.');
+        expect(root.get('[data-summary-preroll]').text()).not.toContain('synchronous without a preparing phase');
+        expect(root.get('[data-summary-preroll]').text()).not.toContain('sync_start_no_preparing_phase');
+        expect(root.text()).not.toContain('ADMINCONSOLE.');
     });
 });

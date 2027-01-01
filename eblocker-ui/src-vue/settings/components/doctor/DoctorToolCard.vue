@@ -13,11 +13,11 @@ import {
     MANUAL_RECORDING_SIZE_OPTIONS,
     buildDiagnosticStartParams,
     deviceAnalysisNoteKey,
-    deviceAnalysisPreRollReasonKey,
     diagnosticActionError,
     diagnosticConflictReasonKey,
     diagnosticGatingLabelKey,
     diagnosticPlaceholderReasonKey,
+    diagnosticRunStateKeyForTool,
     diagnosticToolDescriptionKey,
     diagnosticToolNameKey,
     formatDiagnosticDuration,
@@ -151,11 +151,16 @@ const visibilityNoteText = computed(() => (i18n.has(visibilityNoteKey.value)
 const retentionNoteText = computed(() => (i18n.has(retentionNoteKey.value)
     ? i18n.t(retentionNoteKey.value)
     : i18n.t('ADMINCONSOLE.DIAGNOSTICS.TOOLS.DEVICE_ANALYSIS.RETENTION_NOTE')));
-const preRollSeconds = computed(() => (typeof props.descriptor.preRollSeconds === 'number' ? props.descriptor.preRollSeconds : 120));
-const preRollReasonText = computed(() => i18n.t(deviceAnalysisPreRollReasonKey(props.descriptor.preRollReason)));
-const preRollNoteText = computed(() => i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_UNSUPPORTED', {
-    reason: preRollReasonText.value,
-    seconds: preRollSeconds.value
+const preRollSeconds = computed(() => (typeof props.descriptor.preRollSeconds === 'number' && props.descriptor.preRollSeconds > 0
+    ? props.descriptor.preRollSeconds
+    : 120));
+const preRollMaxEvents = computed(() => (typeof props.descriptor.preRollMaxEvents === 'number' && props.descriptor.preRollMaxEvents > 0
+    ? props.descriptor.preRollMaxEvents
+    : 500));
+const preRollSupported = computed(() => props.descriptor.preRollSupported !== false);
+const preRollNoteText = computed(() => i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_NOTE', {
+    seconds: preRollSeconds.value,
+    maxEvents: preRollMaxEvents.value
 }));
 const deviceAnalysisDialogPrivacy = computed(() => (deviceAnalysisTool.value
     ? privacyNoteText.value + ' ' + notRecordedNoteText.value
@@ -539,7 +544,7 @@ function onDeviceSelect(event: Event): void {
                     {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.ACTIVE_TITLE') }}:
                     <span v-for="(run, index) in activeForTool" :key="run.id">
                         <span v-if="index > 0">, </span>
-                        {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.STATE_' + run.state) }}
+                        {{ i18n.t(diagnosticRunStateKeyForTool(run.tool, run.state)) }}
                         <span v-if="run.endsAt"> · {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.HEADER.ACTIVE_RUNS', { time: formatDiagnosticTime(run.endsAt, i18n.locale.value) }) }}</span>
                     </span>
                 </p>
@@ -599,12 +604,20 @@ function onDeviceSelect(event: Event): void {
                         {{ retentionNoteText }}
                     </p>
                     <p
-                        v-if="props.descriptor.preRollSupported === false"
+                        v-if="preRollSupported"
                         class="settings-info-text device-analysis-preroll-note"
                         role="note"
-                        data-device-analysis-preroll
+                        data-device-analysis-preroll="supported"
                     >
                         {{ preRollNoteText }}
+                    </p>
+                    <p
+                        v-else
+                        class="settings-info-text device-analysis-preroll-note"
+                        role="note"
+                        data-device-analysis-preroll="unsupported"
+                    >
+                        {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_NOT_SUPPORTED') }}
                     </p>
                 </div>
 

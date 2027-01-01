@@ -197,10 +197,12 @@ export function summaryFixture(overrides: Record<string, any> = {}): Record<stri
         },
         noMeasurement: false,
         noMeasurementKey: null,
-        preRollSupported: false,
-        preRollReason: 'sync_start_no_preparing_phase',
+        preRollSupported: true,
+        preRollReason: null,
         preRollSeconds: 120,
         preRollMaxEvents: 500,
+        preRollEventCount: 3,
+        preRollDropped: 1,
         generatedAt: '2027-01-01T09:56:30Z',
         expiresAt: '2027-01-01T11:05:00Z',
         ...overrides
@@ -348,6 +350,7 @@ export function createAnalysisHarness(options: AnalysisHarnessOptions = {}) {
         recentRuns: [] as Record<string, any>[],
         startBodies: [] as Record<string, any>[],
         startError: null as { status: number; body: unknown } | null,
+        startPending: false,
         tools: [deviceAnalysisDescriptor()] as Record<string, any>[]
     };
 
@@ -509,7 +512,15 @@ export function createAnalysisHarness(options: AnalysisHarnessOptions = {}) {
             };
         }
         if (method === 'POST' && (path === base + '/end' || path === base + '/cancel')) {
-            return { body: { id: ANALYSIS_RUN_ID, tool: 'DEVICE_ANALYSIS', state: path.endsWith('/end') ? 'COMPLETED' : 'CANCELLED' } };
+            const nextState = path.endsWith('/end') ? 'COMPLETED' : 'CANCELLED';
+            if (state.timeline && typeof state.timeline === 'object') {
+                state.timeline.state = nextState;
+                state.timeline.finishedAt = '2027-01-01T09:58:30Z';
+                if (state.timeline.summary && typeof state.timeline.summary === 'object') {
+                    state.timeline.summary.state = nextState;
+                }
+            }
+            return { body: { id: ANALYSIS_RUN_ID, tool: 'DEVICE_ANALYSIS', state: nextState } };
         }
         if (method === 'GET' && path === DIAGNOSTIC_TOOLS_BASE_PATH + '/tools') {
             return { body: JSON.parse(JSON.stringify(state.tools)) };
@@ -534,12 +545,14 @@ export function createAnalysisHarness(options: AnalysisHarnessOptions = {}) {
             const descriptor = state.tools.find((entry) => entry.id === body.tool) || deviceAnalysisDescriptor();
             const durationSeconds = Number(body.params?.durationSeconds || 600);
             const now = Date.now();
+            const pending = state.startPending === true && body.tool === 'DEVICE_ANALYSIS';
             const run = {
                 id: ANALYSIS_RUN_ID,
                 tool: body.tool || 'DEVICE_ANALYSIS',
-                state: 'RUNNING',
+                state: pending ? 'PENDING' : 'RUNNING',
                 deviceId: body.deviceId || null,
-                startedAt: new Date(now).toISOString(),
+                createdAt: new Date(now).toISOString(),
+                startedAt: pending ? null : new Date(now).toISOString(),
                 endsAt: new Date(now + durationSeconds * 1000).toISOString(),
                 finishedAt: null,
                 maxDuration: descriptor.maxDurationSeconds,
@@ -620,8 +633,8 @@ export function deviceAnalysisDescriptor(overrides: Record<string, any> = {}): R
         allowedDurationsSeconds: [300, 600, 900, 1800],
         preRollSeconds: 120,
         preRollMaxEvents: 500,
-        preRollSupported: false,
-        preRollReason: 'sync_start_no_preparing_phase',
+        preRollSupported: true,
+        preRollReason: null,
         privacyNoteKey: 'adminconsole.diagnostics.tools.deviceAnalysis.privacyNote',
         notRecordedNoteKey: 'adminconsole.diagnostics.tools.deviceAnalysis.notRecordedNote',
         visibilityNoteKey: 'adminconsole.diagnostics.tools.deviceAnalysis.visibilityNote',
@@ -630,8 +643,8 @@ export function deviceAnalysisDescriptor(overrides: Record<string, any> = {}): R
         exceptionDefaultDurationSeconds: 300,
         exceptionMaxDurationSeconds: 1800,
         exceptionDurationsSeconds: [60, 300, 600, 900, 1800],
-        exceptionLayers: ['dns', 'pattern', 'https'],
-        exceptionDeferredLayers: ['pf'],
+        exceptionLayers: ['dns', 'pattern', 'https', 'pf'],
+        exceptionDeferredLayers: [],
         ...overrides
     };
 }

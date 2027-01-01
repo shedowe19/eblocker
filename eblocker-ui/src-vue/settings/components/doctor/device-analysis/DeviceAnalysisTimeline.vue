@@ -42,6 +42,7 @@ const props = defineProps<{
     focusBeforeSec: number;
     focusAfterSec: number;
     active: boolean;
+    preparing?: boolean;
     dropped?: number;
     noMeasurement?: boolean;
     noMeasurementKey?: string | null;
@@ -364,7 +365,7 @@ function standaloneEvent(entry: DeviceAnalysisTimelineEntry): DeviceAnalysisEven
         </header>
 
         <div
-            v-if="typeof props.dropped === 'number' && props.dropped > 0"
+            v-if="!props.preparing && typeof props.dropped === 'number' && props.dropped > 0"
             class="settings-warning-banner"
             role="note"
             data-timeline-dropped
@@ -372,7 +373,7 @@ function standaloneEvent(entry: DeviceAnalysisTimelineEntry): DeviceAnalysisEven
             {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.TIMELINE.DROPPED', { count: props.dropped }) }}
         </div>
 
-        <ul v-if="missingSources.length > 0" class="device-analysis-missing-list" data-missing-sources>
+        <ul v-if="!props.preparing && missingSources.length > 0" class="device-analysis-missing-list" data-missing-sources>
             <li
                 v-for="source in missingSources"
                 :key="'missing-' + String(source.stage)"
@@ -382,7 +383,7 @@ function standaloneEvent(entry: DeviceAnalysisTimelineEntry): DeviceAnalysisEven
                 <strong>{{ missingRowText(source) }}</strong>
             </li>
         </ul>
-        <ul v-if="measuredSources.length > 0" class="device-analysis-measured-list" data-measured-sources>
+        <ul v-if="!props.preparing && measuredSources.length > 0" class="device-analysis-measured-list" data-measured-sources>
             <li
                 v-for="source in measuredSources"
                 :key="'measured-' + String(source.stage)"
@@ -473,9 +474,11 @@ function standaloneEvent(entry: DeviceAnalysisTimelineEntry): DeviceAnalysisEven
             class="settings-empty"
             data-timeline-empty
         >
-            {{ props.noMeasurement
-                ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.NO_MEASUREMENT')
-                : i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.TIMELINE.EMPTY') }}
+            {{ props.preparing
+                ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.PREPARING_EMPTY')
+                : (props.noMeasurement
+                    ? i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.NO_MEASUREMENT')
+                    : i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.TIMELINE.EMPTY')) }}
         </div>
         <div
             v-else-if="visibleEntries.length === 0"

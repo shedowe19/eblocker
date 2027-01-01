@@ -11,7 +11,7 @@ import {
     diagnosticActionError,
     diagnosticErrorKey,
     diagnosticRemainingSeconds,
-    diagnosticRunStateKey,
+    diagnosticRunStateKeyForTool,
     formatDiagnosticCountdown,
     formatDiagnosticDateTime,
     formatDiagnosticTime,
@@ -114,7 +114,12 @@ let lastMarkerKey = '';
 const runState = computed(() => String(timeline.value?.state || timeline.value?.summary?.state || '').toUpperCase());
 const isActive = computed(() => isDiagnosticActiveState(runState.value));
 const isTerminal = computed(() => runState.value.length > 0 && !isActive.value);
+const isPreparing = computed(() => runState.value === 'PENDING');
 const summary = computed(() => timeline.value?.summary || null);
+const endedBeforeRunning = computed(() => isTerminal.value
+    && runState.value === 'COMPLETED'
+    && !timeline.value?.startedAt
+    && (summary.value?.eventCount ?? 0) === 0);
 const timelineEntries = computed(() => Array.isArray(timeline.value?.timeline) ? timeline.value!.timeline! : []);
 const sources = computed(() => {
     const list = timeline.value?.summary?.sources;
@@ -189,7 +194,7 @@ const endsAtTime = computed(() => formatDiagnosticTime(timeline.value?.endsAt, l
 const startedAtText = computed(() => formatDiagnosticDateTime(timeline.value?.startedAt, locale.value));
 const finishedAtText = computed(() => formatDiagnosticDateTime(timeline.value?.finishedAt, locale.value));
 const expiresAtText = computed(() => formatDiagnosticDateTime(summary.value?.expiresAt, locale.value));
-const stateLabel = computed(() => i18n.t(diagnosticRunStateKey(runState.value)));
+const stateLabel = computed(() => i18n.t(diagnosticRunStateKeyForTool('DEVICE_ANALYSIS', runState.value)));
 const originLabel = computed(() => {
     if (props.returnTo && isSafeReturnTo(props.returnTo)) {
         return originLabelForReturnTo(props.returnTo, i18n);
@@ -234,6 +239,12 @@ const terminalBanner = computed(() => {
         return {
             key: 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.BANNER_FAILED',
             tone: 'error'
+        };
+    }
+    if (endedBeforeRunning.value) {
+        return {
+            key: 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.BANNER_ENDED_BEFORE_RUNNING',
+            tone: 'info'
         };
     }
     return null;
@@ -301,7 +312,11 @@ function applyTimeline(data: DeviceAnalysisTimelineResponse): void {
     lastRunState = String(data.state || data.summary?.state || '').toUpperCase();
     syncContextMarker();
     if (!previousState && isActive.value) {
-        announce('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.LIVE_RUNNING');
+        announce(isPreparing.value
+            ? 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.LIVE_PREPARING'
+            : 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.LIVE_RUNNING');
+    } else if (previousState === 'PENDING' && runState.value === 'RUNNING') {
+        announce('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.LIVE_STARTED');
     } else if (previousState && isDiagnosticActiveState(previousState) && isTerminal.value) {
         announce('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.LIVE_ENDED', { state: stateLabel.value });
         emit('changed');
@@ -1027,7 +1042,13 @@ onBeforeUnmount(() => {
                 <span v-if="timeline?.endsAt" class="doctor-run-ends-text">
                     {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.ENDS_AT', { time: endsAtTime }) }}
                 </span>
-                <span v-if="timeline?.progress" class="doctor-run-progress" data-analysis-progress>
+                <span v-if="timeline?.progress && isPreparing" class="doctor-run-progress" data-analysis-progress>
+                    {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.PREPARING_PROGRESS', {
+                        events: timeline.progress.events || 0,
+                        dropped: timeline.progress.dropped || 0
+                    }) }}
+                </span>
+                <span v-else-if="timeline?.progress" class="doctor-run-progress" data-analysis-progress>
                     {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.PROGRESS') }}:
                     {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.PROGRESS_EVENTS', { events: timeline.progress.events || 0 }) }}
                     <template v-if="(timeline.progress.dropped || 0) > 0">
@@ -1068,6 +1089,14 @@ onBeforeUnmount(() => {
                 </span>
             </div>
 
+            <div
+                v-if="isPreparing"
+                class="doctor-run-banner doctor-run-banner-info"
+                role="status"
+                data-analysis-preparing
+            >
+                {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.PREPARING_BANNER') }}
+            </div>
             <div
                 v-if="terminalBanner"
                 class="doctor-run-banner"
@@ -1153,7 +1182,7 @@ onBeforeUnmount(() => {
 
         <template v-else-if="timeline">
             <div
-                v-if="summary && summary.noMeasurement"
+                v-if="summary && summary.noMeasurement && !isPreparing"
                 class="settings-warning-banner device-analysis-no-measurement"
                 role="note"
                 data-analysis-no-measurement
@@ -1194,8 +1223,9 @@ onBeforeUnmount(() => {
                 :focus-before-sec="focusBeforeSec"
                 :focus-after-sec="focusAfterSec"
                 :active="isActive"
-                :dropped="summary?.dropped || 0"
-                :no-measurement="summary?.noMeasurement === true"
+                :preparing="isPreparing"
+                :dropped="isPreparing ? 0 : (summary?.dropped || 0)"
+                :no-measurement="summary?.noMeasurement === true && !isPreparing"
                 :no-measurement-key="summary?.noMeasurementKey || null"
                 @allow="openExceptionDialog"
                 @update:focusMode="focusMode = $event"
@@ -1203,9 +1233,10 @@ onBeforeUnmount(() => {
                 @update:focusAfterSec="focusAfterSec = $event"
             />
 
-            <DeviceAnalysisSummaryPanel :summary="summary" :markers="markers" />
+            <DeviceAnalysisSummaryPanel :summary="summary" :markers="markers" :preparing="isPreparing" />
 
             <DeviceAnalysisComparisonPanel
+                v-if="!isPreparing"
                 :comparison="comparison"
                 :loading="comparisonLoading"
                 :error-key="comparisonErrorKey"
@@ -1229,6 +1260,8 @@ onBeforeUnmount(() => {
             :now-ms="nowMs"
             :default-duration-seconds="exceptionDialogTitleDefaults.defaultDurationSeconds"
             :max-duration-seconds="exceptionDialogTitleDefaults.maxDurationSeconds"
+            :exception-layers="props.descriptor?.exceptionLayers || []"
+            :exception-deferred-layers="props.descriptor?.exceptionDeferredLayers || []"
             :submitting="exceptionBusy"
             :error-key="exceptionErrorKey"
             @confirm="confirmException"
