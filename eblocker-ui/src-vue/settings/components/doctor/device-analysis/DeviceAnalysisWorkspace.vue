@@ -1092,7 +1092,7 @@ onBeforeUnmount(() => {
             <div
                 v-if="isPreparing"
                 class="doctor-run-banner doctor-run-banner-info"
-                role="status"
+                role="note"
                 data-analysis-preparing
             >
                 {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.PREPARING_BANNER') }}
@@ -1115,7 +1115,7 @@ onBeforeUnmount(() => {
             <p v-if="downloadTruncated" class="settings-info-text" role="note" data-analysis-download-truncated>
                 {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.DOWNLOAD.TRUNCATED_NOTE') }}
             </p>
-            <p v-if="notice" class="settings-success-text" role="status" data-analysis-notice>
+            <p v-if="notice" class="settings-success-text" role="note" data-analysis-notice>
                 {{ notice }}
             </p>
         </header>
@@ -1191,7 +1191,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div
-                v-if="typeof summary?.dropped === 'number' && summary!.dropped! > 0"
+                v-if="!isPreparing && typeof summary?.dropped === 'number' && summary!.dropped! > 0"
                 class="settings-warning-banner"
                 role="note"
                 data-analysis-dropped-banner
