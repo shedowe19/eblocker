@@ -471,8 +471,8 @@ generation time.
 | `analysis.run.maxEventBytes` | `2097152` | Maximum serialized event bytes retained per diagnostic run (device event recorder; 2 MiB default, hard cap 64 MiB). |
 | `analysis.run.preRollMaxEvents` | `500` | Maximum candidate events kept in the bounded in-memory per-device pre-roll ring while a DEVICE_ANALYSIS run is preparing (PENDING); oldest are evicted and counted as pre-roll drops (default 500). |
 | `analysis.audit.maxEntries` | `200` | Maximum audit entries retained in Redis under analysis:audit (1..1000). |
-| `analysis.eventSink.socketPath` | `/run/eblocker-icap/device-events.sock` | Local Unix domain socket (0600, icapd only) where eblocker-tls-forwarder and eblocker-quic-proxy push metadata-only TLS_HANDSHAKE/QUIC events for active DEVICE_ANALYSIS runs. |
-| `analysis.eventSink.statePath` | `/run/eblocker-icap/device-analysis-active.json` | Active-run registration file (0600, device ids only, refreshed while a DEVICE_ANALYSIS run is active) read by the local Go services so they stay inert without capture. |
+| `analysis.eventSink.socketPath` | `/run/eblocker-icap/device-events.sock` | Local Unix domain socket (0600, icapd only) where eblocker-tls-forwarder and eblocker-quic-proxy push metadata-only TLS_HANDSHAKE/QUIC events for active DEVICE_ANALYSIS runs and recording-enabled devices (persistent filter decisions). |
+| `analysis.eventSink.statePath` | `/run/eblocker-icap/device-analysis-active.json` | Registration file (0600, device ids only: active DEVICE_ANALYSIS run devices plus recording-enabled devices, refreshed every 2 s) read by the local Go services so they stay inert while the list is empty. |
 | `analysis.audit.ttlSeconds` | `86400` | Lifetime in seconds of the bounded Redis diagnostic audit list (max 7 days). |
 
 ---

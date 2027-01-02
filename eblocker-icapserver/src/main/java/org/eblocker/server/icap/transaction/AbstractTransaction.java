@@ -25,6 +25,7 @@ import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpVersion;
 import org.eblocker.server.common.exceptions.EblockerException;
 import org.eblocker.server.common.page.PageContext;
+import org.eblocker.server.common.recorder.DeviceEventRule;
 import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.transaction.Decision;
 import org.eblocker.server.common.transaction.TransactionIdentifier;
@@ -64,6 +65,8 @@ public abstract class AbstractTransaction implements Transaction, TransactionIde
     private String controlBarUrl = null;
     private String cspNonce = null;
     private FilterResult filterResult = null;
+    private DeviceEventRule allowRule = null;
+    private String allowRuleScope = null;
     private PageContext pageContext;
     private Injections injections;
     private ContentEncoding contentEncoding;
@@ -457,6 +460,26 @@ public abstract class AbstractTransaction implements Transaction, TransactionIde
     @Override
     public void setFilterResult(FilterResult filterResult) {
         this.filterResult = filterResult;
+    }
+
+    @Override
+    public void setAllowRule(DeviceEventRule rule) {
+        this.allowRule = rule;
+    }
+
+    @Override
+    public DeviceEventRule getAllowRule() {
+        return allowRule;
+    }
+
+    @Override
+    public void setAllowRuleScope(String scope) {
+        this.allowRuleScope = scope;
+    }
+
+    @Override
+    public String getAllowRuleScope() {
+        return allowRuleScope;
     }
 
     @Override

@@ -30,6 +30,8 @@ import org.eblocker.server.common.data.parentalcontrol.Category;
 import org.eblocker.server.common.data.parentalcontrol.ParentalControlFilterMetaData;
 import org.eblocker.server.common.malware.MalwareFilterService;
 import org.eblocker.server.common.network.BaseURLs;
+import org.eblocker.server.common.recorder.DeviceEventRule;
+import org.eblocker.server.common.recorder.FilterDecisionRecorder;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
 import org.eblocker.server.common.service.DomainRecordingService;
 import org.eblocker.server.common.service.FeatureServiceSubscriber;
@@ -76,6 +78,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -246,6 +249,10 @@ class TemporaryExceptionPfHookTest {
             assertTrue(processor.process(tx));
             assertEquals(Decision.PASS, tx.getDecision(), url);
             assertEquals("temporary-exception", tx.getFilterResult().getDecider().getDefinition());
+            assertNotNull(tx.getAllowRule());
+            assertEquals("exception", tx.getAllowRule().getType());
+            assertEquals("exc-" + DEVICE_ID, tx.getAllowRule().getRuleId());
+            assertNull(tx.getAllowRuleScope());
         }
         Session otherDevice = session(OTHER_DEVICE_ID, true);
         StubTransaction otherDeviceTx = new StubTransaction("https://" + TARGET + "/play", otherDevice);
@@ -262,6 +269,42 @@ class TemporaryExceptionPfHookTest {
         StubTransaction expired = new StubTransaction("https://" + TARGET + "/play", matchingSession);
         assertTrue(processor.process(expired));
         assertEquals(Decision.NO_DECISION, expired.getDecision());
+    }
+
+    @Test
+    void patternPassUnderTemporaryExceptionRecordsExceptionProvenanceInDecisionRecorder() {
+        PfEnvironment env = new PfEnvironment();
+        env.device.setFilterAdsEnabled(true);
+        env.device.setDomainRecordingEnabled(true);
+        env.activate(DEVICE_ID, TARGET);
+
+        FilterManager filterManager = mock(FilterManager.class);
+        Filter blockingFilter = mock(Filter.class);
+        when(filterManager.getFilter(org.eblocker.server.icap.filter.Category.ADS)).thenReturn(blockingFilter);
+        when(blockingFilter.filter(any())).thenReturn(FilterResult.block(blockingFilter));
+
+        FilterDecisionRecorder decisionRecorder = mock(FilterDecisionRecorder.class);
+        PatternBlockerUtils patternBlockerUtils = new PatternBlockerUtils(false, env.deviceService,
+                env.blockedDomainLog, env.filterStatisticsService, env.domainRecordingService,
+                filterManager, env.userService, null, decisionRecorder);
+        AdBlockerProcessor adBlocker = new AdBlockerProcessor(filterManager, patternBlockerUtils, env.deviceService);
+        FinalizeProcessor finalizeProcessor = new FinalizeProcessor(patternBlockerUtils);
+        TemporaryExceptionProcessor exceptionProcessor = new TemporaryExceptionProcessor(env.exceptions);
+        List<TransactionProcessor> chain = List.of(exceptionProcessor, adBlocker, finalizeProcessor);
+
+        Session session = session(DEVICE_ID, true);
+        StubTransaction tx = new StubTransaction("https://" + TARGET + "/play?token=SECRET_QUERY", session);
+        runChain(chain, tx);
+        assertEquals(Decision.PASS, tx.getDecision());
+        org.mockito.ArgumentCaptor<DeviceEventRule> ruleCaptor =
+                org.mockito.ArgumentCaptor.forClass(DeviceEventRule.class);
+        verify(decisionRecorder, org.mockito.Mockito.times(1)).recordDecision(eq(DEVICE_ID), eq(TARGET),
+                eq("PATTERN"), eq("allowed"), ruleCaptor.capture(), eq((String) null), eq("pattern"));
+        assertEquals("exception", ruleCaptor.getValue().getType());
+        assertEquals("exc-" + DEVICE_ID, ruleCaptor.getValue().getRuleId());
+        assertTrue(ruleCaptor.getValue().getListId() == null);
+        verifyNoInteractions(env.blockedDomainLog);
+        verify(blockingFilter, never()).filter(any());
     }
 
     @Test

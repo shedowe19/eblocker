@@ -12,6 +12,7 @@ import org.eblocker.server.common.blocker.Type;
 import org.eblocker.server.common.blocker.TypeId;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.diagnostics.RuleReferenceResolver;
+import org.eblocker.server.common.recorder.DeviceEventInstrumentationRegistry;
 import org.eblocker.server.common.recorder.DeviceEventRule;
 import org.eblocker.server.common.recorder.DeviceEventSanitizer;
 import org.eblocker.server.common.recorder.FilterDecisionEvent;
@@ -100,6 +101,7 @@ public class DecisionQueryService {
     private final BlockerService blockerService;
     private final long retentionSeconds;
     private final int scanBudget;
+    private volatile DeviceEventInstrumentationRegistry instrumentationRegistry;
 
     @Inject
     public DecisionQueryService(Clock clock,
@@ -139,6 +141,11 @@ public class DecisionQueryService {
         this.blockerService = blockerService;
         this.retentionSeconds = retentionSeconds > 0 ? retentionSeconds : 86400L;
         this.scanBudget = scanBudget > 0 ? scanBudget : DEFAULT_SCAN_BUDGET;
+    }
+
+    @Inject(optional = true)
+    public void setInstrumentationRegistry(DeviceEventInstrumentationRegistry instrumentationRegistry) {
+        this.instrumentationRegistry = instrumentationRegistry;
     }
 
     public FirewallDecisionsResponse query(Map<String, String> rawQuery) {
@@ -341,7 +348,16 @@ public class DecisionQueryService {
             }
         }
 
-        Map<String, DeviceTargetStats> deviceTargetStats = buildDeviceTargetStats(windowEvents);
+        List<FilterDecisionEvent> decisionEvents = new ArrayList<>();
+        List<FilterDecisionEvent> connectionEvents = new ArrayList<>();
+        for (FilterDecisionEvent event : windowEvents) {
+            if (event != null && event.isConnection()) {
+                connectionEvents.add(event);
+            } else if (event != null) {
+                decisionEvents.add(event);
+            }
+        }
+        Map<String, DeviceTargetStats> deviceTargetStats = buildDeviceTargetStats(decisionEvents);
         Map<String, TargetStats> targetStats = buildTargetStats(deviceTargetStats, requestedDeviceId != null);
 
         FirewallDecisionsResponse response = new FirewallDecisionsResponse();
@@ -389,13 +405,13 @@ public class DecisionQueryService {
             sourceReason = null;
         }
         response.coverage.sources.add(new AnalysisSource(SOURCE_ID, sourceStatus, sourceReason, decisionStart));
-        response.coverage.layers = buildLayerCoverage(windowEvents);
+        response.coverage.layers = buildLayerCoverage(windowEvents, now);
 
         long allowedCount = 0;
         long blockedCount = 0;
         long partialTargets = 0;
         long stageMixTargets = 0;
-        for (FilterDecisionEvent event : windowEvents) {
+        for (FilterDecisionEvent event : decisionEvents) {
             if ("allowed".equals(event.getDecision())) {
                 allowedCount++;
             } else if ("blocked".equals(event.getDecision())) {
@@ -412,7 +428,7 @@ public class DecisionQueryService {
                 }
             }
         }
-        response.summary.attempts = windowEvents.size();
+        response.summary.attempts = decisionEvents.size();
         response.summary.allowed = allowedCount;
         response.summary.blocked = blockedCount;
         response.summary.targets = targetStats.size();
@@ -420,7 +436,10 @@ public class DecisionQueryService {
         response.summary.stageMixTargets = stageMixTargets;
         response.summary.scanTruncated = scanTruncated;
 
-        List<FilterDecisionEvent> sorted = new ArrayList<>(windowEvents);
+        List<FilterDecisionEvent> sorted = new ArrayList<>(decisionEvents);
+        if (target != null || layer != null) {
+            sorted.addAll(connectionEvents);
+        }
         sorted.sort(DECISION_ORDER);
 
         List<FilterDecisionEvent> matching = new ArrayList<>();
@@ -435,9 +454,21 @@ public class DecisionQueryService {
                 continue;
             }
             TargetStats stats = targetStats.get(event.getTarget());
-            String targetClass = stats != null ? stats.targetClass : CLASS_ALLOWED;
-            if (!VIEW_ALL.equals(view) && !matchesView(view, targetClass)) {
-                continue;
+            if (event.isConnection()) {
+                if (stats == null) {
+                    // Connection-only target has no decision classification; only
+                    // expose context rows for the unfiltered view.
+                    if (!VIEW_ALL.equals(view)) {
+                        continue;
+                    }
+                } else if (!VIEW_ALL.equals(view) && !matchesView(view, stats.targetClass)) {
+                    continue;
+                }
+            } else {
+                String targetClass = stats != null ? stats.targetClass : CLASS_ALLOWED;
+                if (!VIEW_ALL.equals(view) && !matchesView(view, targetClass)) {
+                    continue;
+                }
             }
             if (cursor != null && compareToCursor(event, cursor) <= 0) {
                 continue;
@@ -477,10 +508,14 @@ public class DecisionQueryService {
         item.layer = event.getLayer();
         item.source = event.getSource();
         item.decision = event.getDecision();
+        item.kind = event.isConnection() ? FilterDecisionEvent.KIND_CONNECTION : null;
         if (stats != null) {
             item.targetClass = stats.targetClass;
             item.partialReasons = new ArrayList<>(stats.partialReasons);
             item.stageMix = stats.stageMix;
+        } else if (event.isConnection()) {
+            item.targetClass = null;
+            item.stageMix = false;
         } else {
             item.targetClass = CLASS_ALLOWED;
             item.stageMix = false;
@@ -618,7 +653,8 @@ public class DecisionQueryService {
         return targets;
     }
 
-    private List<FirewallDecisionsResponse.LayerCoverage> buildLayerCoverage(List<FilterDecisionEvent> events) {
+    private List<FirewallDecisionsResponse.LayerCoverage> buildLayerCoverage(List<FilterDecisionEvent> events,
+                                                                            Instant now) {
         Map<String, Long> counts = new HashMap<>();
         for (FilterDecisionEvent event : events) {
             if (event != null && event.getLayer() != null) {
@@ -632,8 +668,16 @@ public class DecisionQueryService {
             long count = counts.getOrDefault(layer, 0L);
             coverage.events = count;
             if (FilterDecisionEvent.LAYER_TLS.equals(layer) || FilterDecisionEvent.LAYER_QUIC.equals(layer)) {
-                coverage.status = count > 0 ? "measured" : "missing";
-                coverage.reason = count > 0 ? null : REASON_NOT_INSTRUMENTED;
+                if (count > 0) {
+                    coverage.status = "measured";
+                    coverage.reason = null;
+                } else if (isSinkInstrumented(layer, now)) {
+                    coverage.status = "missing";
+                    coverage.reason = REASON_NO_DATA;
+                } else {
+                    coverage.status = "missing";
+                    coverage.reason = REASON_NOT_INSTRUMENTED;
+                }
             } else {
                 coverage.status = count > 0 ? "measured" : "missing";
                 coverage.reason = count > 0 ? null : REASON_NO_DATA;
@@ -641,6 +685,22 @@ public class DecisionQueryService {
             result.add(coverage);
         }
         return result;
+    }
+
+    private boolean isSinkInstrumented(String layer, Instant now) {
+        DeviceEventInstrumentationRegistry registry = instrumentationRegistry;
+        if (registry == null) {
+            return false;
+        }
+        String source = FilterDecisionEvent.LAYER_TLS.equals(layer)
+                ? DeviceEventInstrumentationRegistry.SOURCE_TLS_FORWARDER
+                : DeviceEventInstrumentationRegistry.SOURCE_QUIC_PROXY;
+        long nowMillis = now != null ? now.toEpochMilli() : clock.millis();
+        try {
+            return registry.isSourceRegistered(source, nowMillis);
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private static boolean matchesView(String view, String targetClass) {

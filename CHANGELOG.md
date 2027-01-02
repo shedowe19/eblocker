@@ -11,6 +11,38 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **PF decisions: TLS/QUIC connection context, allow provenance and P4.2 sink/docs alignment (#97):**
+  P4.2 local sink events from `eblocker-tls-forwarder` (`TLS_HANDSHAKE`) and
+  `eblocker-quic-proxy` (`QUIC` and inner `TLS_HANDSHAKE`) now feed
+  `FilterDecisionRecorder` for enabled devices with
+  `domainRecordingEnabled=true`, independent of an active `DEVICE_ANALYSIS`
+  run (run-scoped #99 events remain unchanged and both coexist without
+  duplicates). Rows are metadata-only connection context: optional
+  `kind:"connection"` (v1-compatible, omitted on normal rows), layer
+  `TLS`/`QUIC`, source `sink-tls`/`sink-quic`, rule type `none`, normalized
+  decision `allowed` for `ok|allowed` and `blocked` for
+  `blocked|failed|timeout|error|unsupported`; no port, transport, latency,
+  client IP or content. The 0600 registration file now publishes the union
+  of active-run and recording-enabled device ids (ids only) and refreshes on
+  device changes; Go services stay inert while it is empty. `DecisionQueryService`
+  excludes connection rows from `summary` attempts/allowed/blocked/targets and
+  partial/stageMix math, exposes them as context rows only for exact
+  target/layer queries, and reports honest TLS/QUIC `coverage.layers`
+  (`measured` with events, `missing`/`no_data` when sink heartbeat is fresh,
+  `missing`/`not_instrumented` only when unavailable). Pattern pass provenance
+  now tags temporary exceptions (`exception` + id), central ALLOW (`central`
+  + id/domain/scope), and local custom whitelist passes (`whitelist`, list
+  id/name where available), keeping honest `none` for unknown context,
+  page-context domain-whitelist passes without a per-request category/causal
+  signal, and unchanged #99 run events; HTTPS-exception provenance remains
+  unobserved because Squid splices before ICAP. Sink ingest re-validates
+  device enabled/recording/existence for queued batches; recorder purge
+  generation/existence guard prevents post-purge deleted-device key
+  recreation; sender/pre-queue drops for recording-only devices feed
+  recorder metadata/`dropped`/`truncated`; connection rows share per-device
+  caps and scan budget with decision rows (documented tradeoff, visible
+  drops/truncation). P4.2 docs/config-reference comments updated (key count
+  stays 457); no new config keys.
 - **WireGuard review nits (provider/phase-4):** remove unused
   `WireGuardProviderDevicesRequest`/`WireGuardProviderEnabledRequest` model
   classes and wildcard imports in WireGuard tests; pass
