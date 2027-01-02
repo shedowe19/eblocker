@@ -15,7 +15,7 @@ const showSplash = ctx.splash.getValue() !== false;
 ctx.splash.hasBeenShown(true);
 
 function close(): void {
-    ctx.router.goToState('auth');
+    ctx.router.goToState('auth', undefined, { updateHash: false });
 }
 
 function closeDoNotShowAgain(): void {

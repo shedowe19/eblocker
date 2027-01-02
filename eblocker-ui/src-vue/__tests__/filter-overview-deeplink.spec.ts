@@ -75,6 +75,7 @@ const LISTS = [
 function makeContext(options: {
     query?: Record<string, string>;
     entry?: Record<string, any> | null;
+    getTableData?: (() => any[]) | undefined;
     blockers?: Record<string, any>;
     getBlockers?: any;
     getById?: any;
@@ -104,7 +105,13 @@ function makeContext(options: {
         current: ref({
             name: 'filteroverview',
             params: options.entry
-                ? { param: { entry: options.entry }, query: options.query || {} }
+                ? {
+                    param: {
+                        entry: options.entry,
+                        ...(options.getTableData ? { getTableData: options.getTableData } : {})
+                    },
+                    query: options.query || {}
+                }
                 : { query: options.query || {} },
             query: options.query || {},
             path: '#!/filter/overview'
@@ -354,6 +361,43 @@ describe('FilterOverviewPage filter-list deep link', () => {
         expect(harness.router.goToState).not.toHaveBeenCalled();
     });
 
+    it('reports an existing list with malformed type or category honestly instead of as missing', async () => {
+        const malformed = [
+            {
+                id: 7,
+                name: { en: 'Weird list' },
+                type: 'UNKNOWN',
+                category: 'ADS',
+                content: 'weird.example\n',
+                enabled: true,
+                updateStatus: 'READY',
+                providedByEblocker: true
+            }
+        ];
+        const harness = await mountOverview({
+            query: { listId: '7', highlight: 'weird.example', q: 'weird.example' },
+            blockers: {
+                getBlockers: vi.fn(async () => ({ data: malformed })),
+                getFormatList: vi.fn(() => []),
+                updateBlocker: vi.fn(async (entry: any) => ({ data: entry })),
+                createBlocker: vi.fn(async (entry: any) => ({ data: entry })),
+                deleteBlocker: vi.fn(async () => ({ data: {} }))
+            }
+        });
+        const deeplink = wrapper!.get('[data-filter-deeplink]');
+        expect(deeplink.attributes('data-filter-deeplink')).toBe('invalid');
+        const invalid = deeplink.get('[data-filter-deeplink-invalid]');
+        expect(invalid.attributes('role')).toBe('alert');
+        expect(invalid.text()).toContain('#7');
+        expect(invalid.text()).toContain('type or category is not supported');
+        expect(deeplink.find('[data-filter-deeplink-missing]').exists()).toBe(false);
+        expect(deeplink.find('[data-filter-deeplink-open]').exists()).toBe(false);
+        expect(deeplink.find('[data-filter-deeplink-matched]').exists()).toBe(false);
+        expect(wrapper!.findAll('tr[data-filter-row]').length).toBe(7);
+        expect(harness.router.goToState).not.toHaveBeenCalled();
+        expect(harness.logger.error).not.toHaveBeenCalled();
+    });
+
     it('shows a load error when filter lists cannot be fetched and keeps the normal overview without a deep link', async () => {
         const failing = await mountOverview({
             query: { listId: '7' },
@@ -568,6 +612,71 @@ describe('FilterDetailsPage deep link search and list highlight', () => {
         await search.setValue('NO-MATCH-ANYWHERE');
         await nextTick();
         expect(visibleIds()).toEqual(['13']);
+    });
+
+    it('preserves the jump query and table data when going back from a static-row deep link', async () => {
+        const tableData = [{ type: 'PATTERN', category: 'ADS' }];
+        const harness = await mountDetails({
+            getTableData: () => tableData,
+            query: {
+                listId: '13', highlight: '||telemetry.001-studio.com^', q: '||telemetry.001-studio.com^',
+                type: 'PATTERN', category: 'ADS'
+            }
+        });
+        await wrapper!.findAll('button').find((button) => button.text().includes('Back'))!.trigger('click');
+        expect(harness.router.goToState).toHaveBeenCalledWith('filteroverview', {
+            getTableData: expect.any(Function),
+            query: {
+                listId: '13', highlight: '||telemetry.001-studio.com^', q: '||telemetry.001-studio.com^',
+                type: 'PATTERN', category: 'ADS'
+            }
+        });
+        const params = harness.router.goToState.mock.calls[0][1];
+        expect(params.getTableData()).toBe(tableData);
+    });
+
+    it('shows an honest content-unavailable notice when the blocker list API returns no content', async () => {
+        const cases: Array<{
+            entry: Record<string, any> | null;
+            query: Record<string, string>;
+            lists: Array<Record<string, any>>;
+        }> = [
+            {
+                entry,
+                query: { listId: '13', highlight: '||telemetry.001-studio.com^', q: '||telemetry.001-studio.com^' },
+                lists: [{ ...LISTS[0], content: null }, LISTS[1]]
+            },
+            {
+                entry: null,
+                query: {
+                    listId: '3', type: 'DOMAIN', category: 'CUSTOM',
+                    highlight: 'list-alpha.example', q: 'list-alpha.example'
+                },
+                lists: [{ ...LISTS[2], content: null }]
+            }
+        ];
+        for (const testCase of cases) {
+            wrapper?.unmount();
+            wrapper = undefined;
+            const harness = await mountDetails({
+                entry: testCase.entry,
+                query: testCase.query,
+                blockers: {
+                    getBlockers: vi.fn(async () => ({ data: testCase.lists })),
+                    getFormatList: vi.fn(() => []),
+                    updateBlocker: vi.fn(async (value: any) => ({ data: value })),
+                    createBlocker: vi.fn(async (value: any) => ({ data: value })),
+                    deleteBlocker: vi.fn(async () => ({ data: {} }))
+                }
+            });
+            const root = wrapper!;
+            expect(root.get('[data-filter-details-deeplink]').attributes('data-deeplink-state')).toBe('found');
+            const note = root.get('[data-filter-content-unavailable]');
+            expect(note.text()).toContain('Content matching is not available for this list');
+            expect(root.find('[data-filter-no-content-match]').exists()).toBe(false);
+            expect(root.find('[data-filter-content-matches]').exists()).toBe(false);
+            expect(harness.logger.error).not.toHaveBeenCalled();
+        }
     });
 
     it('loads and resolves a direct/hash-refreshed custom list deep link without a router entry param', async () => {

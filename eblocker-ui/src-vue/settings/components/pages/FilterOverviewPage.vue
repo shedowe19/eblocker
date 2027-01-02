@@ -43,6 +43,7 @@ interface OverviewDeepLink {
     matched: BlockerData | null;
     row: Record<string, any> | null;
     missing: boolean;
+    invalid: boolean;
     error: boolean;
 }
 
@@ -56,6 +57,7 @@ const deepLink = reactive<OverviewDeepLink>({
     matched: null,
     row: null,
     missing: false,
+    invalid: false,
     error: false
 });
 
@@ -152,6 +154,7 @@ async function resolveDeepLink(): Promise<void> {
     deepLink.matched = null;
     deepLink.row = null;
     deepLink.missing = false;
+    deepLink.invalid = false;
     deepLink.error = false;
     try {
         const response = await ctx.blockers.getBlockers(true, { params: { includeContent: 'false' } });
@@ -162,7 +165,7 @@ async function resolveDeepLink(): Promise<void> {
             return;
         }
         if (!filterCategoryQuery(list.type, list.category)) {
-            deepLink.missing = true;
+            deepLink.invalid = true;
             return;
         }
         const row = [...domainTableData.value, ...patternTableData.value]
@@ -471,7 +474,7 @@ onMounted(async () => {
         <section
             v-if="deepLink.active"
             class="settings-filter-deeplink"
-            :data-filter-deeplink="deepLink.loading ? 'loading' : (deepLink.error ? 'error' : (deepLink.missing ? 'missing' : (deepLink.matched && !deepLink.row ? 'direct' : 'matched')))"
+            :data-filter-deeplink="deepLink.loading ? 'loading' : (deepLink.error ? 'error' : (deepLink.missing ? 'missing' : (deepLink.invalid ? 'invalid' : (deepLink.matched && !deepLink.row ? 'direct' : 'matched'))))"
             aria-labelledby="filter-overview-deeplink-title"
         >
             <h4 id="filter-overview-deeplink-title">{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.TITLE') }}</h4>
@@ -484,6 +487,9 @@ onMounted(async () => {
             </p>
             <p v-else-if="deepLink.missing" class="settings-field-error" role="alert" data-filter-deeplink-missing>
                 {{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.MISSING', { id: deepLink.listId }) }}
+            </p>
+            <p v-else-if="deepLink.invalid" class="settings-field-error" role="alert" data-filter-deeplink-invalid>
+                {{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.INVALID', { id: deepLink.listId }) }}
             </p>
             <template v-else-if="deepLink.matched">
                 <p class="settings-info-text" data-filter-deeplink-matched>

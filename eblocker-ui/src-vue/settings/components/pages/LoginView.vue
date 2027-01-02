@@ -53,7 +53,7 @@ async function submit(): Promise<void> {
         const securityContext = await ctx.security.login(adminPassword.value);
         ctx.security.storeSecurityContext({ ...securityContext, isLoggedIn: true });
         ctx.logger.info('Successfully logged in. Going back to auth state.');
-        ctx.router.goToState('auth');
+        ctx.router.goToState('auth', undefined, { updateHash: false });
     } catch (error) {
         const errorCode = error instanceof ApiError ? error.data : undefined;
         if (errorCode === 'error.credentials.invalid') {
