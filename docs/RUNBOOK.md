@@ -1262,8 +1262,15 @@ latest in-memory ring ≤200 events).
   filters (target classification/decision/layer/exact target), cursor
   "Mehr laden", coverage/recording/dropped/scan-truncated/source-unavailable
   notices and honest layer/rule states; legacy aggregate blocks stay
-  separately labelled and are not mixed with decision counts. Device
-  details does not fetch decisions while the recording toggle is off. PR3
+  separately labelled and are not mixed with decision counts. TLS/QUIC
+  connection context rows (`kind="connection"`) use a distinct
+  "Verbindung"/"Connection" chip and honest outcome wording ("Verbindung
+  erlaubt"/"Verbindung blockiert oder fehlgeschlagen"), show "—" and
+  "Verbindungsergebnis, keine Sperrregel", carry no rule-jump/central-list
+  handoff and are explained by a context note as not counted in decision/
+  target/partial totals; TLS/QUIC layer coverage is shown honestly as
+  `measured`/`no_data`/`not_instrumented`. Device details does not fetch
+  decisions while the recording toggle is off. PR3
   adds fixed-route rule jumps (`filteroverview`/`filterdetails` deep links
   resolving `/api/blockers/` list ids with listId/highlight/search, static
   category row highlight and direct custom/other category deep links with

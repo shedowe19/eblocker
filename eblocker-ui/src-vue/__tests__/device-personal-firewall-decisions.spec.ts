@@ -8,7 +8,7 @@ import { DeviceRecorderService } from '../settings/services/devices';
 import { settingsContextKey, type SettingsContext } from '../settings/context';
 import DevicePersonalFirewall from '../settings/components/DevicePersonalFirewall.vue';
 import { createMockFetch } from './helpers';
-import { decisionResponse } from './decision-test-helpers';
+import { connectionDecisionItem, decisionItem, decisionResponse } from './decision-test-helpers';
 
 interface DeviceFirewallState {
     language: 'en' | 'de';
@@ -284,6 +284,45 @@ describe('DevicePersonalFirewall decision breakdown integration', () => {
         expect(decodeURIComponent(url.pathname)).toBe('/api/adminconsole/device-recorder/device:1/decisions');
         expect(url.searchParams.get('preset')).toBe('1h');
         expect(root.get('[data-pf-decisions]').text()).toContain('mix.example');
+    });
+
+    it('renders TLS/QUIC connection context rows distinctly and keeps legacy drilldowns and counts', async () => {
+        const mounted = mountFirewall({
+            decisions: decisionResponse({
+                items: [
+                    decisionItem({ id: 'device:1:1044', target: 'mix.example', layer: 'DNS' }),
+                    connectionDecisionItem({
+                        id: 'device:1:2001', target: 'mix.example', layer: 'TLS',
+                        source: 'sink-tls', decision: 'allowed'
+                    }),
+                    connectionDecisionItem({
+                        id: 'device:1:2002', target: 'video.example', layer: 'QUIC',
+                        source: 'sink-quic', decision: 'blocked'
+                    })
+                ],
+                summary: { attempts: 4, allowed: 1, blocked: 3, targets: 2, partialTargets: 1, stageMixTargets: 1, scanTruncated: false }
+            })
+        });
+        await flushPromises();
+        const root = mounted.wrapper;
+        const panel = root.get('[data-decisions-panel]');
+        expect(panel.get('[data-summary="attempts"]').text()).toBe('4');
+        expect(panel.get('[data-summary="blocked"]').text()).toBe('3');
+        expect(panel.find('[data-decisions-connection-note]').exists()).toBe(true);
+        const allowedRow = panel.get('tr[data-decision-id="device:1:2001"]');
+        expect(allowedRow.attributes('data-item-kind')).toBe('connection');
+        expect(allowedRow.get('[data-kind-chip="connection"]').text()).toBe('Connection');
+        expect(allowedRow.get('.pf-decisions-badge').findAll('span')[1].text()).toBe('Connection allowed');
+        expect(allowedRow.get('.pf-decisions-rule').text()).toBe('Connection outcome, no blocking rule');
+        expect(allowedRow.find('[data-action="jump"]').exists()).toBe(false);
+        expect(allowedRow.find('[data-action="handoff"]').exists()).toBe(false);
+        const blockedRow = panel.get('tr[data-decision-id="device:1:2002"]');
+        expect(blockedRow.get('.pf-decisions-badge').findAll('span')[1].text()).toBe('Connection blocked or failed');
+        expect(blockedRow.get('[data-decision-actions]').findAll('button')).toHaveLength(0);
+        // Legacy recording controls, summary drilldowns and domain rows stay intact.
+        expect(root.find('.pf-recording-toggle').exists()).toBe(true);
+        expect(root.find('[data-pf-drilldown-view="partial"]').exists()).toBe(true);
+        expect(root.find('[data-pf-drilldown-target="tracker.example"]').exists()).toBe(true);
     });
 
     it('shows the labelled recording-off notice with retained rows when coverage reports recording disabled', async () => {

@@ -11,12 +11,14 @@ import {
     normalizeDecisionTargetInput,
     normalizeDecisionLayer,
     normalizeDecisionValue,
-    normalizeDecisionView
+    normalizeDecisionView,
+    isConnectionDecision
 } from '../settings/services/firewallDecisions';
 import { StatisticsService, isStatisticsAborted } from '../settings/services/statistics';
 import { DeviceRecorderService } from '../settings/services/devices';
 import {
     buildDecisionHandoffNavigation as buildDecisionHandoffNavigationForTest,
+    buildDecisionJumpNavigation as buildDecisionJumpNavigationForTest,
     decisionJumpAvailability,
     filterListJumpQuery,
     normalizeJumpKind,
@@ -28,6 +30,7 @@ import enSettings from '../../src/locale/lang-settings-en.json';
 import deSettings from '../../src/locale/lang-settings-de.json';
 import { createMockFetch } from './helpers';
 import {
+    connectionDecisionItem,
     decisionItem,
     decisionResponse,
     DECISION_START
@@ -183,6 +186,42 @@ describe('firewall decision client service', () => {
         expect(() => normalizeDecisionResponse({
             context: {}, coverage: { sources: [], layers: {} }, summary: {}, page: {}, items: []
         })).toThrow('Invalid decision response');
+    });
+
+    it('maps optional kind strictly, rejects malformed kinds and keeps connection rows distinct', () => {
+        const normalized = normalizeDecisionResponse({
+            context: {},
+            coverage: { sources: [], layers: [] },
+            summary: {},
+            items: [
+                decisionItem({ id: 'device:1:normal' }),
+                connectionDecisionItem({ id: 'device:1:conn' }),
+                decisionItem({ id: 'device:1:bad-kind', kind: 'other' }),
+                decisionItem({ id: 'device:1:bad-case', kind: 'CONNECTION' }),
+                decisionItem({ id: 'device:1:bad-number', kind: 42 }),
+                decisionItem({ id: 'device:1:bad-empty', kind: '' }),
+                decisionItem({ id: 'device:1:null-kind', kind: null })
+            ],
+            page: {}
+        });
+        expect(normalized.items.map((item) => [item.id, item.kind])).toEqual([
+            ['device:1:normal', null],
+            ['device:1:conn', 'connection'],
+            ['device:1:null-kind', null]
+        ]);
+        expect(isConnectionDecision(normalized.items[0])).toBe(false);
+        expect(isConnectionDecision(normalized.items[1])).toBe(true);
+        expect(normalized.items[1].rule.type).toBe('none');
+        expect(normalized.items[1].ruleState).toBe('no_rule');
+        const connectionOnly = normalizeDecisionResponse({
+            context: {},
+            coverage: { sources: [], layers: [] },
+            summary: {},
+            items: [connectionDecisionItem({ id: 'device:1:conn-only' })],
+            page: {}
+        });
+        expect(connectionOnly.items[0].kind).toBe('connection');
+        expect(connectionOnly.items[0].targetClass).toBe('unknown');
     });
 
     it('validates query helpers and maps error states for both endpoints', () => {
@@ -357,6 +396,156 @@ describe('DecisionBreakdownPanel rendering and accessibility', () => {
         expect(layers.get('[data-layer="TLS"]').text()).toContain('not instrumented');
         expect(layers.get('[data-layer="QUIC"]').text()).toContain('not instrumented');
         expect(layers.text()).toContain('TLS and QUIC are not instrumented');
+    });
+
+    it('renders TLS/QUIC connection rows distinctly in table and mobile cards without jump/handoff actions or summary changes', async () => {
+        const response = decisionResponse({
+            items: [
+                decisionItem({ id: 'device:1:1044', target: 'mix.example', layer: 'DNS' }),
+                connectionDecisionItem({
+                    id: 'device:1:2001', target: 'music.amazon.de', layer: 'TLS',
+                    source: 'sink-tls', decision: 'allowed'
+                }),
+                connectionDecisionItem({
+                    id: 'device:1:2002', target: 'video.example', layer: 'QUIC',
+                    source: 'sink-quic', decision: 'blocked', ts: '2030-01-01T09:43:30.000Z'
+                }),
+                connectionDecisionItem({
+                    id: 'device:1:2003', target: 'mixed.example', layer: 'TLS',
+                    source: 'sink-tls', decision: 'blocked', targetClass: 'partiallyBlocked',
+                    partialReasons: ['mixedTime'], stageMix: true
+                })
+            ],
+            summary: { attempts: 4, allowed: 1, blocked: 3, targets: 2, partialTargets: 1, stageMixTargets: 1, scanTruncated: false }
+        });
+        const mounted = mountPanel({ loader: vi.fn(async () => response) });
+        await flushPromises();
+        const root = mounted.wrapper;
+        // Summary numbers are the API values; connection rows are not added to them.
+        expect(root.get('[data-summary="attempts"]').text()).toBe('4');
+        expect(root.get('[data-summary="allowed"]').text()).toBe('1');
+        expect(root.get('[data-summary="blocked"]').text()).toBe('3');
+        expect(root.get('[data-summary="targets"]').text()).toBe('2');
+        expect(root.get('[data-summary="partialTargets"]').text()).toBe('1');
+        expect(root.get('[data-summary="stageMixTargets"]').text()).toBe('1');
+
+        const allowedRow = root.get('table.pf-decisions-table tbody tr[data-decision-id="device:1:2001"]');
+        expect(allowedRow.attributes('data-item-kind')).toBe('connection');
+        expect(allowedRow.classes()).toContain('pf-decisions-row-connection');
+        expect(allowedRow.get('.pf-decisions-layer-chip').text()).toBe('TLS');
+        expect(allowedRow.get('[data-kind-chip="connection"]').text()).toBe('Connection');
+        const allowedBadge = allowedRow.get('.pf-decisions-badge');
+        expect(allowedBadge.findAll('span')[1].text()).toBe('Connection allowed');
+        expect(allowedBadge.classes()).toContain('is-connection');
+        expect(allowedBadge.classes()).toContain('is-allowed');
+        expect(allowedBadge.attributes('data-kind')).toBe('connection');
+        expect(allowedRow.get('.pf-decisions-list').text()).toBe('—');
+        expect(allowedRow.get('.pf-decisions-rule').text()).toBe('Connection outcome, no blocking rule');
+        expect(allowedRow.find('.pf-decisions-rule-state').exists()).toBe(false);
+        expect(allowedRow.get('[data-target-class="context"]').text()).toBe('Connection context (no target classification)');
+        expect(allowedRow.find('.pf-decisions-class-badge').exists()).toBe(false);
+        expect(allowedRow.find('[data-partial-reason]').exists()).toBe(false);
+        expect(allowedRow.find('[data-stage-mix]').exists()).toBe(false);
+        expect(allowedRow.find('[data-action="jump"]').exists()).toBe(false);
+        expect(allowedRow.find('[data-action="handoff"]').exists()).toBe(false);
+        expect(allowedRow.find('[data-action="https-exception"]').exists()).toBe(false);
+        expect(allowedRow.get('[data-action-context="connection"]').text()).toBe('Context only – no rule action');
+
+        const blockedRow = root.get('table.pf-decisions-table tbody tr[data-decision-id="device:1:2002"]');
+        expect(blockedRow.get('[data-kind-chip="connection"]').text()).toBe('Connection');
+        expect(blockedRow.get('.pf-decisions-layer-chip').text()).toBe('QUIC');
+        const blockedBadge = blockedRow.get('.pf-decisions-badge');
+        expect(blockedBadge.findAll('span')[1].text()).toBe('Connection blocked or failed');
+        expect(blockedBadge.classes()).toContain('is-connection');
+        expect(blockedBadge.classes()).toContain('is-connection-blocked');
+        expect(blockedBadge.classes()).not.toContain('is-blocked');
+        expect(blockedRow.get('.pf-decisions-list').text()).toBe('—');
+        expect(blockedRow.get('.pf-decisions-rule').text()).toBe('Connection outcome, no blocking rule');
+        expect(blockedRow.find('[data-action-context="connection"]').exists()).toBe(true);
+        expect(blockedRow.get('[data-decision-actions]').findAll('button')).toHaveLength(0);
+
+        // A connection row for a target with decision rows keeps the target classification.
+        const mixedRow = root.get('table.pf-decisions-table tbody tr[data-decision-id="device:1:2003"]');
+        expect(mixedRow.get('[data-target-class="partiallyBlocked"]').text()).toContain('Partially blocked');
+        expect(mixedRow.find('[data-target-class="context"]').exists()).toBe(false);
+        expect(mixedRow.find('[data-action="jump"]').exists()).toBe(false);
+        expect(mixedRow.find('[data-action="handoff"]').exists()).toBe(false);
+
+        // Normal decision rows keep their rule-jump and handoff actions.
+        const normalRow = root.get('table.pf-decisions-table tbody tr[data-decision-id="device:1:1044"]');
+        expect(normalRow.attributes('data-item-kind')).toBeUndefined();
+        expect(normalRow.find('[data-action="jump"]').exists()).toBe(true);
+        expect(normalRow.find('[data-action="handoff"]').exists()).toBe(true);
+
+        // Mobile cards render the same context chip, wording and action suppression.
+        const allowedCard = root.get('ul.pf-decisions-cards > li.pf-decisions-card[data-decision-id="device:1:2001"]');
+        expect(allowedCard.attributes('data-item-kind')).toBe('connection');
+        expect(allowedCard.classes()).toContain('pf-decisions-card-connection');
+        expect(allowedCard.get('[data-kind-chip="connection"]').text()).toBe('Connection');
+        expect(allowedCard.get('.pf-decisions-badge').findAll('span')[1].text()).toBe('Connection allowed');
+        expect(allowedCard.find('[data-action="jump"]').exists()).toBe(false);
+        expect(allowedCard.find('[data-action="handoff"]').exists()).toBe(false);
+        expect(allowedCard.get('[data-action-context="connection"]').text()).toBe('Context only – no rule action');
+        const blockedCard = root.get('ul.pf-decisions-cards > li.pf-decisions-card[data-decision-id="device:1:2002"]');
+        expect(blockedCard.get('.pf-decisions-badge').findAll('span')[1].text()).toBe('Connection blocked or failed');
+        expect(blockedCard.find('[data-target-class="context"]').exists()).toBe(true);
+
+        const note = root.get('[data-decisions-connection-note]');
+        expect(note.attributes('role')).toBe('note');
+        expect(note.text()).toContain('context only');
+        expect(note.text()).toContain('not counted in decision, target, or partial totals');
+    });
+
+    it('shows the connection context note when TLS/QUIC layer is selected and hides it for ordinary rows', async () => {
+        const calls: any[] = [];
+        const loader = vi.fn(async (params: any) => {
+            calls.push(params);
+            return decisionResponse();
+        });
+        const mounted = mountPanel({ loader });
+        await flushPromises();
+        expect(mounted.wrapper.find('[data-decisions-connection-note]').exists()).toBe(false);
+
+        await mounted.wrapper.get('[data-decisions-filter="layer"]').setValue('QUIC');
+        await flushPromises();
+        expect(calls[calls.length - 1].layer).toBe('QUIC');
+        const note = mounted.wrapper.get('[data-decisions-connection-note]');
+        expect(note.text()).toContain('TLS/QUIC connection rows are context only');
+        expect(note.text()).toContain('not counted in decision, target, or partial totals');
+
+        await mounted.wrapper.get('[data-decisions-filter="layer"]').setValue('TLS');
+        await flushPromises();
+        expect(calls[calls.length - 1].layer).toBe('TLS');
+        expect(mounted.wrapper.find('[data-decisions-connection-note]').exists()).toBe(true);
+
+        await mounted.wrapper.get('[data-decisions-filter="layer"]').setValue('all');
+        await flushPromises();
+        expect(mounted.wrapper.find('[data-decisions-connection-note]').exists()).toBe(false);
+    });
+
+    it('renders honest TLS/QUIC layer coverage for measured and no_data without claiming not_instrumented', async () => {
+        const response = decisionResponse({
+            coverage: {
+                layers: [
+                    { layer: 'DNS', status: 'measured', reason: null, events: 3 },
+                    { layer: 'ACL', status: 'missing', reason: 'no_data', events: 0 },
+                    { layer: 'PATTERN', status: 'measured', reason: null, events: 1 },
+                    { layer: 'TLS', status: 'measured', reason: null, events: 2 },
+                    { layer: 'QUIC', status: 'missing', reason: 'no_data', events: 0 }
+                ]
+            }
+        });
+        const mounted = mountPanel({ loader: vi.fn(async () => response) });
+        await flushPromises();
+        const layers = mounted.wrapper.get('[data-decisions-layers]');
+        expect(layers.findAll('.pf-decisions-layer-item')).toHaveLength(5);
+        expect(layers.get('[data-layer="TLS"]').text()).toContain('measured');
+        expect(layers.get('[data-layer="TLS"] .pf-decisions-layer-count').text()).toBe('2');
+        expect(layers.get('[data-layer="QUIC"]').text()).toContain('missing');
+        expect(layers.get('[data-layer="QUIC"]').text()).toContain('no data');
+        expect(layers.get('[data-layer="QUIC"] .pf-decisions-layer-count').text()).toBe('0');
+        expect(layers.text()).not.toContain('not instrumented');
+        expect(layers.text()).not.toContain('TLS and QUIC are not instrumented');
     });
 
     it('hides the device column in device mode and supports an optional row-actions slot', async () => {
@@ -548,6 +737,33 @@ describe('DecisionBreakdownPanel filters and pagination', () => {
         expect(wrapper.find('.pf-decisions-load-more').exists()).toBe(false);
         expect(wrapper.get('[data-decisions-live]').text()).toContain('3 decisions loaded');
         expect(document.activeElement).toBe(wrapper.get('.pf-decisions').element);
+    });
+
+    it('preserves connection kind across cursor pagination', async () => {
+        const page1 = decisionResponse({
+            items: [decisionItem({ id: 'device:1:3', target: 'one.example' })],
+            page: { limit: 1, hasMore: true, nextCursor: 'cursor-conn', scanned: 2 }
+        });
+        const page2 = decisionResponse({
+            items: [connectionDecisionItem({ id: 'device:1:2002', target: 'video.example', layer: 'QUIC', decision: 'blocked' })],
+            page: { limit: 1, hasMore: false, nextCursor: null, scanned: 2 }
+        });
+        const calls: any[] = [];
+        const loader = vi.fn(async (params: any) => {
+            calls.push(params);
+            return params.cursor ? page2 : page1;
+        });
+        const mounted = mountPanel({ loader });
+        await flushPromises();
+        await mounted.wrapper.get('.pf-decisions-load-more').trigger('click');
+        await flushPromises();
+        expect(calls[1].cursor).toBe('cursor-conn');
+        const connectionRow = mounted.wrapper.get('table.pf-decisions-table tbody tr[data-decision-id="device:1:2002"]');
+        expect(connectionRow.attributes('data-item-kind')).toBe('connection');
+        expect(connectionRow.get('[data-kind-chip="connection"]').text()).toBe('Connection');
+        expect(connectionRow.get('.pf-decisions-badge').findAll('span')[1].text()).toBe('Connection blocked or failed');
+        expect(connectionRow.find('[data-action="jump"]').exists()).toBe(false);
+        expect(mounted.wrapper.find('[data-decisions-connection-note]').exists()).toBe(true);
     });
 
     it('preserves existing rows on refresh errors and retries the failed page cursor', async () => {
@@ -1140,6 +1356,21 @@ describe('DecisionBreakdownPanel rule jump and scope handoff', () => {
         expect(suggestedCentralRuleAction({ ...base, decision: 'blocked' } as any)).toBe('ALLOW');
         expect(suggestedCentralRuleAction({ ...base, decision: 'allowed' } as any)).toBe('BLOCK');
         expect(suggestedCentralRuleAction({ ...base, decision: 'other' } as any)).toBeNull();
+        const connection = normalizeDecisionResponse({
+            context: {},
+            coverage: { sources: [], layers: [] },
+            summary: {},
+            items: [connectionDecisionItem({ id: 'device:1:conn', layer: 'TLS', decision: 'blocked' })],
+            page: {}
+        }).items[0];
+        expect(decisionJumpAvailability(connection)).toMatchObject({
+            enabled: false,
+            kind: 'none',
+            reasonKey: 'ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.JUMP_REASON_CONNECTION_CONTEXT'
+        });
+        expect(buildDecisionJumpNavigationForTest(connection)).toBeNull();
+        expect(buildDecisionHandoffNavigationForTest(connection)).toBeNull();
+        expect(suggestedCentralRuleAction(connection)).toBeNull();
     });
 });
 
@@ -1163,6 +1394,28 @@ describe('DecisionBreakdownPanel DE/EN translations and locale parity', () => {
         expect(content).toContain('Einzelentscheidungen erfasst ab');
         expect(content).toContain('Aktualisieren');
         expect(content).toContain('Ziel filtern');
+        expect(content).not.toContain('ADMINCONSOLE.');
+        expect(content).not.toContain('PERSONAL_FIREWALL');
+    });
+
+    it('renders German connection context wording, note and actions', async () => {
+        const response = decisionResponse({
+            items: [
+                connectionDecisionItem({ id: 'device:1:2001', decision: 'allowed' }),
+                connectionDecisionItem({ id: 'device:1:2002', layer: 'QUIC', source: 'sink-quic', decision: 'blocked' })
+            ]
+        });
+        const mounted = mountPanel({ language: 'de', loader: vi.fn(async () => response) });
+        await flushPromises();
+        const content = text(mounted.wrapper);
+        expect(content).toContain('Verbindung');
+        expect(content).toContain('Verbindung erlaubt');
+        expect(content).toContain('Verbindung blockiert oder fehlgeschlagen');
+        expect(content).toContain('Verbindungsergebnis, keine Sperrregel');
+        expect(content).toContain('Verbindungskontext (keine Ziel-Einstufung)');
+        expect(content).toContain('Nur Kontext – keine Regelaktion');
+        expect(content).toContain('TLS/QUIC-Verbindungszeilen sind nur Kontext');
+        expect(content).toContain('zählen nicht zu den Entscheidungs-, Ziel- oder Teilweise-Zählern');
         expect(content).not.toContain('ADMINCONSOLE.');
         expect(content).not.toContain('PERSONAL_FIREWALL');
     });

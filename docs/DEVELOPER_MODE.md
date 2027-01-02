@@ -892,10 +892,21 @@ full-recording `partiallyBlocked` counter are untouched.
   is off). Shows summary counts, partial reasons (`mixedTime`/`mixedDevices`)
   with explanation, stage-mix explanation, coverage `decisionStart`,
   retention/dropped/scan-truncated/source-unavailable/recording-off notices,
-  honest TLS/QUIC layer coverage (`measured`/`no_data`/`not_instrumented`
-  from sink events/heartbeats) and rule/list states
-  (`active`, removed/disabled/not loaded, `not_verifiable_indexed`,
-  `lookup_failed`, `no_rule`). Semantic table with caption/`th scope` on
+  honest TLS/QUIC layer coverage from sink events/heartbeats (`measured`,
+  `missing`/`no_data`, or `missing`/`not_instrumented` only when
+  instrumentation is genuinely unavailable) and rule/list states (`active`,
+  removed/disabled/not loaded, `not_verifiable_indexed`, `lookup_failed`,
+  `no_rule`). TLS/QUIC connection context rows (`items[].kind="connection"`)
+  are rendered distinctly with a "Verbindung"/"Connection" chip and honest
+  outcome wording ("Verbindung erlaubt"/"Verbindung blockiert oder
+  fehlgeschlagen", covering failed/timed-out/unsupported outcomes) instead
+  of rule-block labels; list shows "—", rule shows "Verbindungsergebnis,
+  keine Sperrregel", absent `targetClass` shows honest connection-context
+  wording (never a partial badge), and no rule-jump/central-list handoff
+  actions are offered. A context note (connection rows present or TLS/QUIC
+  layer selected) explains connection outcomes are context only and not
+  counted in decision/target/partial totals; summary counts and legacy
+  aggregate labels stay unchanged. Semantic table with caption/`th scope` on
   desktop, stacked cards at 390 px, DE/EN keys under
   `ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.*` and
   `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.*`. Legacy
@@ -943,10 +954,9 @@ full-recording `partiallyBlocked` counter are untouched.
   scan budget (no separate connection quota; visible via
   `dropped`/`scanTruncated`), strict pre-`kind` reader downgrade, and
   historical rule snapshots (resolution is current-state) remain documented
-  residuals/upstream UI slices. Connection rows are context-only; follow-up
-  UI wording should distinguish normalized non-allowed connection outcomes
-  (`failed|timeout|error|unsupported` mapped to `blocked`) from rule-based
-  blocks via `kind`.
+  residuals. TLS/QUIC P4.2 connection context rows are displayed as context
+  only via `kind="connection"` (no rule jump or central-list handoff) and
+  never counted in decision/partial totals.
 
 ### P2 Doctor active tools backend (issue #98)
 

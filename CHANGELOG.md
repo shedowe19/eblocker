@@ -77,6 +77,24 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `eblocker-reboot.sh` clears an unconsumed `/run/eblocker-updater-reboot-now`
   marker on early/disabled-wait exits while preserving wait preemption.
   No configuration key changes (reference remains 457).
+- **UI: render TLS/QUIC connection context rows in PF decisions (#97):**
+  `firewallDecisions.ts` strictly maps optional `items[].kind` (`connection`
+  only; malformed items are dropped safely) and `DecisionBreakdownPanel`
+  renders TLS/QUIC connection context rows distinctly in the table and mobile
+  cards: "Verbindung"/"Connection" chip, honest outcome wording ("Verbindung
+  erlaubt"/"Verbindung blockiert oder fehlgeschlagen") instead of rule-block
+  labels, list "—"/rule "Verbindungsergebnis, keine Sperrregel", honest
+  target-class context when `targetClass` is absent, and no rule-jump or
+  central-list handoff actions. A context note (shown for connection rows or
+  TLS/QUIC layer selection) explains they are context only and not counted in
+  decision/target/partial totals; coverage layers display
+  `measured`/`no_data`/`not_instrumented` honestly. Connection chips/badges and
+  context notes wrap at word boundaries (no mid-word breaks in the 1280 table)
+  and use semantic light/dark soft status tokens with adequate contrast in
+  both themes. Summary counts and legacy aggregate labels stay unchanged.
+  Tests cover DTO mapping, table/cards, pagination, coverage labels, DE/EN and
+  Statistics/Device integration; docs updated. No backend or configuration
+  changes (reference stays 457 keys).
 - **Tor strict mode: fail-closed apply when resolver normalization fails in OUTAGE/UNKNOWN (#173 follow-up):**
   `TorStrictModeService` now applies the fail-closed firewall snapshot
   (OUTAGE/UNKNOWN drop rules), DNS blocked REFUSED view and Go state file
