@@ -3004,10 +3004,19 @@ public class WireGuardProviderService {
             view.setAssignedDeviceIds(runtime.getDeviceIds());
             view.setDnsResolverAttached(runtime.isDnsResolverAttached());
             view.setLastError(runtime.getLastError());
-            if (serverService != null && serverService.getMode() != null) {
-                view.setServerMode(serverService.getMode().name());
-            } else {
+            if (serverService == null) {
                 view.setServerMode(WireGuardExperimentMode.AUS.name());
+            } else {
+                WireGuardExperimentMode serverMode = serverService.getMode();
+                if (serverMode != null && serverMode != WireGuardExperimentMode.AUS) {
+                    view.setServerMode(serverMode.name());
+                } else {
+                    // Match the preflight server_mode_exclusion value while a
+                    // server transition is reserved/in progress instead of
+                    // claiming AUS (which would hide the exclusion).
+                    view.setServerMode(serverService.isProviderActivationBlocked()
+                            ? "transitioning" : WireGuardExperimentMode.AUS.name());
+                }
             }
             view.setRetryAttempt(runtime.getRetryAttempt());
             if (runtime.getNextRetryEpochMillis() != null) {

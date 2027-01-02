@@ -86,6 +86,7 @@ const initialized = ref(false);
 const gatedDataLoaded = ref(false);
 let initializing = false;
 let gatedDataLoading = false;
+let gatedDataLoadSeq = 0;
 let disposed = false;
 // Per-resource request generations: only the latest request may apply its
 // response, so an older in-flight GET (e.g. a manual refresh) can never
@@ -1539,7 +1540,10 @@ function setInactive(): void {
     devicesRequestSeq++;
     usersRequestSeq++;
     authorizationRequestSeq++;
+    endpointLoading.value = false;
     endpointRequestSeq++;
+    gatedDataLoadSeq++;
+    gatedDataLoading = false;
     clearRoutingDrafts();
     peerCreateDeviceId.value = '';
     peerBindingDraft.value = {};
@@ -1567,6 +1571,10 @@ function setInactive(): void {
 function clearGatedState(): void {
     peersRequestSeq++;
     endpointRequestSeq++;
+    peersLoading.value = false;
+    endpointLoading.value = false;
+    gatedDataLoadSeq++;
+    gatedDataLoading = false;
     clearQr();
     peers.value = [];
     peerBusy.value = {};
@@ -1609,13 +1617,18 @@ async function loadGatedData(): Promise<void> {
     if (isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
+    const loadSeq = ++gatedDataLoadSeq;
     gatedDataLoading = true;
     gatedDataLoaded.value = true;
     try {
         // Always start fresh loads; their epochs supersede any older in-flight GETs.
         await Promise.allSettled([loadEndpoint(), loadPeers()]);
     } finally {
-        gatedDataLoading = false;
+        // Only the newest gated load may clear the flag; an older pending
+        // load resolving late must not unlock overlapping refreshes.
+        if (loadSeq === gatedDataLoadSeq) {
+            gatedDataLoading = false;
+        }
     }
 }
 
