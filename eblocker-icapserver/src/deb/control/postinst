@@ -71,6 +71,62 @@ ensure_key_permissions() {
         -exec chown icapd:icapd {} + -exec chmod 600 {} +
 }
 
+# BEGIN updater log directory migration
+# Root-written updater/reboot/recovery logs move from the icapd-owned
+# /var/log/eblocker directory to a root-only 0700 directory. Migrate only
+# regular single-link root-owned files (never symlinks/FIFOs/hardlinks) and
+# remove unsafe entries at the new known log names.
+updater_log_file_migratable() {
+    file=$1
+    [ -f "$file" ] && [ ! -L "$file" ] || return 1
+    owner=$(stat -c %u "$file" 2>/dev/null || echo bad)
+    links=$(stat -c %h "$file" 2>/dev/null || echo bad)
+    [ "$owner" = "0" ] && [ "$links" = "1" ] || return 1
+    return 0
+}
+
+migrate_updater_logs() {
+    olddir=$1
+    dir=$2
+    if [ -L "$dir" ] || { [ -e "$dir" ] && [ ! -d "$dir" ]; }; then
+        rm -f "$dir" 2>/dev/null || true
+    fi
+    install -d -m 0700 -o root -g root "$dir" 2>/dev/null || true
+    if [ ! -d "$dir" ] || [ -L "$dir" ]; then
+        return 0
+    fi
+    chown root:root "$dir" 2>/dev/null || true
+    chmod 0700 "$dir" 2>/dev/null || true
+    for name in \
+        install-eblocker-updates.log \
+        install-eblocker-updates.errors.log \
+        eblocker-reboot.log \
+        eblocker-reboot.errors.log \
+        recover-eblocker-updates.log \
+        recover-eblocker-updates.errors.log; do
+        legacy="$olddir/$name"
+        target="$dir/$name"
+        if [ -L "$legacy" ] || [ -e "$legacy" ]; then
+            if updater_log_file_migratable "$legacy"; then
+                if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+                    if mv -f "$legacy" "$target" 2>/dev/null; then
+                        chown root:root "$target" 2>/dev/null || true
+                        chmod 0600 "$target" 2>/dev/null || true
+                    fi
+                else
+                    rm -f "$legacy" 2>/dev/null || true
+                fi
+            fi
+        fi
+        if [ -L "$target" ] || { [ -e "$target" ] && ! [ -f "$target" ]; }; then
+            rm -f "$target" 2>/dev/null || true
+        elif [ -f "$target" ] && ! updater_log_file_migratable "$target"; then
+            rm -f "$target" 2>/dev/null || true
+        fi
+    done
+}
+# END updater log directory migration
+
 # BEGIN updater restart staging helpers
 # While an updater run is active (run marker, automatic marker or explicit env
 # from eblocker-updater.service), maintainer scripts must not restart services
@@ -154,6 +210,8 @@ stage_restart() {
 # END updater restart staging helpers
 
 if [ "$1" = configure ]; then
+
+    migrate_updater_logs /var/log/eblocker /var/log/eblocker-updater
 
     systemctl daemon-reload
 

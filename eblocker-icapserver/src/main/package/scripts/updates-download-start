@@ -16,4 +16,6 @@
 # permissions and limitations under the License.
 #
 
-/opt/eblocker-icap/bin/updates-download.sh > /var/log/eblocker/install-eblocker-updates.log 2>&1
+LOG_DIR="${EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker-updater}"
+LOG_FILE="$LOG_DIR/install-eblocker-updates.log"
+/opt/eblocker-icap/bin/updater-log-run truncate "$LOG_FILE" "$LOG_FILE" -- /opt/eblocker-icap/bin/updates-download.sh

@@ -259,10 +259,18 @@ if grep -Fq 'systemctl status eblocker-updater' "$REPO_ROOT/eblocker-icapserver/
 fi
 grep -Fq 'ExecStopPost=/bin/rm -f /run/eblocker-updater-running' "$SERVICE" \
     || fail "eblocker-updater.service lacks ExecStopPost marker cleanup"
-grep -Fxq 'StandardOutput=append:/var/log/eblocker/install-eblocker-updates.log' "$SERVICE" \
-    || fail "eblocker-updater.service must append stdout log so ExecStopPost does not truncate it"
-grep -Fxq 'StandardError=append:/var/log/eblocker/install-eblocker-updates.errors.log' "$SERVICE" \
-    || fail "eblocker-updater.service must append stderr log so ExecStopPost does not truncate it"
+grep -Fxq 'StandardOutput=append:/var/log/eblocker-updater/install-eblocker-updates.log' "$SERVICE" \
+    || fail "eblocker-updater.service must append stdout log in the root-only log dir"
+grep -Fxq 'StandardError=append:/var/log/eblocker-updater/install-eblocker-updates.errors.log' "$SERVICE" \
+    || fail "eblocker-updater.service must append stderr log in the root-only log dir"
+grep -Fxq 'LogsDirectory=eblocker-updater' "$SERVICE" \
+    || fail "eblocker-updater.service lacks root-only LogsDirectory=eblocker-updater"
+grep -Fxq 'LogsDirectoryMode=0700' "$SERVICE" \
+    || fail "eblocker-updater.service lacks LogsDirectoryMode=0700"
+if grep -Fq 'StandardOutput=append:/var/log/eblocker/' "$SERVICE" || \
+    grep -Fq 'StandardError=append:/var/log/eblocker/' "$SERVICE"; then
+    fail "eblocker-updater.service still appends logs in icapd-owned /var/log/eblocker"
+fi
 if grep -Eq '^Standard(Output|Error)=truncate:' "$SERVICE"; then
     fail "eblocker-updater.service still truncates logs via systemd truncate: mode"
 fi
@@ -274,6 +282,27 @@ grep -Fxq 'UMask=0077' "$SERVICE" \
     || fail "eblocker-updater.service lacks UMask=0077"
 grep -Fq 'UMask=0077' "$REBOOT_SERVICE" \
     || fail "eblocker-reboot.service lacks UMask=0077"
+grep -Fxq 'LogsDirectory=eblocker-updater' "$REBOOT_SERVICE" \
+    || fail "eblocker-reboot.service lacks root-only LogsDirectory=eblocker-updater"
+grep -Fxq 'LogsDirectoryMode=0700' "$REBOOT_SERVICE" \
+    || fail "eblocker-reboot.service lacks LogsDirectoryMode=0700"
+grep -Fxq 'StandardOutput=append:/var/log/eblocker-updater/eblocker-reboot.log' "$REBOOT_SERVICE" \
+    || fail "eblocker-reboot.service stdout log not in root-only log dir"
+grep -Fxq 'StandardError=append:/var/log/eblocker-updater/eblocker-reboot.errors.log' "$REBOOT_SERVICE" \
+    || fail "eblocker-reboot.service stderr log not in root-only log dir"
+for consumer in updates-failed updates-running-info updates-download-start updates-recovery-start diagnostics-report; do
+    grep -Fq '/var/log/eblocker-updater' "$REPO_ROOT/eblocker-icapserver/src/main/package/scripts/$consumer" \
+        || fail "consumer $consumer does not use the root-only updater log dir"
+done
+grep -Fq 'migrate_updater_logs /var/log/eblocker /var/log/eblocker-updater' \
+    "$REPO_ROOT/eblocker-icapserver/src/deb/control/postinst" \
+    || fail "icapserver postinst does not migrate/ensure the root-only updater log dir"
+grep -Fq '/var/log/eblocker-updater' "$COMMON" \
+    || fail "updater-common.sh default log dir is not root-only"
+if grep -rn -F -e '/var/log/eblocker/install-eblocker-updates' -e '/var/log/eblocker/recover-eblocker-updates' -e '/var/log/eblocker/eblocker-reboot' \
+    "$REPO_ROOT/eblocker-icapserver/src/main/package" >/dev/null 2>&1; then
+    fail "packaged scripts/units still reference the old updater log paths"
+fi
 grep -Fq 'TimeoutStartSec=90000s' "$REBOOT_SERVICE" \
     || fail "eblocker-reboot.service timeout below worst-case wait+drain budget"
 grep -Fq 'ConditionPathExists=/run/reboot-required' "$REBOOT_SERVICE" \

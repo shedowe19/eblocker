@@ -214,8 +214,10 @@ jobs:
             lib/systemd/system/eblocker-updater.service \
             lib/systemd/system/eblocker-reboot.service \
             opt/eblocker-icap/bin/updater-common.sh \
+            opt/eblocker-icap/bin/updater-log-run \
             opt/eblocker-icap/bin/updater-restart-services.sh \
             opt/eblocker-icap/bin/eblocker-reboot.sh \
+            var/log/eblocker-updater/ \
             opt/eblocker-icap/scripts/developer_boot_guard \
             opt/eblocker-icap/scripts/developer_shadow_lock \
             opt/eblocker-icap/scripts/developer-signing-public.pem \
@@ -239,7 +241,9 @@ jobs:
             || { echo "::error::/opt/eblocker-icap/updater must be 0750 icapd:icapd in ${deb}"; exit 1; }
           grep -qE '^-rw-r--r-- root/root .* \./etc/default/eblocker-updater$' <<< "$contents" \
             || { echo "::error::/etc/default/eblocker-updater must be 0644 root:root in ${deb}"; exit 1; }
-          for helper in updater-common.sh updater-restart-services.sh eblocker-reboot.sh; do
+          grep -qE '^drwx------ root/root .* \./var/log/eblocker-updater/$' <<< "$contents" \
+            || { echo "::error::/var/log/eblocker-updater must be 0700 root:root in ${deb}"; exit 1; }
+          for helper in updater-common.sh updater-log-run updater-restart-services.sh eblocker-reboot.sh; do
             grep -qE "^-rwxr-xr-x root/root .* \./opt/eblocker-icap/bin/${helper}$" <<< "$contents" \
               || { echo "::error::/opt/eblocker-icap/bin/${helper} must be 0755 root:root in ${deb}"; exit 1; }
           done

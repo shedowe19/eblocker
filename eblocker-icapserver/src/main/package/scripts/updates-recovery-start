@@ -16,18 +16,20 @@
 # permissions and limitations under the License.
 #
 
-LOG_STDOUT=/var/log/eblocker/recover-eblocker-updates.log
-LOG_STDERR=/var/log/eblocker/recover-eblocker-updates.errors.log
+LOG_DIR="${EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker-updater}"
+LOG_STDOUT="$LOG_DIR/recover-eblocker-updates.log"
+LOG_STDERR="$LOG_DIR/recover-eblocker-updates.errors.log"
+LOG_RUN=/opt/eblocker-icap/bin/updater-log-run
+RECOVER_SCRIPT=/opt/eblocker-icap/bin/recover-eblocker-updates.sh
 
-touch "$LOG_STDOUT" "$LOG_STDERR"
 # Run dpkg recovery in an independent transient systemd unit so it is not
 # restricted by icapserver.service's ProtectSystem/ReadWritePaths sandbox.
+# updater-log-run opens the log files with O_NOFOLLOW/no-block semantics and
+# creates them in the root-only log directory.
 if command -v systemd-run >/dev/null 2>&1 && \
     systemd-run --quiet --unit="eblocker-update-recovery-$$" --collect \
-        --property="StandardOutput=append:$LOG_STDOUT" \
-        --property="StandardError=append:$LOG_STDERR" \
-        /opt/eblocker-icap/bin/recover-eblocker-updates.sh >/dev/null 2>&1; then
+        "$LOG_RUN" append "$LOG_STDOUT" "$LOG_STDERR" -- "$RECOVER_SCRIPT" >/dev/null 2>&1; then
     exit 0
 fi
-/opt/eblocker-icap/bin/recover-eblocker-updates.sh >"$LOG_STDOUT" 2>"$LOG_STDERR" &
+"$LOG_RUN" truncate "$LOG_STDOUT" "$LOG_STDERR" -- "$RECOVER_SCRIPT" &
 disown

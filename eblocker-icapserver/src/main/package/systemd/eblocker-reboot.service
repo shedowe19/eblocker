@@ -11,10 +11,13 @@ ConditionPathExists=/run/reboot-required
 [Service]
 Type=oneshot
 UMask=0077
+LogsDirectory=eblocker-updater
+LogsDirectoryMode=0700
 EnvironmentFile=-/etc/default/eblocker-updater
 ExecStart=/opt/eblocker-icap/bin/eblocker-reboot.sh
-StandardOutput=append:/var/log/eblocker/eblocker-reboot.log
-StandardError=append:/var/log/eblocker/eblocker-reboot.errors.log
+# Logs live in the root-only 0700 directory /var/log/eblocker-updater.
+StandardOutput=append:/var/log/eblocker-updater/eblocker-reboot.log
+StandardError=append:/var/log/eblocker-updater/eblocker-reboot.errors.log
 # Quiet wait is bounded by EBLOCKER_QUIET_UPDATE_MAX_WAIT (max 86400 s) plus
 # at most three bounded stop actions (3 x 300 s max drain) and the bounded
 # reboot command (30 s); 90000 s leaves margin above the 87330 s worst case.

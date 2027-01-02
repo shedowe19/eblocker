@@ -454,8 +454,10 @@ unless exported via backup/diagnostics.
 * `/opt/eblocker-icap/tmp/` — temp files, recordings
   (`/tmp/recording.pcap`, SSL handshake/data analysis), diagnostics zip
   `eblocker-diagnostics-report.zip`.
-* Logs under `/var/log/eblocker`, `/var/log/squid`, `/var/log/certvalidator`,
-  `/var/log/openvpn.log`, `/var/log/sysstat`, system journal — can contain
+* Logs under `/var/log/eblocker`, `/var/log/eblocker-updater` (root-only
+  `0700` updater/reboot/recovery logs), `/var/log/squid`,
+  `/var/log/certvalidator`, `/var/log/openvpn.log`, `/var/log/sysstat`,
+  system journal — can contain
   visited domains/URLs, client IPs/MACs, usernames in event details, error
   stack traces.
 * HTTPS Shield archive/document-container inspection

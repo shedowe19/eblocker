@@ -1,23 +1,26 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # literal shell expressions are matched in scripts
-# Regression tests for issue #80 finding F1: updater logs must not be wiped by
-# systemd when ExecStopPost runs on service stop.
-# - static unit assertions: append: outputs, no truncate:, ExecStopPost intact
-# - behavioral simulation of systemd StandardOutput=/StandardError= open
-#   semantics for ExecStart and ExecStopPost (including the truncate: negative
-#   control mirroring the QA transient-unit repro)
-# - ExecStopPost still removes the running marker on service stop
-# - install-eblocker-updates.sh truncates both logs once at startup after the
-#   unit append-opens them, keeping per-run logs and stale error detection
+# Regression tests for updater log handling (#80 F1, #191, #207):
+# - unit logs use append: in the root-only /var/log/eblocker-updater dir
+# - truncation uses O_NOFOLLOW + fstat validation (no stat-then-open race)
+# - symlink/FIFO/foreign-owner/hardlink/directory paths are refused fail-safe
+# - updater-log-run safely opens append/truncate log paths for root helpers
+# - postinst creates the root-only dir and migrates only regular log files
+# - ExecStopPost still preserves logs and removes the running marker
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 service="$root/eblocker-icapserver/src/main/package/systemd/eblocker-updater.service"
+reboot_service="$root/eblocker-icapserver/src/main/package/systemd/eblocker-reboot.service"
 install_script="$root/eblocker-icapserver/src/main/package/bin/install-eblocker-updates.sh"
 common="$root/eblocker-icapserver/src/main/package/bin/updater-common.sh"
 recovery_script="$root/eblocker-icapserver/src/main/package/bin/recover-eblocker-updates.sh"
+log_run="$root/eblocker-icapserver/src/main/package/bin/updater-log-run"
+postinst="$root/eblocker-icapserver/src/deb/control/postinst"
+scripts_dir="$root/eblocker-icapserver/src/main/package/scripts"
 temp=$(mktemp -d)
-trap 'rm -rf -- "$temp"' EXIT
+info_pid=""
+trap 'if [ -n "$info_pid" ]; then kill "$info_pid" 2>/dev/null || true; wait "$info_pid" 2>/dev/null || true; fi; rm -rf -- "$temp"' EXIT
 cd "$temp"
 
 fail() {
@@ -29,21 +32,34 @@ pass() {
     printf 'PASS: %s\n' "$*"
 }
 
-for file in "$service" "$install_script" "$common" "$recovery_script"; do
+for file in "$service" "$reboot_service" "$install_script" "$common" "$recovery_script" "$log_run" "$postinst"; do
     [[ -f "$file" ]] || fail "missing $file"
 done
 bash -n "$install_script" "$common" "$recovery_script"
+perl -c "$log_run"
 
 # --- 1. Unit and script static assertions ----------------------------------
 stdout_spec=$(sed -n 's/^StandardOutput=//p' "$service")
 stderr_spec=$(sed -n 's/^StandardError=//p' "$service")
-[[ "$stdout_spec" == "append:/var/log/eblocker/install-eblocker-updates.log" ]] \
-    || fail "eblocker-updater.service StandardOutput is not append:...: $stdout_spec"
-[[ "$stderr_spec" == "append:/var/log/eblocker/install-eblocker-updates.errors.log" ]] \
-    || fail "eblocker-updater.service StandardError is not append:...: $stderr_spec"
+[[ "$stdout_spec" == "append:/var/log/eblocker-updater/install-eblocker-updates.log" ]] \
+    || fail "eblocker-updater.service StandardOutput is not append: in root-only dir: $stdout_spec"
+[[ "$stderr_spec" == "append:/var/log/eblocker-updater/install-eblocker-updates.errors.log" ]] \
+    || fail "eblocker-updater.service StandardError is not append: in root-only dir: $stderr_spec"
 if grep -Eq '^Standard(Output|Error)=truncate:' "$service"; then
     fail "eblocker-updater.service still uses truncate: outputs"
 fi
+grep -Fxq 'LogsDirectory=eblocker-updater' "$service" \
+    || fail "eblocker-updater.service lacks LogsDirectory=eblocker-updater"
+grep -Fxq 'LogsDirectoryMode=0700' "$service" \
+    || fail "eblocker-updater.service lacks LogsDirectoryMode=0700"
+grep -Fxq 'LogsDirectory=eblocker-updater' "$reboot_service" \
+    || fail "eblocker-reboot.service lacks LogsDirectory=eblocker-updater"
+grep -Fxq 'LogsDirectoryMode=0700' "$reboot_service" \
+    || fail "eblocker-reboot.service lacks LogsDirectoryMode=0700"
+grep -Fxq 'StandardOutput=append:/var/log/eblocker-updater/eblocker-reboot.log' "$reboot_service" \
+    || fail "eblocker-reboot.service stdout log not in root-only dir"
+grep -Fxq 'StandardError=append:/var/log/eblocker-updater/eblocker-reboot.errors.log' "$reboot_service" \
+    || fail "eblocker-reboot.service stderr log not in root-only dir"
 stop_post=$(sed -n 's/^ExecStopPost=//p' "$service")
 [[ "$stop_post" == "/bin/rm -f /run/eblocker-updater-running" ]] \
     || fail "eblocker-updater.service lost ExecStopPost marker cleanup"
@@ -51,12 +67,31 @@ grep -Fq 'Environment=EBLOCKER_UPDATER_RUNNING=1' "$service" \
     || fail "eblocker-updater.service lost EBLOCKER_UPDATER_RUNNING=1"
 grep -Fxq 'UMask=0077' "$service" \
     || fail "eblocker-updater.service lacks UMask=0077 for root-only updater logs"
-pass "unit uses append: logs, keeps ExecStopPost marker cleanup and sets UMask=0077"
+pass "units use append: logs in root-only dir, LogsDirectory 0700, marker cleanup and UMask=0077"
 
 grep -Fq 'truncate_updater_logs()' "$common" \
     || fail "updater-common.sh lacks truncate_updater_logs helper"
-grep -Fq 'EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker' "$common" \
-    || fail "updater log directory override missing"
+grep -Fq 'truncate_updater_log_file()' "$common" \
+    || fail "updater-common.sh lacks O_NOFOLLOW single-file truncation helper"
+grep -Fq 'O_NOFOLLOW' "$common" \
+    || fail "updater truncation helper does not use O_NOFOLLOW"
+grep -Fq 'EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker-updater' "$common" \
+    || fail "updater log directory default/override missing"
+grep -Fq 'migrate_updater_logs /var/log/eblocker /var/log/eblocker-updater' "$postinst" \
+    || fail "postinst does not migrate logs to root-only dir"
+grep -Fq 'UPDATER_LOG_DIR="${EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker-updater}"' \
+    "$scripts_dir/diagnostics-report" \
+    || fail "diagnostics-report does not read updater logs from root-only dir"
+grep -Fq 'updater-log-run truncate' "$scripts_dir/updates-download-start" \
+    || fail "updates-download-start does not use safe O_NOFOLLOW log open helper"
+grep -Fq '"$LOG_RUN" append "$LOG_STDOUT" "$LOG_STDERR" -- "$RECOVER_SCRIPT"' \
+    "$scripts_dir/updates-recovery-start" \
+    || fail "updates-recovery-start does not use safe append helper"
+if grep -Fq 'StandardOutput=append:' "$scripts_dir/updates-recovery-start"; then
+    fail "updates-recovery-start still lets systemd append-transient logs directly"
+fi
+grep -Fq 'updater_log_dir' "$recovery_script" \
+    || fail "recover-eblocker-updates.sh does not use configured root-only log dir"
 grep -Fq 'trap cleanup_running_marker EXIT' "$install_script" \
     || fail "install script lacks EXIT running-marker cleanup trap"
 grep -Fq "trap 'on_signal 143' TERM" "$install_script" \
@@ -194,7 +229,7 @@ env EBLOCKER_UPDATER_LOG_DIR="$temp/missing-dir" bash -c '
 ' -- "$common" || fail "truncate_updater_logs failed on missing log directory"
 pass "startup truncation bounds logs to the current run and clears stale errors"
 
-# --- 4. Symlink-safe / regular-file / owner-guarded truncation ------------
+# --- 4. Symlink/FIFO/hardlink/regular-file/owner-guarded truncation -------
 sec_logs="$temp/secure-logs"
 mkdir -p "$sec_logs"
 victim="$temp/victim.txt"
@@ -214,6 +249,25 @@ env EBLOCKER_UPDATER_LOG_DIR="$sec_logs" bash -c '
 [[ "$(sha256sum "$victim" | cut -d' ' -f1)" == "$victim_before" ]] \
     || fail "symlink target was truncated by truncate_updater_logs"
 pass "truncation skips symlinked logs and leaves the target untouched"
+
+rm -f "$sec_logs/install-eblocker-updates.errors.log"
+hard_victim="$temp/hardlink-victim.txt"
+printf 'do not truncate this hardlink victim\n' > "$hard_victim"
+hard_before=$(sha256sum "$hard_victim" | cut -d' ' -f1)
+ln "$hard_victim" "$sec_logs/install-eblocker-updates.errors.log"
+printf 'stale stdout\n' > "$sec_logs/install-eblocker-updates.log"
+env EBLOCKER_UPDATER_LOG_DIR="$sec_logs" bash -c '
+    set -euo pipefail
+    source "$1"
+    truncate_updater_logs
+' -- "$common" || fail "truncate_updater_logs aborted on hardlinked log"
+[[ ! -s "$sec_logs/install-eblocker-updates.log" ]] \
+    || fail "normal log was not truncated next to a hardlinked log"
+[[ "$(stat -c %h "$sec_logs/install-eblocker-updates.errors.log")" == 2 ]] \
+    || fail "hardlinked log was replaced instead of skipped"
+[[ "$(sha256sum "$hard_victim" | cut -d' ' -f1)" == "$hard_before" ]] \
+    || fail "hardlink target was truncated by truncate_updater_logs"
+pass "truncation skips hardlinked logs and leaves the shared inode untouched"
 
 rm -f "$sec_logs/install-eblocker-updates.errors.log"
 mkfifo "$sec_logs/install-eblocker-updates.errors.log"
@@ -255,5 +309,383 @@ if [[ "$(id -u)" == 0 ]]; then
         || fail "foreign-owned log was truncated instead of skipped"
 fi
 pass "truncation skips non-regular paths and foreign-owned logs fail-safe"
+
+# --- 5. updater-log-run safe append/open path helper ------------------------
+helper_logs="$temp/helper-logs"
+mkdir -p "$helper_logs"
+printf 'existing append line\n' > "$helper_logs/append.log"
+chmod 600 "$helper_logs/append.log"
+"$log_run" append "$helper_logs/append.log" "$helper_logs/append.errors.log" -- \
+    /bin/sh -c 'echo "new append line"; echo "new append error" >&2' \
+    || fail "updater-log-run append failed on legitimate logs"
+grep -Fxq 'existing append line' "$helper_logs/append.log" \
+    || fail "updater-log-run append lost existing content"
+grep -Fxq 'new append line' "$helper_logs/append.log" \
+    || fail "updater-log-run append did not write stdout"
+grep -Fxq 'new append error' "$helper_logs/append.errors.log" \
+    || fail "updater-log-run append did not write stderr"
+[[ "$(stat -c %a "$helper_logs/append.log")" == 600 && "$(stat -c %a "$helper_logs/append.errors.log")" == 600 ]] \
+    || fail "updater-log-run append created/altered non-0600 logs"
+rm -f "$helper_logs/created.log" "$helper_logs/created.errors.log"
+"$log_run" append "$helper_logs/created.log" "$helper_logs/created.errors.log" -- \
+    /bin/sh -c 'echo created-out; echo created-err >&2' \
+    || fail "updater-log-run append failed creating missing logs"
+grep -Fxq 'created-out' "$helper_logs/created.log" \
+    || fail "updater-log-run did not create append stdout log"
+grep -Fxq 'created-err' "$helper_logs/created.errors.log" \
+    || fail "updater-log-run did not create append stderr log"
+[[ "$(stat -c %a "$helper_logs/created.log")" == 600 ]] \
+    || fail "updater-log-run created append log is not 0600"
+pass "updater-log-run appends/creates regular logs and preserves existing content"
+
+printf 'old truncate line\n' > "$helper_logs/truncate.log"
+printf 'old truncate error\n' > "$helper_logs/truncate.errors.log"
+chmod 600 "$helper_logs/truncate.log" "$helper_logs/truncate.errors.log"
+"$log_run" truncate "$helper_logs/truncate.log" "$helper_logs/truncate.errors.log" -- \
+    /bin/sh -c 'echo "new truncate line"; echo "new truncate error" >&2' \
+    || fail "updater-log-run truncate failed on legitimate logs"
+[[ "$(cat "$helper_logs/truncate.log")" == "new truncate line" ]] \
+    || fail "updater-log-run truncate did not replace stdout log content"
+[[ "$(cat "$helper_logs/truncate.errors.log")" == "new truncate error" ]] \
+    || fail "updater-log-run truncate did not replace stderr log content"
+printf 'old shared line\n' > "$helper_logs/shared.log"
+chmod 600 "$helper_logs/shared.log"
+"$log_run" truncate "$helper_logs/shared.log" "$helper_logs/shared.log" -- \
+    /bin/sh -c 'echo "shared out"; echo "shared err" >&2' \
+    || fail "updater-log-run shared-path truncate failed"
+grep -Fxq 'shared out' "$helper_logs/shared.log" \
+    || fail "updater-log-run shared log missing stdout"
+grep -Fxq 'shared err' "$helper_logs/shared.log" \
+    || fail "updater-log-run shared log missing stderr"
+if grep -Fq 'old shared line' "$helper_logs/shared.log"; then
+    fail "updater-log-run shared log was not truncated"
+fi
+pass "updater-log-run truncates legitimate logs including shared stdio path"
+
+adv_output="$temp/helper-adv.out"
+adv_error="$temp/helper-adv.err"
+run_helper_adv() {
+    local mode=$1 log_path=$2
+    : > "$adv_output"
+    : > "$adv_error"
+    timeout 5 "$log_run" "$mode" "$log_path" "$temp/helper-adv.stderr.log" -- \
+        /bin/sh -c 'echo helper-command-ran; echo helper-command-err >&2' \
+        > "$adv_output" 2> "$adv_error"
+}
+victim="$temp/helper-victim.txt"
+printf 'helper victim keep\n' > "$victim"
+victim_before=$(sha256sum "$victim" | cut -d' ' -f1)
+ln -s "$victim" "$temp/helper-symlink.log"
+run_helper_adv truncate "$temp/helper-symlink.log" \
+    || fail "updater-log-run truncate aborted on symlink path"
+grep -Fxq 'helper-command-ran' "$adv_output" \
+    || fail "updater-log-run did not execute command when truncate log was a symlink"
+grep -Fxq 'helper-command-err' "$temp/helper-adv.stderr.log" \
+    || fail "updater-log-run did not safely route stderr next to symlinked stdout"
+[[ "$(sha256sum "$victim" | cut -d' ' -f1)" == "$victim_before" ]] \
+    || fail "updater-log-run truncate followed symlink to victim"
+rm -f "$temp/helper-symlink.log"
+ln -s "$victim" "$temp/helper-symlink.log"
+run_helper_adv append "$temp/helper-symlink.log" \
+    || fail "updater-log-run append aborted on symlink path"
+grep -Fxq 'helper-command-ran' "$adv_output" \
+    || fail "updater-log-run did not execute command when append log was a symlink"
+[[ "$(sha256sum "$victim" | cut -d' ' -f1)" == "$victim_before" ]] \
+    || fail "updater-log-run append followed symlink to victim"
+rm -f "$temp/helper-symlink.log"
+
+mkfifo "$temp/helper-fifo.log"
+rm -f "$temp/helper-adv.stderr.log"
+if ! run_helper_adv append "$temp/helper-fifo.log"; then
+    fail "updater-log-run blocked or failed on FIFO log path"
+fi
+grep -Fxq 'helper-command-ran' "$adv_output" \
+    || fail "updater-log-run did not execute command when log was a FIFO"
+grep -Fxq 'helper-command-err' "$temp/helper-adv.stderr.log" \
+    || fail "updater-log-run did not route stderr when stdout log was a FIFO"
+[[ -p "$temp/helper-fifo.log" ]] || fail "updater-log-run replaced FIFO log path"
+rm -f "$temp/helper-fifo.log"
+
+hard_victim="$temp/helper-hard-victim.txt"
+printf 'helper hardlink victim keep\n' > "$hard_victim"
+hard_before=$(sha256sum "$hard_victim" | cut -d' ' -f1)
+ln "$hard_victim" "$temp/helper-hardlink.log"
+run_helper_adv append "$temp/helper-hardlink.log" \
+    || fail "updater-log-run append aborted on hardlinked log"
+run_helper_adv truncate "$temp/helper-hardlink.log" \
+    || fail "updater-log-run truncate aborted on hardlinked log"
+[[ "$(sha256sum "$hard_victim" | cut -d' ' -f1)" == "$hard_before" ]] \
+    || fail "updater-log-run modified hardlink victim"
+[[ "$(stat -c %h "$temp/helper-hardlink.log")" == 2 ]] \
+    || fail "updater-log-run replaced hardlink log path"
+rm -f "$temp/helper-hardlink.log"
+
+mkdir "$temp/helper-dir.log"
+run_helper_adv append "$temp/helper-dir.log" \
+    || fail "updater-log-run aborted on directory log path"
+[[ -d "$temp/helper-dir.log" ]] || fail "updater-log-run replaced directory log path"
+rmdir "$temp/helper-dir.log"
+
+if [[ "$(id -u)" == 0 ]]; then
+    printf 'helper foreign log keep\n' > "$temp/helper-foreign.log"
+    chown 65534:65534 "$temp/helper-foreign.log"
+    chmod 600 "$temp/helper-foreign.log"
+    foreign_before=$(sha256sum "$temp/helper-foreign.log" | cut -d' ' -f1)
+    run_helper_adv append "$temp/helper-foreign.log" \
+        || fail "updater-log-run append aborted on foreign-owned log"
+    run_helper_adv truncate "$temp/helper-foreign.log" \
+        || fail "updater-log-run truncate aborted on foreign-owned log"
+    [[ "$(sha256sum "$temp/helper-foreign.log" | cut -d' ' -f1)" == "$foreign_before" ]] \
+        || fail "updater-log-run modified foreign-owned log"
+fi
+pass "updater-log-run refuses symlinks, FIFOs, hardlinks, foreign-owned and directory paths"
+
+# --- 6. Postinst root-only log directory creation and safe migration --------
+migration_helpers="$temp/updater-log-migration.sh"
+sed -n '/^# BEGIN updater log directory migration/,/^# END updater log directory migration/p' \
+    "$postinst" > "$migration_helpers"
+[[ -s "$migration_helpers" ]] || fail "postinst migration helper block missing"
+sh -n "$migration_helpers"
+if [[ "$(id -u)" == 0 ]]; then
+    olddir="$temp/legacy-logs"
+    newdir="$temp/root-logs"
+    mkdir -p "$olddir" "$newdir"
+    printf 'migrated install log\n' > "$olddir/install-eblocker-updates.log"
+    printf 'legacy symlink victim\n' > "$temp/migration-victim"
+    migration_victim_before=$(sha256sum "$temp/migration-victim" | cut -d' ' -f1)
+    ln -s "$temp/migration-victim" "$olddir/install-eblocker-updates.errors.log"
+    printf 'legacy foreign log\n' > "$olddir/eblocker-reboot.log"
+    chown 65534:65534 "$olddir/eblocker-reboot.log"
+    printf 'migration hardlink victim\n' > "$temp/migration-hard-victim"
+    migration_hard_before=$(sha256sum "$temp/migration-hard-victim" | cut -d' ' -f1)
+    ln "$temp/migration-hard-victim" "$olddir/eblocker-reboot.errors.log"
+    printf 'legacy recover log\n' > "$olddir/recover-eblocker-updates.log"
+    printf 'existing recover log\n' > "$newdir/recover-eblocker-updates.log"
+    mkfifo "$olddir/recover-eblocker-updates.errors.log"
+    printf 'unsafe target victim\n' > "$temp/migration-target-victim"
+    migration_target_before=$(sha256sum "$temp/migration-target-victim" | cut -d' ' -f1)
+    ln -s "$temp/migration-target-victim" "$newdir/recover-eblocker-updates.errors.log"
+    sh -c '. "$1"; migrate_updater_logs "$2" "$3"' -- \
+        "$migration_helpers" "$olddir" "$newdir"
+    [[ -d "$newdir" && ! -L "$newdir" ]] || fail "postinst did not create a real log directory"
+    [[ "$(stat -c '%a %u %g' "$newdir")" == "700 0 0" ]] \
+        || fail "postinst log directory is not 0700 root:root"
+    grep -Fxq 'migrated install log' "$newdir/install-eblocker-updates.log" \
+        || fail "postinst did not migrate regular root-owned install log"
+    [[ ! -e "$olddir/install-eblocker-updates.log" ]] \
+        || fail "postinst left migrated legacy install log behind"
+    [[ "$(stat -c %a "$newdir/install-eblocker-updates.log")" == 600 ]] \
+        || fail "postinst did not tighten migrated log mode to 0600"
+    [[ -L "$olddir/install-eblocker-updates.errors.log" && ! -e "$newdir/install-eblocker-updates.errors.log" ]] \
+        || fail "postinst followed/migrated legacy symlink log"
+    [[ "$(sha256sum "$temp/migration-victim" | cut -d' ' -f1)" == "$migration_victim_before" ]] \
+        || fail "postinst migration modified symlink victim"
+    grep -Fxq 'legacy foreign log' "$olddir/eblocker-reboot.log" \
+        || fail "postinst migrated foreign-owned legacy log"
+    [[ ! -e "$newdir/eblocker-reboot.log" ]] \
+        || fail "postinst copied foreign-owned legacy log"
+    [[ "$(sha256sum "$temp/migration-hard-victim" | cut -d' ' -f1)" == "$migration_hard_before" ]] \
+        || fail "postinst migration modified hardlink legacy target"
+    grep -Fxq 'migration hardlink victim' "$temp/migration-hard-victim" \
+        || fail "postinst migration lost hardlink legacy target content"
+    [[ "$(stat -c %h "$olddir/eblocker-reboot.errors.log")" == 2 ]] \
+        || fail "postinst migrated hardlinked legacy log"
+    grep -Fxq 'existing recover log' "$newdir/recover-eblocker-updates.log" \
+        || fail "postinst overwrote existing new-directory log"
+    [[ ! -e "$olddir/recover-eblocker-updates.log" ]] \
+        || fail "postinst left duplicate legacy log after destination existed"
+    [[ -p "$olddir/recover-eblocker-updates.errors.log" ]] \
+        || fail "postinst consumed legacy FIFO"
+    [[ ! -e "$newdir/recover-eblocker-updates.errors.log" && ! -L "$newdir/recover-eblocker-updates.errors.log" ]] \
+        || fail "postinst left unsafe symlink at new log path"
+    [[ "$(sha256sum "$temp/migration-target-victim" | cut -d' ' -f1)" == "$migration_target_before" ]] \
+        || fail "postinst migration followed unsafe target symlink"
+
+    linkdir="$temp/link-logs"
+    realdir="$temp/real-logs"
+    mkdir -p "$realdir"
+    ln -s "$realdir" "$linkdir"
+    sh -c '. "$1"; migrate_updater_logs "$2" "$3"' -- \
+        "$migration_helpers" "$olddir" "$linkdir"
+    [[ -d "$linkdir" && ! -L "$linkdir" ]] \
+        || fail "postinst migration left symlinked log directory"
+    [[ -z "$(ls -A "$realdir")" ]] \
+        || fail "postinst migration wrote through symlinked log directory"
+fi
+pass "postinst creates 0700 root log dir and migrates only regular single-link root logs"
+
+
+# --- 7. Consumers use the root-only dir and refuse unsafe log paths ---------
+consumer_dir="$temp/consumer-logs"
+mkdir -p "$consumer_dir"
+consumer_victim="$temp/consumer-victim"
+printf 'eBlocker_Update_Error: consumer victim keep\n' > "$consumer_victim"
+consumer_victim_before=$(sha256sum "$consumer_victim" | cut -d' ' -f1)
+
+printf 'eBlocker_Update_Error: old install failure\n' > "$consumer_dir/install-eblocker-updates.errors.log"
+chmod 600 "$consumer_dir/install-eblocker-updates.errors.log"
+EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-failed" > "$temp/failed.out" 2>&1 \
+    || fail "updates-failed did not report the error tag from the root-only log dir"
+grep -Fq 'eBlocker_Update_Error: old install failure' "$temp/failed.out" \
+    || fail "updates-failed output missing error tag"
+printf 'refresh complete without error\n' > "$consumer_dir/install-eblocker-updates.errors.log"
+if EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-failed" > "$temp/failed-ok.out" 2>&1; then
+    fail "updates-failed returned 0 for log without error tag"
+fi
+if EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-failed" > "$temp/failed-missing.out" 2>&1; then
+    fail "updates-failed returned 0 for missing error log"
+fi
+ln -sf "$consumer_victim" "$consumer_dir/install-eblocker-updates.errors.log"
+if EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-failed" > "$temp/failed-symlink.out" 2>&1; then
+    fail "updates-failed followed symlinked error log"
+else
+    [[ "$?" == 2 ]] || fail "updates-failed did not return 2 for symlinked error log"
+fi
+[[ "$(sha256sum "$consumer_victim" | cut -d' ' -f1)" == "$consumer_victim_before" ]] \
+    || fail "updates-failed modified symlink target"
+rm -f "$consumer_dir/install-eblocker-updates.errors.log"
+mkfifo "$consumer_dir/install-eblocker-updates.errors.log"
+if timeout 5 env EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-failed" > "$temp/failed-fifo.out" 2>&1; then
+    fail "updates-failed accepted FIFO error log"
+else
+    [[ "$?" == 2 ]] || fail "updates-failed did not return 2 for FIFO error log"
+fi
+rm -f "$consumer_dir/install-eblocker-updates.errors.log"
+ln "$consumer_victim" "$consumer_dir/install-eblocker-updates.errors.log"
+if EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-failed" > "$temp/failed-hardlink.out" 2>&1; then
+    fail "updates-failed accepted hardlinked error log"
+else
+    [[ "$?" == 2 ]] || fail "updates-failed did not return 2 for hardlinked error log"
+fi
+rm -f "$consumer_dir/install-eblocker-updates.errors.log"
+if [[ "$(id -u)" == 0 ]]; then
+    printf 'eBlocker_Update_Error: foreign\n' > "$consumer_dir/install-eblocker-updates.errors.log"
+    chown 65534:65534 "$consumer_dir/install-eblocker-updates.errors.log"
+    if EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-failed" > "$temp/failed-foreign.out" 2>&1; then
+        fail "updates-failed accepted foreign-owned error log"
+    else
+        [[ "$?" == 2 ]] || fail "updates-failed did not return 2 for foreign-owned error log"
+    fi
+fi
+pass "updates-failed reads only regular single-link owned logs from the root-only dir"
+
+running_log="$consumer_dir/install-eblocker-updates.log"
+rm -f "$running_log"
+ln -sf "$consumer_victim" "$running_log"
+if timeout 5 env EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-running-info" > "$temp/running-symlink.out" 2>&1; then
+    fail "updates-running-info followed symlinked log"
+else
+    [[ "$?" == 2 ]] || fail "updates-running-info did not return 2 for symlinked log"
+fi
+[[ "$(sha256sum "$consumer_victim" | cut -d' ' -f1)" == "$consumer_victim_before" ]] \
+    || fail "updates-running-info modified symlink target"
+rm -f "$running_log"
+mkfifo "$running_log"
+if timeout 5 env EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-running-info" > "$temp/running-fifo.out" 2>&1; then
+    fail "updates-running-info accepted FIFO log"
+else
+    [[ "$?" == 2 ]] || fail "updates-running-info did not return 2 for FIFO log"
+fi
+rm -f "$running_log"
+printf 'running info seed\n' > "$running_log"
+chmod 600 "$running_log"
+: > "$temp/running-info.out"
+EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-running-info" > "$temp/running-info.out" 2>&1 &
+info_pid=$!
+sleep 0.3
+printf 'running info appended line\n' >> "$running_log"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    if grep -Fq 'running info appended line' "$temp/running-info.out"; then break; fi
+    sleep 0.1
+done
+kill "$info_pid" 2>/dev/null || true
+wait "$info_pid" 2>/dev/null || true
+info_pid=""
+grep -Fq 'running info appended line' "$temp/running-info.out" \
+    || fail "updates-running-info did not tail appended log line"
+rm -f "$running_log"
+timeout 2 env EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-running-info" > "$temp/running-create.out" 2>&1 || true
+[[ -f "$running_log" && ! -L "$running_log" ]] \
+    || fail "updates-running-info did not create a regular log file when missing"
+[[ "$(stat -c %a "$running_log")" == 600 ]] \
+    || fail "updates-running-info created log with unsafe mode"
+pass "updates-running-info tails regular logs, creates missing logs 0600 and refuses unsafe paths"
+
+fakebin="$temp/consumer-bin"
+mkdir -p "$fakebin" "$temp/emptybin"
+cat > "$temp/fake-download.sh" <<EOF
+#!/bin/bash
+printf 'download output line\n'
+printf 'download error line\n' >&2
+: > "$temp/download-ran"
+EOF
+chmod +x "$temp/fake-download.sh"
+sed \
+    -e "s#/opt/eblocker-icap/bin/updater-log-run#$log_run#g" \
+    -e "s#/opt/eblocker-icap/bin/updates-download.sh#$temp/fake-download.sh#g" \
+    "$scripts_dir/updates-download-start" > "$temp/updates-download-start"
+bash -n "$temp/updates-download-start"
+printf 'old download log\n' > "$consumer_dir/install-eblocker-updates.log"
+chmod 600 "$consumer_dir/install-eblocker-updates.log"
+EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$temp/updates-download-start" \
+    > "$temp/download-run.out" 2>&1 \
+    || fail "updates-download-start failed on legitimate log paths"
+[[ -f "$temp/download-ran" ]] || fail "updates-download-start did not execute download script"
+grep -Fxq 'download output line' "$consumer_dir/install-eblocker-updates.log" \
+    || fail "updates-download-start did not write stdout to install log"
+grep -Fxq 'download error line' "$consumer_dir/install-eblocker-updates.log" \
+    || fail "updates-download-start did not write stderr to install log"
+if grep -Fq 'old download log' "$consumer_dir/install-eblocker-updates.log"; then
+    fail "updates-download-start did not truncate previous log"
+fi
+rm -f "$consumer_dir/install-eblocker-updates.log" "$temp/download-ran"
+ln -s "$consumer_victim" "$consumer_dir/install-eblocker-updates.log"
+EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$temp/updates-download-start" \
+    > "$temp/download-symlink.out" 2>&1 \
+    || fail "updates-download-start aborted on symlinked log"
+[[ -f "$temp/download-ran" ]] || fail "updates-download-start skipped download on symlinked log"
+[[ "$(sha256sum "$consumer_victim" | cut -d' ' -f1)" == "$consumer_victim_before" ]] \
+    || fail "updates-download-start truncated/wrote symlink target"
+pass "updates-download-start truncates via safe helper and refuses symlinked log"
+
+cat > "$temp/fake-recover.sh" <<EOF
+#!/bin/bash
+printf 'recovery stdout line\n'
+printf 'recovery stderr line\n' >&2
+: > "$temp/recover-ran"
+EOF
+chmod +x "$temp/fake-recover.sh"
+sed \
+    -e "s#/opt/eblocker-icap/bin/updater-log-run#$log_run#g" \
+    -e "s#/opt/eblocker-icap/bin/recover-eblocker-updates.sh#$temp/fake-recover.sh#g" \
+    "$scripts_dir/updates-recovery-start" > "$temp/updates-recovery-start"
+bash -n "$temp/updates-recovery-start"
+printf 'old recovery stdout\n' > "$consumer_dir/recover-eblocker-updates.log"
+printf 'old recovery stderr\n' > "$consumer_dir/recover-eblocker-updates.errors.log"
+EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" PATH="$temp/emptybin" \
+    /bin/bash "$temp/updates-recovery-start" > "$temp/recovery-start.out" 2>&1 \
+    || fail "updates-recovery-start fallback failed"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    if [ -f "$temp/recover-ran" ]; then break; fi
+    sleep 0.1
+done
+[[ -f "$temp/recover-ran" ]] || fail "updates-recovery-start fallback did not start recovery"
+grep -Fxq 'recovery stdout line' "$consumer_dir/recover-eblocker-updates.log" \
+    || fail "updates-recovery-start fallback did not truncate/write stdout log"
+grep -Fxq 'recovery stderr line' "$consumer_dir/recover-eblocker-updates.errors.log" \
+    || fail "updates-recovery-start fallback did not truncate/write stderr log"
+rm -f "$consumer_dir/recover-eblocker-updates.log" "$temp/recover-ran"
+ln -s "$consumer_victim" "$consumer_dir/recover-eblocker-updates.log"
+EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" PATH="$temp/emptybin" \
+    /bin/bash "$temp/updates-recovery-start" > "$temp/recovery-symlink.out" 2>&1 \
+    || fail "updates-recovery-start aborted on symlinked stdout log"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    if [ -f "$temp/recover-ran" ]; then break; fi
+    sleep 0.1
+done
+[[ -f "$temp/recover-ran" ]] || fail "updates-recovery-start skipped recovery on symlinked log"
+[[ "$(sha256sum "$consumer_victim" | cut -d' ' -f1)" == "$consumer_victim_before" ]] \
+    || fail "updates-recovery-start wrote through symlinked stdout log"
+pass "updates-recovery-start uses safe append/truncate helper and refuses symlinked log"
 
 printf 'all updater logging tests passed\n'

@@ -5,6 +5,8 @@ OnSuccess=eblocker-reboot.service
 [Service]
 Type=simple
 UMask=0077
+LogsDirectory=eblocker-updater
+LogsDirectoryMode=0700
 EnvironmentFile=-/etc/default/eblocker-updater
 # Maintainer scripts check this env var and /run/eblocker-updater-running to
 # stage service restarts instead of restarting services during package unpack.
@@ -13,5 +15,8 @@ ExecStart=/opt/eblocker-icap/bin/install-eblocker-updates.sh
 ExecStopPost=/bin/rm -f /run/eblocker-updater-running
 # append: avoids systemd re-truncating the logs when ExecStopPost is spawned
 # on service stop; install-eblocker-updates.sh truncates them once per run.
-StandardOutput=append:/var/log/eblocker/install-eblocker-updates.log
-StandardError=append:/var/log/eblocker/install-eblocker-updates.errors.log
+# Logs live in the root-only 0700 directory /var/log/eblocker-updater so
+# icapd cannot replace them with symlinks/FIFOs; packaging and postinst
+# create/migrate it and the helper opens truncation targets with O_NOFOLLOW.
+StandardOutput=append:/var/log/eblocker-updater/install-eblocker-updates.log
+StandardError=append:/var/log/eblocker-updater/install-eblocker-updates.errors.log

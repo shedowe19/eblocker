@@ -45,6 +45,10 @@ for helper in "${helpers[@]}"; do
     cmp -s "$source_bin/$helper" "$bin/$helper" \
         || fail "packaged $helper differs from source (Maven filtering or stale package?)"
 done
+[[ -f "$bin/updater-log-run" ]] || fail "missing packaged /opt/eblocker-icap/bin/updater-log-run"
+perl -c "$bin/updater-log-run" || fail "packaged updater-log-run fails perl -c"
+cmp -s "$source_bin/updater-log-run" "$bin/updater-log-run" \
+    || fail "packaged updater-log-run differs from source (Maven filtering or stale package?)"
 grep -Fq "tmp=\"\$file.tmp.\$\$\"" "$bin/updater-common.sh" \
     || fail "packaged updater-common.sh lost literal shell variable expression"
 if grep -r -I -F -e "$root" -e '/worktrees/' -e '/pom.xml' "$bin" >/dev/null 2>&1; then
@@ -56,7 +60,33 @@ unit="$temp/extract/lib/systemd/system/eblocker-updater.service"
 [[ -f "$unit" ]] || fail "missing packaged eblocker-updater.service"
 grep -Fxq 'UMask=0077' "$unit" \
     || fail "packaged eblocker-updater.service lacks UMask=0077"
-pass "packaged updater unit sets root-only UMask=0077"
+grep -Fxq 'LogsDirectory=eblocker-updater' "$unit" \
+    || fail "packaged eblocker-updater.service lacks LogsDirectory=eblocker-updater"
+grep -Fxq 'LogsDirectoryMode=0700' "$unit" \
+    || fail "packaged eblocker-updater.service lacks LogsDirectoryMode=0700"
+grep -Fxq 'StandardOutput=append:/var/log/eblocker-updater/install-eblocker-updates.log' "$unit" \
+    || fail "packaged eblocker-updater.service stdout log not in root-only dir"
+grep -Fxq 'StandardError=append:/var/log/eblocker-updater/install-eblocker-updates.errors.log' "$unit" \
+    || fail "packaged eblocker-updater.service stderr log not in root-only dir"
+reboot_unit="$temp/extract/lib/systemd/system/eblocker-reboot.service"
+[[ -f "$reboot_unit" ]] || fail "missing packaged eblocker-reboot.service"
+grep -Fxq 'LogsDirectory=eblocker-updater' "$reboot_unit" \
+    || fail "packaged eblocker-reboot.service lacks LogsDirectory=eblocker-updater"
+grep -Fxq 'LogsDirectoryMode=0700' "$reboot_unit" \
+    || fail "packaged eblocker-reboot.service lacks LogsDirectoryMode=0700"
+grep -Fxq 'StandardOutput=append:/var/log/eblocker-updater/eblocker-reboot.log' "$reboot_unit" \
+    || fail "packaged eblocker-reboot.service stdout log not in root-only dir"
+log_dir="$temp/extract/var/log/eblocker-updater"
+[[ -d "$log_dir" && ! -L "$log_dir" ]] || fail "missing packaged /var/log/eblocker-updater directory"
+grep -qE '^drwx------ root/root .* \./var/log/eblocker-updater/$' <(dpkg-deb -c "$deb") \
+    || fail "packaged /var/log/eblocker-updater is not 0700 root:root in the deb"
+[[ "$(stat -c %a "$log_dir")" == 700 ]] \
+    || fail "packaged /var/log/eblocker-updater directory mode is not 0700"
+if [[ "$(id -u)" == 0 ]]; then
+    [[ "$(stat -c '%u %g' "$log_dir")" == "0 0" ]] \
+        || fail "extracted /var/log/eblocker-updater is not root:root"
+fi
+pass "packaged units use root-only 0700 updater log dir and packaged directory enforces 0700 root:root"
 
 # Packaged truncate_updater_logs behavior: normal logs are truncated, symlink
 # targets stay untouched, FIFOs are skipped without blocking/aborting.
@@ -99,7 +129,82 @@ timeout 10 env EBLOCKER_UPDATER_LOG_DIR="$temp/logs" bash -c '
     || fail "packaged truncate_updater_logs skipped normal log next to FIFO"
 [[ -p "$temp/logs/install-eblocker-updates.errors.log" ]] \
     || fail "packaged truncate_updater_logs replaced FIFO"
-pass "packaged log truncation is symlink-safe, regular-file guarded and fail-safe"
+rm -f "$temp/logs/install-eblocker-updates.errors.log"
+hard_victim="$temp/packaged-hard-victim"
+printf 'packaged hardlink victim\n' > "$hard_victim"
+hard_before=$(sha256sum "$hard_victim" | cut -d' ' -f1)
+ln "$hard_victim" "$temp/logs/install-eblocker-updates.errors.log"
+printf 'old stdout\n' > "$temp/logs/install-eblocker-updates.log"
+env EBLOCKER_UPDATER_LOG_DIR="$temp/logs" bash -c '
+    set -euo pipefail
+    source "$1"
+    truncate_updater_logs
+' -- "$bin/updater-common.sh" || fail "packaged truncate_updater_logs aborted on hardlink"
+[[ ! -s "$temp/logs/install-eblocker-updates.log" ]] \
+    || fail "packaged truncate_updater_logs skipped normal log next to hardlink"
+[[ "$(stat -c %h "$temp/logs/install-eblocker-updates.errors.log")" == 2 ]] \
+    || fail "packaged truncate_updater_logs replaced hardlinked log"
+[[ "$(sha256sum "$hard_victim" | cut -d' ' -f1)" == "$hard_before" ]] \
+    || fail "packaged truncate_updater_logs truncated hardlink target"
+if [[ "$(id -u)" == 0 ]]; then
+    rm -f "$temp/logs/install-eblocker-updates.errors.log"
+    printf 'packaged foreign log\n' > "$temp/logs/install-eblocker-updates.errors.log"
+    chown 65534:65534 "$temp/logs/install-eblocker-updates.errors.log"
+    printf 'old stdout\n' > "$temp/logs/install-eblocker-updates.log"
+    env EBLOCKER_UPDATER_LOG_DIR="$temp/logs" bash -c '
+        set -euo pipefail
+        source "$1"
+        truncate_updater_logs
+    ' -- "$bin/updater-common.sh" || fail "packaged truncate_updater_logs aborted on foreign log"
+    [[ ! -s "$temp/logs/install-eblocker-updates.log" ]] \
+        || fail "packaged truncate_updater_logs skipped normal log next to foreign log"
+    grep -Fq 'packaged foreign log' "$temp/logs/install-eblocker-updates.errors.log" \
+        || fail "packaged truncate_updater_logs truncated foreign-owned log"
+fi
+pass "packaged log truncation is symlink/hardlink-safe, regular-file/owner-guarded and fail-safe"
+
+# Packaged updater-log-run: legitimate append/truncate and adversarial paths.
+printf 'packaged append old\n' > "$temp/logs/append.log"
+chmod 600 "$temp/logs/append.log"
+"$bin/updater-log-run" append "$temp/logs/append.log" "$temp/logs/append.errors.log" -- \
+    /bin/sh -c 'echo "packaged append new"; echo "packaged append err" >&2' \
+    || fail "packaged updater-log-run append failed"
+grep -Fxq 'packaged append old' "$temp/logs/append.log" \
+    || fail "packaged updater-log-run append lost existing content"
+grep -Fxq 'packaged append new' "$temp/logs/append.log" \
+    || fail "packaged updater-log-run append missing stdout"
+grep -Fxq 'packaged append err' "$temp/logs/append.errors.log" \
+    || fail "packaged updater-log-run append missing stderr"
+printf 'packaged truncate old\n' > "$temp/logs/truncate.log"
+chmod 600 "$temp/logs/truncate.log"
+"$bin/updater-log-run" truncate "$temp/logs/truncate.log" "$temp/logs/truncate.errors.log" -- \
+    /bin/sh -c 'echo "packaged truncate new"; echo "packaged truncate err" >&2' \
+    || fail "packaged updater-log-run truncate failed"
+[[ "$(cat "$temp/logs/truncate.log")" == "packaged truncate new" ]] \
+    || fail "packaged updater-log-run truncate did not replace stdout"
+[[ "$(cat "$temp/logs/truncate.errors.log")" == "packaged truncate err" ]] \
+    || fail "packaged updater-log-run truncate did not replace stderr"
+victim="$temp/logs-victim"
+printf 'keep packaged helper victim\n' > "$victim"
+victim_before=$(sha256sum "$victim" | cut -d' ' -f1)
+ln -s "$victim" "$temp/logs/symlink.log"
+timeout 5 "$bin/updater-log-run" truncate "$temp/logs/symlink.log" "$temp/logs/symlink.err" -- \
+    /bin/true || fail "packaged updater-log-run aborted on symlink"
+[[ "$(sha256sum "$victim" | cut -d' ' -f1)" == "$victim_before" ]] \
+    || fail "packaged updater-log-run followed symlink"
+mkfifo "$temp/logs/fifo.log"
+timeout 5 "$bin/updater-log-run" append "$temp/logs/fifo.log" "$temp/logs/fifo.err" -- \
+    /bin/true || fail "packaged updater-log-run blocked/failed on FIFO"
+[[ -p "$temp/logs/fifo.log" ]] || fail "packaged updater-log-run replaced FIFO"
+hard_victim="$temp/logs-hard-victim"
+printf 'keep packaged helper hardlink\n' > "$hard_victim"
+hard_before=$(sha256sum "$hard_victim" | cut -d' ' -f1)
+ln "$hard_victim" "$temp/logs/hard.log"
+timeout 5 "$bin/updater-log-run" append "$temp/logs/hard.log" "$temp/logs/hard.err" -- \
+    /bin/true || fail "packaged updater-log-run aborted on hardlink"
+[[ "$(sha256sum "$hard_victim" | cut -d' ' -f1)" == "$hard_before" ]] \
+    || fail "packaged updater-log-run modified hardlink target"
+pass "packaged updater-log-run safely opens append/truncate logs and refuses symlink/FIFO/hardlink paths"
 
 # State writer/coalescing/drain behavior from the extracted packaged library.
 mkdir -p "$temp/state"

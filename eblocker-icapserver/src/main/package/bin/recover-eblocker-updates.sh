@@ -89,7 +89,8 @@ dpkg --force-confold --force-confdef --configure -a || {
 }
 
 # Recovery seems to have been successful, remove update error log:
-rm -f /var/log/eblocker/install-eblocker-updates.errors.log
+log_dir=$(updater_log_dir)
+rm -f "$log_dir/install-eblocker-updates.errors.log"
 rm -f "$RUNNING_MARKER"
 
 # A reboot ensures that all services (which might have been re-configured) are
