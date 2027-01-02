@@ -10,7 +10,7 @@ script="$temp/history_usb"
 sed -e 's|^\[\[ \$EUID == 0 && \$# == 1 \]\]$|[[ $# == 1 ]]|' \
     -e "s|^base=/opt/eblocker-icap\$|base=$temp/base|" \
     -e "s|^state=/run/eblocker-history-usb\$|state=$temp/state|" \
-    -e 's|^install -d -o root -g root -m 700 "\$state"\$|install -d -m 700 "$state"|' \
+    -e 's|^install -d -o root -g root -m 700 .*|install -d -m 700 "$state"|' \
     -e 's|^\[\[ -d "\$state" && ! -L "\$state" && .*$|[[ -d "$state" \&\& ! -L "$state" ]] \|\| exit 1|' \
     -e 's|^device=\$(media)$|device=testdev|' \
     -e "s|/proc/self/cgroup|$temp/cgroup|" \
@@ -25,6 +25,8 @@ grep -Fq "state=$temp/state" "$script" || { echo "sed patch failed: state" >&2; 
 grep -Fq "device=testdev" "$script" || { echo "sed patch failed: device" >&2; exit 1; }
 grep -Fq "$temp/cgroup" "$script" || { echo "sed patch failed: cgroup" >&2; exit 1; }
 if grep -Fq 'stat -c' "$script"; then echo "sed patch failed: state validation" >&2; exit 1; fi
+if grep -Fq 'install -d -o root' "$script"; then echo "sed patch failed: state install" >&2; exit 1; fi
+if grep -Fq '[[ $EUID == 0' "$script"; then echo "sed patch failed: root check" >&2; exit 1; fi
 
 cat > "$temp/java" <<'STUB'
 #!/bin/bash
