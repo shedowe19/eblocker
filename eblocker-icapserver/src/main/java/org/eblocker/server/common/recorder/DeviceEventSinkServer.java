@@ -32,18 +32,20 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -52,16 +54,20 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>Binds a 0600 socket below the runtime directory (no TCP port, no
  * unauthenticated HTTP filter). Every message is strictly validated by
- * {@link DeviceEventSinkValidator}; only events for a device with an active
- * {@code DEVICE_ANALYSIS} run are queued into the bounded ingest queue and
- * appended to the recorder. Everything else (no active run, unknown device,
- * malformed or content-like payloads) is dropped without logging payload
- * data. Ingest drops and sender-reported drops are accounted in the run's
- * dropped counter and therefore visible in progress/summary APIs.</p>
+ * {@link DeviceEventSinkValidator}. Events for a device with an active
+ * {@code DEVICE_ANALYSIS} run feed the run-scoped {@link DeviceEventRecorder};
+ * events for a device with {@code domainRecordingEnabled} also feed the
+ * always-on {@link FilterDecisionRecorder} as metadata-only connection
+ * context rows, independent of an active run. Unknown/disabled devices,
+ * disabled recording without a run, malformed or content-like payloads are
+ * dropped without logging payload data. Run ingest drops and sender-reported
+ * drops are still accounted in the run's dropped counter and visible in
+ * progress/summary APIs.</p>
  *
- * <p>The server also publishes an atomic, 0600 active-run file containing
- * only device ids while a capture is active so the Go services stay inert
- * when no DEVICE_ANALYSIS run exists.</p>
+ * <p>The server also publishes an atomic, 0600 registration file containing
+ * only device ids: active DEVICE_ANALYSIS run devices plus enabled devices
+ * with recording enabled. The Go services stay completely inert while the
+ * list is empty, preserving run-scoped behavior when no recording is on.</p>
  */
 @Singleton
 @SubSystemService(value = SubSystem.EVENT_LISTENER, initPriority = 15, allowUninitializedCalls = true)
@@ -78,6 +84,7 @@ public class DeviceEventSinkServer {
     private final DeviceEventRecorder recorder;
     private final DeviceService deviceService;
     private final DeviceEventInstrumentationRegistry instrumentationRegistry;
+    private volatile FilterDecisionRecorder filterDecisionRecorder;
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final Path socketPath;
@@ -95,6 +102,7 @@ public class DeviceEventSinkServer {
     private final AtomicLong rateLimited = new AtomicLong();
     private final AtomicLong heartbeats = new AtomicLong();
     private final AtomicLong startupFailures = new AtomicLong();
+    private final AtomicBoolean deviceListenerRegistered = new AtomicBoolean();
     private final Runnable captureStateListener = this::refreshStateFile;
 
     private volatile boolean running;
@@ -138,6 +146,11 @@ public class DeviceEventSinkServer {
         this.validator = new DeviceEventSinkValidator(objectMapper);
     }
 
+    @Inject(optional = true)
+    public void setFilterDecisionRecorder(FilterDecisionRecorder filterDecisionRecorder) {
+        this.filterDecisionRecorder = filterDecisionRecorder;
+    }
+
     @SubSystemInit
     public void init() {
         start();
@@ -177,6 +190,7 @@ public class DeviceEventSinkServer {
             if (recorder != null) {
                 recorder.setCaptureStateListener(captureStateListener);
             }
+            registerDeviceChangeListener();
             stateScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "device-event-sink-state");
                 t.setDaemon(true);
@@ -404,33 +418,45 @@ public class DeviceEventSinkServer {
             rateLimited.incrementAndGet();
             return;
         }
-        String deviceId = resolveDeviceId(message);
-        if (deviceId == null || recorder == null || !recorder.isCapturingDevice(deviceId)) {
+        Device device = resolveDevice(message);
+        String deviceId = device != null ? device.getId() : null;
+        if (device == null || deviceId == null || !device.isEnabled()) {
             ignoredMessages.incrementAndGet();
             return;
         }
-        IngestBatch batch = new IngestBatch(deviceId, message.getSource(), message.getDropped(), message.getEvents());
+        boolean captureRun = recorder != null && recorder.isCapturingDevice(deviceId);
+        boolean recordDecision = filterDecisionRecorder != null && device.isDomainRecordingEnabled();
+        if (!captureRun && !recordDecision) {
+            ignoredMessages.incrementAndGet();
+            return;
+        }
+        IngestBatch batch = new IngestBatch(deviceId, message.getSource(), message.getDropped(),
+                message.getEvents(), captureRun, recordDecision);
         if (!queue.offer(batch)) {
             droppedQueue.incrementAndGet();
             int dropped = message.getEvents().size() + message.getDropped();
-            recorder.recordDroppedEvents(deviceId, dropped, message.getSource());
+            if (captureRun) {
+                recorder.recordDroppedEvents(deviceId, dropped, message.getSource());
+            }
             return;
         }
     }
 
-    private String resolveDeviceId(DeviceEventSinkMessage message) {
-        if (message.getDeviceId() != null) {
-            return message.getDeviceId();
-        }
-        if (message.getClientIp() == null || deviceService == null) {
+    private Device resolveDevice(DeviceEventSinkMessage message) {
+        if (deviceService == null || message == null) {
             return null;
         }
         try {
-            Device device = deviceService.getDeviceByIp(message.getClientIp());
-            return device != null ? device.getId() : null;
+            if (message.getDeviceId() != null) {
+                return deviceService.getDeviceById(message.getDeviceId());
+            }
+            if (message.getClientIp() != null) {
+                return deviceService.getDeviceByIp(message.getClientIp());
+            }
         } catch (RuntimeException e) {
             return null;
         }
+        return null;
     }
 
     private boolean allowRate(String source, long nowMillis) {
@@ -463,22 +489,152 @@ public class DeviceEventSinkServer {
     }
 
     private void ingest(IngestBatch batch) {
-        if (recorder == null) {
-            return;
-        }
         try {
-            if (batch.dropped > 0) {
+            if (batch.dropped > 0 && recorder != null && batch.captureRun) {
                 recorder.recordDroppedEvents(batch.deviceId, batch.dropped, batch.source);
             }
             for (DeviceEventSinkMessage.Event event : batch.events) {
-                recorder.recordExternalEvent(batch.deviceId, event.getStage(), event.getDomain(),
-                        event.getPort(), event.getTransport(), event.getLatencyMs(), event.getDecision(),
-                        batch.source, event.getTs());
-                acceptedEvents.incrementAndGet();
+                boolean accepted = false;
+                if (recorder != null && batch.captureRun) {
+                    try {
+                        recorder.recordExternalEvent(batch.deviceId, event.getStage(), event.getDomain(),
+                                event.getPort(), event.getTransport(), event.getLatencyMs(), event.getDecision(),
+                                batch.source, event.getTs());
+                        accepted = true;
+                    } catch (RuntimeException e) {
+                        log.warn("Device event sink run recorder failure ({})", e.getClass().getSimpleName());
+                    }
+                }
+                if (filterDecisionRecorder != null && batch.recordDecision) {
+                    if (recordConnectionDecision(batch.deviceId, batch.source, event)) {
+                        accepted = true;
+                    }
+                }
+                if (accepted) {
+                    acceptedEvents.incrementAndGet();
+                }
             }
         } catch (RuntimeException e) {
             log.warn("Device event sink recorder failure ({})", e.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * Maps a validated local sink event to the persistent personal-firewall
+     * decision log as metadata-only connection context: layer and source by
+     * producing service, rule type {@code none}, kind {@code connection}.
+     * Non-success outcomes ({@code failed}, {@code timeout}, {@code error},
+     * {@code unsupported}) are normalized to {@code blocked} and remain
+     * context-only (excluded from summary/partial math). Events without a
+     * hostname cannot be stored without fabricating a target and are skipped.
+     */
+    private boolean recordConnectionDecision(String deviceId, String sinkSource,
+                                              DeviceEventSinkMessage.Event event) {
+        if (filterDecisionRecorder == null || event == null || event.getDomain() == null
+                || event.getDomain().isEmpty()) {
+            return false;
+        }
+        String layer;
+        String source;
+        if (DeviceEventInstrumentationRegistry.SOURCE_TLS_FORWARDER.equals(sinkSource)) {
+            layer = FilterDecisionEvent.LAYER_TLS;
+            source = "sink-tls";
+        } else if (DeviceEventInstrumentationRegistry.SOURCE_QUIC_PROXY.equals(sinkSource)) {
+            layer = FilterDecisionEvent.LAYER_QUIC;
+            source = "sink-quic";
+        } else {
+            return false;
+        }
+        String decision = normalizeConnectionDecision(event.getDecision());
+        if (decision == null) {
+            return false;
+        }
+        try {
+            DeviceEventRule rule = new DeviceEventRule(FilterDecisionEvent.RULE_TYPE_NONE, null, null, null, null);
+            filterDecisionRecorder.recordDecision(deviceId, event.getDomain(), layer, decision, rule,
+                    null, source, FilterDecisionEvent.KIND_CONNECTION);
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("Device event sink decision recorder failure ({})", e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    static String normalizeConnectionDecision(String decision) {
+        if (decision == null) {
+            return null;
+        }
+        String normalized = decision.trim().toLowerCase(java.util.Locale.ROOT);
+        switch (normalized) {
+            case "ok":
+            case "allowed":
+                return FilterDecisionEvent.DECISION_ALLOWED;
+            case "blocked":
+            case "failed":
+            case "timeout":
+            case "error":
+            case "unsupported":
+                return FilterDecisionEvent.DECISION_BLOCKED;
+            default:
+                return null;
+        }
+    }
+
+    private void registerDeviceChangeListener() {
+        if (deviceService == null || !deviceListenerRegistered.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            deviceService.addListener(new DeviceService.DeviceChangeListener() {
+                @Override
+                public void onChange(Device device) {
+                    refreshStateFile();
+                }
+
+                @Override
+                public void onDelete(Device device) {
+                    refreshStateFile();
+                }
+
+                @Override
+                public void onReset(Device device) {
+                    refreshStateFile();
+                }
+            });
+        } catch (RuntimeException e) {
+            log.debug("Device event sink listener registration failed ({})", e.getClass().getSimpleName());
+        }
+    }
+
+    private Set<String> registrationDeviceIds() {
+        Set<String> devices = new TreeSet<>();
+        if (recorder != null) {
+            Set<String> active = recorder.getActiveDeviceIds();
+            if (active != null) {
+                for (String id : active) {
+                    if (id != null && !id.isEmpty()) {
+                        devices.add(id);
+                    }
+                }
+            }
+        }
+        if (deviceService != null) {
+            try {
+                Collection<Device> all = deviceService.getDevices(false);
+                if (all != null) {
+                    for (Device device : all) {
+                        if (device != null && device.getId() != null && !device.getId().isEmpty()
+                                && device.isEnabled() && device.isDomainRecordingEnabled()) {
+                            devices.add(device.getId());
+                        }
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.debug("Device event sink recording registration lookup failed ({})",
+                        e.getClass().getSimpleName());
+            }
+        }
+        return devices;
     }
 
     private void refreshStateFile() {
@@ -490,13 +646,12 @@ public class DeviceEventSinkServer {
                 return;
             }
             try {
-                Set<String> active = recorder != null ? recorder.getActiveDeviceIds() : Collections.emptySet();
-                if (active == null || active.isEmpty()) {
+                Set<String> devicesToPublish = registrationDeviceIds();
+                if (devicesToPublish.isEmpty()) {
                     Files.deleteIfExists(statePath);
                     return;
                 }
-                List<String> sorted = new ArrayList<>(active);
-                Collections.sort(sorted);
+                List<String> sorted = new ArrayList<>(devicesToPublish);
                 Map<String, Object> document = new LinkedHashMap<>();
                 document.put("v", 1);
                 document.put("updatedAt", Instant.now(clock).toString());
@@ -626,12 +781,17 @@ public class DeviceEventSinkServer {
         final String source;
         final int dropped;
         final List<DeviceEventSinkMessage.Event> events;
+        final boolean captureRun;
+        final boolean recordDecision;
 
-        IngestBatch(String deviceId, String source, int dropped, List<DeviceEventSinkMessage.Event> events) {
+        IngestBatch(String deviceId, String source, int dropped, List<DeviceEventSinkMessage.Event> events,
+                    boolean captureRun, boolean recordDecision) {
             this.deviceId = deviceId;
             this.source = source;
             this.dropped = dropped;
             this.events = events;
+            this.captureRun = captureRun;
+            this.recordDecision = recordDecision;
         }
     }
 

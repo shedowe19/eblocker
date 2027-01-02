@@ -4,7 +4,9 @@ import org.eblocker.server.common.blacklist.BlockedDomainLog;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.UserModule;
+import org.eblocker.server.common.data.WhiteListConfig;
 import org.eblocker.server.common.data.parentalcontrol.Category;
+import org.eblocker.server.common.page.PageContext;
 import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.recorder.DeviceEventRule;
 import org.eblocker.server.common.recorder.FilterDecisionRecorder;
@@ -174,6 +176,120 @@ class PatternBlockerUtilsDecisionHookTest {
                 org.mockito.ArgumentMatchers.eq("pattern"));
         assertEquals("none", ruleCaptor.getValue().getType());
         verify(domainRecordingService).log(device, "www.good.com", false, true);
+    }
+
+    @Test
+    void passedPatternTagsExplicitWhitelistProvenanceWithoutChangingRunEventShape() {
+        when(transaction.getUrl()).thenReturn("https://www.good.com/index.html");
+        when(transaction.getAllowRule()).thenReturn(
+                new DeviceEventRule("whitelist", null, 44, "Custom whitelist", null));
+        when(transaction.getAllowRuleScope()).thenReturn(null);
+
+        utils().countPassedDomain(session, transaction);
+
+        ArgumentCaptor<DeviceEventRule> ruleCaptor = ArgumentCaptor.forClass(DeviceEventRule.class);
+        verify(decisionRecorder).recordDecision(org.mockito.ArgumentMatchers.eq(DEVICE_ID),
+                org.mockito.ArgumentMatchers.eq("www.good.com"),
+                org.mockito.ArgumentMatchers.eq("PATTERN"), org.mockito.ArgumentMatchers.eq("allowed"),
+                ruleCaptor.capture(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("pattern"));
+        DeviceEventRule rule = ruleCaptor.getValue();
+        assertEquals("whitelist", rule.getType());
+        assertNull(rule.getRuleId());
+        assertEquals(44, rule.getListId());
+        assertEquals("Custom whitelist", rule.getListName());
+        assertEquals(7, rule.getProfileId());
+        verify(eventRecorder, times(1)).recordFilterDecision(DEVICE_ID, "www.good.com", "allowed",
+                "pattern", null, null, null, 7, null, "pattern");
+        verify(decisionRecorder, times(1)).recordDecision(anyString(), anyString(), anyString(),
+                anyString(), any(), any(), anyString());
+    }
+
+    @Test
+    void passedPatternTagsCentralAllowProvenanceWithScope() {
+        when(transaction.getUrl()).thenReturn("https://www.good.com/index.html");
+        when(transaction.getAllowRule()).thenReturn(
+                new DeviceEventRule("central", "42", null, "good.com", null));
+        when(transaction.getAllowRuleScope()).thenReturn("USER");
+
+        utils().countPassedDomain(session, transaction);
+
+        ArgumentCaptor<DeviceEventRule> ruleCaptor = ArgumentCaptor.forClass(DeviceEventRule.class);
+        verify(decisionRecorder).recordDecision(org.mockito.ArgumentMatchers.eq(DEVICE_ID),
+                org.mockito.ArgumentMatchers.eq("www.good.com"),
+                org.mockito.ArgumentMatchers.eq("PATTERN"), org.mockito.ArgumentMatchers.eq("allowed"),
+                ruleCaptor.capture(), org.mockito.ArgumentMatchers.eq("USER"),
+                org.mockito.ArgumentMatchers.eq("pattern"));
+        DeviceEventRule rule = ruleCaptor.getValue();
+        assertEquals("central", rule.getType());
+        assertEquals("42", rule.getRuleId());
+        assertEquals("good.com", rule.getListName());
+        assertEquals(7, rule.getProfileId());
+        verify(eventRecorder, times(1)).recordFilterDecision(DEVICE_ID, "www.good.com", "allowed",
+                "pattern", null, null, null, 7, null, "pattern");
+    }
+
+    @Test
+    void passedPatternTagsTemporaryExceptionProvenanceWithExceptionId() {
+        when(transaction.getUrl()).thenReturn("https://www.good.com/index.html");
+        when(transaction.getAllowRule()).thenReturn(
+                new DeviceEventRule("exception", "exc-device-1", null, null, null));
+
+        utils().countPassedDomain(session, transaction);
+
+        ArgumentCaptor<DeviceEventRule> ruleCaptor = ArgumentCaptor.forClass(DeviceEventRule.class);
+        verify(decisionRecorder).recordDecision(org.mockito.ArgumentMatchers.eq(DEVICE_ID),
+                org.mockito.ArgumentMatchers.eq("www.good.com"),
+                org.mockito.ArgumentMatchers.eq("PATTERN"), org.mockito.ArgumentMatchers.eq("allowed"),
+                ruleCaptor.capture(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("pattern"));
+        assertEquals("exception", ruleCaptor.getValue().getType());
+        assertEquals("exc-device-1", ruleCaptor.getValue().getRuleId());
+        assertEquals(7, ruleCaptor.getValue().getProfileId());
+        verify(eventRecorder, times(1)).recordFilterDecision(DEVICE_ID, "www.good.com", "allowed",
+                "pattern", null, null, null, 7, null, "pattern");
+    }
+
+    @Test
+    void passedPatternTagsPageContextWhitelistWhenNoProcessorProvenanceExists() {
+        when(transaction.getUrl()).thenReturn("https://www.good.com/index.html");
+        PageContext pageContext = new PageContext(null, "https://www.good.com/", IpAddress.parse("192.168.3.4"));
+        pageContext.setWhiteListConfig(new WhiteListConfig(true, false));
+        when(transaction.getPageContext()).thenReturn(pageContext);
+
+        utils().countPassedDomain(session, transaction);
+
+        ArgumentCaptor<DeviceEventRule> ruleCaptor = ArgumentCaptor.forClass(DeviceEventRule.class);
+        verify(decisionRecorder).recordDecision(org.mockito.ArgumentMatchers.eq(DEVICE_ID),
+                org.mockito.ArgumentMatchers.eq("www.good.com"),
+                org.mockito.ArgumentMatchers.eq("PATTERN"), org.mockito.ArgumentMatchers.eq("allowed"),
+                ruleCaptor.capture(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("pattern"));
+        assertEquals("whitelist", ruleCaptor.getValue().getType());
+        assertNull(ruleCaptor.getValue().getRuleId());
+        assertNull(ruleCaptor.getValue().getListId());
+        assertNull(ruleCaptor.getValue().getListName());
+        assertEquals(7, ruleCaptor.getValue().getProfileId());
+    }
+
+    @Test
+    void passedPatternFallsBackToFilterResultAllowSourceWhenProvenanceNotSet() {
+        when(transaction.getUrl()).thenReturn("https://www.good.com/index.html");
+        org.eblocker.server.icap.filter.Filter decider = mock(org.eblocker.server.icap.filter.Filter.class);
+        when(decider.getDefinition()).thenReturn("temporary-exception");
+        when(transaction.getFilterResult()).thenReturn(
+                org.eblocker.server.icap.filter.FilterResult.pass(decider));
+
+        utils().countPassedDomain(session, transaction);
+
+        ArgumentCaptor<DeviceEventRule> ruleCaptor = ArgumentCaptor.forClass(DeviceEventRule.class);
+        verify(decisionRecorder).recordDecision(org.mockito.ArgumentMatchers.eq(DEVICE_ID),
+                org.mockito.ArgumentMatchers.eq("www.good.com"),
+                org.mockito.ArgumentMatchers.eq("PATTERN"), org.mockito.ArgumentMatchers.eq("allowed"),
+                ruleCaptor.capture(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("pattern"));
+        assertEquals("exception", ruleCaptor.getValue().getType());
+        assertNull(ruleCaptor.getValue().getRuleId());
     }
 
     @Test

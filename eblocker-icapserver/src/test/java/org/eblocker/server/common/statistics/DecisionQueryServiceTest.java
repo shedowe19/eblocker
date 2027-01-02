@@ -10,6 +10,7 @@ import org.eblocker.server.common.blocker.Type;
 import org.eblocker.server.common.blocker.TypeId;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.diagnostics.RuleReferenceResolver;
+import org.eblocker.server.common.recorder.DeviceEventInstrumentationRegistry;
 import org.eblocker.server.common.recorder.DeviceEventRule;
 import org.eblocker.server.common.recorder.FilterDecisionEvent;
 import org.eblocker.server.common.recorder.FilterDecisionRecorder;
@@ -197,6 +198,14 @@ class DecisionQueryServiceTest {
 
     private void recordAt(Instant ts, String deviceId, String target, String layer, String decision) {
         recordAt(ts, deviceId, target, layer, decision, nullRule(), null);
+    }
+
+    private void recordConnectionAt(Instant ts, String deviceId, String target, String layer,
+                                    String decision, String source) {
+        clock.setInstant(ts);
+        recorder.recordDecision(deviceId, target, layer, decision, nullRule(), null, source,
+                FilterDecisionEvent.KIND_CONNECTION);
+        clock.setInstant(NOW);
     }
 
     private static DeviceEventRule nullRule() {
@@ -681,6 +690,146 @@ class DecisionQueryServiceTest {
         assertEquals(1, response.items.size());
         assertEquals(DEVICE_B, response.items.get(0).device.id);
         assertEquals(DEVICE_B, response.items.get(0).device.name);
+    }
+
+    @Test
+    void connectionEventsAreExcludedFromSummaryAndReturnedOnlyAsTargetOrLayerContextRows() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(10));
+        recordAt(t0.plusSeconds(1), DEVICE_A, "site.example", "DNS", "allowed");
+        recordAt(t0.plusSeconds(2), DEVICE_A, "site.example", "PATTERN", "blocked");
+        recordConnectionAt(t0.plusSeconds(3), DEVICE_A, "site.example", "QUIC", "allowed", "sink-quic");
+        recordConnectionAt(t0.plusSeconds(4), DEVICE_A, "site.example", "QUIC", "blocked", "sink-quic");
+        recordConnectionAt(t0.plusSeconds(5), DEVICE_A, "only-conn.example", "TLS", "allowed", "sink-tls");
+        recordConnectionAt(t0.plusSeconds(6), DEVICE_A, "other.example", "QUIC", "allowed", "sink-quic");
+        recordConnectionAt(t0.plusSeconds(7), DEVICE_B, "conn-only-device.example", "TLS", "blocked", "sink-tls");
+        assertTrue(recorder.flush());
+
+        FirewallDecisionsResponse all = service.query(Map.of("preset", "1h", "deviceId", DEVICE_A));
+        assertEquals(2, all.summary.attempts);
+        assertEquals(1, all.summary.allowed);
+        assertEquals(1, all.summary.blocked);
+        assertEquals(1, all.summary.targets);
+        assertEquals(0, all.summary.partialTargets);
+        assertEquals(1, all.summary.stageMixTargets);
+        assertEquals(2, all.items.size());
+        assertTrue(all.items.stream().allMatch(i -> i.kind == null));
+        Map<String, FirewallDecisionsResponse.LayerCoverage> layers = all.coverage.layers.stream()
+                .collect(Collectors.toMap(l -> l.layer, l -> l));
+        assertEquals("measured", layers.get("TLS").status);
+        assertEquals(1, layers.get("TLS").events);
+        assertEquals("measured", layers.get("QUIC").status);
+        assertEquals(3, layers.get("QUIC").events);
+
+        // Exact target filter exposes connection rows as context with the
+        // target's non-connection classification.
+        FirewallDecisionsResponse byTarget = service.query(Map.of("preset", "1h",
+                "deviceId", DEVICE_A, "target", "site.example"));
+        assertEquals(4, byTarget.items.size());
+        assertEquals(2, byTarget.items.stream().filter(i -> "connection".equals(i.kind)).count());
+        for (FirewallDecisionsResponse.Item item : byTarget.items) {
+            assertEquals("blocked", item.targetClass);
+            assertTrue(item.stageMix);
+            if ("connection".equals(item.kind)) {
+                assertEquals("none", item.rule.type);
+                assertEquals("no_rule", item.ruleState);
+                assertEquals("none", item.jump.kind);
+                assertTrue(item.partialReasons.isEmpty());
+                assertNull(item.rule.ruleId);
+            }
+        }
+        // Layer filter returns only matching connection context rows when no
+        // decision rows exist in that layer.
+        FirewallDecisionsResponse quic = service.query(Map.of("preset", "1h",
+                "deviceId", DEVICE_A, "layer", "QUIC"));
+        assertEquals(3, quic.items.size());
+        assertTrue(quic.items.stream().allMatch(i -> "connection".equals(i.kind) && "QUIC".equals(i.layer)));
+        FirewallDecisionsResponse quicBlocked = service.query(Map.of("preset", "1h",
+                "deviceId", DEVICE_A, "layer", "QUIC", "decision", "blocked"));
+        assertEquals(1, quicBlocked.items.size());
+        assertEquals("site.example", quicBlocked.items.get(0).target);
+        FirewallDecisionsResponse tls = service.query(Map.of("preset", "1h",
+                "deviceId", DEVICE_A, "layer", "TLS"));
+        assertEquals(1, tls.items.size());
+        assertEquals("only-conn.example", tls.items.get(0).target);
+        assertEquals("connection", tls.items.get(0).kind);
+
+        // Connection-only target has no target classification; view=all
+        // returns the context row, a classification view does not.
+        FirewallDecisionsResponse onlyConn = service.query(Map.of("preset", "1h",
+                "deviceId", DEVICE_A, "target", "only-conn.example"));
+        assertEquals(1, onlyConn.items.size());
+        assertNull(onlyConn.items.get(0).targetClass);
+        assertTrue(onlyConn.items.get(0).partialReasons.isEmpty());
+        assertFalse(onlyConn.items.get(0).stageMix);
+        assertTrue(service.query(Map.of("preset", "1h", "deviceId", DEVICE_A,
+                "target", "only-conn.example", "view", "blocked")).items.isEmpty());
+        assertEquals(1, service.query(Map.of("preset", "1h", "deviceId", DEVICE_A,
+                "target", "only-conn.example", "view", "all")).items.size());
+
+        // Device with only connection events: summary stays 0/0 and default
+        // listing has no rows, but a layer query exposes the single context row.
+        FirewallDecisionsResponse connOnlyDevice = service.queryForDevice(DEVICE_B, Map.of("preset", "1h"));
+        assertEquals(0, connOnlyDevice.summary.attempts);
+        assertEquals(0, connOnlyDevice.summary.allowed);
+        assertEquals(0, connOnlyDevice.summary.blocked);
+        assertEquals(0, connOnlyDevice.summary.targets);
+        assertTrue(connOnlyDevice.items.isEmpty());
+        FirewallDecisionsResponse connOnlyLayer = service.queryForDevice(DEVICE_B,
+                Map.of("preset", "1h", "layer", "TLS"));
+        assertEquals(1, connOnlyLayer.items.size());
+        assertEquals("connection", connOnlyLayer.items.get(0).kind);
+        assertEquals("blocked", connOnlyLayer.items.get(0).decision);
+    }
+
+    @Test
+    void layerCoverageTlsAndQuicIsHonestAboutSinkInstrumentationAndEvents() {
+        DeviceEventInstrumentationRegistry registry = new DeviceEventInstrumentationRegistry(clock);
+        service.setInstrumentationRegistry(registry);
+        FirewallDecisionsResponse none = service.queryForDevice(DEVICE_A, Map.of("preset", "1h"));
+        Map<String, FirewallDecisionsResponse.LayerCoverage> noneLayers = none.coverage.layers.stream()
+                .collect(Collectors.toMap(l -> l.layer, l -> l));
+        assertEquals("missing", noneLayers.get("TLS").status);
+        assertEquals("not_instrumented", noneLayers.get("TLS").reason);
+        assertEquals("missing", noneLayers.get("QUIC").status);
+        assertEquals("not_instrumented", noneLayers.get("QUIC").reason);
+
+        registry.recordHeartbeat("tls-forwarder", clock.millis());
+        FirewallDecisionsResponse tlsRegistered = service.queryForDevice(DEVICE_A, Map.of("preset", "1h"));
+        Map<String, FirewallDecisionsResponse.LayerCoverage> tlsLayers = tlsRegistered.coverage.layers.stream()
+                .collect(Collectors.toMap(l -> l.layer, l -> l));
+        assertEquals("missing", tlsLayers.get("TLS").status);
+        assertEquals("no_data", tlsLayers.get("TLS").reason);
+        assertEquals("not_instrumented", tlsLayers.get("QUIC").reason);
+
+        registry.recordHeartbeat("quic-proxy", clock.millis());
+        FirewallDecisionsResponse quicRegistered = service.queryForDevice(DEVICE_A, Map.of("preset", "1h"));
+        Map<String, FirewallDecisionsResponse.LayerCoverage> quicLayers = quicRegistered.coverage.layers.stream()
+                .collect(Collectors.toMap(l -> l.layer, l -> l));
+        assertEquals("no_data", quicLayers.get("TLS").reason);
+        assertEquals("no_data", quicLayers.get("QUIC").reason);
+
+        Instant t0 = NOW.minus(Duration.ofMinutes(2));
+        recordConnectionAt(t0, DEVICE_A, "tls.example", "TLS", "allowed", "sink-tls");
+        recordConnectionAt(t0.plusSeconds(1), DEVICE_A, "quic.example", "QUIC", "blocked", "sink-quic");
+        assertTrue(recorder.flush());
+        FirewallDecisionsResponse measured = service.queryForDevice(DEVICE_A, Map.of("preset", "1h"));
+        Map<String, FirewallDecisionsResponse.LayerCoverage> measuredLayers = measured.coverage.layers.stream()
+                .collect(Collectors.toMap(l -> l.layer, l -> l));
+        assertEquals("measured", measuredLayers.get("TLS").status);
+        assertEquals(1, measuredLayers.get("TLS").events);
+        assertNull(measuredLayers.get("TLS").reason);
+        assertEquals("measured", measuredLayers.get("QUIC").status);
+        assertEquals(1, measuredLayers.get("QUIC").events);
+        assertNull(measuredLayers.get("QUIC").reason);
+
+        // Events themselves prove instrumentation even without a fresh heartbeat.
+        DecisionQueryService noRegistryService = new DecisionQueryService(clock, analysisWindow, deviceService,
+                recorder, resolver, blockerService, RETENTION, DecisionQueryService.DEFAULT_SCAN_BUDGET);
+        FirewallDecisionsResponse eventsOnly = noRegistryService.queryForDevice(DEVICE_A, Map.of("preset", "1h"));
+        Map<String, FirewallDecisionsResponse.LayerCoverage> eventsOnlyLayers = eventsOnly.coverage.layers.stream()
+                .collect(Collectors.toMap(l -> l.layer, l -> l));
+        assertEquals("measured", eventsOnlyLayers.get("TLS").status);
+        assertEquals("measured", eventsOnlyLayers.get("QUIC").status);
     }
 
     @Test

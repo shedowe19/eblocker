@@ -21,6 +21,7 @@ import com.google.inject.Singleton;
 import org.eblocker.registration.ProductFeature;
 import org.eblocker.server.common.RequireFeature;
 import org.eblocker.server.common.blacklist.DomainFilter;
+import org.eblocker.server.common.recorder.DeviceEventRule;
 import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.transaction.Decision;
 import org.eblocker.server.http.model.CentralDomainRule;
@@ -58,9 +59,10 @@ public class CustomDomainFilterWhitelistProcessor implements TransactionProcesso
         Session session = transaction.getSession();
         if (session.isPatternFiltersEnabled()) {
             String hostname = UrlUtils.getHostname(transaction.getUrl());
-            CentralDomainRule.Action centralAction = hostname != null && centralDomainRuleService != null
-                    ? centralDomainRuleService.evaluateForSession(session.getDeviceId(), session.getUserId(), hostname)
+            CentralDomainRuleService.ResolvedRule centralMatch = hostname != null && centralDomainRuleService != null
+                    ? centralDomainRuleService.matchForSession(session.getDeviceId(), session.getUserId(), hostname)
                     : null;
+            CentralDomainRule.Action centralAction = centralMatch != null ? centralMatch.action() : null;
             if (centralAction == CentralDomainRule.Action.BLOCK) {
                 transaction.setDecision(Decision.BLOCK);
                 transaction.setFilterResult(FilterResult.block(customFilter));
@@ -69,12 +71,28 @@ public class CustomDomainFilterWhitelistProcessor implements TransactionProcesso
             if (centralAction == CentralDomainRule.Action.ALLOW) {
                 transaction.setDecision(Decision.PASS);
                 transaction.setFilterResult(FilterResult.pass(customFilter));
+                String ruleId = centralMatch.id() != null
+                        ? String.valueOf(centralMatch.id()) : centralMatch.domain();
+                transaction.setAllowRule(new DeviceEventRule("central", ruleId, null,
+                        centralMatch.domain(), null));
+                transaction.setAllowRuleScope(centralMatch.scope() != null
+                        ? centralMatch.scope().name() : null);
                 return true;
             }
             DomainFilter<String> filter = customDomainFilterWhitelistService.getWhitelistFilter(session.getUserId());
             if (filter.isBlocked(hostname).isBlocked()) {
                 transaction.setDecision(Decision.PASS);
                 transaction.setFilterResult(FilterResult.pass(customFilter));
+                Integer listId = null;
+                String listName = null;
+                try {
+                    listId = filter.getListId();
+                    listName = filter.getName();
+                } catch (RuntimeException ignored) {
+                    // provenance lookup is best-effort; the allow decision remains untouched
+                }
+                transaction.setAllowRule(new DeviceEventRule("whitelist", null, listId, listName, null));
+                transaction.setAllowRuleScope(null);
             }
         }
         return true;

@@ -19,6 +19,7 @@ package org.eblocker.server.icap.transaction;
 import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.FullHttpResponse;
 import org.eblocker.server.common.page.PageContext;
+import org.eblocker.server.common.recorder.DeviceEventRule;
 import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.transaction.Decision;
 import org.eblocker.server.common.transaction.TransactionContext;
@@ -92,6 +93,25 @@ public interface Transaction extends TransactionContext, TransactionIdentifier {
     void setFilterResult(FilterResult result);
 
     FilterResult getFilterResult();
+
+    /**
+     * Records explicit allow provenance known to an early allow processor
+     * (temporary exception, central ALLOW, custom whitelist) so persistent
+     * decision recording can attribute the allowed request without guessing.
+     */
+    default void setAllowRule(DeviceEventRule rule) {
+    }
+
+    default DeviceEventRule getAllowRule() {
+        return null;
+    }
+
+    default void setAllowRuleScope(String scope) {
+    }
+
+    default String getAllowRuleScope() {
+        return null;
+    }
 
     void setContentChanged(boolean changed);
 

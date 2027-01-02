@@ -195,6 +195,17 @@ public class FilterDecisionRecorder {
      */
     public void recordDecision(String deviceId, String target, String layer, String decision,
                                DeviceEventRule rule, String ruleScope, String source) {
+        recordDecision(deviceId, target, layer, decision, rule, ruleScope, source, null);
+    }
+
+    /**
+     * Records one filter decision check with an optional event kind (for
+     * example {@code "connection"} for TLS/QUIC sink outcomes). The kind is
+     * schema-validated; unknown kinds are rejected fail-open like any other
+     * invalid event.
+     */
+    public void recordDecision(String deviceId, String target, String layer, String decision,
+                               DeviceEventRule rule, String ruleScope, String source, String kind) {
         try {
             if (deviceId == null || deviceId.isEmpty()) {
                 return;
@@ -207,7 +218,7 @@ public class FilterDecisionRecorder {
             synchronized (lock) {
                 long seq = state.nextSeq++;
                 FilterDecisionEvent event = new FilterDecisionEvent(FilterDecisionEvent.SCHEMA_VERSION,
-                        seq, ts, deviceId, target, layer, source, decision, rule, ruleScope);
+                        seq, ts, deviceId, target, layer, source, decision, rule, ruleScope, kind);
                 String json = serialize(event);
                 int bytes = utf8Length(json);
                 if (bytes > maxEventBytes) {

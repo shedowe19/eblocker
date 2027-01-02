@@ -17,9 +17,11 @@
 package org.eblocker.server.icap.transaction.processor;
 
 import org.eblocker.server.common.blacklist.CollectionFilter;
+import org.eblocker.server.common.recorder.DeviceEventRule;
 import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.transaction.Decision;
 import org.eblocker.server.icap.filter.FilterResult;
+import org.eblocker.server.http.model.CentralDomainRule;
 import org.eblocker.server.http.service.CentralDomainRuleService;
 import org.eblocker.server.icap.service.CustomDomainFilterWhitelistService;
 import org.eblocker.server.icap.transaction.Transaction;
@@ -73,13 +75,20 @@ public class CustomDomainFilterWhitelistProcessorTest {
         ArgumentCaptor<FilterResult> captor = ArgumentCaptor.forClass(FilterResult.class);
         Mockito.verify(transaction).setFilterResult(captor.capture());
         Assertions.assertEquals(Decision.PASS, captor.getValue().getDecision());
+        ArgumentCaptor<DeviceEventRule> ruleCaptor = ArgumentCaptor.forClass(DeviceEventRule.class);
+        Mockito.verify(transaction).setAllowRule(ruleCaptor.capture());
+        Assertions.assertEquals("whitelist", ruleCaptor.getValue().getType());
+        Assertions.assertEquals(1, ruleCaptor.getValue().getListId());
+        Assertions.assertEquals("collection-filter", ruleCaptor.getValue().getListName());
+        Mockito.verify(transaction).setAllowRuleScope(null);
     }
 
     @Test
     public void testCentralAllowOverridesPatternFiltering() {
         Mockito.when(session.getDeviceId()).thenReturn("device:1");
-        Mockito.when(centralDomainRuleService.evaluateForSession("device:1", 1, "allowed-by-central.com"))
-                .thenReturn(org.eblocker.server.http.model.CentralDomainRule.Action.ALLOW);
+        Mockito.when(centralDomainRuleService.matchForSession("device:1", 1, "allowed-by-central.com"))
+                .thenReturn(new CentralDomainRuleService.ResolvedRule("allowed-by-central.com",
+                        CentralDomainRule.Action.ALLOW, false, 42, CentralDomainRule.Scope.DEVICE));
         Mockito.when(transaction.getUrl()).thenReturn("https://allowed-by-central.com/script.js");
 
         Assertions.assertTrue(processor.process(transaction));
@@ -87,14 +96,21 @@ public class CustomDomainFilterWhitelistProcessorTest {
         ArgumentCaptor<FilterResult> captor = ArgumentCaptor.forClass(FilterResult.class);
         Mockito.verify(transaction).setFilterResult(captor.capture());
         Assertions.assertEquals(Decision.PASS, captor.getValue().getDecision());
+        ArgumentCaptor<DeviceEventRule> ruleCaptor = ArgumentCaptor.forClass(DeviceEventRule.class);
+        Mockito.verify(transaction).setAllowRule(ruleCaptor.capture());
+        Assertions.assertEquals("central", ruleCaptor.getValue().getType());
+        Assertions.assertEquals("42", ruleCaptor.getValue().getRuleId());
+        Assertions.assertEquals("allowed-by-central.com", ruleCaptor.getValue().getListName());
+        Mockito.verify(transaction).setAllowRuleScope("DEVICE");
         Mockito.verify(customDomainFilterWhitelistService, Mockito.never()).getWhitelistFilter(Mockito.anyInt());
     }
 
     @Test
     public void testCentralBlockOverridesLocalWhitelist() {
         Mockito.when(session.getDeviceId()).thenReturn("device:1");
-        Mockito.when(centralDomainRuleService.evaluateForSession("device:1", 1, "evil.tracker.com"))
-                .thenReturn(org.eblocker.server.http.model.CentralDomainRule.Action.BLOCK);
+        Mockito.when(centralDomainRuleService.matchForSession("device:1", 1, "evil.tracker.com"))
+                .thenReturn(new CentralDomainRuleService.ResolvedRule("evil.tracker.com",
+                        CentralDomainRule.Action.BLOCK, false, 43, CentralDomainRule.Scope.USER));
         Mockito.when(transaction.getUrl()).thenReturn("https://evil.tracker.com/dubious.js");
 
         Assertions.assertTrue(processor.process(transaction));
@@ -102,6 +118,7 @@ public class CustomDomainFilterWhitelistProcessorTest {
         ArgumentCaptor<FilterResult> captor = ArgumentCaptor.forClass(FilterResult.class);
         Mockito.verify(transaction).setFilterResult(captor.capture());
         Assertions.assertEquals(Decision.BLOCK, captor.getValue().getDecision());
+        Mockito.verify(transaction, Mockito.never()).setAllowRule(Mockito.any());
         Mockito.verify(customDomainFilterWhitelistService, Mockito.never()).getWhitelistFilter(Mockito.anyInt());
     }
 

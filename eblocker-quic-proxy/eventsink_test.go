@@ -497,6 +497,68 @@ func TestQuicProxyEventSinkInertWithoutActiveCaptureAndAbsentSocketFailOpen(t *t
 	}
 }
 
+func TestQuicProxyEventSinkRecordingEnabledGateWorksWithoutActiveRun(t *testing.T) {
+	sinkSrv := startQFakeEventSink(t)
+	statePath := filepath.Join(t.TempDir(), "device-analysis-active.json")
+	// Java publishes the union of active-run and recording-enabled device ids
+	// in the same version-1 device list (device ids only).
+	writeQGateFile(t, statePath, []string{"recording-device"}, time.Now())
+	sink := newDeviceEventSink("quic-proxy", sinkSrv.path, statePath)
+	t.Cleanup(sink.Close)
+
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case got := <-sinkSrv.ch:
+			if got.env.Type == "heartbeat" {
+				if got.env.Source != "quic-proxy" {
+					t.Fatalf("heartbeat source = %q", got.env.Source)
+				}
+				if strings.Contains(got.raw, "recording-device") || strings.Contains(got.raw, "203.0.113") {
+					t.Fatalf("heartbeat must not carry device ids or clients: %s", got.raw)
+				}
+				goto heartbeatSeen
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for heartbeat from recording-enabled gate")
+		}
+	}
+heartbeatSeen:
+	latency := int64(2)
+	sink.RecordQuic("203.0.113.9", "video.example", 443, "quic", &latency, "allowed")
+	envelopes := collectQEvents(t, sinkSrv, 3*time.Second, func(envs []qReceivedEnvelope) bool {
+		return len(allEventPayloads(envs)) >= 1
+	})
+	events := allEventPayloads(envelopes)
+	if len(events) != 1 || events[0].Stage != "QUIC" || events[0].Domain != "video.example" ||
+		events[0].Decision != "allowed" {
+		t.Fatalf("unexpected QUIC event for recording device: %+v", events)
+	}
+	if envelopes[0].env.Source != "quic-proxy" || envelopes[0].env.ClientIP != "203.0.113.9" {
+		t.Fatalf("unexpected envelope attribution: %+v", envelopes[0].env)
+	}
+	if strings.Contains(envelopes[0].raw, "cookie") || strings.Contains(envelopes[0].raw, "path") {
+		t.Fatalf("recording-device envelope leaked content: %s", envelopes[0].raw)
+	}
+
+	// Recording disabled for all devices removes the gate file: sink becomes inert.
+	if err := os.Remove(statePath); err != nil {
+		t.Fatalf("remove gate: %v", err)
+	}
+	wait := time.Now().Add(2 * time.Second)
+	for sink.isActive("203.0.113.9") && time.Now().Before(wait) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if sink.isActive("203.0.113.9") {
+		t.Fatal("sink stayed active after gate removal")
+	}
+	before := sink.Stats().InactiveDropped
+	sink.RecordQuic("203.0.113.9", "blocked.example", 443, "quic", &latency, "allowed")
+	if sink.Stats().InactiveDropped != before+1 {
+		t.Fatalf("recording-off gate was not inert: %+v", sink.Stats())
+	}
+}
+
 func TestQuicProxyEventSinkRejectsInvalidSNIWithoutLeakingHost(t *testing.T) {
 	sinkSrv := startQFakeEventSink(t)
 	statePath := filepath.Join(t.TempDir(), "active.json")

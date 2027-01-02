@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class FilterDecisionSchemaTest {
 
     private static final Set<String> ALLOWED_FIELDS = Set.of(
+            "v", "seq", "ts", "deviceId", "target", "layer", "source", "decision", "rule", "ruleScope", "kind");
+    private static final Set<String> NORMAL_FIELDS = Set.of(
             "v", "seq", "ts", "deviceId", "target", "layer", "source", "decision", "rule", "ruleScope");
     private static final Set<String> ALLOWED_RULE_FIELDS = Set.of("type", "ruleId", "listId", "listName", "profileId");
     private static final Set<String> FORBIDDEN_HINTS = Set.of(
@@ -35,7 +37,8 @@ class FilterDecisionSchemaTest {
                 new DeviceEventRule("pattern", "||ads.example^", 7, "Test pattern list", 3), null);
 
         JsonNode json = mapper.readTree(mapper.writeValueAsString(event));
-        assertEquals(ALLOWED_FIELDS, fieldNames(json));
+        assertEquals(NORMAL_FIELDS, fieldNames(json));
+        assertFalse(fieldNames(json).contains("kind"));
         assertEquals(ALLOWED_RULE_FIELDS, fieldNames(json.get("rule")));
         assertEquals(1, json.get("v").asInt());
         assertEquals(1042L, json.get("seq").asLong());
@@ -56,6 +59,43 @@ class FilterDecisionSchemaTest {
         assertEquals(event.getTarget(), roundtrip.getTarget());
         assertEquals(event.getLayer(), roundtrip.getLayer());
         assertEquals(event.getRule().getRuleId(), roundtrip.getRule().getRuleId());
+        assertNull(roundtrip.getKind());
+        assertFalse(roundtrip.isConnection());
+    }
+
+    @Test
+    void connectionKindIsOptionalVersionOneCompatibleAndBounded() throws Exception {
+        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        FilterDecisionEvent connection = new FilterDecisionEvent(1, 7L,
+                Instant.parse("2027-01-01T09:42:10.412Z"), "device:010203040506",
+                "music.amazon.de", "QUIC", "sink-quic", "allowed",
+                new DeviceEventRule("none", null, null, null, null), null, "CONNECTION");
+        assertEquals(FilterDecisionEvent.KIND_CONNECTION, connection.getKind());
+        assertTrue(connection.isConnection());
+        JsonNode json = mapper.readTree(mapper.writeValueAsString(connection));
+        assertEquals(ALLOWED_FIELDS, fieldNames(json));
+        assertEquals("connection", json.get("kind").asText());
+        FilterDecisionEvent roundtrip = mapper.readValue(mapper.writeValueAsString(connection),
+                FilterDecisionEvent.class);
+        assertEquals("connection", roundtrip.getKind());
+        assertTrue(roundtrip.isConnection());
+        assertEquals(1, roundtrip.getV());
+
+        // v1 rows persisted before the optional kind field remain readable.
+        String legacy = "{\"v\":1,\"seq\":3,\"ts\":\"2027-01-01T09:00:00Z\","
+                + "\"deviceId\":\"device:010203040506\",\"target\":\"example.com\","
+                + "\"layer\":\"PATTERN\",\"source\":\"pattern\",\"decision\":\"allowed\","
+                + "\"rule\":{\"type\":\"none\",\"ruleId\":null,\"listId\":null,"
+                + "\"listName\":null,\"profileId\":2},\"ruleScope\":null}";
+        FilterDecisionEvent legacyEvent = mapper.readValue(legacy, FilterDecisionEvent.class);
+        assertNull(legacyEvent.getKind());
+        assertFalse(legacyEvent.isConnection());
+
+        Instant ts = Instant.parse("2027-01-01T09:00:00Z");
+        assertThrows(IllegalArgumentException.class, () -> new FilterDecisionEvent(1, 1L, ts,
+                "device:1", "example.com", "QUIC", "sink-quic", "allowed", null, null, "bogus"));
+        assertThrows(IllegalArgumentException.class, () -> new FilterDecisionEvent(1, 1L, ts,
+                "device:1", "example.com", "QUIC", "sink-quic", "allowed", null, null, "bad kind"));
     }
 
     @Test
@@ -127,6 +167,7 @@ class FilterDecisionSchemaTest {
         FilterDecisionEvent event = mapper.readValue(legacy, FilterDecisionEvent.class);
         assertEquals("list-alpha.example", event.getTarget());
         assertEquals(7, event.getRule().getListId());
+        assertNull(event.getKind());
     }
 
     @Test
