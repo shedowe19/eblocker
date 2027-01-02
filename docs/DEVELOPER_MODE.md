@@ -811,10 +811,15 @@ full-recording `partiallyBlocked` counter are untouched.
   epoch plus purge generation guards stale queued writes after cleanup and is
   bootstrapped from persisted metadata on restart (so later writes keep
   persisting after legitimate purge/re-add); when `DeviceService` is wired,
-  writes for deleted/disabled/recording-off devices are rejected. Device
-  deletion purges that device's keys via
-  `DeviceService` delete listener; Developer Mode deactivation deletes only
-  `analysis:*` and leaves decisions intact; dashboard view reset (#109/#111)
+  writes for deleted/disabled/recording-off devices are rejected.
+  `FilterDecisionRecorder` is a `@SubSystemService(EVENT_LISTENER,
+  initPriority=5, allowUninitializedCalls=true)` initialized after
+  `DeviceService` (priority 0) and before `DeviceEventSinkServer` (15); its
+  idempotent `@SubSystemInit init()` registers the `DeviceService` listener
+  once, and both device deletion and device reset purge that device's keys
+  plus index entry (`onDelete`/`onReset`). Developer Mode deactivation
+  deletes only `analysis:*` and leaves decisions intact; dashboard view
+  reset (#109/#111)
   never touches decisions; factory reset wipes Redis (`/var/lib/redis/*`).
   No backfill: `decisionStart` is earliest retained event / recorder
   ingestion start.

@@ -52,6 +52,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class FilterDecisionRecorderTest {
@@ -546,18 +548,22 @@ class FilterDecisionRecorderTest {
         }).when(deviceService).addListener(any(DeviceService.DeviceChangeListener.class));
         recorder.setDeviceService(deviceService);
         recorder.init();
+        recorder.init();
+        verify(deviceService, times(1)).addListener(any(DeviceService.DeviceChangeListener.class));
         assertNotNull(listener.get());
         record(recorder, DEVICE_A, "deleted.example", "blocked");
         assertTrue(recorder.flush());
         try (Jedis jedis = pool.getResource()) {
             assertEquals(1L, jedis.llen(FilterDecisionStore.listKey(DEVICE_A)),
                     "precondition: event persisted before delete");
+            assertTrue(jedis.sismember(FilterDecisionStore.INDEX_KEY, DEVICE_A));
         }
         when(deviceService.getDeviceById(DEVICE_A)).thenReturn(null);
         listener.get().onDelete(device);
         try (Jedis jedis = pool.getResource()) {
             assertFalse(jedis.exists(FilterDecisionStore.listKey(DEVICE_A)));
             assertFalse(jedis.exists(FilterDecisionStore.metaKey(DEVICE_A)));
+            assertFalse(jedis.sismember(FilterDecisionStore.INDEX_KEY, DEVICE_A));
         }
 
         // A queued/late write after purge for the deleted device must not
@@ -579,6 +585,41 @@ class FilterDecisionRecorderTest {
         try (Jedis jedis = pool.getResource()) {
             assertEquals(1L, jedis.llen(FilterDecisionStore.listKey(DEVICE_A)));
         }
+    }
+
+    @Test
+    void deviceResetListenerPurgesDecisionKeysAndIndex() {
+        DeviceService deviceService = mock(DeviceService.class);
+        Device device = new Device();
+        device.setId(DEVICE_A);
+        device.setEnabled(true);
+        device.setDomainRecordingEnabled(true);
+        when(deviceService.getDeviceById(DEVICE_A)).thenReturn(device);
+        AtomicReference<DeviceService.DeviceChangeListener> listener = new AtomicReference<>();
+        doAnswer(inv -> {
+            listener.set(inv.getArgument(0));
+            return null;
+        }).when(deviceService).addListener(any(DeviceService.DeviceChangeListener.class));
+        recorder.setDeviceService(deviceService);
+        recorder.init();
+        assertNotNull(listener.get());
+        record(recorder, DEVICE_A, "reset.example", "blocked");
+        assertTrue(recorder.flush());
+        try (Jedis jedis = pool.getResource()) {
+            assertEquals(1L, jedis.llen(FilterDecisionStore.listKey(DEVICE_A)));
+            assertTrue(jedis.exists(FilterDecisionStore.metaKey(DEVICE_A)));
+            assertTrue(jedis.sismember(FilterDecisionStore.INDEX_KEY, DEVICE_A));
+        }
+        Device resetDevice = new Device();
+        resetDevice.setId(DEVICE_A);
+        listener.get().onReset(resetDevice);
+        try (Jedis jedis = pool.getResource()) {
+            assertFalse(jedis.exists(FilterDecisionStore.listKey(DEVICE_A)));
+            assertFalse(jedis.exists(FilterDecisionStore.metaKey(DEVICE_A)));
+            assertFalse(jedis.sismember(FilterDecisionStore.INDEX_KEY, DEVICE_A));
+        }
+        assertTrue(recorder.readDeviceEvents(DEVICE_A, T0.minusSeconds(1), T0.plusSeconds(10), 100)
+                .events.isEmpty());
     }
 
     @Test
