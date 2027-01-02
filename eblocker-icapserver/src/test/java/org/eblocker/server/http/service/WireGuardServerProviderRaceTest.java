@@ -305,6 +305,7 @@ class WireGuardServerProviderRaceTest {
             assertEquals("server_transition_active", conflict.getResponse().getReason());
             assertFalse(fixture.profiles.get(1).isEnabled());
             assertEquals("DISABLED", fixture.providerService.getStatus().getState());
+            assertEquals("transitioning", fixture.providerService.getStatus().getServerMode());
             verify(fixture.providerControl, never()).up(any(), anyInt(), anyInt());
 
             fixture.serverPreflightRelease.countDown();
@@ -314,6 +315,7 @@ class WireGuardServerProviderRaceTest {
             assertEquals(WireGuardExperimentMode.LITE, fixture.serverService.getMode());
             assertTrue(fixture.serverService.isEnabled());
             assertFalse(fixture.providerService.getStatus().isEnabled());
+            assertEquals("LITE", fixture.providerService.getStatus().getServerMode());
         }
     }
 
@@ -349,6 +351,7 @@ class WireGuardServerProviderRaceTest {
             assertEquals("wireguard_provider_active", conflict.getCode());
             assertEquals(WireGuardExperimentMode.AUS, fixture.serverService.getMode());
             assertFalse(fixture.serverService.isEnabled());
+            assertNull(fixture.serverService.getStatus().getLastError());
             verify(fixture.serverControl, never()).start(anyBoolean());
         }
     }
@@ -408,6 +411,7 @@ class WireGuardServerProviderRaceTest {
         assertEquals("wireguard_provider_active", conflict.getCode());
         assertEquals(WireGuardExperimentMode.AUS, fixture.serverService.getMode());
         assertFalse(fixture.serverService.isEnabled());
+        assertNull(fixture.serverService.getStatus().getLastError());
         verify(fixture.serverControl, never()).start(anyBoolean());
         verify(fixture.providerControl, never()).down();
     }
@@ -455,6 +459,7 @@ class WireGuardServerProviderRaceTest {
                 WireGuardModeConflictException loser = assertInstanceOf(
                         WireGuardModeConflictException.class, serverOutcome.failure.get());
                 assertEquals("wireguard_provider_active", loser.getCode());
+                assertNull(fixture.serverService.getStatus().getLastError());
             }
         }
     }

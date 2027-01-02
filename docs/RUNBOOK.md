@@ -2164,10 +2164,11 @@ Redis hash `dns_cache_bins` (legacy `dns_cache_stats` semantics unchanged).
   (latest request wins), so an older in-flight GET is ignored and cannot
   revert a newer successful change; only the newest request controls loading
   flags and stale errors are dropped. Every mutation handler bumps the
-  matching epoch before applying its local/PUT response and then always
-  awaits a fresh load: peer create/delete, peer binding, LAN toggle, routing
-  save, device/user grants, endpoint save, mode apply and reset (AUS
-  gating/deactivation also invalidate epochs).
+  matching epoch before applying its local/PUT response: peer create/delete,
+  peer binding, LAN toggle, routing save, device/user grants, mode apply and
+  reset then await a fresh load, while endpoint save bumps the endpoint epoch
+  and applies the authoritative PUT response directly (no post-save GET);
+  AUS gating/deactivation also invalidate epochs and reset loading flags.
   Before the first authorization overview resolves the global runtime state
   shows a loading placeholder (`Loading...`) or `—` (after an error), never a
   misleading `Off`. Load errors/offline states and failed actions show
@@ -2207,7 +2208,8 @@ Redis hash `dns_cache_bins` (legacy `dns_cache_stats` semantics unchanged).
     IP:port, handshake age, rx/tx, `guardActive`, `killSwitchActive`/
     `killSwitchConfigured`, `ipv6Blocked`, DNS mode/`dnsResolverAttached`,
     assigned devices, retry attempt/countdown, localized `lastError`,
-    `serverMode`, helper/capabilities. Warnings appear for `DEGRADED`
+    `serverMode` (`AUS`/`LITE`/`FULL`, or `transitioning` while a server
+    mode transition is reserved/in progress), helper/capabilities. Warnings appear for `DEGRADED`
     (`handshake_stale`/`interface_missing`), `SWITCHING`, `ERROR`,
     retry/backoff, `ipv6Blocked=true` (IPv4-only FULL_TUNNEL on an IPv6
     network), `killSwitch=false` (fail-open WAN/DNS fallback) and a
@@ -2251,9 +2253,11 @@ Redis hash `dns_cache_bins` (legacy `dns_cache_stats` semantics unchanged).
   root`, removed on disable/teardown; dual-stack `/32` and `/128` addresses
   are applied by the helper via `ip address add`, and `AllowedIPs` accept
   canonical IPv4/IPv6 CIDRs). Provider tables `wireguard<id>` and rules prio
-  `100+id` are managed for both families via `wireguard_provider_routes`
-  (`ip -4`/`ip -6 route`) and `vpn_policy_reconfigure` (never deletes
-  `openvpn<id>` rules). Squid ACLs live in
+  `offset+id` (`vpn.iproute2.rttables.offset`, default 100, passed to the
+  helper as `--offset <n>`) are managed for both families via
+  `wireguard_provider_routes` (`ip -4`/`ip -6 route`; set/clear/dns reject
+  table ids colliding with 253/254/255, cleanup skips them) and
+  `vpn_policy_reconfigure` (never deletes `openvpn<id>` rules). Squid ACLs live in
   `/opt/eblocker-icap/network/openvpn/wireguard-provider-<id>.acl`;
   `squid_reconfigure` copies both `vpn*.acl` and `wireguard-provider-*.acl`
   into `/etc/squid/` where the generated squid.conf references them, and

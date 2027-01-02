@@ -2394,15 +2394,16 @@ new controls are rendered while Developer Mode is inactive. Each resource
 request generation/epoch: only the latest request may apply its response, so
 an older in-flight GET is ignored and cannot overwrite a newer post-action
 snapshot. Every authoritative mutation bumps the matching resource epoch
-before applying local state/PUT response and then always awaits a fresh
-post-mutation load that supersedes earlier requests (including an in-flight
-refresh): peer create/delete, peer device binding, LAN access toggle, routing
-save, device/user grant actions, endpoint save, mode apply and reset
-(`clearGatedState`/`setInactive` also invalidate epochs so responses from
-before AUS/deactivation are dropped). Realtime controls stay usable during a
-background refresh because the stale response simply loses to the fresh
-epoch; stale errors/loading updates are ignored too and grouped
-progress/loading flags belong to the newest request only.
+before applying local state/PUT response, so earlier in-flight requests are
+superseded: peer create/delete, peer device binding, LAN access toggle,
+routing save, device/user grant actions, mode apply and reset then await a
+fresh post-mutation load, while endpoint save bumps the endpoint epoch and
+applies the authoritative PUT response directly (no post-save GET)
+(`clearGatedState`/`setInactive` also invalidate epochs and reset loading
+flags so responses from before AUS/deactivation are dropped). Realtime
+controls stay usable during a background refresh because the stale response
+simply loses to the fresh epoch; stale errors/loading updates are ignored too
+and grouped progress/loading flags belong to the newest request only.
 
 * **Peer create/table/binding:** the create form has an optional device
   selector (tracked devices from `/api/adminconsole/devices`; devices already
@@ -2538,9 +2539,14 @@ every state change is reconciled from `GET /status` and `GET /profiles`.
   Status JSON reports interface state, public keys, handshake and byte
   counters. `wireguard_provider_routes` accepts mixed IPv4/IPv6 CIDRs and
   uses explicit `ip -4`/`ip -6 route` operations for set/clear/cleanup of the
-  numeric shared table ids (101–354, never touching mapped OpenVPN ids or
-  tables 253/254/255); `RoutingController` adds and cleans `wireguard<id>`
-  policy rules for both address families.
+  numeric shared table ids (`vpn.iproute2.rttables.offset` + route id,
+  passed by `RoutingController` as `--offset <n>`, default 100; cleanup
+  sweep `offset+1..offset+254`, never touching mapped OpenVPN ids or
+  hardcoded tables 253/254/255 (mapped `wireguard<id>` names are flushed by
+  their non-reserved numeric id), and set/clear/dns reject route ids whose
+  table collides with 253/254/255); `RoutingController` skips such colliding
+  ids when allocating shared routes and adds/cleans `wireguard<id>` policy
+  rules for both address families.
 * **State machine:** `DISABLED`, `STARTING`, `CONNECTED`, `DEGRADED`,
   `SWITCHING`, `ERROR`, transient `STOPPING`. Enabling is serialized, runs
   preflight, rejects active server experiment modes with
@@ -2548,7 +2554,8 @@ every state change is reconciled from `GET /status` and `GET /profiles`.
   address/AllowedIPs requirement (`409 profile_invalid` reason
   `ipv6_address_required` when IPv6 AllowedIPs exist without an IPv6 tunnel
   address), allocates a shared fwmark from `RoutingController`
-  (`wireguard<id>` table, prio 100+id), persists `enabled=true`, sets
+  (`wireguard<id>` table, prio offset+id from
+  `vpn.iproute2.rttables.offset`), persists `enabled=true`, sets
   `STARTING` with `provider-guard` hold-down if `killSwitch`, calls helper
   `up`, waits for the first handshake (≤15 s configured by
   `wireguard.provider.start.timeout.seconds`), installs IPv4+IPv6
@@ -2686,7 +2693,10 @@ every state change is reconciled from `GET /status` and `GET /profiles`.
   `ipv6Blocked`,
   `dnsMode`, `dnsResolverAttached`, `retryAttempt`, `retryInSeconds`, `lastError`,
   `serverMode`, addresses (v4/v6), endpoint, handshake/byte telemetry,
-  helper telemetry and capabilities. Preflight check ids:
+  helper telemetry and capabilities. `serverMode` reports the server
+  experiment mode (`AUS`/`LITE`/`FULL`) or `transitioning` while a server
+  mode transition is reserved/in progress (matching the
+  `server_mode_exclusion` preflight value). Preflight check ids:
   `developer_mode`, `server_mode_exclusion`, `profile_validation`,
   `endpoint_resolution`, `wireguard_helper`, `wireguard_module`,
   `wireguard_tools`, `ipv4_runtime`, `mtu`, `dns_mode`, `dns_runtime`,
