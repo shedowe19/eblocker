@@ -26,6 +26,19 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `eblocker-reboot.sh` clears an unconsumed `/run/eblocker-updater-reboot-now`
   marker on early/disabled-wait exits while preserving wait preemption.
   No configuration key changes (reference remains 457).
+- **History/USB cleanup hardening (#134 QA/review follow-ups):**
+  prepare/check/commit now remove stale encrypted `.cfg` files from
+  aborted/retried preparations and interrupted `.partial` files for strict,
+  bounded regular non-symlink history names only (ignoring symlinks/dirs,
+  keeping the active proof `.cfg` until the verified commit, which now deletes
+  the proof only after archive read-back). `selectArchive` and stale-file scans
+  are capped at 200,000 USB entries. Failed restore validation/projection
+  discards the newly restored root-only staging under
+  `/var/lib/eblocker-restored` via verified no-follow handles before returning
+  409 `history_failed`. `history_usb finalize` touches `finalized` on early
+  failure exits only inside the `eblocker-history-reset.service` cgroup so the
+  reset lock holder cannot stay blocked, and `stopped_check` accepting
+  `inactive`/`failed` (SIGTERM exit 143) is documented as intentional.
 - **UI polish: PF jump deep links, update actions and hash deep-link reload (#97/#186/#190/#134):**
   FilterDetails Back preserves the jump query (including from static overview
   rows with table data) and reports an existing list with malformed
