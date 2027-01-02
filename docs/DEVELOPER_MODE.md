@@ -910,7 +910,6 @@ full-recording `partiallyBlocked` counter are untouched.
   desktop, stacked cards at 390 px, DE/EN keys under
   `ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.*` and
   `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.*`. Legacy
-  `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.*`. Legacy
   `domains`/`windowDomains` blocks remain separately labelled; counts are
   never mixed. PR2 rendered the list read-only.
 * **UI (PR3, navigation and scope-confirmed handoff):** decision rows map the
