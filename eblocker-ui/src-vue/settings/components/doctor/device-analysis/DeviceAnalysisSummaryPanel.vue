@@ -113,8 +113,7 @@ function issueText(issue: DeviceAnalysisIssue | null | undefined): string {
     return parts.join(' · ');
 }
 
-const preRollSupported = computed(() => summarySafe.value.preRollSupported === true);
-const preRollUnsupported = computed(() => summarySafe.value.preRollSupported === false);
+const preRollSupported = computed(() => summarySafe.value.preRollSupported !== false);
 const preRollSeconds = computed(() => (typeof summarySafe.value.preRollSeconds === 'number' && summarySafe.value.preRollSeconds > 0
     ? summarySafe.value.preRollSeconds
     : 120));
@@ -145,7 +144,7 @@ const eventCount = computed(() => (typeof summarySafe.value.eventCount === 'numb
         <div
             v-if="props.preparing"
             class="settings-info-text"
-            role="status"
+            role="note"
             data-summary-preparing
         >
             {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.SUMMARY.PREPARING') }}
@@ -201,7 +200,7 @@ const eventCount = computed(() => (typeof summarySafe.value.eventCount === 'numb
             }) }}
         </p>
         <p
-            v-else-if="preRollUnsupported"
+            v-else
             class="settings-info-text device-analysis-preroll-note"
             role="note"
             data-summary-preroll="unsupported"

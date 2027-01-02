@@ -118,8 +118,10 @@ describe('DeviceAnalysisWorkspace timeline, summary and sources', () => {
         expect(root.get('[data-summary-first-block]').text()).toContain('blocked');
         expect(root.get('[data-summary-preroll]').attributes('data-summary-preroll')).toBe('supported');
         expect(root.get('[data-summary-preroll]').text()).toContain('Pre-roll buffer');
-        expect(root.get('[data-summary-preroll]').text()).toContain('3 events captured while preparing');
-        expect(root.get('[data-summary-preroll]').text()).toContain('1 pre-roll events were dropped');
+        expect(root.get('[data-summary-preroll]').text()).toContain('merged events captured while preparing: 3');
+        expect(root.get('[data-summary-preroll]').text()).toContain('dropped pre-roll events: 1');
+        expect(root.get('[data-summary-preroll]').text()).not.toContain('1 pre-roll events');
+        expect(root.get('[data-summary-preroll]').text()).not.toContain('1 events');
         expect(root.get('[data-summary-preroll]').text()).toContain('500');
         expect(root.get('[data-summary-preroll]').text()).toContain('not a guaranteed 120-second pre-start capture');
         expect(root.get('[data-summary-preroll]').text()).toContain('only over captured events');
@@ -692,7 +694,7 @@ describe('DeviceAnalysisWorkspace preparing phase (PENDING)', () => {
         const summary = summaryFixture({
             state: 'PENDING',
             eventCount: 0,
-            dropped: 0,
+            dropped: 1,
             markers: [],
             referenceMarkerId: null,
             referenceMarker: null,
@@ -702,7 +704,7 @@ describe('DeviceAnalysisWorkspace preparing phase (PENDING)', () => {
             noMeasurement: true,
             noMeasurementKey: 'adminconsole.diagnostics.deviceAnalysis.noMeasurement',
             preRollEventCount: 0,
-            preRollDropped: 0
+            preRollDropped: 1
         });
         return timelineFixture({
             state: 'PENDING',
@@ -711,7 +713,7 @@ describe('DeviceAnalysisWorkspace preparing phase (PENDING)', () => {
             progress: { events: 2, dropped: 1 },
             markers: [],
             referenceMarkerId: null,
-            dropped: 0,
+            dropped: 1,
             timeline: [],
             groups: [],
             summary
@@ -725,7 +727,7 @@ describe('DeviceAnalysisWorkspace preparing phase (PENDING)', () => {
         const root = wrapper!;
 
         expect(root.get('[data-analysis-state]').text()).toBe('Preparing');
-        expect(root.get('[data-analysis-preparing]').attributes('role')).toBe('status');
+        expect(root.get('[data-analysis-preparing]').attributes('role')).toBe('note');
         expect(root.get('[data-analysis-preparing]').text()).toContain('Preparing capture');
         expect(root.get('[data-analysis-preparing]').text()).toContain('Preparing counts against the requested duration');
         // System time 09:58:00, endsAt 10:05:00 -> honest remaining time from endsAt (not per-run error).
@@ -737,10 +739,18 @@ describe('DeviceAnalysisWorkspace preparing phase (PENDING)', () => {
         expect(root.find('[data-analysis-load-error]').exists()).toBe(false);
         expect(root.find('[data-analysis-no-measurement]').exists()).toBe(false);
         expect(root.find('[data-summary-no-measurement]').exists()).toBe(false);
+        expect(root.get('[data-summary-preparing]').attributes('role')).toBe('note');
         expect(root.get('[data-summary-preparing]').text()).toContain('summary is populated once the run is running');
         expect(root.get('[data-timeline-empty]').text()).toContain('Capture is being prepared');
         expect(root.find('[data-missing-sources]').exists()).toBe(false);
         expect(root.find('[data-timeline-dropped]').exists()).toBe(false);
+        // Backend reports summary.dropped == preRollDropped while PENDING (1 here):
+        // suppress the top-level "event limit reached" banner and announce only via the single live region.
+        expect(root.find('[data-analysis-dropped-banner]').exists()).toBe(false);
+        expect(root.text()).not.toContain('event limit was reached');
+        const liveRegions = root.findAll('[role="status"]');
+        expect(liveRegions).toHaveLength(1);
+        expect(liveRegions[0].attributes('data-analysis-live')).toBeDefined();
         // Markers can still be added during preparing (backend anchors them at createdAt).
         expect(root.find('[data-marker-playback]').exists()).toBe(true);
         expect(root.get('[data-analysis-live]').text()).toContain('Device analysis is being prepared');
@@ -766,6 +776,7 @@ describe('DeviceAnalysisWorkspace preparing phase (PENDING)', () => {
         expect(root.find('[data-summary-preparing]').exists()).toBe(false);
         expect(root.find('[data-timeline-list]').exists()).toBe(true);
         expect(root.find('[data-summary-stage-table]').exists()).toBe(true);
+        expect(root.get('[data-analysis-dropped-banner]').text()).toContain('2 events were dropped');
         expect(root.get('[data-analysis-live]').text()).toContain('Preparing finished');
         expect(root.find('[data-analysis-load-error]').exists()).toBe(false);
     });
@@ -825,5 +836,20 @@ describe('DeviceAnalysisWorkspace preparing phase (PENDING)', () => {
         expect(root.get('[data-summary-preroll]').text()).not.toContain('synchronous without a preparing phase');
         expect(root.get('[data-summary-preroll]').text()).not.toContain('sync_start_no_preparing_phase');
         expect(root.text()).not.toContain('ADMINCONSOLE.');
+    });
+
+    it('treats a missing preRollSupported summary flag as supported', async () => {
+        const summary = summaryFixture({ preRollEventCount: 1, preRollDropped: 1 });
+        delete (summary as Record<string, any>).preRollSupported;
+        mountWorkspace({ timeline: timelineFixture({ summary }) });
+        await flush(40);
+        const root = wrapper!;
+        const note = root.get('[data-summary-preroll]');
+        expect(note.attributes('data-summary-preroll')).toBe('supported');
+        expect(note.text()).toContain('Pre-roll buffer');
+        expect(note.text()).toContain('merged events captured while preparing: 1');
+        expect(note.text()).toContain('dropped pre-roll events: 1');
+        expect(note.text()).not.toContain('1 pre-roll events');
+        expect(note.text()).not.toContain('1 events');
     });
 });
