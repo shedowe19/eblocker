@@ -22,6 +22,7 @@ import {
     diagnosticToolNameKey,
     formatDiagnosticDuration,
     formatDiagnosticTime,
+    isDeviceAnalysisPreparing,
     isValidDiagnosticDnsName,
     isValidDiagnosticHost,
     isValidManualRecordingSizeLimit,
@@ -178,6 +179,12 @@ const activeForTool = computed<DiagnosticRun[]>(() => {
     return list.filter((run) => run.tool === toolId.value
         && (!pfTool.value || !selectedDeviceId.value || run.deviceId === selectedDeviceId.value));
 });
+
+function activeRunSuffixKey(run: DiagnosticRun): string {
+    return isDeviceAnalysisPreparing(run.tool, run.state)
+        ? 'ADMINCONSOLE.DIAGNOSTICS.RUNS.ENDS_AT'
+        : 'ADMINCONSOLE.DIAGNOSTICS.HEADER.ACTIVE_RUNS';
+}
 
 const host = ref('');
 const hostError = ref('');
@@ -547,7 +554,7 @@ function onDeviceSelect(event: Event): void {
                     <span v-for="(run, index) in activeForTool" :key="run.id">
                         <span v-if="index > 0">, </span>
                         {{ i18n.t(diagnosticRunStateKeyForTool(run.tool, run.state)) }}
-                        <span v-if="run.endsAt"> · {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.HEADER.ACTIVE_RUNS', { time: formatDiagnosticTime(run.endsAt, i18n.locale.value) }) }}</span>
+                        <span v-if="run.endsAt"> · {{ i18n.t(activeRunSuffixKey(run), { time: formatDiagnosticTime(run.endsAt, i18n.locale.value) }) }}</span>
                     </span>
                 </p>
                 <div class="settings-inline-actions">
