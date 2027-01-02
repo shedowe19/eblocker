@@ -11,6 +11,14 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Filter lists: grow streaming single-file filter buffer for long domain lines:**
+  `SingleFileFilter` now sizes its per-domain streaming write buffer from the
+  encoded domain length instead of using a fixed 1024-byte buffer, preventing
+  `BufferOverflowException` when fresh parental-control lists contain lines
+  longer than 1023 bytes. Bucket offsets remain byte-exact (encoded bytes plus
+  newline), and 32-bit domain-count/storage-offset overflows now fail with an
+  `IOException` instead of silently wrapping.
+
 ## [4.7.0] - 2027-01-02
 
 eBlockerOS **4.7.0** is the next minor feature release after 4.6.14 and the
