@@ -59,11 +59,22 @@ if [ "$lines" -gt 500 ]; then
 fi
 
 tmp=$(mktemp "${TMPDIR:-/tmp}/developer-logs.XXXXXX") || exit 1
-trap 'rm -f "$tmp"' EXIT
+extra_tmp=""
+trap 'rm -f "$tmp" "$extra_tmp" 2>/dev/null' EXIT
 rc=0
+SAFE_LOG="$(cd -- "$(dirname -- "$0")/.." && pwd)/bin/log-read-safe"
 
 if [ -n "$log_file" ]; then
-    if [ -r "$log_file" ]; then
+    if [ "$source" = "system" ]; then
+        if [ -x "$SAFE_LOG" ]; then
+            extra_tmp=$(mktemp "${TMPDIR:-/tmp}/developer-logs.XXXXXX") || exit 1
+            if timeout 10 "$SAFE_LOG" copy "$log_file" icapd "$extra_tmp" 2>/dev/null; then
+                timeout 10 tail -n "$lines" -- "$extra_tmp" > "$tmp" 2>/dev/null || rc=$?
+            fi
+            rm -f "$extra_tmp" 2>/dev/null
+            extra_tmp=""
+        fi
+    elif [ -r "$log_file" ]; then
         timeout 10 tail -n "$lines" -- "$log_file" > "$tmp" 2>/dev/null || rc=$?
     fi
 elif [ -n "$unit" ]; then

@@ -1,0 +1,65 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+use Fcntl qw(:DEFAULT :mode);
+
+sub usage {
+    print STDERR "Usage: $0 write <log-dir> <line1> <line2>\n";
+    exit 2;
+}
+
+sub fail {
+    my ($message) = @_;
+    warn "eblocker-dhcp-log: $message\n";
+    exit 1;
+}
+
+my $cmd = shift @ARGV;
+usage() unless defined $cmd && $cmd eq 'write';
+usage() unless @ARGV == 3;
+
+my ($dir, $line1, $line2) = @ARGV;
+
+if (!-e $dir && !-l $dir) {
+    mkdir($dir, 0700) or fail("cannot create log directory $dir: $!");
+}
+
+my $dfd;
+my $dir_flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
+if (!sysopen($dfd, $dir, $dir_flags)) {
+    fail("refusing log directory $dir: $!");
+}
+my @dst = stat($dfd);
+if (!@dst || (($dst[2] & S_IFMT) != S_IFDIR) || $dst[4] != 0 || (($dst[2] & 0777) & 0077) != 0) {
+    fail("refusing log directory $dir (type/owner/permissions)");
+}
+
+my $target = $dir . '/lastreceived_dhcp_ip.log';
+if (-d '/proc/self/fd') {
+    $target = '/proc/self/fd/' . fileno($dfd) . '/lastreceived_dhcp_ip.log';
+}
+
+my $fh;
+my $file_flags = O_WRONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
+if (!sysopen($fh, $target, $file_flags, 0600)) {
+    fail("refusing DHCP log $dir/lastreceived_dhcp_ip.log: $!");
+}
+my @st = stat($fh);
+if (!@st || (($st[2] & S_IFMT) != S_IFREG) || $st[4] != 0 || $st[3] != 1) {
+    fail("refusing DHCP log $dir/lastreceived_dhcp_ip.log (type/owner/links)");
+}
+if (!chmod(0600, $fh)) {
+    fail("cannot set DHCP log permissions: $!");
+}
+if (!truncate($fh, 0)) {
+    fail("cannot truncate DHCP log: $!");
+}
+my $data = $line1 . "\n" . $line2 . "\n";
+my $offset = 0;
+while ($offset < length($data)) {
+    my $written = syswrite($fh, $data, length($data) - $offset, $offset);
+    fail("cannot write DHCP log: $!") unless defined $written && $written > 0;
+    $offset += $written;
+}
+close($fh) or fail("cannot close DHCP log: $!");
+exit 0;

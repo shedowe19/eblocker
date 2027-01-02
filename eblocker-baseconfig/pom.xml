@@ -49,6 +49,38 @@
               </resources>
             </configuration>
           </execution>
+          <execution>
+            <id>copy-resources-bin</id>
+            <phase>package</phase>
+            <goals>
+              <goal>copy-resources</goal>
+            </goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/package/bin</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>src/main/package/bin</directory>
+                  <filtering>false</filtering>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+          <execution>
+            <id>copy-resources-tmpfiles</id>
+            <phase>package</phase>
+            <goals>
+              <goal>copy-resources</goal>
+            </goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/package/tmpfiles</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>src/main/package/tmpfiles</directory>
+                  <filtering>false</filtering>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
         </executions>
       </plugin>
       <plugin>
@@ -79,6 +111,54 @@
 		  <src>${project.build.directory}/package/etc/tor/torrc</src>
 		  <type>file</type>
 		  <dst>/etc/tor/torrc-eblocker</dst>
+		</data>
+		<data>
+		  <!-- Root-only helper used by the dhclient exit hook to write the DHCP log safely -->
+		  <src>${project.build.directory}/package/bin/</src>
+		  <type>directory</type>
+		  <mapper>
+		    <type>perm</type>
+		    <prefix>/opt/eblocker-baseconfig/bin</prefix>
+		    <filemode>755</filemode>
+		    <user>root</user>
+		    <group>root</group>
+		  </mapper>
+		</data>
+		<data>
+		  <!-- Canonical hardened hook so postinst can migrate a stock legacy conffile -->
+		  <src>${project.build.directory}/package/etc/dhcp/dhclient-exit-hooks.d/updateIP</src>
+		  <type>file</type>
+		  <mapper>
+		    <type>perm</type>
+		    <prefix>/opt/eblocker-baseconfig/share</prefix>
+		    <filemode>644</filemode>
+		    <user>root</user>
+		    <group>root</group>
+		  </mapper>
+		</data>
+		<data>
+		  <src>${project.build.directory}/package/tmpfiles/eblocker-dhcp.conf</src>
+		  <type>file</type>
+		  <mapper>
+		    <type>perm</type>
+		    <prefix>/lib/tmpfiles.d</prefix>
+		    <filemode>644</filemode>
+		    <user>root</user>
+		    <group>root</group>
+		  </mapper>
+		</data>
+		<data>
+		  <!-- Root-only DHCP log directory; not writable by icapd -->
+		  <type>template</type>
+		  <mapper>
+		    <type>perm</type>
+		    <user>root</user>
+		    <group>root</group>
+		    <dirmode>700</dirmode>
+		  </mapper>
+		  <paths>
+		    <path>/var/log/eblocker-dhcp</path>
+		  </paths>
 		</data>
 		<data>
 			<src>${project.build.directory}/package/squid-errors/</src>

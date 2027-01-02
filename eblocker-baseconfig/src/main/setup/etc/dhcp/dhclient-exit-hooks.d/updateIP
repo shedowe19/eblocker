@@ -22,17 +22,21 @@
 if [ "$reason" = 'BOUND' ] ; then
 
     #restart eth0:0 and eth0:1 if the eth0 interface got a new address
-    if [ $interface = 'eth0' ] ; then
+    if [ "$interface" = 'eth0' ] ; then
         ifdown eth0:0
         ifdown eth0:1
         ifup eth0:0
         ifup eth0:1
     fi
 
-    LOGFILE=/var/log/eblocker/lastreceived_dhcp_ip.log
+    # Write the DHCP event through the O_NOFOLLOW/fstat-checked root helper into
+    # the root-only 0700 log directory; never redirect into an icapd-writable dir.
+    DHCP_LOG_DIR=/var/log/eblocker-dhcp
+    DHCP_LOG_HELPER=/opt/eblocker-baseconfig/bin/eblocker-dhcp-log
     TIME=$(date)
-    echo "At $TIME the ethernet interface $interface got this address assigned:" > $LOGFILE
-    echo $new_ip_address >> $LOGFILE
+    "$DHCP_LOG_HELPER" write "$DHCP_LOG_DIR" \
+        "At $TIME the ethernet interface $interface got this address assigned:" \
+        "$new_ip_address" || true
 
     # ensure new_routers and new_domain_name_servers and comma separated
     new_routers=`echo $new_routers | sed 's/ /,/g'`

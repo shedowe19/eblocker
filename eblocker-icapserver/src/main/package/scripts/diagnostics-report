@@ -22,37 +22,136 @@
 
 TGZFILE=eblocker-status.tgz
 SEP="#################################"
-OUT_DIR=$1
-AUTHZ_HEADER='Authorization: Bearer '$2
+
+if [ "$#" -ne 3 ]; then
+    echo "usage: diagnostics-report <output-dir> <system-token> <client-ip>" >&2
+    exit 2
+fi
+
+DEST_DIR=$1
+SYSTEM_TOKEN=$2
 CLIENT_IP=$3
 
-FILE=$OUT_DIR/eblocker-status.log
+if [[ "$DEST_DIR" == "-" || "$DEST_DIR" == -* ]] || [[ "$DEST_DIR" == *[[:cntrl:]]* ]]; then
+    echo "diagnostics-report: invalid output directory" >&2
+    exit 2
+fi
+if [[ "$SYSTEM_TOKEN" == *[[:cntrl:]]* ]] || [[ "$CLIENT_IP" == *[[:cntrl:]]* ]]; then
+    echo "diagnostics-report: invalid argument" >&2
+    exit 2
+fi
+if [ "${#DEST_DIR}" -gt 4096 ] || [ "${#SYSTEM_TOKEN}" -gt 16384 ] || [ "${#CLIENT_IP}" -gt 256 ]; then
+    echo "diagnostics-report: argument too long" >&2
+    exit 2
+fi
+if [ "$(id -u)" != "0" ]; then
+    echo "diagnostics-report: must run as root" >&2
+    exit 1
+fi
+
+umask 077
+
+AUTHZ_HEADER='Authorization: Bearer '"$SYSTEM_TOKEN"
+
+SAFE_LOG="${EBLOCKER_LOG_READ_HELPER:-/opt/eblocker-icap/bin/log-read-safe}"
+DHCP_LOG_DIR="${EBLOCKER_DHCP_LOG_DIR:-/var/log/eblocker-dhcp}"
+SYSTEM_LOG_DIR="${EBLOCKER_SYSTEM_LOG_DIR:-/var/log/eblocker}"
+OUT_BASE="${EBLOCKER_DIAG_OUT_BASE:-/opt/eblocker-icap/tmp}"
+ICAPD_UID=$(getent passwd icapd 2>/dev/null | cut -d: -f3 || true)
+
+validate_output_dir() {
+    local out=$1
+    local base=$2
+    local base_real out_real out_dir out_name owner mode
+    [ -n "$out" ] && [ -n "$base" ] || return 1
+    case "$out" in /*) ;; *) return 1 ;; esac
+    [[ "$out" == *[[:cntrl:]]* ]] && return 1
+    [ ! -L "$out" ] && [ -d "$out" ] || return 1
+    [ ! -L "$base" ] && [ -d "$base" ] || return 1
+    base_real=$(realpath -e -- "$base" 2>/dev/null) || return 1
+    out_real=$(realpath -e -- "$out" 2>/dev/null) || return 1
+    [ -n "$base_real" ] && [ -n "$out_real" ] || return 1
+    [ "$out_real" = "$out" ] || return 1
+    out_dir=$(dirname -- "$out_real")
+    out_name=$(basename -- "$out_real")
+    [ "$out_dir" = "$base_real" ] || return 1
+    case "$out_name" in diag-raw-*) ;; *) return 1 ;; esac
+    case "$out_name" in *[!A-Za-z0-9._-]*) return 1 ;; esac
+    [ ! -L "$out_real" ] && [ -d "$out_real" ] || return 1
+    owner=$(stat -c %u -- "$out_real" 2>/dev/null) || return 1
+    mode=$(stat -c %a -- "$out_real" 2>/dev/null) || return 1
+    [ "$mode" = "700" ] || return 1
+    if [ "$owner" != "0" ]; then
+        [ -n "$ICAPD_UID" ] && [ "$owner" = "$ICAPD_UID" ] || return 1
+    fi
+    return 0
+}
+
+if ! validate_output_dir "$DEST_DIR" "$OUT_BASE"; then
+    echo "diagnostics-report: refusing unsafe output directory" >&2
+    exit 2
+fi
+DEST_OWNER_UID=$(stat -c %u -- "$DEST_DIR" 2>/dev/null) || {
+    echo "diagnostics-report: cannot stat output directory" >&2
+    exit 2
+}
+if [ "$DEST_OWNER_UID" != "0" ] && { [ -z "$ICAPD_UID" ] || [ "$DEST_OWNER_UID" != "$ICAPD_UID" ]; }; then
+    echo "diagnostics-report: refusing foreign output directory owner" >&2
+    exit 2
+fi
+
+STAGE_DIR=$(mktemp -d /run/eblocker-diagnostics.XXXXXX 2>/dev/null || true)
+if [ -z "$STAGE_DIR" ] && [ "$(stat -c '%a %u' /tmp 2>/dev/null)" = "1777 0" ]; then
+    STAGE_DIR=$(mktemp -d /tmp/eblocker-diagnostics.XXXXXX 2>/dev/null || true)
+fi
+if [ -z "$STAGE_DIR" ] || [ -L "$STAGE_DIR" ] || [ ! -d "$STAGE_DIR" ]; then
+    echo "diagnostics-report: cannot create private staging directory" >&2
+    exit 1
+fi
+if [ "$(stat -c '%a %u' -- "$STAGE_DIR" 2>/dev/null)" != "700 0" ]; then
+    rm -rf -- "$STAGE_DIR"
+    echo "diagnostics-report: private staging directory validation failed" >&2
+    exit 1
+fi
+cleanup_stage() {
+    if [ -n "${STAGE_DIR:-}" ]; then
+        rm -rf -- "$STAGE_DIR"
+    fi
+}
+trap cleanup_stage EXIT
+
+read_dhcp_log() {
+    "$SAFE_LOG" read "$DHCP_LOG_DIR/lastreceived_dhcp_ip.log" root 2>/dev/null || \
+        "$SAFE_LOG" read "$SYSTEM_LOG_DIR/lastreceived_dhcp_ip.log" root 2>/dev/null
+}
+
+FILE=$STAGE_DIR/eblocker-status.log
 
 ### write header
-    echo $SEP > $FILE
+    echo "$SEP" > $FILE
     echo "Automated eBlocker diagnostics report" >> $FILE
     DATE=$(date)
     echo "Date: $DATE" >> $FILE
     UPTIME=$(uptime)
     echo "Uptime: $UPTIME" >> $FILE
-    echo "Created by: " $CLIENT_IP >> $FILE
+    echo "Created by: $CLIENT_IP" >> $FILE
 
 ### Services ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "List of services running:" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     systemctl status 2>/dev/null >> $FILE
 ### System ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "System status:" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
 
     echo "RAM:" >> $FILE
     cat /proc/meminfo >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
 
     echo "Partitions and disk usage:" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     df -h >> $FILE
     #cd / && du -s * >> $FILE
 
@@ -60,16 +159,16 @@ FILE=$OUT_DIR/eblocker-status.log
     cat /etc/timezone >> $FILE
 
 ### Network ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Network status:" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
 
     NETWORKSTATE=$(redis-cli get networkState)
     echo "Network state: $NETWORKSTATE" >> $FILE
     IP=$(ifconfig eth0)
     NETWORK_CONFIG=$(curl -s -X GET --header "$AUTHZ_HEADER" localhost:3000/api/adminconsole/network)
     NETWORK_CONFIG_IP6=$(curl -s -X GET --header "$AUTHZ_HEADER" localhost:3000/api/adminconsole/network/ip6)
-    DHCP_IP=$(cat /var/log/eblocker/lastreceived_dhcp_ip.log)
+    DHCP_IP=$(read_dhcp_log)
     GATEWAY=$(redis-cli get gateway)
     DNS_SERVER=$(cat /etc/resolv.conf)
 
@@ -77,69 +176,69 @@ FILE=$OUT_DIR/eblocker-status.log
     ifconfig eth0 >> $FILE
     echo "ip a:" >> $FILE
     ip a >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "ip route show:" >> $FILE
     ip route show >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "ip -6 route show:" >> $FILE
     ip -6 route show >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Last DHCP event:" >> $FILE
-    cat /var/log/eblocker/lastreceived_dhcp_ip.log >> $FILE
-    echo $SEP >> $FILE
+    read_dhcp_log >> $FILE
+    echo "$SEP" >> $FILE
     echo "Gateway: $GATEWAY" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "DNS-Server: $DNS_SERVER" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Traceroute to my.eblocker.org:" >> $FILE
     traceroute -n -w 1 -m 16 my.eblocker.org >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Network configuration:" >> $FILE
-    echo $NETWORK_CONFIG >> $FILE
+    echo "$NETWORK_CONFIG" >> $FILE
     echo "Network IPv6 configuration:" >> $FILE
-    echo $NETWORK_CONFIG_IP6 >> $FILE
+    echo "$NETWORK_CONFIG_IP6" >> $FILE
 
 ### Network packet info ###
-    netstat -s > $OUT_DIR/network-packet-info.log
+    netstat -s > "$STAGE_DIR/network-packet-info.log"
 
 ### Updates ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Updates: " >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
 
     VERSION=$(curl -s -X GET --header "$AUTHZ_HEADER" localhost:3000/api/adminconsole/updates/status)
     REGISTRATION=$(curl -s -X GET --header "$AUTHZ_HEADER" localhost:3000/registration)
 
     echo "Installed eBlockerOS version: $VERSION" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Registration status: " >> $FILE
-    echo $REGISTRATION >> $FILE
+    echo "$REGISTRATION" >> $FILE
 
 ### TLS ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "TLS: " >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
 
     TLS_ENABLED=$(redis-cli get ssl_enabled)
-    ROOT_CA_NOT_VALID_AFTER=$(openssl x509 -in /opt/eblocker-icap/keys/ssl/eblocker.cert -text | grep 'Not')
+    ROOT_CA_NOT_VALID_AFTER=$("$SAFE_LOG" read /opt/eblocker-icap/keys/ssl/eblocker.cert icapd 2>/dev/null | openssl x509 -text | grep 'Not')
 
     echo "TLS support enabled: $TLS_ENABLED" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Root CA certificate validity: " >> $FILE
-    echo $ROOT_CA_NOT_VALID_AFTER >> $FILE
+    echo "$ROOT_CA_NOT_VALID_AFTER" >> $FILE
 
 ### Devices ###
     DEVICES_JSON=$(curl -s -X GET --header "$AUTHZ_HEADER" localhost:3000/devices)
-    echo $DEVICES_JSON > $OUT_DIR/devices.json
+    printf '%s\n' "$DEVICES_JSON" > "$STAGE_DIR/devices.json"
 
 ### DNS ###
-    redis-cli get DnsServerConfig > $OUT_DIR/dns-settings.json
-    redis-cli get EblockerDnsServerState > $OUT_DIR/dns-state.json
+    redis-cli get DnsServerConfig > "$STAGE_DIR/dns-settings.json"
+    redis-cli get EblockerDnsServerState > "$STAGE_DIR/dns-state.json"
 
 ### Anon ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Anonymization settings:" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
 
     WEBRTC_STATUS=$(redis-cli get webrtc_block_enabled) #default false
     REFERRER_BLOCKING_STATUS=$(redis-cli get http_referer_remove_enabled) #default false
@@ -147,42 +246,42 @@ FILE=$OUT_DIR/eblocker-status.log
     LIST_TOR_EXIT_NODES=$(redis-cli get torCurrentExitNodes)
 
     echo "WebRTC blocking enabled: $WEBRTC_STATUS" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "HTTP Referrer removal enabled: $REFERRER_BLOCKING_STATUS" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Google Captive Portal responding enabled: $GOOGLE_CPC_STATUS" >> $FILE
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "List of currently selected Tor Exit node countries: " >> $FILE
-    echo $LIST_TOR_EXIT_NODES >> $FILE
+    echo "$LIST_TOR_EXIT_NODES" >> $FILE
 
 ### Do Not Track
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Do Not Track setting: $(redis-cli GET dnt_header_enabled)" >> $FILE
 
 ### iptables configuration ###
-    iptables-save > $OUT_DIR/iptables.txt
-    ip6tables-save > $OUT_DIR/ip6tables.txt
+    iptables-save > "$STAGE_DIR/iptables.txt"
+    ip6tables-save > "$STAGE_DIR/ip6tables.txt"
 
 ### eblocker-device.properties###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "eblocker-device.properties:" >> $FILE
     cat /etc/eblocker-device.properties >>  $FILE
 
 ### eBlocker mobile (openVPN server) ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "OpenVPN server directory (/etc/openvpn):" >> $FILE
     ls -lR /etc/openvpn/ >> $FILE
 
 ### Schedulers ###
     STATS_JSON=$(curl -s -X GET --header "$AUTHZ_HEADER" localhost:3000/api/adminconsole/tasks/stats)
-    echo $STATS_JSON > $OUT_DIR/tasks-stats.json
+    printf '%s\n' "$STATS_JSON" > "$STAGE_DIR/tasks-stats.json"
 
 ### Tasks ###
     TASKS_JSON=$(curl -s -X GET --header "$AUTHZ_HEADER" localhost:3000/api/adminconsole/tasks/log)
-    echo $TASKS_JSON > $OUT_DIR/tasks-log.json
+    printf '%s\n' "$TASKS_JSON" > "$STAGE_DIR/tasks-log.json"
 
 ### Squid status ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Squid status:" >> $FILE
     systemctl status squid >> $FILE
 
@@ -206,73 +305,78 @@ FILE=$OUT_DIR/eblocker-status.log
         journalctl -u squid --since '1 hour ago' --no-pager -o cat 2>/dev/null | grep -c 'Reloading squid.service' || true
         echo "Squid config reloads in last 24 hours:"
         journalctl -u squid --since '24 hours ago' --no-pager -o cat 2>/dev/null | grep -c 'Reloading squid.service' || true
-    } > "$OUT_DIR/filter-runtime-status.txt" 2>&1
+    } > "$STAGE_DIR/filter-runtime-status.txt" 2>&1
     journalctl -u icapserver -u squid -u eblocker-tls-forwarder -u eblocker-quic-proxy -p warning --since '48 hours ago' --no-pager -o short-iso 2>/dev/null \
-        | tail -n 2000 > "$OUT_DIR/filter-service-warnings.log"
+        | tail -n 2000 > "$STAGE_DIR/filter-service-warnings.log"
     journalctl -u eblocker-coredns --since '48 hours ago' --no-pager -o short-iso 2>/dev/null \
-        | grep -Ei 'timeout|refused|failed|error' | tail -n 1000 > "$OUT_DIR/dns-service-errors.log" || true
+        | grep -Ei 'timeout|refused|failed|error' | tail -n 1000 > "$STAGE_DIR/dns-service-errors.log" || true
     journalctl -u icapserver -u squid --since '7 days ago' --no-pager -o short-iso 2>/dev/null \
         | grep -Ei 'OutOfMemoryError|Java heap space|Could not reserve enough space|Invalid regular expression|regex.*(error|invalid)|shared.memory|shmget|connection refused|failed to update|Cannot update current filter' \
-        | tail -n 1000 > "$OUT_DIR/known-filter-failures.log" || true
-    zgrep -hEi 'OutOfMemoryError|Java heap space|Invalid regular expression|regex.*(error|invalid)|failed to update|Cannot update current filter' \
-        /var/log/eblocker/eblocker-system.log* 2>/dev/null | tail -n 1000 > "$OUT_DIR/known-application-failures.log" || true
+        | tail -n 1000 > "$STAGE_DIR/known-filter-failures.log" || true
+    "$SAFE_LOG" grep "$SYSTEM_LOG_DIR" eblocker-system.log \
+        'OutOfMemoryError|Java heap space|Invalid regular expression|regex.*(error|invalid)|failed to update|Cannot update current filter' \
+        2>/dev/null | tail -n 1000 > "$STAGE_DIR/known-application-failures.log" || true
 
 ### TLS forwarder status ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "TLS forwarder status:" >> $FILE
     systemctl status eblocker-tls-forwarder >> $FILE
 
 ### QUIC proxy status ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "QUIC proxy status:" >> $FILE
     systemctl status eblocker-quic-proxy >> $FILE
 
 ### Certvalidator status ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "Certvalidator status:" >> $FILE
     systemctl status certvalidator >> $FILE
 
 ### CoreDNS status ###
-    echo $SEP >> $FILE
+    echo "$SEP" >> $FILE
     echo "eblocker-coredns status:" >> $FILE
     systemctl status eblocker-coredns >> $FILE
 
 ### Include systemd-journal if applicable (the last 10000 lines) ###
     JOURNAL_CATALOG=journal_catalog.log
-    journalctl --no-pager -n 10000 > $OUT_DIR/$JOURNAL_CATALOG
+    journalctl --no-pager -n 10000 > "$STAGE_DIR/$JOURNAL_CATALOG"
 
 ### System Monitoring ###
-    SYSSTATINTERMED=$OUT_DIR/sysstat
+    SYSSTATINTERMED="$STAGE_DIR/sysstat"
     if [ ! -d "$SYSSTATINTERMED" ]; then
-        mkdir $SYSSTATINTERMED
+        mkdir "$SYSSTATINTERMED"
     fi
     SYSSTATSRC=/var/log/sysstat
-    cp $SYSSTATSRC/sa?? $SYSSTATINTERMED/ -n > /dev/null 2>&1
+    for sa_file in "$SYSSTATSRC"/sa??; do
+        [ -e "$sa_file" ] || [ -L "$sa_file" ] || continue
+        "$SAFE_LOG" copy "$sa_file" root "$SYSSTATINTERMED/$(basename -- "$sa_file")" 2>/dev/null || true
+    done
 
     APTGETLOG=/var/log/apt
-    APTGETLOGINTERMED=$OUT_DIR/apt
+    APTGETLOGINTERMED="$STAGE_DIR/apt"
     if [ ! -d "$APTGETLOGINTERMED" ]; then
-        mkdir $APTGETLOGINTERMED
+        mkdir "$APTGETLOGINTERMED"
     fi
-    cp $APTGETLOG/{term,history}.log* $APTGETLOGINTERMED/ > /dev/null 2>&1
+    for apt_file in "$APTGETLOG"/term.log* "$APTGETLOG"/history.log*; do
+        [ -e "$apt_file" ] || [ -L "$apt_file" ] || continue
+        "$SAFE_LOG" copy "$apt_file" root "$APTGETLOGINTERMED/$(basename -- "$apt_file")" 2>/dev/null || true
+    done
 
 ### Has anybody logged in?
-    last -10 > $OUT_DIR/last.txt
+    last -10 > "$STAGE_DIR/last.txt"
 
 ### Copy some log files to make them readable by user icapd ###
     UPDATER_LOG_DIR="${EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker-updater}"
     for log_name in install-eblocker-updates.log install-eblocker-updates.errors.log recover-eblocker-updates.log recover-eblocker-updates.errors.log; do
-        log_path="$UPDATER_LOG_DIR/$log_name"
-        if [ -f "$log_path" ] && [ ! -L "$log_path" ]; then
-            log_owner=$(stat -c %u "$log_path" 2>/dev/null || echo bad)
-            log_links=$(stat -c %h "$log_path" 2>/dev/null || echo bad)
-            if [ "$log_owner" = "$(id -u)" ] && [ "$log_links" = "1" ]; then
-                cp "$log_path" "$OUT_DIR/" > /dev/null 2>&1
-            fi
-        fi
+        "$SAFE_LOG" copy "$UPDATER_LOG_DIR/$log_name" "$(id -u)" "$STAGE_DIR/$log_name" 2>/dev/null || true
     done
-    cp /var/log/openvpn.log $OUT_DIR/ > /dev/null 2>&1
-    cp /var/log/certvalidator/certificate-validator.log $OUT_DIR/ > /dev/null 2>&1
-    cp /var/lib/dhcp/dhcpd.leases $OUT_DIR/ > /dev/null 2>&1
+    "$SAFE_LOG" copy /var/log/openvpn.log root "$STAGE_DIR/openvpn.log" 2>/dev/null || true
+    "$SAFE_LOG" copy /var/log/certvalidator/certificate-validator.log certvalidatord \
+        "$STAGE_DIR/certificate-validator.log" 2>/dev/null || true
+    "$SAFE_LOG" copy /var/lib/dhcp/dhcpd.leases root "$STAGE_DIR/dhcpd.leases" 2>/dev/null || true
 
-    chown --recursive icapd $OUT_DIR/*
+    "$SAFE_LOG" publish-tree "$STAGE_DIR" "$DEST_DIR" "$DEST_OWNER_UID" || {
+        echo "diagnostics-report: failed to publish diagnostics output" >&2
+        exit 1
+    }
+    exit 0

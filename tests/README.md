@@ -49,15 +49,24 @@ convenience:
   systemd's `ExecStart`/`ExecStopPost` log-open semantics to prove logs survive
   service stop while `ExecStopPost` still removes the running marker (including
   a `truncate:` negative control mirroring the QA repro), and verifies startup
-  truncation keeps logs bounded to one run; `test-packaged-helpers.sh` extracts the
-  built eblocker-icapserver deb and verifies packaged helpers are
-  byte-identical to source (guards against Maven filtering corruption),
-  contain no build-host paths, pass syntax checks and execute state-write,
-  lock-creation and restart-helper behavior. The three source suites run in
-  `.github/workflows/verify.yml` (`Test updater scripts`); the package
-  verification step checks `/etc/default/eblocker-updater` in `conffiles`,
+  truncation keeps logs bounded to one run; `test-dhcp-log-hardening.sh`
+  covers the root-only `/var/log/eblocker-dhcp` writer hook/helper, baseconfig
+  postinst legacy log and stock old `updateIP` conffile migration (including
+  modified-conffile preservation), `log-read-safe` adversarial
+  symlink/FIFO/hardlink/owner/race cases, diagnostics DHCP/system-log
+  functional output plus root-safe output-dir/staging/publish regression
+  probes (symlinked OUT_DIR/output file/subdir, malicious victim tree,
+  extra/odd argv, no shell chown) and grep size caps; `test-packaged-helpers.sh` extracts the built
+  eblocker-icapserver and eblocker-baseconfig debs and verifies packaged
+  helpers/hooks/dirs are byte-identical to source (guards against Maven
+  filtering corruption), contain no build-host paths, pass syntax checks and
+  execute state-write, lock-creation, restart-helper and safe-log behavior.
+  The source suites run in `.github/workflows/verify.yml` (`Test updater
+  scripts`); the package verification step checks
+  `/etc/default/eblocker-updater` in `conffiles`,
   `/opt/eblocker-icap/updater/` `0750 icapd:icapd`, helper modes 0755
-  root:root, and runs `test-packaged-helpers.sh`.
+  root:root, `/var/log/eblocker-dhcp` `0700 root:root`, the baseconfig helper/
+  hook/tmpfiles, and runs `test-packaged-helpers.sh`.
 * `proxmox-vm-106/` — Playwright/Chromium UI suites (`ui-nav2.mjs`,
   `ui-functional.mjs`, `ui-controlbar-pause.mjs`, `ui-update-install.mjs`,
   `ui-update-check-final.mjs`, `ui-lists-update.mjs`) and API backup checks
