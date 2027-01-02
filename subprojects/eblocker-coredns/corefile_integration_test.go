@@ -315,17 +315,6 @@ func startBootstrapDNSStub(t *testing.T, address string) string {
 	return packetConn.LocalAddr().String()
 }
 
-func freeUDPPort(t *testing.T) int {
-	t.Helper()
-	packetConn, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("could not allocate UDP port: %v", err)
-	}
-	port := packetConn.LocalAddr().(*net.UDPAddr).Port
-	_ = packetConn.Close()
-	return port
-}
-
 func TestGeneratedHostnameCorefileIsAcceptedByCoreDNS(t *testing.T) {
 	bootstrapAddress := startBootstrapDNSStub(t, "127.0.0.1")
 	tests := []struct {
@@ -390,10 +379,12 @@ func TestGeneratedHostnameCorefileIsAcceptedByCoreDNS(t *testing.T) {
 			// Point the generated bootstrap resolver and listening ports at
 			// local test endpoints; CoreDNS still parses the generated forward
 			// block with hostname target, tls_servername and resolver option.
-			content = strings.ReplaceAll(content, "resolver 192.0.2.1", "resolver "+bootstrapAddress)
-			content = strings.ReplaceAll(content, ".:5300 {", fmt.Sprintf(".:%d {", freeUDPPort(t)))
-			content = strings.ReplaceAll(content, test.upstream+" {", fmt.Sprintf(".:%d {", freeUDPPort(t)))
-			startTestCoreDNS(t, content)
+			startCoreDNSWithRetry(t, 2, func(ports []int) []byte {
+				adjusted := strings.ReplaceAll(content, "resolver 192.0.2.1", "resolver "+bootstrapAddress)
+				adjusted = strings.ReplaceAll(adjusted, ".:5300 {", fmt.Sprintf(".:%d {", ports[0]))
+				adjusted = strings.ReplaceAll(adjusted, test.upstream+" {", fmt.Sprintf(".:%d {", ports[1]))
+				return []byte(adjusted)
+			})
 		})
 	}
 }
@@ -477,9 +468,10 @@ func startStrictCoreDNS(t *testing.T, cfg DnsServerConfig) (string, string, *cad
 	if err != nil {
 		t.Fatalf("could not read Corefile: %v", err)
 	}
-	port := freeUDPPort(t)
-	content := strings.ReplaceAll(string(contentBytes), ".:5300", fmt.Sprintf(".:%d", port))
-	instance, server, _ := startCoreDNSContents(t, []byte(content))
+	instance, server, _ := startCoreDNSWithRetry(t, 1, func(ports []int) []byte {
+		content := strings.ReplaceAll(string(contentBytes), ".:5300", fmt.Sprintf(".:%d", ports[0]))
+		return []byte(content)
+	})
 	return string(contentBytes), server, instance
 }
 
