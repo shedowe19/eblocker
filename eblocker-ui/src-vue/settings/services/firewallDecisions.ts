@@ -11,6 +11,9 @@ export type DecisionView = typeof DECISION_VIEWS[number];
 export const DECISION_VALUES = ['allowed', 'blocked'] as const;
 export type DecisionValue = typeof DECISION_VALUES[number];
 
+export const DECISION_ITEM_KINDS = ['connection'] as const;
+export type DecisionItemKind = typeof DECISION_ITEM_KINDS[number];
+
 export const DECISION_LAYERS = ['DNS', 'ACL', 'PATTERN', 'TLS', 'QUIC'] as const;
 export type DecisionLayer = typeof DECISION_LAYERS[number];
 
@@ -72,6 +75,7 @@ export interface DecisionItemDto {
     layer: string;
     source: string | null;
     decision: string;
+    kind: DecisionItemKind | null;
     rule: DecisionRuleRefDto;
     ruleState: string;
     targetClass: string;
@@ -134,6 +138,10 @@ export interface DecisionResponseDto {
     summary: DecisionSummaryDto;
     items: DecisionItemDto[];
     page: DecisionPageDto;
+}
+
+export function isConnectionDecision(item: { kind?: DecisionItemKind | null } | null | undefined): boolean {
+    return item?.kind === 'connection';
 }
 
 export interface DecisionRequestParams {
@@ -357,6 +365,13 @@ function normalizeItem(raw: unknown): DecisionItemDto | null {
     const deviceName = asString(device.name);
     const layer = normalizeDecisionLayer(record.layer) || (asString(record.layer) || '').toUpperCase();
     const decision = (asString(record.decision) || '').toLowerCase();
+    let kind: DecisionItemKind | null = null;
+    if (record.kind !== undefined && record.kind !== null) {
+        if (record.kind !== 'connection') {
+            return null;
+        }
+        kind = 'connection';
+    }
     const targetClass = asString(record.targetClass) || 'unknown';
     const reasons = asStringList(record.partialReasons)
         .filter((reason) => (DECISION_PARTIAL_REASONS as readonly string[]).includes(reason));
@@ -368,6 +383,7 @@ function normalizeItem(raw: unknown): DecisionItemDto | null {
         layer,
         source: asString(record.source),
         decision,
+        kind,
         rule: normalizeRule(record.rule),
         ruleState: asString(record.ruleState) || 'no_rule',
         targetClass,

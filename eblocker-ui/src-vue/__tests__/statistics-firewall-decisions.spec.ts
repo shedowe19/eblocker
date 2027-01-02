@@ -8,7 +8,7 @@ import {
     provideSettings,
     firewallResponse
 } from './statistics-test-helpers';
-import { decisionResponse } from './decision-test-helpers';
+import { connectionDecisionItem, decisionItem, decisionResponse } from './decision-test-helpers';
 
 const DEFAULT_CONTEXT: AnalysisContext = {
     range: { preset: '1h' },
@@ -210,6 +210,45 @@ describe('StatisticsFirewallPanel decision breakdown integration', () => {
         const panel = mounted.wrapper.get('[data-firewall-decisions-panel]');
         expect(panel.get('[data-decisions-error]').text()).toContain('Developer Mode is not active.');
         expect(panel.get('[data-decisions-error] button').text()).toContain('Try again');
+    });
+
+    it('renders TLS/QUIC connection context rows without changing decision summary or legacy counts', async () => {
+        const body = decisionResponse({
+            items: [
+                decisionItem({ id: 'device:1:1044', target: 'mix.example', layer: 'DNS' }),
+                connectionDecisionItem({
+                    id: 'device:1:2001', target: 'mix.example', layer: 'TLS',
+                    source: 'sink-tls', decision: 'allowed'
+                }),
+                connectionDecisionItem({
+                    id: 'device:1:2002', target: 'mix.example', layer: 'QUIC',
+                    source: 'sink-quic', decision: 'blocked'
+                })
+            ],
+            summary: { attempts: 4, allowed: 1, blocked: 3, targets: 2, partialTargets: 1, stageMixTargets: 1, scanTruncated: false }
+        });
+        const mounted = mountFirewall({ decisionsBody: body });
+        await mounted.wrapper.get('[data-decisions-toggle]').trigger('click');
+        await flushPromises();
+        const panel = mounted.wrapper.get('[data-firewall-decisions-panel]');
+        expect(panel.get('[data-summary="attempts"]').text()).toBe('4');
+        expect(panel.get('[data-summary="allowed"]').text()).toBe('1');
+        expect(panel.get('[data-summary="blocked"]').text()).toBe('3');
+        expect(panel.get('[data-summary="targets"]').text()).toBe('2');
+        expect(panel.get('[data-summary="partialTargets"]').text()).toBe('1');
+        expect(panel.find('[data-decisions-connection-note]').exists()).toBe(true);
+        const allowedRow = panel.get('tr[data-decision-id="device:1:2001"]');
+        expect(allowedRow.attributes('data-item-kind')).toBe('connection');
+        expect(allowedRow.get('[data-kind-chip="connection"]').text()).toBe('Connection');
+        expect(allowedRow.get('.pf-decisions-badge').findAll('span')[1].text()).toBe('Connection allowed');
+        expect(allowedRow.find('[data-action="jump"]').exists()).toBe(false);
+        expect(allowedRow.find('[data-action="handoff"]').exists()).toBe(false);
+        const blockedRow = panel.get('tr[data-decision-id="device:1:2002"]');
+        expect(blockedRow.get('.pf-decisions-badge').findAll('span')[1].text()).toBe('Connection blocked or failed');
+        expect(blockedRow.get('[data-decision-actions]').findAll('button')).toHaveLength(0);
+        // Legacy aggregate blocks remain separate and unchanged.
+        expect(mounted.wrapper.get('[data-firewall-domains]').text()).toContain('Partially blocked');
+        expect(mounted.wrapper.get('[data-firewall-window-domains]').text()).toContain('mixed.example');
     });
 
     it('renders German statistics labels and shared decision controls', async () => {

@@ -6798,7 +6798,7 @@ pre.settings-eula-text {
 }
 
 .pf-decisions-target-cell {
-    min-width: 100px;
+    min-width: 150px;
 }
 
 .pf-decisions-device {
@@ -6816,13 +6816,26 @@ pre.settings-eula-text {
     font-weight: 600;
     white-space: nowrap;
 }
+.pf-decisions-kind-chip {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 10px;
+    border: 1px solid var(--eb-border-strong, rgba(31, 35, 40, 0.24));
+    background: var(--eb-bg-info-soft, #eef4ff);
+    color: var(--eb-info-text, #1d4ed8);
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
 
 .pf-decisions-decision-cell {
-    min-width: 120px;
+    min-width: 168px;
 }
 
 .pf-decisions-badge,
 .pf-decisions-class-badge,
+.pf-decisions-context-badge,
 .pf-decisions-reason,
 .pf-decisions-stagemix,
 .pf-decisions-rule-state {
@@ -6837,7 +6850,8 @@ pre.settings-eula-text {
     background: var(--eb-bg-subtle, #eef1f5);
     color: var(--eb-text-primary, #1f2328);
     max-width: 100%;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
 
 .pf-decisions-badge.is-allowed,
@@ -6855,6 +6869,38 @@ pre.settings-eula-text {
 .pf-decisions-class-badge.is-partial {
     background: var(--eb-bg-warning-soft, #fff4e5);
     color: var(--eb-warning-text, #9a5b00);
+}
+.pf-decisions-context-badge {
+    background: var(--eb-bg-info-soft, #eef4ff);
+    color: var(--eb-info-text, #1d4ed8);
+}
+
+.pf-decisions-badge.is-connection {
+    background: var(--eb-bg-info-soft, #eef4ff);
+    color: var(--eb-info-text, #1d4ed8);
+    box-shadow: inset 0 0 0 1px var(--eb-border-strong, rgba(31, 35, 40, 0.16));
+}
+
+.pf-decisions-badge.is-connection.is-allowed {
+    background: var(--eb-bg-success-soft, #e7f6ec);
+    color: var(--eb-success-text, #146c2e);
+}
+
+.pf-decisions-badge.is-connection.is-connection-blocked {
+    background: var(--eb-bg-warning-soft, #fff4e5);
+    color: var(--eb-warning-text, #9a5b00);
+}
+
+.pf-decisions-table tbody tr.pf-decisions-row-connection {
+    background: var(--eb-bg-info-soft, #f4f8ff);
+}
+
+.pf-decisions-card.pf-decisions-card-connection {
+    border-left: 3px solid var(--eb-info-border, #3b82f6);
+}
+
+.pf-decisions-connection-note {
+    border-left: 3px solid var(--eb-info-border, #3b82f6);
 }
 
 .pf-decisions-reason {
@@ -6882,6 +6928,14 @@ pre.settings-eula-text {
     text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: bottom;
+}
+
+.pf-decisions-table tbody tr.pf-decisions-row-connection .pf-decisions-rule-text {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
 
 .pf-decisions-rule-state {
@@ -6950,8 +7004,8 @@ pre.settings-eula-text {
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
 
 .pf-decisions-section {
@@ -7134,6 +7188,12 @@ td.pf-decisions-actions {
 .pf-decisions-actions .pf-decisions-action-reason {
     display: block;
     margin: 0 0 6px 0;
+    font-size: 0.76rem;
+    color: var(--eb-text-secondary, #57606a);
+    overflow-wrap: anywhere;
+}
+.pf-decisions-action-context {
+    display: block;
     font-size: 0.76rem;
     color: var(--eb-text-secondary, #57606a);
     overflow-wrap: anywhere;

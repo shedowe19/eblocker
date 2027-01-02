@@ -6115,6 +6115,10 @@
                     "PARTIAL_EXPLANATION": "Teilweise blockiert: Für dasselbe Ziel und Gerät gibt es im gewählten Zeitraum sowohl erlaubte als auch blockierte Entscheidungen. Das bedeutet nicht, dass eine Webseite teilweise geladen wurde.",
                     "STAGE_MIX_NOT_PARTIAL": "Stufen-Mix (DNS/ACL erlaubt, Verbindung blockiert) zählt als blockiert und nicht als teilweise blockiert.",
                     "STAGE_MIX": "DNS/ACL erlaubt, Verbindung blockiert",
+                    "KIND_CONNECTION": "Verbindung",
+                    "CONNECTION_DECISION_ALLOWED": "Verbindung erlaubt",
+                    "CONNECTION_DECISION_BLOCKED": "Verbindung blockiert oder fehlgeschlagen",
+                    "CONNECTION_NOTE": "TLS/QUIC-Verbindungszeilen sind nur Kontext: Sie zeigen Verbindungsergebnisse (auch fehlgeschlagene oder zeitüberschrittene Versuche) und zählen nicht zu den Entscheidungs-, Ziel- oder Teilweise-Zählern.",
                     "TABLE_CAPTION": "Entscheidungen im gewählten Zeitfenster",
                     "LIST_ARIA": "Entscheidungsliste",
                     "COL_TIME": "Zeit",
@@ -6128,6 +6132,7 @@
                     "CLASS_BLOCKED": "Blockiert",
                     "CLASS_PARTIAL": "Teilweise blockiert",
                     "CLASS_UNKNOWN": "Unbekannt",
+                    "CLASS_CONNECTION_CONTEXT": "Verbindungskontext (keine Ziel-Einstufung)",
                     "PARTIAL_REASON_MIXED_TIME": "Gemischte Entscheidungen im Zeitraum (gleiches Gerät, Ziel und Ebene)",
                     "PARTIAL_REASON_MIXED_DEVICES": "Geräte gemischt (manche Geräte blockieren, andere erlauben)",
                     "LIST_NONE": "— (keine Sperrregel)",
@@ -6137,7 +6142,9 @@
                     "LIST_HTTPS_EXCEPTION": "HTTPS-Ausnahme",
                     "LIST_ID_ONLY": "Liste #{id}",
                     "LIST_UNKNOWN": "Unbekannte Liste",
+                    "LIST_CONNECTION": "—",
                     "RULE_NONE": "Keine Sperrregel ausgelöst",
+                    "RULE_CONNECTION": "Verbindungsergebnis, keine Sperrregel",
                     "RULE_NOT_AVAILABLE": "Keine Regelangaben verfügbar",
                     "RULE_ENTRY": "Eintrag {target}",
                     "RULE_ID": "Regel-ID {id}",
@@ -6195,6 +6202,7 @@
                 "ACTION_HANDOFF": "In zentrale Liste übernehmen",
                 "ACTION_HANDOFF_HINT": "Öffnet die Registerkarte Regeln mit vorbelegter Domain und vorgeschlagener Aktion; es wird erst nach Vorschau und Bestätigung gespeichert.",
                 "ACTION_HTTPS_EXCEPTION": "HTTPS-Ausnahme öffnen",
+                "ACTION_CONNECTION_CONTEXT": "Nur Kontext – keine Regelaktion",
                 "JUMP_REASON_LIST_REMOVED": "Liste nicht mehr vorhanden",
                 "JUMP_REASON_LIST_DISABLED": "Liste ist deaktiviert",
                 "JUMP_REASON_LIST_NOT_LOADED": "Liste ist nicht geladen",
@@ -6209,7 +6217,8 @@
                 "JUMP_REASON_EXCEPTION_REMOVED": "HTTPS-Ausnahme ist nicht mehr aktiv",
                 "JUMP_REASON_ANALYSIS_UNAVAILABLE": "Analyse oder temporäre Ausnahme ist nicht mehr verfügbar",
                 "JUMP_REASON_ANALYSIS_CHECKING": "Verfügbarkeit der Analyse wird geprüft...",
-                "JUMP_REASON_DEVICE_MISSING": "Gerätereferenz fehlt"
+                "JUMP_REASON_DEVICE_MISSING": "Gerätereferenz fehlt",
+                "JUMP_REASON_CONNECTION_CONTEXT": "Verbindungskontext hat keine Sperrregel"
                 }
             },
         "PARENTAL_CONTROL": {

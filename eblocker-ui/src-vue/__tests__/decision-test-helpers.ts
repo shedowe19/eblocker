@@ -47,6 +47,31 @@ export function decisionItem(overrides: Record<string, unknown> = {}): Record<st
     };
 }
 
+export function connectionDecisionItem(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    const item = decisionItem({
+        id: 'device:1:2001',
+        ts: '2030-01-01T09:44:00.000Z',
+        target: 'music.amazon.de',
+        layer: 'TLS',
+        source: 'sink-tls',
+        decision: 'allowed',
+        kind: 'connection',
+        rule: {
+            type: 'none', ruleId: null, listId: null, listName: null,
+            ruleDefinition: null, profileId: null, scope: null
+        },
+        ruleState: 'no_rule',
+        partialReasons: [],
+        stageMix: false,
+        jump: { kind: 'none' },
+        ...overrides
+    });
+    if (!Object.prototype.hasOwnProperty.call(overrides, 'targetClass')) {
+        delete item.targetClass;
+    }
+    return item;
+}
+
 export function defaultDecisionItems(): Record<string, unknown>[] {
     return [
         decisionItem({

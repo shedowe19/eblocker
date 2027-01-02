@@ -6115,6 +6115,10 @@
                     "PARTIAL_EXPLANATION": "Partially blocked: for the same target and device there are both allowed and blocked decisions in the selected window. This does not mean a web page was partially loaded.",
                     "STAGE_MIX_NOT_PARTIAL": "Stage mix (DNS/ACL allowed, connection blocked) counts as blocked, not as partially blocked.",
                     "STAGE_MIX": "DNS/ACL allowed, connection blocked",
+                    "KIND_CONNECTION": "Connection",
+                    "CONNECTION_DECISION_ALLOWED": "Connection allowed",
+                    "CONNECTION_DECISION_BLOCKED": "Connection blocked or failed",
+                    "CONNECTION_NOTE": "TLS/QUIC connection rows are context only: they show connection outcomes (including failed or timed-out attempts) and are not counted in decision, target, or partial totals.",
                     "TABLE_CAPTION": "Decisions in the selected time window",
                     "LIST_ARIA": "Decision list",
                     "COL_TIME": "Time",
@@ -6128,6 +6132,7 @@
                     "CLASS_BLOCKED": "Blocked",
                     "CLASS_PARTIAL": "Partially blocked",
                     "CLASS_UNKNOWN": "Unknown",
+                    "CLASS_CONNECTION_CONTEXT": "Connection context (no target classification)",
                     "PARTIAL_REASON_MIXED_TIME": "Mixed decisions in the window (same device, target and layer)",
                     "PARTIAL_REASON_MIXED_DEVICES": "Mixed devices (some devices block, others allow)",
                     "LIST_NONE": "— (no blocking rule)",
@@ -6137,7 +6142,9 @@
                     "LIST_HTTPS_EXCEPTION": "HTTPS exception",
                     "LIST_ID_ONLY": "List #{id}",
                     "LIST_UNKNOWN": "Unknown list",
+                    "LIST_CONNECTION": "—",
                     "RULE_NONE": "No blocking rule triggered",
+                    "RULE_CONNECTION": "Connection outcome, no blocking rule",
                     "RULE_NOT_AVAILABLE": "No rule details available",
                     "RULE_ENTRY": "Entry {target}",
                     "RULE_ID": "Rule ID {id}",
@@ -6195,6 +6202,7 @@
                 "ACTION_HANDOFF": "Take over into central list",
                 "ACTION_HANDOFF_HINT": "Opens the Rules tab with the domain and suggested action prefilled; nothing is saved until you preview and confirm.",
                 "ACTION_HTTPS_EXCEPTION": "Open HTTPS exception",
+                "ACTION_CONNECTION_CONTEXT": "Context only – no rule action",
                 "JUMP_REASON_LIST_REMOVED": "List no longer exists",
                 "JUMP_REASON_LIST_DISABLED": "List is disabled",
                 "JUMP_REASON_LIST_NOT_LOADED": "List is not loaded",
@@ -6209,7 +6217,8 @@
                 "JUMP_REASON_EXCEPTION_REMOVED": "HTTPS exception is no longer active",
                 "JUMP_REASON_ANALYSIS_UNAVAILABLE": "Analysis or temporary exception is no longer available",
                 "JUMP_REASON_ANALYSIS_CHECKING": "Checking analysis availability...",
-                "JUMP_REASON_DEVICE_MISSING": "Device reference is missing"
+                "JUMP_REASON_DEVICE_MISSING": "Device reference is missing",
+                "JUMP_REASON_CONNECTION_CONTEXT": "Connection context has no blocking rule"
                 }
             },
         "PARENTAL_CONTROL" : {

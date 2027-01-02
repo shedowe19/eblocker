@@ -45,6 +45,10 @@
     --eb-bg-progress: #dce2e9;
     --eb-bg-code: #f2f4f8;
     --eb-bg-warning: #fff6e5;
+    --eb-bg-success-soft: #e7f6ec;
+    --eb-bg-warning-soft: #fff4e5;
+    --eb-bg-error-soft: #fdecea;
+    --eb-bg-info-soft: #eef4ff;
     --eb-bg-disabled: #edf0f4;
     --eb-text-primary: #1f2328;
     --eb-text-secondary: #57606a;
@@ -66,6 +70,7 @@
     --eb-warning-border: #d98e00;
     --eb-error-text: #b3261e;
     --eb-info-text: #1565c0;
+    --eb-info-border: #3b82f6;
     --eb-status-ok: #2e9e44;
     --eb-status-warn: #b77900;
     --eb-status-error: #d32f2f;
@@ -105,6 +110,10 @@
     --eb-bg-progress: #3a4350;
     --eb-bg-code: #14181d;
     --eb-bg-warning: #35270f;
+    --eb-bg-success-soft: #17301f;
+    --eb-bg-warning-soft: #35270f;
+    --eb-bg-error-soft: #3a1c1a;
+    --eb-bg-info-soft: #152a3f;
     --eb-bg-disabled: #252c35;
     --eb-text-primary: #eef1f5;
     --eb-text-secondary: #b9c2ce;
@@ -126,6 +135,7 @@
     --eb-warning-border: #ffb300;
     --eb-error-text: #ff8077;
     --eb-info-text: #78c2ff;
+    --eb-info-border: #5aa7e8;
     --eb-status-ok: #4cd964;
     --eb-status-warn: #ffb74d;
     --eb-status-error: #ff6b60;
