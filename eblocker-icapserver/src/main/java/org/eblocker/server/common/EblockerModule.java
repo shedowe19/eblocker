@@ -85,6 +85,7 @@ import org.eblocker.server.common.diagnostics.TemporaryExceptionService;
 import org.eblocker.server.common.diagnostics.DoctorToolRunnerRegistrar;
 import org.eblocker.server.common.recorder.DeviceEventInstrumentationRegistry;
 import org.eblocker.server.common.recorder.DeviceEventRecorder;
+import org.eblocker.server.common.recorder.DomainRequestRecorder;
 import org.eblocker.server.common.recorder.FilterDecisionRecorder;
 import org.eblocker.server.common.recorder.FilterDecisionStore;
 import org.eblocker.server.common.diagnostics.RuleReferenceResolver;
@@ -313,6 +314,7 @@ public class EblockerModule extends BaseModule {
         bind(DoctorToolRunnerRegistrar.class);
         bind(RecordingService.class).in(com.google.inject.Singleton.class);
         bind(DeviceEventRecorder.class);
+        bind(DomainRequestRecorder.class);
         bind(FilterDecisionRecorder.class);
         bind(FilterDecisionStore.class);
         bind(RuleReferenceResolver.class);

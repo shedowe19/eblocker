@@ -26,6 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.Pipeline;
 import redis.clients.jedis.params.SetParams;
 
 import java.time.Instant;
@@ -137,18 +138,37 @@ public class JedisDomainRecordingDataSource implements DomainRecordingDataSource
 
     @Override
     public void removeBins(String deviceId) {
+        if (deviceId == null || !deviceId.matches("device:[a-fA-F0-9]{12}")) {
+            throw new IllegalArgumentException("Invalid device id");
+        }
+        RuntimeException failure = null;
         if (archive != null) {
             try {
                 archive.purgeFirewall(deviceId);
             } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                failure = new java.io.UncheckedIOException(e);
+            } catch (RuntimeException e) {
+                failure = e;
             }
         }
         try (Jedis jedis = jedisPool.getResource()) {
             Set<String> keys = JedisUtils.scanKeys(jedis, getKeyPattern(deviceId));
-            for (String key : keys) {
-                jedis.del(key);
+            if (!keys.isEmpty()) {
+                Pipeline pipeline = jedis.pipelined();
+                for (String key : keys) {
+                    pipeline.del(key);
+                }
+                pipeline.sync();
             }
+        } catch (RuntimeException e) {
+            if (failure == null) {
+                failure = e;
+            } else {
+                failure.addSuppressed(e);
+            }
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 }

@@ -32,6 +32,26 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   remains 457). Added adversarial symlink/FIFO/foreign/hardlink/directory
   tests, migration symlink/dir swap-race tests, consumer/path tests, packaged
   deb/unit checks and docs updates.
+- **Statistics: purge legacy `recorded_domains` on device delete/reset (#205 QA N1):**
+  annotate `DomainRequestRecorder` as
+  `@SubSystemService(EVENT_LISTENER, initPriority=6, allowUninitializedCalls=true)`
+  so the production subsystem scanner runs its idempotent `@SubSystemInit init()`
+  after `DeviceService`/`FilterDecisionRecorder` and before
+  `DeviceEventSinkServer`, registering a delete/reset listener that validates and
+  normalizes `device:<mac>`/hardware-address ids and purges all legacy
+  `recorded_domains:device:<mac>:*` hour bins (Redis SCAN/pipeline DEL, history
+  archive and in-memory current bin) without touching other devices or
+  non-device keys; failures are logged fail-open. A per-device purge generation
+  (incremented on delete/reset/developer purge, checked under the recorder
+  monitor alongside the `DeviceService` recordability guard) rejects in-flight
+  writes that pass the guard before a purge; `DomainRecordingService` queue
+  entries capture that generation at enqueue time so queued pre-purge entries
+  are dropped even after a same-MAC re-add (post-purge requests record
+  normally). Device reset purges legacy history too (reset recreates the same id
+  with defaults; matches `pf:decisions` #204 semantics; dashboard view reset
+  #109 stays view-only). Added real-Redis listener/mapping/startup tests and
+  explicit `EblockerModule` binding test; no config/API/UI changes (reference
+  stays 457).
 - **HTTPS exception v7 backup: drop oversized audit IDs with partial-import warning (#206):**
   audit entries with `id` > 128 or `targetId` > 300 characters are now
   dropped per entry (releasing any already-registered duplicate ID) and
