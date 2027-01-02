@@ -53,7 +53,8 @@ public class DomainRecordingService {
             while (true) {
                 try {
                     DomainRequestLogEntry entry = queue.take();
-                    recorder.recordRequest(entry.deviceId, entry.hostname, entry.blocked, entry.patternRequest);
+                    recorder.recordRequest(entry.deviceId, entry.hostname, entry.blocked, entry.patternRequest,
+                            entry.generation);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
@@ -68,8 +69,12 @@ public class DomainRecordingService {
     }
 
     public void log(Device device, String hostname, boolean blocked, boolean patternRequest) {
+        String deviceId = device.getId();
+        // Capture the purge generation before the recording flag check so an
+        // entry enqueued before delete/reset is rejected after the purge.
+        long generation = recorder.getPurgeGeneration(deviceId);
         if (device.isDomainRecordingEnabled()) {
-            queue.add(new DomainRequestLogEntry(device.getId(), hostname, blocked, patternRequest));
+            queue.add(new DomainRequestLogEntry(deviceId, hostname, blocked, patternRequest, generation));
         }
     }
 
@@ -78,12 +83,15 @@ public class DomainRecordingService {
         private final String hostname;
         private final boolean blocked;
         private final boolean patternRequest;
+        private final long generation;
 
-        private DomainRequestLogEntry(String deviceId, String hostname, boolean blocked, boolean patternRequest) {
+        private DomainRequestLogEntry(String deviceId, String hostname, boolean blocked, boolean patternRequest,
+                                      long generation) {
             this.deviceId = deviceId;
             this.hostname = hostname;
             this.blocked = blocked;
             this.patternRequest = patternRequest;
+            this.generation = generation;
         }
     }
 }
