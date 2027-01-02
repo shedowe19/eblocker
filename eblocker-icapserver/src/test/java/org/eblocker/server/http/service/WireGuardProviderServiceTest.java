@@ -682,6 +682,51 @@ class WireGuardProviderServiceTest {
     }
 
     @Test
+    void errorStateEndpointEditRefreshesResolvedIpAndClearsStaleValueWhenResolutionFails() {
+        WireGuardProviderProfile profile = profile(1);
+        when(systemProbe.resolveHost("vpn.example.com")).thenReturn(List.of("203.0.113.10"));
+        when(systemProbe.resolveHost("new.example.com")).thenReturn(List.of("203.0.113.20"));
+        when(systemProbe.resolveHost("unresolved.example.com")).thenReturn(List.of());
+        storeProfile(profile);
+        service.enableProfile(1);
+        Mockito.doThrow(new IllegalStateException("up failed")).when(controlService).up(any(), anyInt(), anyInt());
+        WireGuardProviderRoutingRequest lanOnly = new WireGuardProviderRoutingRequest();
+        lanOnly.setRoutingMode("LAN_ONLY");
+        lanOnly.setCustomAllowedIps(List.of());
+        assertThrows(WireGuardProviderConflictException.class, () -> service.updateRouting(1, lanOnly));
+        assertEquals("ERROR", runtimeState().getState());
+        assertEquals("vpn.example.com", service.getStatus().getEndpointHost());
+        assertEquals("203.0.113.10", service.getStatus().getEndpointResolvedIp());
+        Mockito.clearInvocations(controlService);
+
+        String refreshed = "{\"name\":\"Work\",\"addresses\":[\"10.99.0.2/32\"],"
+                + "\"routingMode\":\"FULL_TUNNEL\",\"killSwitch\":true,\"acceptDnsLeak\":true,"
+                + "\"dnsMode\":\"DEFAULT\",\"deviceIds\":[\"dev1\"],"
+                + "\"peers\":[{\"publicKey\":\"" + PEER_KEY
+                + "\",\"endpoint\":\"new.example.com\",\"port\":51821,\"persistentKeepalive\":25}]}";
+        service.updateProfile(1, refreshed.getBytes(StandardCharsets.UTF_8), false);
+        WireGuardProviderStatusView updated = service.getStatus();
+        assertEquals("new.example.com", updated.getEndpointHost());
+        assertEquals(51821, updated.getEndpointPort());
+        assertEquals("203.0.113.20", updated.getEndpointResolvedIp());
+        assertEquals("203.0.113.20", runtimeState().getEndpointResolvedIp());
+        verify(controlService, never()).up(any(), anyInt(), anyInt());
+
+        String unresolved = "{\"name\":\"Work\",\"addresses\":[\"10.99.0.2/32\"],"
+                + "\"routingMode\":\"FULL_TUNNEL\",\"killSwitch\":true,\"acceptDnsLeak\":true,"
+                + "\"dnsMode\":\"DEFAULT\",\"deviceIds\":[\"dev1\"],"
+                + "\"peers\":[{\"publicKey\":\"" + PEER_KEY
+                + "\",\"endpoint\":\"unresolved.example.com\",\"port\":51822,\"persistentKeepalive\":25}]}";
+        service.updateProfile(1, unresolved.getBytes(StandardCharsets.UTF_8), false);
+        WireGuardProviderStatusView cleared = service.getStatus();
+        assertEquals("unresolved.example.com", cleared.getEndpointHost());
+        assertEquals(51822, cleared.getEndpointPort());
+        assertNull(cleared.getEndpointResolvedIp());
+        assertNull(runtimeState().getEndpointResolvedIp());
+        verify(controlService, never()).up(any(), anyInt(), anyInt());
+    }
+
+    @Test
     void failedSyncAfterRenameRevertsDbAndRuntimeName() {
         storeProfile(profile(1));
         service.enableProfile(1);
@@ -816,6 +861,41 @@ class WireGuardProviderServiceTest {
         verify(controlService).up(eq(profile), eq(7), eq(1420));
         assertEquals("CONNECTED", runtimeState().getState());
         assertEquals("CONNECTED", service.getStatus().getState());
+    }
+
+    @Test
+    void initRestoresEnabledProfileCleansPersistedRuntimeRouteBeforeAllocatingFreshRoute() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setEnabled(true);
+        storeProfile(profile);
+        WireGuardProviderRuntimeState persisted = new WireGuardProviderRuntimeState();
+        persisted.setState(WireGuardProviderState.CONNECTED.name());
+        persisted.setActiveProfileId(1);
+        persisted.setRoute(5);
+        singletons.put(WireGuardProviderRuntimeState.class, persisted);
+
+        InOrder order = Mockito.inOrder(routingController);
+        service.init();
+
+        order.verify(routingController).cleanupStaleWireGuardProviderRoutes(List.of(5));
+        order.verify(routingController).createWireGuardProviderRoute();
+        verify(controlService).up(eq(profile), eq(7), eq(1420));
+        assertEquals("CONNECTED", runtimeState().getState());
+        assertEquals(7, runtimeState().getRoute());
+    }
+
+    @Test
+    void statusServerModeReportsTransitioningWhileServerReservationIsHeld() {
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.AUS);
+        when(serverService.isProviderActivationBlocked()).thenReturn(true);
+        assertEquals("transitioning", service.getStatus().getServerMode());
+
+        when(serverService.isProviderActivationBlocked()).thenReturn(false);
+        assertEquals("AUS", service.getStatus().getServerMode());
+
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.LITE);
+        when(serverService.isProviderActivationBlocked()).thenReturn(true);
+        assertEquals("LITE", service.getStatus().getServerMode());
     }
 
     @Test

@@ -2,15 +2,21 @@
 
 # Root helper for the WireGuard provider policy table (`wireguard<id>`).
 # Usage:
-#   wireguard_provider_routes set <routeId> wg1 <cidr...>
-#   wireguard_provider_routes clear <routeId>
-#   wireguard_provider_routes dns-set <routeId> [dns-server...]
-#   wireguard_provider_routes dns-clear <routeId>
-#   wireguard_provider_routes cleanup
+#   wireguard_provider_routes [--offset <n>] set <routeId> wg1 <cidr...>
+#   wireguard_provider_routes [--offset <n>] clear <routeId>
+#   wireguard_provider_routes [--offset <n>] dns-set <routeId> [dns-server...]
+#   wireguard_provider_routes [--offset <n>] dns-clear <routeId>
+#   wireguard_provider_routes [--offset <n>] cleanup
 #
 # All arguments are validated; only numeric ids, the fixed wg1 interface and
 # canonical IPv4/IPv6 CIDRs are accepted. The main routing table is never
 # modified and OpenVPN tables/rules are never touched.
+#
+# The numeric table id is ROUTE_TABLE_OFFSET + routeId. RoutingController
+# passes icapserver's vpn.iproute2.rttables.offset via --offset so the helper
+# cannot drift from the Java routing table/rules layout; 100 is the
+# standalone default. Table ids 253/254/255 (default/main/local) are reserved
+# and rejected by set/clear/dns commands (and skipped by the cleanup sweep).
 
 set -euo pipefail
 
@@ -29,6 +35,30 @@ validate_route_id() {
         echo "Invalid provider route id" >&2
         return 2
     fi
+}
+
+validate_offset() {
+    local value="${1:-}"
+    if [[ ! "$value" =~ ^[1-9][0-9]*$ ]] || [ "${#value}" -gt 10 ] \
+        || [ "$value" -gt 4294967041 ]; then
+        echo "Invalid route table offset" >&2
+        return 2
+    fi
+}
+
+validate_table_id() {
+    local value="${1:-}"
+    if [[ ! "$value" =~ ^[1-9][0-9]*$ ]] || [ "${#value}" -gt 10 ] \
+        || [ "$value" -gt 4294967295 ]; then
+        echo "Invalid provider table id" >&2
+        return 2
+    fi
+    case "$value" in
+        253|254|255)
+            echo "Provider table id collides with a reserved system table" >&2
+            return 2
+            ;;
+    esac
 }
 
 validate_cidr() {
@@ -146,6 +176,7 @@ dns_set_routes() {
     shift || true
     validate_route_id "$route_id"
     local table_id=$((ROUTE_TABLE_OFFSET + route_id))
+    validate_table_id "$table_id"
     if [ "$#" -gt "$DNS_RULE_SLOTS" ]; then
         echo "Too many provider DNS servers" >&2
         return 2
@@ -210,9 +241,10 @@ set_routes() {
         return 2
     fi
 
-    # The numeric table id (offset 100 + route id) is used directly so route
+    # The numeric table id (offset + route id) is used directly so route
     # setup/cleanup works even if the wireguard<id> rt_tables name is absent.
     local table_id=$((ROUTE_TABLE_OFFSET + route_id))
+    validate_table_id "$table_id"
     local cidr
     local cidrs=()
     for cidr in "$@"; do
@@ -241,11 +273,13 @@ clear_routes() {
     local route_id="${1:-}"
     validate_route_id "$route_id"
     local table_id=$((ROUTE_TABLE_OFFSET + route_id))
+    validate_table_id "$table_id"
     flush_table_all_families "$table_id"
     dns_clear_slots "$route_id"
 }
 
 cleanup_routes() {
+    validate_offset "$ROUTE_TABLE_OFFSET"
     local table table_id
     cleanup_dns_rules
     local -A mapped=()
@@ -253,9 +287,12 @@ cleanup_routes() {
         while read -r table_id table; do
             [[ "$table_id" =~ ^[0-9]+$ ]] || continue
             [ -n "${table:-}" ] || continue
+            case "$table_id" in
+                253|254|255) continue ;;
+            esac
             mapped["$table_id"]="$table"
             if [[ "$table" =~ ^wireguard[0-9]+$ ]]; then
-                flush_table_all_families "$table"
+                flush_table_all_families "$table_id"
             fi
         done < <(grep -E '^[0-9]+[[:space:]]+[^[:space:]]+' "$RT_TABLES_FILE" || true)
     fi
@@ -275,6 +312,16 @@ cleanup_routes() {
 }
 
 MODE="${1:-}"
+if [ "$MODE" = "--offset" ]; then
+    if [ "$#" -lt 2 ]; then
+        echo "Missing route table offset" >&2
+        exit 2
+    fi
+    ROUTE_TABLE_OFFSET="$2"
+    validate_offset "$ROUTE_TABLE_OFFSET"
+    shift 2
+    MODE="${1:-}"
+fi
 
 case "$MODE" in
     set)
