@@ -19,7 +19,6 @@ package domainfilter
 import (
 	"context"
 	"fmt"
-	"math/rand"
 	"net"
 	"testing"
 
@@ -53,19 +52,14 @@ func (mn *MockNext) ServeDNS(ctx context.Context, writer dns.ResponseWriter, req
 	return dns.RcodeSuccess, nil
 }
 
-// startMockFilterServer starts a domainfilter service on localhost
-// at a random port and returns its address.
+// startMockFilterServer starts a domainfilter service on localhost at an
+// OS-assigned port and returns its address. The listener stays bound for the
+// lifetime of the mock server, so parallel tests cannot take the port.
 func startMockFilterServer(expectedRequest, response string) string {
-	port := rand.Intn(1000) + 8000
-	serverAddr := fmt.Sprintf("localhost:%d", port)
-
-	udpAddr, err := net.ResolveUDPAddr("udp", serverAddr)
-	check(err)
-
-	conn, err := net.ListenUDP("udp", udpAddr)
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
 	check(err)
 	go handleClient(conn, expectedRequest, response)
-	return serverAddr
+	return conn.LocalAddr().String()
 }
 
 // handleClient reads the expected request from the UDP connection and sends the given response.
