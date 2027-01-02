@@ -6759,8 +6759,8 @@ pre.settings-eula-text {
     text-decoration: underline;
     cursor: pointer;
     text-align: left;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
 
 .pf-decisions-target-button:focus-visible,
@@ -6798,7 +6798,7 @@ pre.settings-eula-text {
 }
 
 .pf-decisions-target-cell {
-    min-width: 100px;
+    min-width: 150px;
 }
 
 .pf-decisions-device {
@@ -6830,7 +6830,7 @@ pre.settings-eula-text {
 }
 
 .pf-decisions-decision-cell {
-    min-width: 120px;
+    min-width: 168px;
 }
 
 .pf-decisions-badge,
@@ -6850,7 +6850,8 @@ pre.settings-eula-text {
     background: var(--eb-bg-subtle, #eef1f5);
     color: var(--eb-text-primary, #1f2328);
     max-width: 100%;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
 
 .pf-decisions-badge.is-allowed,
@@ -6929,6 +6930,14 @@ pre.settings-eula-text {
     vertical-align: bottom;
 }
 
+.pf-decisions-table tbody tr.pf-decisions-row-connection .pf-decisions-rule-text {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
 .pf-decisions-rule-state {
     display: flex;
     width: fit-content;
@@ -6995,8 +7004,8 @@ pre.settings-eula-text {
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
 
 .pf-decisions-section {

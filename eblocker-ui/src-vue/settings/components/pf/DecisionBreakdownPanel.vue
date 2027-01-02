@@ -7,6 +7,7 @@ import {
     DECISION_MAX_TARGET_LENGTH,
     DECISION_VIEWS,
     decisionErrorKey,
+    isConnectionDecision,
     normalizeDecisionTargetInput,
     type DecisionItemDto,
     type DecisionLayer,
@@ -133,7 +134,7 @@ const scanTruncated = computed(() => summary.value?.scanTruncated === true);
 const sourceUnavailable = computed(() => source.value?.reason === 'source_unavailable');
 const hasNotInstrumentedLayer = computed(() => (coverage.value?.layers || [])
     .some((layer) => layer.reason === 'not_instrumented'));
-const hasConnectionRows = computed(() => items.value.some((item) => isConnection(item)));
+const hasConnectionRows = computed(() => items.value.some((item) => isConnectionDecision(item)));
 const connectionLayerSelected = computed(() => filters.layer === 'TLS' || filters.layer === 'QUIC');
 const showConnectionNote = computed(() => hasConnectionRows.value || connectionLayerSelected.value);
 
@@ -540,13 +541,9 @@ function layerLabel(layer: string | null | undefined): string {
         : i18n.t(shared + 'NOT_AVAILABLE');
 }
 
-function isConnection(item: DecisionItemDto | null | undefined): boolean {
-    return item?.kind === 'connection';
-}
-
 function decisionLabel(item: DecisionItemDto): string {
     const normalized = typeof item.decision === 'string' ? item.decision.toLowerCase() : '';
-    if (isConnection(item)) {
+    if (isConnectionDecision(item)) {
         if (normalized === 'allowed') {
             return i18n.t(shared + 'CONNECTION_DECISION_ALLOWED');
         }
@@ -562,7 +559,7 @@ function decisionLabel(item: DecisionItemDto): string {
 }
 
 function decisionIcon(item: DecisionItemDto): string {
-    if (isConnection(item)) {
+    if (isConnectionDecision(item)) {
         if (item.decision === 'allowed') {
             return '✓';
         }
@@ -581,7 +578,7 @@ function decisionIcon(item: DecisionItemDto): string {
 }
 
 function decisionClass(item: DecisionItemDto): string {
-    if (isConnection(item)) {
+    if (isConnectionDecision(item)) {
         if (item.decision === 'allowed') {
             return 'is-connection is-allowed';
         }
@@ -600,11 +597,11 @@ function decisionClass(item: DecisionItemDto): string {
 }
 
 function showTargetClassContext(item: DecisionItemDto): boolean {
-    return isConnection(item) && (!item.targetClass || item.targetClass === 'unknown');
+    return isConnectionDecision(item) && (!item.targetClass || item.targetClass === 'unknown');
 }
 
 function showTargetClassification(item: DecisionItemDto): boolean {
-    return !isConnection(item) || !showTargetClassContext(item);
+    return !isConnectionDecision(item) || !showTargetClassContext(item);
 }
 
 function targetClassLabel(targetClass: string | null | undefined): string {
@@ -661,7 +658,7 @@ function deviceText(item: DecisionItemDto): string {
 }
 
 function listText(item: DecisionItemDto): string {
-    if (isConnection(item)) {
+    if (isConnectionDecision(item)) {
         return i18n.t(shared + 'LIST_CONNECTION');
     }
     const type = (item.rule.type || 'none').toLowerCase();
@@ -693,7 +690,7 @@ function listText(item: DecisionItemDto): string {
 }
 
 function ruleText(item: DecisionItemDto): string {
-    if (isConnection(item)) {
+    if (isConnectionDecision(item)) {
         return i18n.t(shared + 'RULE_CONNECTION');
     }
     const type = (item.rule.type || 'none').toLowerCase();
@@ -727,7 +724,7 @@ function ruleText(item: DecisionItemDto): string {
 }
 
 function showRuleState(item: DecisionItemDto): boolean {
-    if (isConnection(item)) {
+    if (isConnectionDecision(item)) {
         return false;
     }
     return item.ruleState !== 'no_rule' && !(item.rule.type === 'none' && item.ruleState === 'no_rule');
@@ -772,7 +769,7 @@ function jumpReasonId(item: DecisionItemDto, variant: 'table' | 'card'): string 
 }
 
 function openJump(item: DecisionItemDto): void {
-    if (isConnection(item)) {
+    if (isConnectionDecision(item)) {
         return;
     }
     const state = jumpState(item);
@@ -786,21 +783,21 @@ function openJump(item: DecisionItemDto): void {
 }
 
 function canHandoff(item: DecisionItemDto): boolean {
-    if (isConnection(item)) {
+    if (isConnectionDecision(item)) {
         return false;
     }
     return buildDecisionHandoffNavigation(item) !== null;
 }
 
 function handoff(item: DecisionItemDto): void {
-    if (isConnection(item)) {
+    if (isConnectionDecision(item)) {
         return;
     }
     executeDecisionNavigation(ctx.router, buildDecisionHandoffNavigation(item));
 }
 
 function showHttpsExceptionAction(item: DecisionItemDto): boolean {
-    return !isConnection(item)
+    return !isConnectionDecision(item)
         && item.layer === 'PATTERN'
         && item.jump?.kind !== 'httpsException'
         && buildHttpsExceptionOpenNavigation(item.target) !== null;
@@ -1055,10 +1052,10 @@ function openDevice(item: DecisionItemDto): void {
                             <tr
                                 v-for="item in items"
                                 :key="item.id"
-                                :class="{ 'pf-decisions-row-connection': isConnection(item) }"
+                                :class="{ 'pf-decisions-row-connection': isConnectionDecision(item) }"
                                 :data-decision-id="item.id"
                                 :data-decision-target="item.target"
-                                :data-item-kind="isConnection(item) ? 'connection' : undefined"
+                                :data-item-kind="isConnectionDecision(item) ? 'connection' : undefined"
                             >
                                 <th scope="row" class="pf-decisions-time" :title="item.ts || undefined">
                                     {{ eventTimestamp(item.ts) }}
@@ -1072,7 +1069,7 @@ function openDevice(item: DecisionItemDto): void {
                                     >{{ item.target }}</button>
                                     <span class="pf-decisions-layer-chip" :data-layer="item.layer">{{ layerLabel(item.layer) }}</span>
                                     <span
-                                        v-if="isConnection(item)"
+                                        v-if="isConnectionDecision(item)"
                                         class="pf-decisions-kind-chip"
                                         data-kind-chip="connection"
                                     >{{ i18n.t(shared + 'KIND_CONNECTION') }}</span>
@@ -1092,7 +1089,7 @@ function openDevice(item: DecisionItemDto): void {
                                         class="pf-decisions-badge"
                                         :class="decisionClass(item)"
                                         :data-decision="item.decision"
-                                        :data-kind="isConnection(item) ? 'connection' : undefined"
+                                        :data-kind="isConnectionDecision(item) ? 'connection' : undefined"
                                     >
                                         <span aria-hidden="true">{{ decisionIcon(item) }}</span>
                                         <span>{{ decisionLabel(item) }}</span>
@@ -1141,7 +1138,7 @@ function openDevice(item: DecisionItemDto): void {
                                     >{{ ruleStateLabel(item) }}</span>
                                 </td>
                                 <td class="pf-decisions-actions" :data-decision-actions="item.id">
-                                    <template v-if="!isConnection(item)">
+                                    <template v-if="!isConnectionDecision(item)">
                                         <button
                                             type="button"
                                             class="eb-button eb-button-secondary pf-decisions-action pf-decisions-jump-button"
@@ -1191,10 +1188,10 @@ function openDevice(item: DecisionItemDto): void {
                         v-for="item in items"
                         :key="'card-' + item.id"
                         class="pf-decisions-card"
-                        :class="{ 'pf-decisions-card-connection': isConnection(item) }"
+                        :class="{ 'pf-decisions-card-connection': isConnectionDecision(item) }"
                         :data-decision-id="item.id"
                         :data-decision-target="item.target"
-                        :data-item-kind="isConnection(item) ? 'connection' : undefined"
+                        :data-item-kind="isConnectionDecision(item) ? 'connection' : undefined"
                     >
                         <dl class="pf-decisions-card-dl">
                             <div class="pf-decisions-card-item">
@@ -1212,7 +1209,7 @@ function openDevice(item: DecisionItemDto): void {
                                     >{{ item.target }}</button>
                                     <span class="pf-decisions-layer-chip" :data-layer="item.layer">{{ layerLabel(item.layer) }}</span>
                                     <span
-                                        v-if="isConnection(item)"
+                                        v-if="isConnectionDecision(item)"
                                         class="pf-decisions-kind-chip"
                                         data-kind-chip="connection"
                                     >{{ i18n.t(shared + 'KIND_CONNECTION') }}</span>
@@ -1238,7 +1235,7 @@ function openDevice(item: DecisionItemDto): void {
                                         class="pf-decisions-badge"
                                         :class="decisionClass(item)"
                                         :data-decision="item.decision"
-                                        :data-kind="isConnection(item) ? 'connection' : undefined"
+                                        :data-kind="isConnectionDecision(item) ? 'connection' : undefined"
                                     >
                                         <span aria-hidden="true">{{ decisionIcon(item) }}</span>
                                         <span>{{ decisionLabel(item) }}</span>
@@ -1296,7 +1293,7 @@ function openDevice(item: DecisionItemDto): void {
                             <div class="pf-decisions-card-item pf-decisions-card-actions">
                                 <dt>{{ i18n.t(shared + 'COL_ACTIONS') }}</dt>
                                 <dd class="pf-decisions-actions" :data-decision-actions="'card-' + item.id">
-                                    <template v-if="!isConnection(item)">
+                                    <template v-if="!isConnectionDecision(item)">
                                         <button
                                             type="button"
                                             class="eb-button eb-button-secondary pf-decisions-action pf-decisions-jump-button"
