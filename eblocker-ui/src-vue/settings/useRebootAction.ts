@@ -30,6 +30,7 @@ export function useRebootAction(options: UseRebootActionOptions) {
     const busy = computed(() => inFlight.value || requested.value || inProgress.value || options.blocked.value);
     let confirmationTimer: ReturnType<typeof setTimeout> | undefined;
     let sawProgress = false;
+    let disposed = false;
 
     function clearConfirmationTimer(): void {
         if (confirmationTimer !== undefined) {
@@ -40,9 +41,12 @@ export function useRebootAction(options: UseRebootActionOptions) {
 
     function startConfirmationTimer(): void {
         clearConfirmationTimer();
+        if (disposed) {
+            return;
+        }
         confirmationTimer = setTimeout(() => {
             confirmationTimer = undefined;
-            if (!requested.value || !options.pending.value || isProgressDrain(options.drainState.value)) {
+            if (disposed || !requested.value || !options.pending.value || isProgressDrain(options.drainState.value)) {
                 return;
             }
             requested.value = false;
@@ -80,7 +84,10 @@ export function useRebootAction(options: UseRebootActionOptions) {
         }
     });
 
-    onBeforeUnmount(clearConfirmationTimer);
+    onBeforeUnmount(() => {
+        disposed = true;
+        clearConfirmationTimer();
+    });
 
     const label = computed(() => {
         if (inFlight.value) {
@@ -96,13 +103,16 @@ export function useRebootAction(options: UseRebootActionOptions) {
     });
 
     async function submit(): Promise<void> {
-        if (inFlight.value || requested.value || inProgress.value || options.blocked.value) {
+        if (disposed || inFlight.value || requested.value || inProgress.value || options.blocked.value) {
             return;
         }
         inFlight.value = true;
         error.value = '';
         try {
             const response = await options.request();
+            if (disposed) {
+                return;
+            }
             if (!response || !response.data) {
                 throw new Error('Reboot request was not accepted');
             }
@@ -117,9 +127,13 @@ export function useRebootAction(options: UseRebootActionOptions) {
             void Promise.resolve(options.refresh()).catch(() => undefined);
             startConfirmationTimer();
         } catch (e) {
-            error.value = options.i18n.t('ADMINCONSOLE.UPDATE.REBOOT.ACTION_ERROR');
+            if (!disposed) {
+                error.value = options.i18n.t('ADMINCONSOLE.UPDATE.REBOOT.ACTION_ERROR');
+            }
         } finally {
-            inFlight.value = false;
+            if (!disposed) {
+                inFlight.value = false;
+            }
         }
     }
 
