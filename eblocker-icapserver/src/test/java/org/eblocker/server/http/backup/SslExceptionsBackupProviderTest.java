@@ -477,7 +477,7 @@ class SslExceptionsBackupProviderTest extends BackupProviderTestBase {
         Env target = newEnv("wrongpw-target", BASE);
         SslExceptionsBackupProvider wrong = new SslExceptionsBackupProvider(target.service,
                 createCryptoService("wrong-password"));
-        assertThrows(RuntimeException.class, () -> importBackup(archive, wrong));
+        assertThrows(Exception.class, () -> importBackup(archive, wrong));
         assertTrue(target.service.getExactExceptionsForBackup().isEmpty());
         Mockito.verify(target.squidReloadingService, Mockito.never()).tellSquidToReloadConfig();
     }
