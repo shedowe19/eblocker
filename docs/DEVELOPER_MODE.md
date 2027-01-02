@@ -1468,11 +1468,17 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   outcome tracking (unknown/failed last reload forces synchronous
   `reloadNow()`) → Go state file
   `/opt/eblocker-icap/network/tor-strict.state` (atomic, 0644, no secrets)
-  → only then `enforced=true`/generation. Required layers are never silently
-  skipped: a null/unwired firewall, DNS, Squid or state-file layer fails the
-  apply; resolver verification failure keeps status `enforcement_pending`,
-  other failures set `enforcement_failed`, last safe rules stay, bounded
-  retry 1 s..5 s, content-free AUDIT. Boot with no strict devices cleans
+  → only then `enforced=true`/generation. In `ACTIVE` the resolver invariant
+  is normalized and verified before the firewall apply; in `OUTAGE`/`UNKNOWN`
+  the fail-closed firewall snapshot, DNS blocked view and Go state file are
+  applied even if resolver normalization/verification fails, while enforced
+  stays false and the apply is retried (so a stale ACTIVE rule set cannot
+  remain when CoreDNS may use a non-Tor resolver). Required layers are never
+  silently skipped: a null/unwired firewall, DNS, Squid or state-file layer
+  fails the apply; resolver verification failure keeps status
+  `enforcement_pending`, other failures set `enforcement_failed`, last safe
+  rules stay when a fail-closed layer itself fails, bounded retry 1 s..5 s,
+  content-free AUDIT. Boot with no strict devices cleans
   stale persisted blocked DNS list/state file; device IP changes trigger
   reconcile via the device listener; delete/reset and backup restore
   reconcile. `eblocker-quic-proxy` rejects strict client IPs at handshake
@@ -1488,8 +1494,12 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   `strict_mode_enforced`; the resolver invariant uses the effective resolver
   (`assigned override ?? default resolver`) in normalization, verification,
   signature and live `isEnforcedFor` (global default resolver `tor` without
-  per-device override enforces normally with no pending/reapply loop), and
-  resolver normalization/validation runs before the firewall apply.
+  per-device override enforces normally with no pending/reapply loop);
+  `ACTIVE` normalization/verification runs before the firewall apply, while
+  `OUTAGE`/`UNKNOWN` always applies the fail-closed snapshot and DNS blocked
+  view/state file first and still requires normalization + verification
+  before `enforced=true` (failed applies are retried even if the old applied
+  signature matches).
   Strict-abort precondition: target must be
   strict-enabled, enforced and global state `ACTIVE` before any control
   command/`SETCONF`, otherwise it no-ops with `strict_mode_not_enabled` /
@@ -1498,10 +1508,15 @@ from `DeviceEventRecorder`. Tor UI follows separately.
   were added so the delivered Doctor Tor card shows enabled/disabled/pending/
   failed honest labels instead of the old deferred fallback.
 * **Strict Tor mode probes (#92 remainder, slice B):**
-  `TorTcpEgressProbeService` probes the local Tor TransPort CONNECT
-  interface for `ipv4.eblocker.org:443` only (`method:"tor_transport"`,
-  `scope:"tor_path"` in path and strict-abort; no payload; capability
-  `torTcpEgressProbe=true` only when `tor.port` is configured/wired).
+  `TorTcpEgressProbeService` probes Tor's loopback HTTPTunnelPort CONNECT
+  interface (`127.0.0.1:12347`, loopback-only, unauthenticated local Tor
+  HTTP CONNECT proxy like Tor's other local listeners; Tor's TransPort 12346
+  resets direct HTTP CONNECT) for `ipv4.eblocker.org:443` only
+  (`method:"tor_transport"`, `scope:"tor_path"` in path and strict-abort; no
+  payload, no external ICAP client, local loopback-only probe; 2xx
+  `over_tor`, refused/501/502/timeout `blocked`, resets/EOF/malformed
+  `failed`, never claims `direct`; capability `torTcpEgressProbe=true` only
+  when the probe service is wired/available, not based on `tor.port`).
   `TorDeviceProbeService` invokes the packaged root helper
   `/opt/eblocker-icap/scripts/eblocker-tor-probe` through the existing
   ScriptRunner/`ScriptRunnerUnix` sudo wrapper: lazy idempotent `setup`
@@ -3078,8 +3093,13 @@ changes:
   owner/mode/symlink validation (fail closed), manual preemption of a pending
   reboot uses `/run/eblocker-updater-reboot-now` without starting apt/dpkg,
   stopped frontends are restored on reboot failure/abort, updater-active
-  markers carry/validate PIDs with stale cleanup, and recovery keeps its
-  forced safety reboot.
+  markers carry/validate PIDs with stale cleanup, and recovery is refused
+  while a reboot gate is pending/quiet-waiting/draining/rebooting (API 409
+  `adminconsole.updates.error.recoveryBlockedByPendingReboot`; shell guard
+  before dpkg on pending/flag, active `eblocker-reboot.service`, held gate
+  lock or live updater marker). Without a pending gate, recovery repairs
+  dpkg, records a manual (`automatic=0`) pending reboot and uses the gated
+  `eblocker-reboot.sh` drain/reboot path instead of a direct reboot.
 * The settings UI consumes the additive `UpdatingStatus` reboot/drain fields
   without new backend endpoints or configuration keys: `UpdatePage.vue` and
   `UpdatingView.vue` render localized pending-reboot reasons, the scheduled
