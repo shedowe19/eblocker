@@ -22,6 +22,8 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
 import java.security.*;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import static java.nio.file.StandardOpenOption.*;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
@@ -41,6 +43,12 @@ public final class HistoryUsb {
     static final long MAX_RESTORE_FILE_BYTES = 4L * 1024 * 1024 * 1024;
     static final long MAX_RESTORE_RECORDS = 2_000_000L;
     static final long MAX_ARCHIVE_BYTES = 16L * 1024 * 1024 * 1024;
+    static final long MAX_CFG_FILE_BYTES = LIMIT + 65536L;
+    static final int MAX_USB_SCAN_ENTRIES = MAX_RESTORE_ENTRIES;
+    private static final Pattern HISTORY_ID = Pattern.compile("[0-9]{13}-[a-f0-9-]{36}");
+    private static final Pattern ARCHIVE_FILE = Pattern.compile("history-[0-9]{13}-[a-f0-9-]{36}\\.ebh");
+    private static final Pattern STALE_HISTORY_FILE =
+            Pattern.compile("history-([0-9]{13}-[a-f0-9-]{36})\\.(cfg|partial)");
     static final SecureRandom RANDOM = new SecureRandom();
 
     static void require(boolean ok) throws IOException {
@@ -393,13 +401,20 @@ public final class HistoryUsb {
     }
 
     static String selectArchive(Path usb, long maxBytes) throws IOException {
+        return selectArchive(usb, maxBytes, MAX_USB_SCAN_ENTRIES);
+    }
+
+    static String selectArchive(Path usb, long maxBytes, int maxEntries) throws IOException {
+        require(maxEntries >= 1);
         BasicFileAttributes usbAttrs = Files.readAttributes(usb, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         require(usbAttrs.isDirectory() && !usbAttrs.isSymbolicLink());
         String selected = null;
+        int scanned = 0;
         try (var list = Files.newDirectoryStream(usb)) {
             for (Path p : list) {
+                require(++scanned <= maxEntries);
                 String name = p.getFileName().toString();
-                if (!name.matches("history-[0-9]{13}-[a-f0-9-]{36}\\.ebh")) continue;
+                if (!ARCHIVE_FILE.matcher(name).matches()) continue;
                 BasicFileAttributes attrs = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 if (!attrs.isRegularFile() || attrs.isSymbolicLink()) continue;
                 if (attrs.size() <= 0 || attrs.size() > maxBytes) continue;
@@ -408,6 +423,52 @@ public final class HistoryUsb {
         }
         require(selected != null);
         return selected;
+    }
+
+    /** Remove stale encrypted config and interrupted archive files. The active proof's .cfg is kept. */
+    static void cleanStaleUsbFiles(Path usb, String keepId) throws IOException {
+        cleanStaleUsbFiles(usb, keepId, MAX_USB_SCAN_ENTRIES);
+    }
+
+    static void cleanStaleUsbFiles(Path usb, String keepId, int maxEntries) throws IOException {
+        require(maxEntries >= 1);
+        require(keepId == null || HISTORY_ID.matcher(keepId).matches());
+        BasicFileAttributes usbAttrs = Files.readAttributes(usb, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        require(usbAttrs.isDirectory() && !usbAttrs.isSymbolicLink());
+        int scanned = 0;
+        try (var list = Files.newDirectoryStream(usb)) {
+            for (Path p : list) {
+                require(++scanned <= maxEntries);
+                Matcher matcher = STALE_HISTORY_FILE.matcher(p.getFileName().toString());
+                if (!matcher.matches()) continue;
+                String id = matcher.group(1);
+                boolean cfg = matcher.group(2).equals("cfg");
+                if (cfg && keepId != null && keepId.equals(id)) continue;
+                BasicFileAttributes attrs;
+                try {
+                    attrs = Files.readAttributes(p, BasicFileAttributes.class, NOFOLLOW_LINKS);
+                } catch (NoSuchFileException missing) {
+                    continue;
+                }
+                if (!attrs.isRegularFile() || attrs.isSymbolicLink()) continue;
+                long maxBytes = cfg ? MAX_CFG_FILE_BYTES : MAX_ARCHIVE_BYTES;
+                if (attrs.size() <= 0 || attrs.size() > maxBytes) continue;
+                try {
+                    Files.deleteIfExists(p);
+                } catch (NoSuchFileException missing) {
+                    // already removed
+                }
+            }
+        }
+    }
+
+    private static List<String> readProof(Path proof) throws IOException {
+        BasicFileAttributes attrs = Files.readAttributes(proof, BasicFileAttributes.class, NOFOLLOW_LINKS);
+        require(attrs.isRegularFile() && !attrs.isSymbolicLink());
+        require(attrs.size() > 0 && attrs.size() <= 4096);
+        List<String> lines = Files.readAllLines(proof);
+        require(lines.size() >= 2);
+        return lines;
     }
 
     private static void deleteTree(Path root) throws IOException {
@@ -439,11 +500,11 @@ public final class HistoryUsb {
         }
     }
 
-    static void restore(char[] pass) throws Exception {
-        restore(pass, USB, RESTORE, rootOwner(), RestoreLimits.DEFAULT);
+    static String restore(char[] pass) throws Exception {
+        return restore(pass, USB, RESTORE, rootOwner(), RestoreLimits.DEFAULT);
     }
 
-    static void restore(char[] pass, Path usb, Path restorePath, UserPrincipal expectedOwner, RestoreLimits limits)
+    static String restore(char[] pass, Path usb, Path restorePath, UserPrincipal expectedOwner, RestoreLimits limits)
             throws Exception {
         try (SecureDirectoryStream<Path> restore = openVerifiedChildDirectory(restorePath, expectedOwner, false, true)) {
             cleanStale(restorePath, ".pending-", expectedOwner);
@@ -461,15 +522,78 @@ public final class HistoryUsb {
             Path stagePath = Files.createTempDirectory(restorePath, ".pending-",
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
             Path stageName = stagePath.getFileName();
+            boolean moved = false;
             try {
                 try (SecureDirectoryStream<Path> stage = restore.newDirectoryStream(stageName, LinkOption.NOFOLLOW_LINKS)) {
                     validateDirectoryHandle(stage, expectedOwner, false, true);
                     require(MessageDigest.isEqual(expected, read(src, pass, null, limits,
                             stage, stagePath, expectedOwner)));
                     restore.move(stageName, restore, Path.of(outputName));
+                    moved = true;
                 }
+            } catch (Exception e) {
+                if (moved) {
+                    try {
+                        discardRestored(restorePath, expectedOwner, outputName);
+                    } catch (Exception ignored) {
+                        // keep the original failure
+                    }
+                }
+                throw e;
             } finally {
                 if (Files.exists(stagePath, LinkOption.NOFOLLOW_LINKS)) deleteTree(stagePath);
+            }
+            return outputName;
+        }
+    }
+
+    /** Remove one restored archive directory without following symlinks or leaving the verified root. */
+    static void discardRestored(Path restorePath, UserPrincipal expectedOwner, String outputName) throws IOException {
+        require(outputName != null && outputName.matches("history-[0-9]{13}-[a-f0-9-]{36}"));
+        try (SecureDirectoryStream<Path> restore = openVerifiedChildDirectory(restorePath, expectedOwner, false, true)) {
+            PosixFileAttributeView view = restore.getFileAttributeView(Path.of(outputName),
+                    PosixFileAttributeView.class, NOFOLLOW_LINKS);
+            require(view != null);
+            PosixFileAttributes attrs;
+            try {
+                attrs = view.readAttributes();
+            } catch (NoSuchFileException missing) {
+                return;
+            }
+            require(attrs.isDirectory() && !attrs.isSymbolicLink());
+            require(expectedOwner == null || attrs.owner().getName().equals(expectedOwner.getName()));
+            try (SecureDirectoryStream<Path> dir = restore.newDirectoryStream(Path.of(outputName),
+                    NOFOLLOW_LINKS)) {
+                validateDirectoryHandle(dir, expectedOwner, false, true);
+                deleteSecureTree(dir);
+            }
+            restore.deleteDirectory(Path.of(outputName));
+        }
+    }
+
+    private static void deleteSecureTree(SecureDirectoryStream<Path> dir) throws IOException {
+        List<Path> names = new ArrayList<>();
+        for (Path entry : dir) {
+            require(names.size() < MAX_RESTORE_ENTRIES);
+            names.add(entry.getFileName());
+        }
+        for (Path name : names) {
+            PosixFileAttributeView view = dir.getFileAttributeView(name,
+                    PosixFileAttributeView.class, NOFOLLOW_LINKS);
+            require(view != null);
+            PosixFileAttributes attrs;
+            try {
+                attrs = view.readAttributes();
+            } catch (NoSuchFileException missing) {
+                continue;
+            }
+            if (attrs.isDirectory() && !attrs.isSymbolicLink()) {
+                try (SecureDirectoryStream<Path> sub = dir.newDirectoryStream(name, NOFOLLOW_LINKS)) {
+                    deleteSecureTree(sub);
+                }
+                dir.deleteDirectory(name);
+            } else {
+                dir.deleteFile(name);
             }
         }
     }
@@ -505,52 +629,91 @@ public final class HistoryUsb {
     }
 
     static void requireState() throws IOException {
-        try (SecureDirectoryStream<Path> state = openVerifiedChildDirectory(STATE, rootOwner(), false, true)) {
-            validateDirectoryHandle(state, rootOwner(), false, true);
+        requireState(STATE, rootOwner());
+    }
+
+    static void requireState(Path statePath, UserPrincipal expectedOwner) throws IOException {
+        try (SecureDirectoryStream<Path> state = openVerifiedChildDirectory(statePath, expectedOwner, false, true)) {
+            validateDirectoryHandle(state, expectedOwner, false, true);
         }
     }
 
     static void prepare(char[] pass) throws Exception {
-        Path proof = STATE.resolve("proof");
+        prepare(pass, System.in, USB, STATE, rootOwner());
+    }
+
+    static void prepare(char[] pass, InputStream input, Path usb, Path state, UserPrincipal expectedOwner)
+            throws Exception {
+        requireState(state, expectedOwner);
+        Path proof = state.resolve("proof");
         Files.deleteIfExists(proof);
-        byte[] config = System.in.readNBytes(LIMIT + 1);
+        byte[] config = new byte[0];
+        Path target = null;
+        boolean written = false;
         try {
+            cleanStaleUsbFiles(usb, null);
+            config = input.readNBytes(LIMIT + 1);
             require(config.length > 0 && config.length <= LIMIT);
             String id = System.currentTimeMillis() + "-" + UUID.randomUUID();
-            Path target = USB.resolve("history-" + id + ".cfg");
+            target = usb.resolve("history-" + id + ".cfg");
             byte[] expected = seal(target, pass, config, null);
             require(MessageDigest.isEqual(expected, read(target, pass, null, null)));
-            Files.writeString(proof, id + "\n" + HexFormat.of().formatHex(expected), CREATE_NEW);
+            Files.writeString(proof, id + "\n" + HexFormat.of().formatHex(expected),
+                    CREATE_NEW, WRITE, NOFOLLOW_LINKS);
+            written = true;
         } finally {
             Arrays.fill(config, (byte) 0);
+            if (!written && target != null) {
+                try {
+                    Files.deleteIfExists(target);
+                } catch (IOException ignored) {
+                    // keep the original failure; next prepare retries cleanup
+                }
+            }
         }
     }
 
     static void checkOrCommit(String action, char[] pass, String expectedId) throws Exception {
-        Path proof = STATE.resolve("proof");
-        List<String> lines = Files.readAllLines(proof);
-        require(!lines.isEmpty());
+        checkOrCommit(action, pass, expectedId, USB, STATE, Path.of("/"));
+    }
+
+    static void checkOrCommit(String action, char[] pass, String expectedId, Path usb, Path state)
+            throws Exception {
+        checkOrCommit(action, pass, expectedId, usb, state, Path.of("/"));
+    }
+
+    static void checkOrCommit(String action, char[] pass, String expectedId, Path usb, Path state, Path archiveBase)
+            throws Exception {
+        Path proof = state.resolve("proof");
+        List<String> lines;
+        try {
+            lines = readProof(proof);
+        } catch (NoSuchFileException missing) {
+            cleanStaleUsbFiles(usb, null);
+            throw missing;
+        }
         String id = lines.get(0);
-        require(id.matches("[0-9]{13}-[0-9a-f-]{36}"));
+        require(HISTORY_ID.matcher(id).matches());
         require(expectedId == null || expectedId.equals(id));
+        cleanStaleUsbFiles(usb, id);
         long age = System.currentTimeMillis() - Long.parseLong(id.substring(0, 13));
         require(age >= 0 && age < 300000);
         SecretBytes config = new SecretBytes();
         try {
-            Path source = USB.resolve("history-" + id + ".cfg");
+            Path source = usb.resolve("history-" + id + ".cfg");
             require(MessageDigest.isEqual(HexFormat.of().parseHex(lines.get(1)), read(source, pass, null, config)));
             require(config.size() > 0);
             if (action.equals("check")) return;
-            Files.deleteIfExists(proof);
-            Path partial = USB.resolve("history-" + id + ".partial");
-            Path archive = USB.resolve("history-" + id + ".ebh");
+            Path partial = usb.resolve("history-" + id + ".partial");
+            Path archive = usb.resolve("history-" + id + ".ebh");
             byte[] configBytes = config.toByteArray();
             try {
-                byte[] expected = seal(partial, pass, configBytes, Path.of("/"));
+                byte[] expected = seal(partial, pass, configBytes, archiveBase);
                 require(MessageDigest.isEqual(expected, read(partial, pass, null, null)));
                 Files.move(partial, archive);
                 require(MessageDigest.isEqual(expected, read(archive, pass, null, null)));
                 Files.deleteIfExists(source);
+                Files.deleteIfExists(proof);
             } catch (Exception e) {
                 Files.deleteIfExists(partial);
                 throw e;
@@ -571,11 +734,10 @@ public final class HistoryUsb {
         char[] pass = readPassword(System.in);
         try {
             if (action.equals("restore")) {
-                restore(pass);
+                System.out.println(restore(pass));
                 return;
             }
             if (action.equals("prepare")) {
-                requireState();
                 prepare(pass);
                 return;
             }
