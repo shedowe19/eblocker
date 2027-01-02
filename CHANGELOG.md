@@ -25,11 +25,13 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   wrappers). Consumers `updates-failed`, `updates-running-info` and
   `diagnostics-report` read the new directory and refuse unsafe log paths;
   `recover-eblocker-updates.sh` clears the new error log. Postinst migrates
-  existing regular single-link root-owned logs from `/var/log/eblocker` without
-  following links; no diagnostics content is lost and no configuration key is
-  added (reference remains 457). Added adversarial symlink/FIFO/foreign/
-  hardlink/directory tests, consumer/path tests, packaged deb/unit checks and
-  docs updates.
+  existing regular single-link root-owned logs from `/var/log/eblocker`,
+  revalidates each moved entry inside the root-only dir before chown/chmod and
+  rejects/removes raced symlinks/directories without following links; no
+  diagnostics content is lost and no configuration key is added (reference
+  remains 457). Added adversarial symlink/FIFO/foreign/hardlink/directory
+  tests, migration symlink/dir swap-race tests, consumer/path tests, packaged
+  deb/unit checks and docs updates.
 - **PF decisions: wire `FilterDecisionRecorder` subsystem init for device-delete/reset purge (#200 QA F1):**
   annotate `FilterDecisionRecorder` as
   `@SubSystemService(EVENT_LISTENER, initPriority=5, allowUninitializedCalls=true)`

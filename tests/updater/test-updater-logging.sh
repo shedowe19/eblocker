@@ -9,6 +9,15 @@
 # - ExecStopPost still preserves logs and removes the running marker
 set -euo pipefail
 
+# Privileged cases (foreign-owned paths, postinst migration/mode checks) must
+# run in CI too; re-exec under passwordless sudo when available.
+if [[ "$(id -u)" != 0 ]]; then
+    if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+        exec sudo -n -E -- "${BASH:-/bin/bash}" \
+            "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$@"
+    fi
+fi
+
 root=$(cd "$(dirname "$0")/../.." && pwd)
 service="$root/eblocker-icapserver/src/main/package/systemd/eblocker-updater.service"
 reboot_service="$root/eblocker-icapserver/src/main/package/systemd/eblocker-reboot.service"
@@ -307,6 +316,8 @@ if [[ "$(id -u)" == 0 ]]; then
         || fail "normal log was not truncated next to a foreign-owned log"
     grep -Fq 'foreign-owned log' "$sec_logs/install-eblocker-updates.errors.log" \
         || fail "foreign-owned log was truncated instead of skipped"
+else
+    pass "SKIPPED: foreign-owner truncation case requires root (no passwordless sudo)"
 fi
 pass "truncation skips non-regular paths and foreign-owned logs fail-safe"
 
@@ -426,6 +437,47 @@ run_helper_adv append "$temp/helper-dir.log" \
 [[ -d "$temp/helper-dir.log" ]] || fail "updater-log-run replaced directory log path"
 rmdir "$temp/helper-dir.log"
 
+# differing stdout-safe / stderr-unsafe paths and '-' stdio sentinel
+unsafe_err="$temp/helper-unsafe-stderr.log"
+ln -s "$victim" "$unsafe_err"
+unsafe_out="$temp/helper-safe-stdout.log"
+: > "$adv_output"
+: > "$adv_error"
+"$log_run" append "$unsafe_out" "$unsafe_err" -- \
+    /bin/sh -c 'echo safe-stdout-line; echo unsafe-stderr-line >&2' \
+    > "$adv_output" 2> "$adv_error" \
+    || fail "updater-log-run differing safe/unsafe stdio paths failed"
+grep -Fxq 'safe-stdout-line' "$unsafe_out" \
+    || fail "updater-log-run did not write safe stdout path when stderr was unsafe"
+grep -Fxq 'unsafe-stderr-line' "$adv_error" \
+    || fail "updater-log-run did not leave unsafe stderr inherited"
+[[ "$(sha256sum "$victim" | cut -d' ' -f1)" == "$victim_before" ]] \
+    || fail "updater-log-run wrote through unsafe stderr symlink"
+[[ -L "$unsafe_err" ]] || fail "updater-log-run removed unsafe stderr symlink"
+rm -f "$unsafe_err"
+: > "$adv_output"
+: > "$adv_error"
+sentinel_out="$temp/helper-sentinel-out.log"
+"$log_run" append "$sentinel_out" - -- \
+    /bin/sh -c 'echo sentinel-stdout; echo sentinel-stderr >&2' \
+    > "$adv_output" 2> "$adv_error" \
+    || fail "updater-log-run stderr '-' sentinel failed"
+grep -Fxq 'sentinel-stdout' "$sentinel_out" \
+    || fail "updater-log-run did not write stdout log with stderr '-'"
+grep -Fxq 'sentinel-stderr' "$adv_error" \
+    || fail "updater-log-run did not inherit stderr with '-' sentinel"
+sentinel_err="$temp/helper-sentinel-err.log"
+: > "$adv_output"
+: > "$adv_error"
+"$log_run" append - "$sentinel_err" -- \
+    /bin/sh -c 'echo out-to-parent; echo err-to-log >&2' \
+    > "$adv_output" 2> "$adv_error" \
+    || fail "updater-log-run stdout '-' sentinel failed"
+grep -Fxq 'out-to-parent' "$adv_output" \
+    || fail "updater-log-run did not inherit stdout with '-' sentinel"
+grep -Fxq 'err-to-log' "$sentinel_err" \
+    || fail "updater-log-run did not write stderr log with stdout '-'"
+
 if [[ "$(id -u)" == 0 ]]; then
     printf 'helper foreign log keep\n' > "$temp/helper-foreign.log"
     chown 65534:65534 "$temp/helper-foreign.log"
@@ -437,7 +489,10 @@ if [[ "$(id -u)" == 0 ]]; then
         || fail "updater-log-run truncate aborted on foreign-owned log"
     [[ "$(sha256sum "$temp/helper-foreign.log" | cut -d' ' -f1)" == "$foreign_before" ]] \
         || fail "updater-log-run modified foreign-owned log"
+else
+    pass "SKIPPED: updater-log-run foreign-owner case requires root (no passwordless sudo)"
 fi
+pass "updater-log-run handles mixed safe/unsafe stdio and '-' sentinels fail-safe"
 pass "updater-log-run refuses symlinks, FIFOs, hardlinks, foreign-owned and directory paths"
 
 # --- 6. Postinst root-only log directory creation and safe migration --------
@@ -501,6 +556,123 @@ if [[ "$(id -u)" == 0 ]]; then
     [[ "$(sha256sum "$temp/migration-target-victim" | cut -d' ' -f1)" == "$migration_target_before" ]] \
         || fail "postinst migration followed unsafe target symlink"
 
+    # Pre-existing dangling symlink at a known target name is removed without
+    # being dereferenced/created.
+    dangling_old="$temp/dangling-target-old"
+    dangling_new="$temp/dangling-target-new"
+    mkdir -p "$dangling_old" "$dangling_new"
+    dangling_dest="$temp/dangling-dest-must-not-exist"
+    rm -f "$dangling_dest"
+    ln -s "$dangling_dest" "$dangling_new/install-eblocker-updates.log"
+    sh -c '. "$1"; migrate_updater_logs "$2" "$3"' -- \
+        "$migration_helpers" "$dangling_old" "$dangling_new"
+    [[ ! -e "$dangling_new/install-eblocker-updates.log" && ! -L "$dangling_new/install-eblocker-updates.log" ]] \
+        || fail "postinst left dangling symlink at known log target"
+    [[ ! -e "$dangling_dest" && ! -L "$dangling_dest" ]] \
+        || fail "postinst migration created dangling symlink referent"
+
+    # Pre-existing directory at a known log name must be removed safely without
+    # following symlinks inside it.
+    dir_target_old="$temp/dir-target-old"
+    dir_target_new="$temp/dir-target-new"
+    mkdir -p "$dir_target_old" "$dir_target_new"
+    dir_target_victim="$temp/dir-target-victim"
+    printf 'dir target victim keep\n' > "$dir_target_victim"
+    dir_target_victim_before=$(sha256sum "$dir_target_victim" | cut -d' ' -f1)
+    mkdir -p "$dir_target_new/install-eblocker-updates.errors.log/subdir"
+    ln -s "$dir_target_victim" "$dir_target_new/install-eblocker-updates.errors.log/victim-link"
+    printf 'blocking dir\n' > "$dir_target_new/install-eblocker-updates.errors.log/subdir/file"
+    sh -c '. "$1"; migrate_updater_logs "$2" "$3"' -- \
+        "$migration_helpers" "$dir_target_old" "$dir_target_new"
+    [[ ! -e "$dir_target_new/install-eblocker-updates.errors.log" && ! -L "$dir_target_new/install-eblocker-updates.errors.log" ]] \
+        || fail "postinst left directory at known log path"
+    [[ "$(sha256sum "$dir_target_victim" | cut -d' ' -f1)" == "$dir_target_victim_before" ]] \
+        || fail "postinst directory cleanup followed symlink inside target directory"
+
+    # Race regression: fake mv swaps the legacy path after the pre-move check
+    # (exact -fT -- source target form), moving either a symlink or a directory
+    # into the new root-only dir. Fixed code revalidates after the move before
+    # chown/chmod and removes the unsafe entry without touching the victim.
+    racebin="$temp/migration-race-bin"
+    mkdir -p "$racebin"
+    real_mv=$(command -v mv)
+    cat > "$racebin/mv" <<'EOF'
+#!/bin/bash
+src="${RACE_LEGACY:?}"
+rm -f -- "$src"
+case "${RACE_MODE:?}" in
+    symlink) ln -s "${RACE_VICTIM:?}" "$src" ;;
+    directory)
+        mkdir -p -- "$src"
+        ln -s "${RACE_VICTIM:?}" "$src/victim-link"
+        printf 'attacker dir file
+' > "$src/file"
+        ;;
+    *) exit 99 ;;
+esac
+exec "$REAL_MV" "$@"
+EOF
+    chmod +x "$racebin/mv"
+
+    race_old="$temp/race-symlink-old"
+    race_new="$temp/race-symlink-new"
+    mkdir -p "$race_old"
+    printf 'legacy file that attacker replaces\n' > "$race_old/install-eblocker-updates.log"
+    race_victim_dir="$temp/race-victim-dir"
+    mkdir -p "$race_victim_dir"
+    chmod 755 "$race_victim_dir"
+    race_victim_before=$(stat -c '%a %u %g' "$race_victim_dir")
+    PATH="$racebin:$PATH" REAL_MV="$real_mv" RACE_LEGACY="$race_old/install-eblocker-updates.log" \
+        RACE_MODE=symlink RACE_VICTIM="$race_victim_dir" \
+        sh -c '. "$1"; migrate_updater_logs "$2" "$3"' -- \
+        "$migration_helpers" "$race_old" "$race_new"
+    [[ ! -e "$race_new/install-eblocker-updates.log" && ! -L "$race_new/install-eblocker-updates.log" ]] \
+        || fail "postinst left raced symlink target behind"
+    [[ "$(stat -c '%a %u %g' "$race_victim_dir")" == "$race_victim_before" ]] \
+        || fail "postinst migration raced symlink changed victim directory metadata"
+
+    race_old2="$temp/race-symlink-file-old"
+    race_new2="$temp/race-symlink-file-new"
+    mkdir -p "$race_old2"
+    printf 'legacy file that attacker replaces\n' > "$race_old2/install-eblocker-updates.log"
+    race_victim_file="$temp/race-victim-file"
+    printf 'race victim file keep\n' > "$race_victim_file"
+    chmod 640 "$race_victim_file"
+    race_file_meta_before=$(stat -c '%a %u %g' "$race_victim_file")
+    race_file_content_before=$(sha256sum "$race_victim_file" | cut -d' ' -f1)
+    PATH="$racebin:$PATH" REAL_MV="$real_mv" RACE_LEGACY="$race_old2/install-eblocker-updates.log" \
+        RACE_MODE=symlink RACE_VICTIM="$race_victim_file" \
+        sh -c '. "$1"; migrate_updater_logs "$2" "$3"' -- \
+        "$migration_helpers" "$race_old2" "$race_new2"
+    [[ ! -e "$race_new2/install-eblocker-updates.log" && ! -L "$race_new2/install-eblocker-updates.log" ]] \
+        || fail "postinst left raced symlink file target behind"
+    [[ "$(stat -c '%a %u %g' "$race_victim_file")" == "$race_file_meta_before" ]] \
+        || fail "postinst migration raced symlink changed victim file metadata"
+    [[ "$(sha256sum "$race_victim_file" | cut -d' ' -f1)" == "$race_file_content_before" ]] \
+        || fail "postinst migration raced symlink changed victim file content"
+
+    race_old3="$temp/race-dir-old"
+    race_new3="$temp/race-dir-new"
+    mkdir -p "$race_old3"
+    printf 'legacy file that attacker replaces\n' > "$race_old3/install-eblocker-updates.log"
+    race_dir_victim="$temp/race-dir-victim"
+    mkdir -p "$race_dir_victim"
+    printf 'dir race victim keep\n' > "$race_dir_victim/content"
+    chmod 755 "$race_dir_victim"
+    race_dir_meta_before=$(stat -c '%a %u %g' "$race_dir_victim")
+    race_dir_content_before=$(sha256sum "$race_dir_victim/content" | cut -d' ' -f1)
+    PATH="$racebin:$PATH" REAL_MV="$real_mv" RACE_LEGACY="$race_old3/install-eblocker-updates.log" \
+        RACE_MODE=directory RACE_VICTIM="$race_dir_victim" \
+        sh -c '. "$1"; migrate_updater_logs "$2" "$3"' -- \
+        "$migration_helpers" "$race_old3" "$race_new3"
+    [[ ! -e "$race_new3/install-eblocker-updates.log" && ! -L "$race_new3/install-eblocker-updates.log" ]] \
+        || fail "postinst left raced directory target behind"
+    [[ "$(stat -c '%a %u %g' "$race_dir_victim")" == "$race_dir_meta_before" ]] \
+        || fail "postinst migration raced directory changed victim metadata"
+    [[ "$(sha256sum "$race_dir_victim/content" | cut -d' ' -f1)" == "$race_dir_content_before" ]] \
+        || fail "postinst migration raced directory changed victim content"
+    pass "postinst migration race-safe: post-move validation prevents symlink/dir races and chown/chmod victims"
+
     linkdir="$temp/link-logs"
     realdir="$temp/real-logs"
     mkdir -p "$realdir"
@@ -511,6 +683,8 @@ if [[ "$(id -u)" == 0 ]]; then
         || fail "postinst migration left symlinked log directory"
     [[ -z "$(ls -A "$realdir")" ]] \
         || fail "postinst migration wrote through symlinked log directory"
+else
+    pass "SKIPPED: postinst migration root-only checks require root (no passwordless sudo)"
 fi
 pass "postinst creates 0700 root log dir and migrates only regular single-link root logs"
 
@@ -566,6 +740,8 @@ if [[ "$(id -u)" == 0 ]]; then
     else
         [[ "$?" == 2 ]] || fail "updates-failed did not return 2 for foreign-owned error log"
     fi
+else
+    pass "SKIPPED: updates-failed foreign-owner case requires root (no passwordless sudo)"
 fi
 pass "updates-failed reads only regular single-link owned logs from the root-only dir"
 
@@ -587,6 +763,27 @@ else
     [[ "$?" == 2 ]] || fail "updates-running-info did not return 2 for FIFO log"
 fi
 rm -f "$running_log"
+ln "$consumer_victim" "$running_log"
+if timeout 5 env EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-running-info" > "$temp/running-hardlink.out" 2>&1; then
+    fail "updates-running-info accepted hardlinked log"
+else
+    [[ "$?" == 2 ]] || fail "updates-running-info did not return 2 for hardlinked log"
+fi
+[[ "$(sha256sum "$consumer_victim" | cut -d' ' -f1)" == "$consumer_victim_before" ]] \
+    || fail "updates-running-info modified hardlink victim"
+rm -f "$running_log"
+if [[ "$(id -u)" == 0 ]]; then
+    printf 'foreign running log\n' > "$running_log"
+    chown 65534:65534 "$running_log"
+    if timeout 5 env EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" bash "$scripts_dir/updates-running-info" > "$temp/running-foreign.out" 2>&1; then
+        fail "updates-running-info accepted foreign-owned log"
+    else
+        [[ "$?" == 2 ]] || fail "updates-running-info did not return 2 for foreign-owned log"
+    fi
+    rm -f "$running_log"
+else
+    pass "SKIPPED: updates-running-info foreign-owner case requires root (no passwordless sudo)"
+fi
 printf 'running info seed\n' > "$running_log"
 chmod 600 "$running_log"
 : > "$temp/running-info.out"
@@ -687,5 +884,56 @@ done
 [[ "$(sha256sum "$consumer_victim" | cut -d' ' -f1)" == "$consumer_victim_before" ]] \
     || fail "updates-recovery-start wrote through symlinked stdout log"
 pass "updates-recovery-start uses safe append/truncate helper and refuses symlinked log"
+
+# systemd-run transient-unit branch uses updater-log-run append (no raw
+# systemd append property and no truncation of existing log content).
+sysbin="$temp/systemd-run-bin"
+mkdir -p "$sysbin"
+cat > "$sysbin/systemd-run" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" > "${FAKE_SYSTEMD_RUN_LOG:?}"
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --) shift; break ;;
+        -*) shift; continue ;;
+        *) break ;;
+    esac
+done
+exec "$@"
+EOF
+chmod +x "$sysbin/systemd-run"
+rm -f "$consumer_dir/recover-eblocker-updates.log" "$consumer_dir/recover-eblocker-updates.errors.log" \
+    "$temp/recover-ran" "$temp/systemd-run.args"
+printf 'existing recovery stdout\n' > "$consumer_dir/recover-eblocker-updates.log"
+printf 'existing recovery stderr\n' > "$consumer_dir/recover-eblocker-updates.errors.log"
+chmod 600 "$consumer_dir/recover-eblocker-updates.log" "$consumer_dir/recover-eblocker-updates.errors.log"
+FAKE_SYSTEMD_RUN_LOG="$temp/systemd-run.args" \
+    EBLOCKER_UPDATER_LOG_DIR="$consumer_dir" PATH="$sysbin:$PATH" \
+    /bin/bash "$temp/updates-recovery-start" > "$temp/recovery-systemd.out" 2>&1 \
+    || fail "updates-recovery-start systemd-run branch failed"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    if [ -f "$temp/recover-ran" ]; then break; fi
+    sleep 0.1
+done
+[[ -f "$temp/recover-ran" ]] || fail "systemd-run branch did not run recovery via helper"
+grep -Fq 'updater-log-run' "$temp/systemd-run.args" \
+    || fail "systemd-run branch did not invoke updater-log-run"
+grep -Fq ' append ' "$temp/systemd-run.args" \
+    || fail "systemd-run branch did not use append mode"
+grep -Fq "$consumer_dir/recover-eblocker-updates.log" "$temp/systemd-run.args" \
+    || fail "systemd-run branch missing stdout log path"
+if grep -Fq 'StandardOutput=append:' "$temp/systemd-run.args" || \
+    grep -Fq 'StandardError=append:' "$temp/systemd-run.args"; then
+    fail "systemd-run branch still passes raw systemd append properties"
+fi
+grep -Fxq 'existing recovery stdout' "$consumer_dir/recover-eblocker-updates.log" \
+    || fail "systemd-run append branch truncated existing stdout log"
+grep -Fxq 'recovery stdout line' "$consumer_dir/recover-eblocker-updates.log" \
+    || fail "systemd-run append branch missing appended stdout line"
+grep -Fxq 'existing recovery stderr' "$consumer_dir/recover-eblocker-updates.errors.log" \
+    || fail "systemd-run append branch truncated existing stderr log"
+grep -Fxq 'recovery stderr line' "$consumer_dir/recover-eblocker-updates.errors.log" \
+    || fail "systemd-run append branch missing appended stderr line"
+pass "updates-recovery-start systemd-run branch appends safely via updater-log-run"
 
 printf 'all updater logging tests passed\n'

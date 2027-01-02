@@ -22,7 +22,7 @@ runtime paths:
 | Path | Content |
 | --- | --- |
 | `/opt/eblocker-icap/lib/` | `eblocker-icapserver-*.jar` and runtime dependencies. |
-| `/opt/eblocker-icap/bin/` | `eblocker-icapserver.sh`, update helpers (`updates-check.sh`, `updates-download.sh`, `install-eblocker-updates.sh`, `recover-eblocker-updates.sh`), `eblocker-reset.sh`, `network-config-import.sh`, USB helpers, `squid-helper-connection`, the architecture dispatcher `eblocker-tls-forwarder` with static `eblocker-tls-forwarder-amd64`/`-arm64` Go binaries, and the architecture dispatcher `eblocker-quic-proxy` with static `eblocker-quic-proxy-amd64`/`-arm64` Go binaries. |
+| `/opt/eblocker-icap/bin/` | `eblocker-icapserver.sh`, update helpers (`updates-check.sh`, `updates-download.sh`, `install-eblocker-updates.sh`, `recover-eblocker-updates.sh`, `updater-log-run`), `eblocker-reset.sh`, `network-config-import.sh`, USB helpers, `squid-helper-connection`, the architecture dispatcher `eblocker-tls-forwarder` with static `eblocker-tls-forwarder-amd64`/`-arm64` Go binaries, and the architecture dispatcher `eblocker-quic-proxy` with static `eblocker-quic-proxy-amd64`/`-arm64` Go binaries. |
 | `/opt/eblocker-icap/scripts/` | Privileged helper scripts invoked through `script_wrapper` (network/firewall, Squid reload, Tor/OpenVPN, updates, Redis, reset, diagnostics, recording, etc.). |
 | `/opt/eblocker-icap/conf/` | Packaged `configuration.properties` defaults (inside the jar), `icapserver-log4j2.xml`, Squid config templates/fragments, Tor/OpenVPN templates, `ssl-default-domain-whitelist.txt`, `useragents.properties`. Local overrides go in `/opt/eblocker-icap/conf/configuration.properties`. |
 | `/opt/eblocker-icap/keys/` | PKI/keys: `systemkey.properties`, `license.key/cert`, `ssl/` (CA/server JKS and PEM), `mobile/` (eBlocker Mobile CA/client certs). Packaged mode **0750** `icapd:proxy` (top-level), `ssl/` **2750** setgid `icapd:proxy` (Squid/certvalidator need group access), `mobile/` and `mobile/clients/` **0700** `icapd:icapd`; direct secret files are normalized to 0600 by postinst. |
@@ -31,7 +31,8 @@ runtime paths:
 | `/opt/eblocker-icap/tmp/` | Temporary files, diagnostics report zip. |
 | `/opt/eblocker-icap/mnt/` | Mount point for USB backup/reset drives. |
 | `/var/cache/eblocker-icap/` | Domain filter caches and MapDB statistics (`stats.db`). |
-| `/var/log/eblocker/` | `eblocker-system.log`, `eblocker-audit.log`, `icapserver-optimize.log`, update logs. |
+| `/var/log/eblocker/` | `eblocker-system.log`, `eblocker-audit.log`, `icapserver-optimize.log` (written by `icapd`). |
+| `/var/log/eblocker-updater/` | Root-written updater/reboot/recovery logs (`install-eblocker-updates*.log`, `eblocker-reboot*.log`, `recover-eblocker-updates*.log`); root-only `0700 root:root`, opened with `O_NOFOLLOW`/safe helper checks. |
 | `/lib/systemd/system/` | `icapserver.service`, `eblocker-tls-forwarder.service`, `eblocker-quic-proxy.service`, `eblocker-updater.service`, `eblocker-reboot.service`, `eblocker-reset.service`, `eblocker-network-config-import.service`, `eblocker-usb-mount.service`, `eblocker-usb-detect@.service`. |
 
 The service runs as user `icapd` via `/opt/eblocker-icap/bin/eblocker-icapserver.sh`
