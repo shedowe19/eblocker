@@ -227,8 +227,15 @@ grep -Fq 'clear_reboot_pending' "$REBOOT_SCRIPT" \
     || fail "reboot gate does not clear flags after successful reboot"
 grep -Fq 'EBLOCKER_UPDATE_RUNNING_MARKER:-/run/eblocker-updater-running' "$RECOVERY_SCRIPT" \
     || fail "recovery script does not mark updater active during dpkg repair"
-grep -Fq 'systemctl reboot' "$RECOVERY_SCRIPT" \
-    || fail "recovery script lost forced reboot"
+grep -Fq 'reboot_gate_pending_or_active' "$RECOVERY_SCRIPT" \
+    || fail "recovery script lacks reboot-gate guard"
+grep -Fq 'mark_reboot_pending "update-recovery" 0' "$RECOVERY_SCRIPT" \
+    || fail "recovery script does not mark a forced pending reboot"
+grep -Fq 'eblocker-reboot.sh' "$RECOVERY_SCRIPT" \
+    || fail "recovery script does not use the gated reboot path"
+if grep -Fq 'systemctl reboot' "$RECOVERY_SCRIPT"; then
+    fail "recovery script still calls systemctl reboot directly"
+fi
 REBOOT_SERVICE="$REPO_ROOT/eblocker-icapserver/src/main/package/systemd/eblocker-reboot.service"
 grep -Fq 'EnvironmentFile=-/etc/default/eblocker-updater' "$REBOOT_SERVICE" \
     || fail "eblocker-reboot.service does not load updater environment defaults"

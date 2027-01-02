@@ -613,9 +613,18 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   its quiet wait/drain — it never starts apt/dpkg;
   `updates-start-automatic` skips while a reboot is pending. Manual
   preemption of an install wait still uses `/run/eblocker-updater-now`.
-  `recover-eblocker-updates.sh` still forces the safety reboot immediately
-  after `dpkg --configure -a` (while keeping the active marker during repair
-  so maintainer scripts stage instead of restarting).
+  Update recovery is rejected while a reboot gate is pending/quiet-waiting/
+  draining/rebooting: `POST /api/adminconsole/updates/status
+  {"recovering":true}` returns 409
+  `adminconsole.updates.error.recoveryBlockedByPendingReboot`, and
+  `recover-eblocker-updates.sh` independently fails closed on pending/flag,
+  active `eblocker-reboot.service`, held gate lock or a live updater marker
+  before touching dpkg. With no gate pending, recovery marks
+  `/run/eblocker-updater-running` during `dpkg --configure -a` (so maintainer
+  scripts stage restarts), then records a manual (`automatic=0`) pending
+  reboot and invokes `eblocker-reboot.sh` so the safety reboot drains
+  Squid → QUIC/TLS in order and preserves pending state/restores frontends on
+  failure instead of calling `systemctl reboot` directly.
 - **Drain limits:** `EBLOCKER_UPDATE_DRAIN_SECONDS` (new key in
   `/etc/default/eblocker-updater`, default `15`, bounded `1..300`) bounds
   service-stop/timeout actions. Squid closes remaining connections after
@@ -704,7 +713,11 @@ If an update is interrupted or dpkg is left unconfigured:
   `SystemUpdater.State.RECOVERING` is applicable; `startUpdateRecovery`
   runs `updates-recovery-start` → `/opt/eblocker-icap/bin/recover-eblocker-updates.sh`
   (`dpkg --force-confold --force-confdef --configure -a`, removes the update
-  error log, `sync`, `systemctl reboot`).
+  error log, `sync`, then a manual pending reboot through the gated drain/
+  reboot path). While a reboot is pending/quiet-waiting/draining/rebooting,
+  `POST /api/adminconsole/updates/status {"recovering":true}` returns 409
+  `adminconsole.updates.error.recoveryBlockedByPendingReboot`; the shell
+  script also fails closed before dpkg when the gate is pending/active.
 * From the console/USB: create `eblocker-update-recovery.txt` on the root of
   a vfat/exfat USB drive and reboot. `eblocker-reset.service` detects it
   before normal startup (only if no backup file is present) and
@@ -1556,8 +1569,11 @@ separately.
   `over_tor|direct|blocked|unsupported|failed` with timestamps/latency; IPv6
   unavailable is `unsupported`; per-probe timeout
   `tor.probe.timeout.millis` (default 2000 ms, clamped 250..10000).
-  `torTcpEgressProbe` is true when `tor.port` is configured/wired;
-  `deviceBoundLeakProbe` is true only after the packaged root helper
+  `torTcpEgressProbe` is true only when the local loopback-only
+  `TorTcpEgressProbeService` is wired/available (loopback HTTPTunnelPort
+  CONNECT `127.0.0.1:12347`, unauthenticated local Tor listener, no external
+  ICAP client, no payload, honest `blocked`/`failed` limits; not based on
+  `tor.port`); `deviceBoundLeakProbe` is true only after the packaged root helper
   `/opt/eblocker-icap/scripts/eblocker-tor-probe` passes lazy `setup` +
   self-test triggered inside the developer-gated `TOR_PROBE` (long-lived
   holder process netns, veth `ebtorp0`/`ebtorp1`, host side without IP, no
@@ -1735,19 +1751,27 @@ separately.
   CoreDNS fail closed for strict deployments).
   Resolver state is re-asserted and verified using the effective resolver
   (`assigned override ?? default resolver`, so global default `tor` works
-  without an override) before `enforced=true`; normalization/validation runs
-  before the firewall apply, and a pending/unverified resolver reports
-  `enforcement_pending`. Squid ACL update/reload is verified (last reload
+  without an override) before `enforced=true`; in ACTIVE
+  normalization/validation runs before the firewall apply, and a
+  pending/unverified resolver reports `enforcement_pending`. In
+  `OUTAGE`/`UNKNOWN` the fail-closed firewall snapshot (drop rules), DNS
+  blocked REFUSED view and Go state file are applied even if resolver
+  normalization/verification fails (e.g. externally changed resolver + Redis/
+  write failure), while status stays `enforced=false`
+  (`enforcement_pending`/`enforcement_failed`) and the apply is retried;
+  recovery to ACTIVE still requires the verified `tor` resolver before
+  `enforced=true`. Squid ACL update/reload is verified (last reload
   unknown/failed forces synchronous reload); a failed reload leaves strict
   `enforcement_failed`/retrying rather than reported enforced. **Apply
-  failure degradation:** if ACTIVE→OUTAGE apply fails, the previous ACTIVE
-  strict rules remain until retry succeeds (internet IPv4 stays fail-closed
-  via the Tor path, IPv6/QUIC block remains, unknown-IPv4 MAC drops remain,
-  but known strict IPv4 LAN/admin access stays reachable for the retry
-  window). Strict-abort precondition no-ops without touching Tor when the
-  device is not strict-enabled/enforced/ACTIVE (`strict_mode_not_enabled`/
-  `strict_enforcement_not_applied`); restore verification requires applied
-  ACTIVE enforcement, not only health state.
+  failure degradation:** if a fail-closed layer itself (firewall, DNS blocked
+  view, Squid reload or state file) fails during ACTIVE→OUTAGE, the previous
+  ACTIVE strict rules remain until retry succeeds (internet IPv4 stays
+  fail-closed via the Tor path, IPv6/QUIC block remains, unknown-IPv4 MAC
+  drops remain, but known strict IPv4 LAN/admin access stays reachable for
+  the retry window). Strict-abort precondition no-ops without touching Tor
+  when the device is not strict-enabled/enforced/ACTIVE
+  (`strict_mode_not_enabled`/`strict_enforcement_not_applied`); restore
+  verification requires applied ACTIVE enforcement, not only health state.
 * **Config keys:** four new keys at P3 (total **453** then; P4.2 adds two,
   strict mode adds `tor.strict.poll.seconds=2` (1..10, 0 → default) and
   `tor.strict.recovery.stable-polls=3` (1..10, 0 → default), reference now

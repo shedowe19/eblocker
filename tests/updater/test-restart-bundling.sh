@@ -679,8 +679,11 @@ grep -Eq '^[0-9]+$' automatic-marker || fail "automatic marker does not contain 
 [[ ! -e updater-now-marker ]] || fail "normal automatic start did not clear stale now marker"
 pass "reboot gate lock validation, updater-active/rollback guards and start-script coordination"
 
-# --- 5. Recovery path: staged marker during dpkg, forced reboot ------------
+# --- 5. Recovery path: staged marker during dpkg, gated drained reboot ------
 recovery_test="$temp/recover-test.sh"
+cp "$common_lib" "$temp/updater-common.sh"
+cp "$reboot_script" "$temp/eblocker-reboot.sh"
+chmod +x "$temp/eblocker-reboot.sh"
 sed \
     -e "s#export PATH=/usr/sbin:/usr/bin:/sbin:/bin#export PATH=\"$fakebin:/usr/bin:/bin\"#" \
     -e "s#/var/log/eblocker/install-eblocker-updates.errors.log#$temp/recovery-errors.log#" \
@@ -700,9 +703,30 @@ cat > "$fakebin/sync" <<'EOF'
 exit 0
 EOF
 chmod +x "$fakebin/sync"
-rm -f dpkg.log systemctl.log recovery-marker recovery-errors.log
-if ! env FAKE_SYSTEMCTL_LOG="$PWD/systemctl.log" FAKE_ACTIVE_UNITS="" FAKE_DPKG_RC=0 \
-    EBLOCKER_UPDATE_RUNNING_MARKER="$temp/recovery-marker" \
+recovery_env() {
+    local log=$1
+    shift
+    env EBLOCKER_UPDATER_PATH="$fakebin:/usr/bin:/bin" \
+        EBLOCKER_UPDATER_REBOOT_PENDING_FILE="$temp/recovery-reboot-pending" \
+        EBLOCKER_REBOOT_FLAG="$temp/recovery-reboot-required" \
+        EBLOCKER_REBOOT_PKGS="$temp/recovery-reboot-required.pkgs" \
+        EBLOCKER_UPDATER_REBOOT_LOCK="$temp/recovery-reboot.lock" \
+        EBLOCKER_UPDATER_DRAIN_STATE_FILE="$temp/recovery-drain-state" \
+        EBLOCKER_UPDATER_RESTART_NEEDED="$temp/recovery-restart-needed" \
+        EBLOCKER_UPDATER_REBOOT_NOW_MARKER="$temp/recovery-reboot-now" \
+        EBLOCKER_UPDATE_NOW_MARKER="$temp/recovery-now" \
+        EBLOCKER_UPDATE_RUNNING_MARKER="$temp/recovery-marker" \
+        EBLOCKER_UPDATE_AUTOMATIC_MARKER="$temp/recovery-automatic" \
+        EBLOCKER_UPDATE_SETTINGS_FILE="$temp/no-settings" \
+        FAKE_SYSTEMCTL_LOG="$log" \
+        "$@"
+}
+rm -f dpkg.log systemctl.log recovery-marker recovery-errors.log \
+    "$temp/recovery-reboot-pending" "$temp/recovery-reboot-required" \
+    "$temp/recovery-reboot-required.pkgs" "$temp/recovery-reboot.lock" \
+    "$temp/recovery-drain-state" "$temp/recovery-restart-needed" \
+    "$temp/recovery-reboot-now" "$temp/recovery-now" "$temp/recovery-automatic"
+if ! recovery_env "$PWD/systemctl.log" FAKE_ACTIVE_UNITS="squid.service eblocker-quic-proxy eblocker-tls-forwarder" FAKE_DPKG_RC=0 \
     bash "$recovery_test" > recovery.log 2>&1; then
     fail "recovery script failed"
 fi
@@ -712,10 +736,22 @@ grep -Fq 'marker-present' dpkg.log \
     || fail "recovery did not mark updater active during dpkg configure"
 grep -Fq 'marker-pid' dpkg.log || fail "recovery active marker lacks PID"
 [[ ! -e recovery-marker ]] || fail "recovery left running marker behind"
-grep -Fxq 'reboot' systemctl.log || fail "recovery did not force reboot"
-rm -f dpkg.log systemctl.log recovery-marker
-if env FAKE_SYSTEMCTL_LOG="$PWD/systemctl.log" FAKE_ACTIVE_UNITS="" FAKE_DPKG_RC=1 \
-    EBLOCKER_UPDATE_RUNNING_MARKER="$temp/recovery-marker" \
+recovery_actions=$(grep -v '^is-active' systemctl.log)
+expected_recovery_actions=$'stop squid.service\nstop eblocker-quic-proxy\nstop eblocker-tls-forwarder\nreboot'
+[[ "$recovery_actions" == "$expected_recovery_actions" ]] \
+    || fail "recovery reboot bypassed drain/order: $recovery_actions"
+grep -Fq 'Update: manual update, skipping reboot quiet-network deferral' recovery.log \
+    || fail "recovery reboot did not use forced manual gate path"
+[[ ! -e "$temp/recovery-reboot-pending" && ! -e "$temp/recovery-reboot-required" ]] \
+    || fail "recovery gated reboot success left pending state"
+grep -Fxq 'state=idle' "$temp/recovery-drain-state" \
+    || fail "recovery gated reboot success left drain state"
+rm -f dpkg.log systemctl.log recovery-marker recovery-errors.log \
+    "$temp/recovery-reboot-pending" "$temp/recovery-reboot-required" \
+    "$temp/recovery-reboot-required.pkgs" "$temp/recovery-reboot.lock" \
+    "$temp/recovery-drain-state" "$temp/recovery-restart-needed" \
+    "$temp/recovery-reboot-now" "$temp/recovery-now" "$temp/recovery-automatic"
+if recovery_env "$PWD/systemctl.log" FAKE_ACTIVE_UNITS="" FAKE_DPKG_RC=1 \
     bash "$recovery_test" > recovery-fail.log 2>&1; then
     fail "recovery should fail when dpkg configure fails"
 fi
@@ -723,6 +759,45 @@ fi
 if [ -f systemctl.log ] && grep -Fxq 'reboot' systemctl.log; then
     fail "failed recovery still rebooted"
 fi
-pass "recovery marks updater active, cleans marker and forces reboot"
+pass "recovery marks updater active, drains in order and uses the gated reboot path"
+
+# Recovery must fail closed while the reboot gate is pending or active.
+rm -f dpkg.log systemctl.log recovery-marker recovery-errors.log \
+    "$temp/recovery-reboot-pending" "$temp/recovery-reboot-required" \
+    "$temp/recovery-reboot-required.pkgs" "$temp/recovery-reboot.lock" \
+    "$temp/recovery-drain-state" "$temp/recovery-restart-needed" \
+    "$temp/recovery-reboot-now" "$temp/recovery-now" "$temp/recovery-automatic"
+printf 'pending=1\nreason=libc6\nrequestedAt=900\nautomatic=1\nstate=waiting\nscheduledAt=1000\n' \
+    > "$temp/recovery-reboot-pending"
+if recovery_env "$PWD/systemctl.log" FAKE_ACTIVE_UNITS="" FAKE_DPKG_RC=0 \
+    bash "$recovery_test" > recovery-blocked-pending.log 2>&1; then
+    fail "recovery ran while reboot pending"
+fi
+grep -Fq 'Reboot gate pending or active; refusing update recovery' recovery-blocked-pending.log \
+    || fail "pending-gate recovery refusal message missing"
+if [ -f dpkg.log ]; then
+    fail "recovery ran dpkg while reboot pending"
+fi
+if [ -f systemctl.log ] && grep -Fxq 'reboot' systemctl.log; then
+    fail "recovery rebooted while reboot pending"
+fi
+[[ ! -e recovery-marker ]] || fail "blocked recovery wrote running marker"
+
+rm -f dpkg.log systemctl.log recovery-marker recovery-errors.log \
+    "$temp/recovery-reboot-pending" "$temp/recovery-reboot-required" \
+    "$temp/recovery-reboot-required.pkgs" "$temp/recovery-reboot.lock" \
+    "$temp/recovery-drain-state" "$temp/recovery-restart-needed" \
+    "$temp/recovery-reboot-now" "$temp/recovery-now" "$temp/recovery-automatic"
+if recovery_env "$PWD/systemctl.log" FAKE_ACTIVE_UNITS="eblocker-reboot.service" FAKE_DPKG_RC=0 \
+    bash "$recovery_test" > recovery-blocked-active.log 2>&1; then
+    fail "recovery ran while reboot gate active"
+fi
+grep -Fq 'Reboot gate pending or active; refusing update recovery' recovery-blocked-active.log \
+    || fail "active-gate recovery refusal message missing"
+if [ -f dpkg.log ]; then
+    fail "recovery ran dpkg while reboot gate active"
+fi
+[[ ! -e recovery-marker ]] || fail "blocked recovery wrote running marker"
+pass "recovery refuses while reboot gate is pending or active"
 
 printf 'all restart-bundling tests passed\n'

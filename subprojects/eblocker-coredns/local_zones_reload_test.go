@@ -65,9 +65,11 @@ func TestReloadFailureRollsBackFilesAndKeepsCoreDNSOperational(t *testing.T) {
 		},
 	}
 	dir := t.TempDir()
-	port := freeUDPPort(t)
-	contents := newLocalZoneTestCorefile(t, dir, goodConfig, "", port, "")
-	instance, server, _ := startCoreDNSContents(t, contents)
+	var contents []byte
+	instance, server, _ := startCoreDNSWithRetry(t, 1, func(ports []int) []byte {
+		contents = newLocalZoneTestCorefile(t, dir, goodConfig, "", ports[0], "")
+		return contents
+	})
 	t.Cleanup(func() { _ = instance.Stop() })
 
 	resp := queryDNS(t, server, "before.example.", dns.TypeA, false, true)
