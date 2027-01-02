@@ -11,6 +11,16 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **PF decisions: wire `FilterDecisionRecorder` subsystem init for device-delete/reset purge (#200 QA F1):**
+  annotate `FilterDecisionRecorder` as
+  `@SubSystemService(EVENT_LISTENER, initPriority=5, allowUninitializedCalls=true)`
+  so the production subsystem scanner actually runs its `@SubSystemInit init()`
+  after `DeviceService` (priority 0) and before `DeviceEventSinkServer`
+  (priority 15); init is now idempotent (single listener registration) and
+  purges `pf:decisions:{deviceId}`/`:meta`/index on both device delete and
+  device reset. Added production startup-scanner/index wiring test plus
+  real-Redis delete/reset listener purge assertions; no config/API/UI changes
+  (reference stays 457).
 - **HTTPS exception stores in v7 configuration backups (#101 follow-up):**
   v7 exports now include `eblocker-config/sslExceptions.json` (format
   `shedowe-ssl-exceptions-backup-v1`, schema 1; missing/zero schema and null

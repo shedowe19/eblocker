@@ -5,8 +5,10 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.executor.NamedRunnable;
 import org.eblocker.server.common.startup.SubSystemInit;
+import org.eblocker.server.common.startup.SubSystemService;
 import org.eblocker.server.http.service.DeviceService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +50,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * and the query API.</p>
  */
 @Singleton
+@SubSystemService(value = SubSystem.EVENT_LISTENER, initPriority = 5, allowUninitializedCalls = true)
 public class FilterDecisionRecorder {
 
     public static final int DEFAULT_MAX_EVENTS = 5000;
@@ -75,6 +78,7 @@ public class FilterDecisionRecorder {
     private final Map<String, DeviceState> devices = new HashMap<>();
     private final Map<String, RetryEntry> retryByDevice = new ConcurrentHashMap<>();
     private final AtomicBoolean running = new AtomicBoolean(true);
+    private final AtomicBoolean listenerRegistered = new AtomicBoolean();
     private final AtomicLong lastWarnAt = new AtomicLong();
     private final AtomicInteger suppressedWarnings = new AtomicInteger();
     private final Instant startedAt;
@@ -145,27 +149,34 @@ public class FilterDecisionRecorder {
     @SubSystemInit
     public void init() {
         DeviceService service = deviceService;
-        if (service == null) {
+        if (service == null || !listenerRegistered.compareAndSet(false, true)) {
             return;
         }
-        service.addListener(new DeviceService.DeviceChangeListener() {
-            @Override
-            public void onChange(Device device) {
-                // nothing to do
-            }
-
-            @Override
-            public void onDelete(Device device) {
-                if (device != null) {
-                    purgeDevice(device.getId());
+        try {
+            service.addListener(new DeviceService.DeviceChangeListener() {
+                @Override
+                public void onChange(Device device) {
+                    // nothing to do
                 }
-            }
 
-            @Override
-            public void onReset(Device device) {
-                // nothing to do
-            }
-        });
+                @Override
+                public void onDelete(Device device) {
+                    if (device != null) {
+                        purgeDevice(device.getId());
+                    }
+                }
+
+                @Override
+                public void onReset(Device device) {
+                    if (device != null) {
+                        purgeDevice(device.getId());
+                    }
+                }
+            });
+        } catch (RuntimeException e) {
+            listenerRegistered.set(false);
+            throw e;
+        }
     }
 
     public Instant getStartedAt() {
