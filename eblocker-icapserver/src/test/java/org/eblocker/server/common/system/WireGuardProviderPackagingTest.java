@@ -758,11 +758,13 @@ class WireGuardProviderPackagingTest {
             assertFalse(log.contains("route flush table 103\n"), log);
             assertFalse(log.contains("route flush table 253"), log);
             assertFalse(log.contains("route flush table 254"), log);
+            assertFalse(log.contains("route flush table 255"), log);
 
             // Simulate RoutingController having rewritten rt_tables without the
-            // stale wireguard5 name: numeric sweep still flushes table 105 while
-            // leaving mapped openvpn table 101 alone.
-            Files.writeString(rtTables, "255 local\n101  openvpn1\n", StandardCharsets.UTF_8);
+            // stale wireguard5 name or any 253/254/255 mapping: numeric sweep
+            // still flushes table 105, leaves mapped openvpn table 101 alone and
+            // hardcodes 253/254/255 (default/main/local) as skipped.
+            Files.writeString(rtTables, "101  openvpn1\n", StandardCharsets.UTF_8);
             Files.writeString(tempDir.resolve("ip.log"), "", StandardCharsets.UTF_8);
             Result sweep = run("bash", "-c", "source <(sed -n '1,/^MODE=/p' "
                     + script("wireguard_provider_routes") + "); "
@@ -774,6 +776,9 @@ class WireGuardProviderPackagingTest {
             assertTrue(sweepLog.contains("-4 route flush table 105"), sweepLog);
             assertTrue(sweepLog.contains("-6 route flush table 105"), sweepLog);
             assertFalse(sweepLog.contains("route flush table 101\n"), sweepLog);
+            assertFalse(sweepLog.contains("route flush table 253"), sweepLog);
+            assertFalse(sweepLog.contains("route flush table 254"), sweepLog);
+            assertFalse(sweepLog.contains("route flush table 255"), sweepLog);
 
             for (String[] args : new String[][]{
                     {"set", "0", "wg1", "0.0.0.0/0"},
@@ -870,6 +875,57 @@ class WireGuardProviderPackagingTest {
                 Result rejected = run(command);
                 assertTrue(rejected.exitCode != 0, String.join(" ", args));
             }
+        } finally {
+            for (String name : new String[]{"ip", "ip.log"}) {
+                Files.deleteIfExists(tempDir.resolve(name));
+            }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void providerRoutesScriptHonorsConfiguredOffsetAndRejectsReservedOrInvalidTableIds() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-provider-offset-test");
+        try {
+            Path fakeIp = tempDir.resolve("ip");
+            Files.writeString(fakeIp, "#!/bin/bash\necho \"$*\" >> \"" + tempDir.resolve("ip.log") + "\"\n",
+                    StandardCharsets.UTF_8);
+            Files.setPosixFilePermissions(fakeIp, PosixFilePermissions.fromString("rwx------"));
+            String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard_provider_routes") + "); "
+                    + "IP_COMMAND=\"$1/ip\"; RT_TABLES_FILE=\"$1/missing-rt_tables\"; "
+                    + "ROUTE_TABLE_OFFSET=200; set_routes 7 wg1 10.0.0.0/8; "
+                    + "dns_set_routes 7 10.0.0.53; clear_routes 7; cleanup_routes";
+            Result valid = run("bash", "-c", shell, "wgtest", tempDir.toString());
+            assertEquals(0, valid.exitCode, valid.output);
+            String log = Files.readString(tempDir.resolve("ip.log"), StandardCharsets.UTF_8);
+            assertTrue(log.contains("-4 route replace 10.0.0.0/8 dev wg1 table 207"), log);
+            assertTrue(log.contains("-4 route flush table 207"), log);
+            assertTrue(log.contains("-4 rule add prio 1056 to 10.0.0.53/32 lookup 207"), log);
+            // Cleanup sweeps the configured pool 201..454 and still skips 253/254/255.
+            assertTrue(log.contains("-4 route flush table 201"), log);
+            assertTrue(log.contains("-4 route flush table 454"), log);
+            assertFalse(log.contains("route flush table 253"), log);
+            assertFalse(log.contains("route flush table 254"), log);
+            assertFalse(log.contains("route flush table 255"), log);
+
+            String scriptPath = script("wireguard_provider_routes").toString();
+            Result collision = run("bash", scriptPath, "--offset", "100", "set", "153", "wg1", "0.0.0.0/0");
+            assertTrue(collision.exitCode != 0);
+            assertTrue(collision.output.contains("reserved system table"), collision.output);
+            Result clearCollision = run("bash", scriptPath, "--offset", "100", "clear", "154");
+            assertTrue(clearCollision.exitCode != 0);
+            assertTrue(clearCollision.output.contains("reserved system table"), clearCollision.output);
+            Result missingOffset = run("bash", scriptPath, "--offset");
+            assertTrue(missingOffset.exitCode != 0);
+            Result invalidOffset = run("bash", scriptPath, "--offset", "0", "cleanup");
+            assertTrue(invalidOffset.exitCode != 0);
+            Result nonNumericOffset = run("bash", scriptPath, "--offset", "abc", "cleanup");
+            assertTrue(nonNumericOffset.exitCode != 0);
+            Result overflowOffset = run("bash", scriptPath, "--offset", "4294967042", "cleanup");
+            assertTrue(overflowOffset.exitCode != 0);
+            Result parsedOffsetUsage = run("bash", scriptPath, "--offset", "200");
+            assertTrue(parsedOffsetUsage.exitCode != 0);
+            assertTrue(parsedOffsetUsage.output.contains("Usage:"), parsedOffsetUsage.output);
         } finally {
             for (String name : new String[]{"ip", "ip.log"}) {
                 Files.deleteIfExists(tempDir.resolve(name));

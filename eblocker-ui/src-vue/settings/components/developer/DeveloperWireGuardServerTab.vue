@@ -1539,7 +1539,9 @@ function setInactive(): void {
     devicesRequestSeq++;
     usersRequestSeq++;
     authorizationRequestSeq++;
+    endpointLoading.value = false;
     endpointRequestSeq++;
+    gatedDataLoading = false;
     clearRoutingDrafts();
     peerCreateDeviceId.value = '';
     peerBindingDraft.value = {};
@@ -1567,6 +1569,9 @@ function setInactive(): void {
 function clearGatedState(): void {
     peersRequestSeq++;
     endpointRequestSeq++;
+    peersLoading.value = false;
+    endpointLoading.value = false;
+    gatedDataLoading = false;
     clearQr();
     peers.value = [];
     peerBusy.value = {};

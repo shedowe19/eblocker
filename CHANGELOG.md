@@ -11,6 +11,23 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard review nits (provider/phase-4):** remove unused
+  `WireGuardProviderDevicesRequest`/`WireGuardProviderEnabledRequest` model
+  classes and wildcard imports in WireGuard tests; pass
+  `vpn.iproute2.rttables.offset` to `wireguard_provider_routes` via
+  `--offset <n>` (helper validates bounds and rejects route/table ids
+  colliding with reserved 253/254/255; `RoutingController` skips colliding
+  ids on allocation and cleanup keeps hardcoded 253/254/255 protection);
+  add provider boot-restore cleanup test with a persisted runtime route id
+  and ERROR-state `endpointResolvedIp` refresh/clear test; provider
+  `GET /status.serverMode` now reports `transitioning` during a reserved/
+  in-progress server transition; boot server restore failures refresh DNS
+  peer mappings (both IPv6-prerequisite and start-failure paths); a clean
+  provider race loss in server mode apply no longer records
+  `lastError=apply_failed`; Phase-4 UI clears endpoint/peers/gated loading
+  flags when leaving gated state; docs/changelog wording now matches
+  endpoint save applying the authoritative PUT response (while other
+  mutations await a fresh load).
 - **Personal firewall decision filter-list jump: custom/other list deep links (#97, VM106 QA follow-up):**
   `filterList` decision jumps resolve the non-negative `/api/blockers/`
   Blocker API list id (including id `0` for the first built-in blocker; ids
@@ -1416,10 +1433,12 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   including fail-closed `wireguardAuthorizationFailed` reconciliation.
   Resource loads use per-resource request epochs (latest request wins,
   including endpoint) and every mutation invalidates older GETs before
-  applying its response and awaits a fresh post-mutation load (peer
-  create/delete, peer binding, LAN toggle, routing save, device/user grants,
-  endpoint save, mode apply, reset), so stale in-flight refresh responses
-  cannot overwrite a newer change; the global runtime state shows a
+  applying its response; peer create/delete, peer binding, LAN toggle,
+  routing save, device/user grants, mode apply and reset await a fresh
+  post-mutation load, while endpoint save bumps the endpoint epoch and
+  applies the authoritative PUT response directly (no post-save GET), so
+  stale in-flight refresh responses cannot overwrite a newer change; the
+  global runtime state shows a
   loading/unknown placeholder until the first overview resolves, and
   ambiguous offline binding failures reconcile committed state from the API.
   Adds

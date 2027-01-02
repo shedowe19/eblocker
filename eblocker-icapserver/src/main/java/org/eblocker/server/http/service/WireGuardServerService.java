@@ -170,6 +170,7 @@ public class WireGuardServerService {
             safeSetServerState(false);
             safeSetIpv6State(false);
             refreshFirewallSafe();
+            safeRefreshDnsMapping();
             return;
         }
         synchronized (peerService) {
@@ -195,6 +196,7 @@ public class WireGuardServerService {
                     safeClearPrefix();
                 }
                 refreshFirewallSafe();
+                safeRefreshDnsMapping();
             }
         }
     }
@@ -370,7 +372,8 @@ public class WireGuardServerService {
                 lastError = null;
                 return buildStatus();
             } catch (WireGuardModeConflictException e) {
-                lastError = "apply_failed";
+                // Clean provider race loss: roll back without recording an
+                // apply failure in the server status.
                 rollbackEnable(previousMode, previousState, e);
                 throw e;
             } catch (RuntimeException e) {

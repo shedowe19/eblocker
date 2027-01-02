@@ -225,6 +225,7 @@ class WireGuardServerServiceTest {
         Mockito.verify(dataSource).setWireGuardIpv6State(false);
         Mockito.verify(dataSource).deleteWireGuardIpv6Prefix();
         Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+        Mockito.verify(peerService).refreshPeerDnsMapping();
         WireGuardServerStatusView status = service.getStatus();
         assertFalse(status.isEnabled());
         assertEquals("FULL", status.getMode());
@@ -253,6 +254,7 @@ class WireGuardServerServiceTest {
         Mockito.verify(dataSource).setWireGuardServerState(false);
         Mockito.verify(dataSource).setWireGuardIpv6State(false);
         Mockito.verify(networkStateMachine).updateFirewall();
+        Mockito.verify(peerService).refreshPeerDnsMapping();
         // Persisted Full mode and ULA mirror stay so a later successful start can re-apply.
         assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
                 .contains("\"FULL\""));
@@ -271,6 +273,7 @@ class WireGuardServerServiceTest {
         Mockito.verify(dataSource).setWireGuardServerState(false);
         Mockito.verify(dataSource).setWireGuardIpv6State(false);
         Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+        Mockito.verify(peerService).refreshPeerDnsMapping();
         WireGuardServerStatusView status = service.getStatus();
         assertFalse(status.isEnabled());
         assertEquals("LITE", status.getMode());
@@ -1206,6 +1209,26 @@ class WireGuardServerServiceTest {
 
         WireGuardServerStatusView status = withProvider.applyMode(WireGuardExperimentMode.AUS, false);
         assertEquals("AUS", status.getMode());
+    }
+
+    @Test
+    void finalProviderRecheckConflictRollsBackWithoutApplyFailedLastError() {
+        WireGuardProviderService provider = Mockito.mock(WireGuardProviderService.class);
+        // First two checks pass (initial + post-preflight); the final re-check
+        // immediately before wg0 start loses the race to the provider.
+        Mockito.when(provider.isAnyProfileEnabledOrActive()).thenReturn(false, false, true);
+        WireGuardServerService withProvider = new WireGuardServerService(dataSource, peerService,
+                controlService, networkStateMachine, developerModeService, preflightService,
+                new ObjectMapper(), tempDir.toString(), () -> provider);
+
+        WireGuardModeConflictException conflict = assertThrows(WireGuardModeConflictException.class,
+                () -> withProvider.applyMode(WireGuardExperimentMode.LITE, true));
+        assertEquals("wireguard_provider_active", conflict.getCode());
+        assertEquals(WireGuardExperimentMode.AUS, withProvider.getMode());
+        assertFalse(withProvider.isEnabled());
+        assertNull(withProvider.getStatus().getLastError());
+        Mockito.verify(controlService).init(false);
+        Mockito.verify(controlService, Mockito.never()).start(Mockito.anyBoolean());
     }
 
     @Test
