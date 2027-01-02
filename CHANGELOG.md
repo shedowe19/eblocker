@@ -30,6 +30,18 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   existing HTTPS exceptions untouched. Added provider and configuration-backup
   roundtrip/cap/legacy/undo tests, updated backup docs; no configuration keys
   added (reference remains 457).
+- **UI polish: device analysis preparing state and Tor strict status retry (#175/#176 follow-ups):**
+  suppress the top-level dropped-events banner while a device analysis is
+  still preparing (pre-roll drops stay visible in the preparing progress
+  instead), use preparing-specific wording for the tool-card active note,
+  run-card progress and the start notification, rephrase the pre-roll
+  summary note to avoid pluralization errors at count 1, treat only an
+  explicit `preRollSupported: false` as unsupported across the tool card,
+  run card and summary panel, expose static preparing banners as
+  `role="note"` so only the sr-only live region announces the transition,
+  and keep the device strict Tor status neutral while a failing status retry
+  is in flight instead of briefly flickering to "Enabled". No backend or
+  configuration changes.
 
 - **Personal firewall decision filter-list jump: custom/other list deep links (#97, VM106 QA follow-up):**
   `filterList` decision jumps resolve the non-negative `/api/blockers/`

@@ -3028,6 +3028,7 @@
                 "STOP_SKIPPED_STOP_FAILED": "stopping failed",
                 "NOTIFICATION_COMPLETED": "Run completed: {tool}. Result in Doctor under Recordings.",
                 "NOTIFICATION_STARTED": "Run started: {tool}. Ends at {time}.",
+                "NOTIFICATION_PREPARING": "Preparing capture: {tool}. The run starts automatically and ends {time}.",
                 "NOTIFICATION_COMPLETED_BANNER": "Run completed: {tool}",
                 "NOTIFICATION_COMPLETED_LINK": "View result"
             },
@@ -3260,7 +3261,7 @@
                     },
                     "NO_MEASUREMENT": "No measurement in the period",
                     "PRE_ROLL_NOTE": "Pre-roll buffer while preparing: events captured during the short preparing phase (capture arming, typically milliseconds) are retained up to {maxEvents} events / {seconds} s and merged when the run starts. This is not a guaranteed {seconds}-second pre-start capture; retroactive markers reach back up to {seconds} s only over events actually captured.",
-                    "PRE_ROLL_SUMMARY_NOTE": "Pre-roll buffer: {events} events captured while preparing were merged, {dropped} pre-roll events were dropped (limit {maxEvents} events / {seconds} s). Covers only events captured during the short preparing phase — not a guaranteed {seconds}-second pre-start capture; retroactive markers reach back only over captured events.",
+                    "PRE_ROLL_SUMMARY_NOTE": "Pre-roll buffer: merged events captured while preparing: {events}; dropped pre-roll events: {dropped} (limit {maxEvents} events / {seconds} s). Covers only events captured during the short preparing phase — not a guaranteed {seconds}-second pre-start capture; retroactive markers reach back only over captured events.",
                     "PRE_ROLL_NOT_SUPPORTED": "Pre-roll capture is not supported for this run.",
                     "LIST_REMOVED": "List no longer exists",
                     "RULE_REMOVED": "Rule no longer in the list",

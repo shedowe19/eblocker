@@ -101,7 +101,7 @@ const strictStateValue = computed(() => {
         if (device.torStrictMode !== true) {
             return 'disabled';
         }
-        return strictStatusFailed.value ? 'unavailable' : 'enabled';
+        return (strictStatusFailed.value || strictStatusLoading.value) ? 'unavailable' : 'enabled';
     }
     if (typeof mode.state === 'string' && mode.state.length > 0) {
         return mode.state;
@@ -128,7 +128,7 @@ const strictStateLabel = computed(() => {
         if (device.torStrictMode !== true) {
             return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.FLAG_OFF');
         }
-        if (strictStatusFailed.value) {
+        if (strictStatusFailed.value || strictStatusLoading.value) {
             return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.STATE_UNAVAILABLE');
         }
         return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.FLAG_ON');
@@ -139,7 +139,7 @@ const strictStateLabel = computed(() => {
 const strictStateDetail = computed(() => {
     const mode = strictModeData.value;
     if (!mode) {
-        if (device.torStrictMode === true && strictStatusFailed.value) {
+        if (device.torStrictMode === true && (strictStatusFailed.value || strictStatusLoading.value)) {
             return i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.STATE_UNAVAILABLE_DETAIL');
         }
         return '';
@@ -170,7 +170,7 @@ const strictHint = computed(() => {
     }
     const mode = strictModeData.value;
     if (!mode) {
-        return i18n.t(strictStatusFailed.value
+        return i18n.t(strictStatusFailed.value || strictStatusLoading.value
             ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_STATUS_UNAVAILABLE'
             : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.ANON.STRICT.HINT_ENABLED');
     }
@@ -1080,11 +1080,13 @@ function loadStrictStatus(force: boolean = false): void {
     }
     if (strictStatusDeviceId !== id) {
         strictStatus.value = null;
+        strictStatusFailed.value = false;
         strictStatusDeviceId = id;
     }
     const requestId = ++strictStatusRequestId;
     strictStatusLoading.value = true;
-    strictStatusFailed.value = false;
+    // Keep a previous failure flagged until the retry succeeds so a persistent
+    // failure never briefly falls back to the optimistic "Enabled" state.
     torStatusService.getStatus(id).then((response) => {
         if (requestId !== strictStatusRequestId || String(device.id) !== id) {
             return;
