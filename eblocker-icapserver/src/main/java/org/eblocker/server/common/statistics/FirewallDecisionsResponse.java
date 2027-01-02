@@ -68,6 +68,7 @@ public class FirewallDecisionsResponse {
         public String layer;
         public String source;
         public String decision;
+        public String kind;
         public RuleRef rule = new RuleRef();
         public String ruleState;
         public String targetClass;

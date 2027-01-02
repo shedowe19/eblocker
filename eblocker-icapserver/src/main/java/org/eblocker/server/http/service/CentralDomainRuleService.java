@@ -864,14 +864,23 @@ public class CentralDomainRuleService {
     }
 
     public CentralDomainRule.Action evaluateForSession(String deviceId, Integer userId, String domain) {
+        ResolvedRule match = matchForSession(deviceId, userId, domain);
+        return match != null ? match.action() : null;
+    }
+
+    /**
+     * Returns the most specific matching central rule for the session device
+     * and user, including id/scope for decision provenance, or null.
+     */
+    public ResolvedRule matchForSession(String deviceId, Integer userId, String domain) {
         Device device = findDevice(deviceId);
         List<ResolvedRule> rules = new ArrayList<>(resolveRulesForDevice(device));
         if (!rules.isEmpty() && device != null) {
-            return evaluate(rules, domain);
+            return match(rules, domain);
         }
         if (device == null && userId != null) {
             rules.addAll(resolveRulesForUser(userId));
-            return evaluate(rules, domain);
+            return match(rules, domain);
         }
         if (userId != null) {
             Set<String> seen = new HashSet<>();
@@ -884,7 +893,7 @@ public class CentralDomainRuleService {
                 }
             }
         }
-        return evaluate(rules, domain);
+        return match(rules, domain);
     }
 
     public static CentralDomainRule.Action evaluate(List<ResolvedRule> rules, String domain) {

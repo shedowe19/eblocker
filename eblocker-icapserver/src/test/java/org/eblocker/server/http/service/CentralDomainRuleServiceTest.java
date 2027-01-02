@@ -339,6 +339,13 @@ public class CentralDomainRuleServiceTest {
         assertNull(service.evaluateForUser(1, "laptop.example"));
         assertEquals(CentralDomainRule.Action.ALLOW, service.evaluateForSession("device:2", 1, "alice.example"));
         assertEquals(CentralDomainRule.Action.BLOCK, service.evaluateForSession("unknown", 2, "bob.example"));
+        CentralDomainRuleService.ResolvedRule match = service.matchForSession("device:2", 1, "alice.example");
+        assertNotNull(match);
+        assertEquals("alice.example", match.domain());
+        assertEquals(CentralDomainRule.Action.ALLOW, match.action());
+        assertEquals(CentralDomainRule.Scope.USER, match.scope());
+        assertNotNull(match.id());
+        assertNull(service.matchForSession("device:2", 1, "unmatched.example"));
     }
 
     @Test

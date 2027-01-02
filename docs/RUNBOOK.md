@@ -1150,10 +1150,27 @@ statistics and filter caches and are never touched by unrelated cleanup.
   `QUIC` are delivered by the P4.2 local sinks in `eblocker-tls-forwarder`
   and `eblocker-quic-proxy` over the local 0600 Unix socket
   `/run/eblocker-icap/device-events.sock` (`analysis.eventSink.socketPath`),
-  gated by the active-run file `/run/eblocker-icap/device-analysis-active.json`
-  (`analysis.eventSink.statePath`) and fresh sink heartbeats (10 s TTL),
+  gated by the registration file `/run/eblocker-icap/device-analysis-active.json`
+  (`analysis.eventSink.statePath`, device ids only: union of active
+  `DEVICE_ANALYSIS` run devices and enabled devices with
+  `domainRecordingEnabled`, refreshed every 2 s and on device changes,
+  removed when the list is empty) and fresh sink heartbeats (10 s TTL),
   which drive `measured`/`no_data`/`not_instrumented`; the sink is inert
-  without an active `DEVICE_ANALYSIS` run and fail-open in proxy hot paths.
+  while the registration list is empty and fail-open in proxy hot paths.
+  For recording-enabled devices the same validated sink events also feed the
+  persistent personal-firewall decision log (`pf:decisions:*`) as
+  metadata-only connection context (`kind:"connection"`, rule type `none`,
+  layer `TLS`/`QUIC`, source `sink-tls`/`sink-quic`) independent of an active
+  analysis run; run-scoped #99 capture remains unchanged and both coexist
+  without duplicates. Sink ingest re-validates device enabled/recording
+  state for queued batches, so recording-off/disabled/deleted devices cannot
+  persist stale rows or recreate `pf:decisions:*` after purge (recorder
+  purge generation/existence guard). Unknown/disabled devices are dropped
+  without payload logging; sender-reported/pre-queue drops for
+  recording-only devices feed recorder metadata/`dropped`/`truncated`
+  without inventing rows. Connection rows share per-device caps and the scan
+  budget with decision rows (documented capacity tradeoff, visible via
+  `dropped`/`scanTruncated`).
   Active-run markers are recorded under the run
   service lock; finished-run markers are ordered behind pending final
   snapshots.
@@ -1220,7 +1237,7 @@ latest in-memory ring ≤200 events).
 | Key | Content | TTL / cap | Cleanup |
 | --- | --- | --- | --- |
 | `pf:decisions:{deviceId}` | Redis list newest-first of schema-v1 decision events `{v,seq,ts,deviceId,target,layer,source,decision,rule,ruleScope}` (metadata/hostname only; no URL paths/queries, headers, cookies, bodies, client IPs, DNS answers, TLS payloads or packets; `rule` types `list|pattern|central|exception|whitelist|https_exception|none`; central rows carry exact rule id in `ruleId` + matched domain in `listName` + scope) | ≤5,000 events and ~2 MiB per device; storage cap drops oldest first with visible `dropped` count (queue overflow drops incoming fail-open and counts it); TTL 24 h refreshed on write; persisted epoch/seq restored on restart | TTL; device deletion (`GET`/delete listener purges `pf:decisions:{deviceId}*`); factory reset wipes `/var/lib/redis/*`; NOT touched by Developer Mode deactivation or dashboard "Anzeige leeren" |
-| `pf:decisions:{deviceId}:meta` | JSON metadata `{epoch,dropped,bytes,count,lastSeq,firstEventAt}` | same expiry as list | same as list |
+| `pf:decisions:{deviceId}:meta` | JSON metadata `{epoch,dropped,bytes,count,lastSeq,firstEventAt}`; `dropped` includes storage-cap drops and pre-ingest sink sender/queue drops for recording-only devices | same expiry as list | same as list |
 | `pf:decisions:index` | Set of device ids with decision data (entries are not individually pruned on expiry/TTL) | refreshed with writes; expires after retention | same as list |
 
 * **Rule jumps / target normalization:** `filterList` jumps carry
@@ -1254,10 +1271,24 @@ latest in-memory ring ≤200 events).
   (personal data) for at most 24 h; do not export or log them. Recording is
   fail-open/asynchronous: queue overflow, storage caps and Redis failures
   never alter filtering and are surfaced as `coverage.dropped`/`truncated`
-  or source `source_unavailable`. Missing TLS/QUIC layers are reported as
-  `not_instrumented` in v1. API/response contract is in evidence
-  `impl-pf-decisions-97/api-contract.md`; query/classification semantics are
-  in `docs/DEVELOPER_MODE.md` (P1.6).
+  or source `source_unavailable`. TLS/QUIC layer coverage is honest:
+  `measured` when P4.2 sink connection events exist, `missing`/`no_data`
+  while the corresponding sink heartbeat is fresh with no events in the
+  window, and `missing`/`not_instrumented` only when no events and no fresh
+  sink instrumentation exist. Connection events (`kind:"connection"`) are
+  excluded from `summary`/partial/stage-mix math and returned as context
+  rows when filtering by exact target or layer. Connection rows share the
+  per-device 5,000-event/~2 MiB caps and 20,000-event scan budget with
+  decision rows (no separate quota; high connection volume can evict oldest
+  decisions or consume scan budget, visible via `dropped`/`scanTruncated`).
+  Sink ingest re-validates device enabled/recording state for queued
+  batches and `FilterDecisionRecorder` rejects post-purge/off-state writes;
+  sink sender-reported/pre-queue drops for recording-only devices are
+  recorded into `dropped`/`truncated` metadata (no fabricated rows).
+  Pre-`kind` strict readers cannot deserialize new connection rows (24 h TTL
+  or key rollback on downgrade). API/response contract is in
+  evidence `impl-pf-decisions-sink-97/api-contract.md`; query/classification
+  semantics are in `docs/DEVELOPER_MODE.md` (P1.6).
 * **UI (PR2, read-only):** Statistics → Firewall (Developer Mode) and
   Device details → Personal firewall (admin endpoint, no Developer Mode)
   show a shared decision breakdown (`DecisionBreakdownPanel`): summary,
@@ -1419,10 +1450,13 @@ removed.
   eblocker-quic-proxy`, `/run/eblocker-icap` provisioned by systemd
   `RuntimeDirectory=eblocker-icap` mode 0700 `icapd:icapd` on
   `icapserver.service`, socket `/run/eblocker-icap/device-events.sock` mode
-  0600 `icapd:icapd`, and the active-run file
-  `/run/eblocker-icap/device-analysis-active.json` which only exists while a
-  `DEVICE_ANALYSIS` run is active and contains device ids only, refreshed
-  every 2 s; never capture packets or inspect payloads). `DNS_CNAME` remains
+  0600 `icapd:icapd`, and the registration file
+  `/run/eblocker-icap/device-analysis-active.json`, which contains device ids
+  only (active `DEVICE_ANALYSIS` run devices plus recording-enabled devices),
+  is refreshed every 2 s and exists only while that list is non-empty; the
+  same sink events feed persistent `pf:decisions:*` connection rows for
+  recording-enabled devices and never capture packets or inspect payloads).
+  `DNS_CNAME` remains
   honestly `not_instrumented` (no per-query CNAME/resolver source in
   icapserver without packet capture; no fabricated resolver attribution).
   `TOR` is `measured` when the merged P3 Tor-Doktor hook emits
@@ -1520,17 +1554,21 @@ removed.
 * **Operations/troubleshooting:** `GET /api/adminconsole/diagnostic-tools/audit?limit=200`
   shows content-free actions (`START, END, CANCEL, MARKER, MARKER_RENAME,
   MARKER_REMOVE, MARKER_REFERENCE, EXCEPTION, EXCEPTION_END, EXCEPTION_EXPIRE,
-  FAILED, EXPIRE, INTERRUPT, RETURN, DELETE`). Two new config keys
-  (`analysis.eventSink.socketPath`, `analysis.eventSink.statePath`; reference
-  is now **455 keys**) and no new Redis keys; only `analysis:*` keys are
-  touched and are removed by Developer Mode deactivation / manual delete /
-  TTL cleanup. For TLS/QUIC source checks use `systemctl status
+  FAILED, EXPIRE, INTERRUPT, RETURN, DELETE`). Two P4.2 config keys
+  (`analysis.eventSink.socketPath`, `analysis.eventSink.statePath`; full
+  configuration reference is **457 keys**) and no new Redis keys; only
+  `analysis:*` keys are touched by Developer Mode cleanup and removed by
+  deactivation / manual delete / TTL cleanup (persistent `pf:decisions:*`
+  connection rows are separate and survive deactivation until TTL). For
+  TLS/QUIC source checks use `systemctl status
   eblocker-tls-forwarder eblocker-quic-proxy`, `ls -l
   /run/eblocker-icap/device-events.sock
   /run/eblocker-icap/device-analysis-active.json` (socket `srw-------`
-  icapd:icapd; state file only while capture is active, device ids only,
-  removed on run end/cancel/expire/remove/clear/Developer Mode deactivation/
-  shutdown) and `journalctl -u icapserver` for the rate-limited sink
+  icapd:icapd; registration file exists while an active analysis run or a
+  recording-enabled device is present, device ids only, removed when the
+  list is empty after run end/cancel/expire/remove/recording-off/clear/
+  Developer Mode deactivation/shutdown) and `journalctl -u icapserver` for
+  the rate-limited sink
   availability warning / startup failure counter (`DeviceEventSinkServer`
   never chmods existing/shared parent dirs, only a leaf directory it creates
   itself); never log payloads or enable packet capture.
@@ -1904,7 +1942,7 @@ existing services and require admin-console JWT plus active Developer Mode.
 ### P1.5 statistics hub DNS/firewall/HTTPS aggregates (issue #96)
 
 Additive backend extension of the P1 statistics hub endpoints; no new
-config keys (reference stays 455). CoreDNS `cachestats` adds the additive
+config keys (reference now 457). CoreDNS `cachestats` adds the additive
 Redis hash `dns_cache_bins` (legacy `dns_cache_stats` semantics unchanged).
 
 * **DNS:** `resolvers[]`/`nameservers[]` now expose `timeouts` (count, total,

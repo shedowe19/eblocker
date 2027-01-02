@@ -389,6 +389,59 @@ func TestTLSForwarderEventSinkOverflowIsNonBlockingAndVisibleInStats(t *testing.
 	sink.RecordTLSHandshake("dev-1", "example.com", 443, "tcp", &latency, "ok")
 }
 
+func TestTLSForwarderEventSinkRecordingEnabledGateWorksWithoutActiveRun(t *testing.T) {
+	sinkSrv := startFakeEventSink(t)
+	statePath := filepath.Join(t.TempDir(), "device-analysis-active.json")
+	// Java publishes the union of active-run and recording-enabled device ids
+	// in the same version-1 device list (device ids only).
+	writeGateFile(t, statePath, []string{"recording-device"}, time.Now())
+	sink := newDeviceEventSink("tls-forwarder", sinkSrv.path, statePath)
+	t.Cleanup(sink.Close)
+
+	hb := waitEnvelope(t, sinkSrv, func(e receivedEnvelope) bool {
+		return e.env.Type == "heartbeat"
+	}, 3*time.Second)
+	if hb.env.Source != "tls-forwarder" {
+		t.Fatalf("heartbeat source = %q", hb.env.Source)
+	}
+	if strings.Contains(hb.raw, "recording-device") || strings.Contains(hb.raw, "203.0.113") {
+		t.Fatalf("heartbeat must not carry device ids or clients: %s", hb.raw)
+	}
+	latency := int64(4)
+	sink.RecordTLSHandshake("recording-device", "music.example", 443, "tcp", &latency, "ok")
+	got := waitEnvelope(t, sinkSrv, func(e receivedEnvelope) bool {
+		return e.env.Type == "" && len(e.env.Events) == 1
+	}, 3*time.Second)
+	if got.env.DeviceID != "recording-device" {
+		t.Fatalf("deviceId = %q", got.env.DeviceID)
+	}
+	ev := got.env.Events[0]
+	if ev.Stage != "TLS_HANDSHAKE" || ev.Domain != "music.example" || ev.Decision != "ok" {
+		t.Fatalf("unexpected TLS event for recording device: %+v", ev)
+	}
+	if strings.Contains(got.raw, "path") || strings.Contains(got.raw, "203.0.113") ||
+		strings.Contains(got.raw, "http") {
+		t.Fatalf("recording-device envelope leaked content: %s", got.raw)
+	}
+
+	// Recording disabled for all devices removes the gate file: sink becomes inert.
+	if err := os.Remove(statePath); err != nil {
+		t.Fatalf("remove gate: %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for sink.isActive("recording-device") && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if sink.isActive("recording-device") {
+		t.Fatal("sink stayed active after gate removal")
+	}
+	before := sink.Stats().InactiveDropped
+	sink.RecordTLSHandshake("recording-device", "blocked.example", 443, "tcp", &latency, "ok")
+	if sink.Stats().InactiveDropped != before+1 {
+		t.Fatalf("recording-off gate was not inert: %+v", sink.Stats())
+	}
+}
+
 func TestTLSForwarderEventSinkHeartbeatsOnlyWhileCaptureActive(t *testing.T) {
 	sinkSrv := startFakeEventSink(t)
 	statePath := filepath.Join(t.TempDir(), "active.json")
