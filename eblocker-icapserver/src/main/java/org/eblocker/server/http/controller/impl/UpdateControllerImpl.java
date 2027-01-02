@@ -33,6 +33,7 @@ import org.eblocker.server.http.service.SystemStatusService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 import org.eblocker.server.http.web.exception.BadRequestException;
+import org.eblocker.server.http.web.exception.ConflictException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,6 +48,8 @@ import java.util.TimeZone;
 
 public class UpdateControllerImpl implements UpdateController {
     private static final Logger LOG = LoggerFactory.getLogger(UpdateControllerImpl.class);
+    public static final String ERROR_RECOVERY_BLOCKED_BY_PENDING_REBOOT =
+            "adminconsole.updates.error.recoveryBlockedByPendingReboot";
 
     private final SystemUpdater systemUpdater;
     private final AutomaticUpdater automaticUpdater;
@@ -133,6 +136,9 @@ public class UpdateControllerImpl implements UpdateController {
                 status.setUpdating(true);
                 triggerCustomBlockersUpdate();
             } else if (status.isRecovering()) {
+                if (isRebootGatePendingOrActive()) {
+                    throw new ConflictException(ERROR_RECOVERY_BLOCKED_BY_PENDING_REBOOT);
+                }
                 systemUpdater.startUpdateRecovery();
                 status.setRecovering(true);
             }
@@ -189,6 +195,19 @@ public class UpdateControllerImpl implements UpdateController {
                 LOG.warn("Could not trigger immediate custom filter list update", e);
             }
         }
+    }
+
+    private boolean isRebootGatePendingOrActive() throws IOException, InterruptedException {
+        UpdatingStatus current = systemUpdater.getUpdatingStatus();
+        if (current == null) {
+            return false;
+        }
+        if (current.isRebootPending()) {
+            return true;
+        }
+        String drainState = current.getDrainState();
+        return "waiting".equals(drainState) || "draining".equals(drainState)
+                || "restarting".equals(drainState) || "rebooting".equals(drainState);
     }
 
     private String formatDate(LocalDateTime time) {

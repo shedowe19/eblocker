@@ -334,7 +334,7 @@ public class TorStrictModeService {
                 return;
             }
             String signature = buildSignature(healthState, strictDevices);
-            if (!applyFailed && signature.equals(appliedSignature)) {
+            if (applied && !applyFailed && signature.equals(appliedSignature)) {
                 return;
             }
             applyEnforcement("device_change", strictDevices, signature);
@@ -487,7 +487,7 @@ public class TorStrictModeService {
             }
             return;
         }
-        if (!force && !applyFailed) {
+        if (!force && !applyFailed && applied) {
             if (signature.equals(appliedSignature)) {
                 return;
             }
@@ -532,24 +532,35 @@ public class TorStrictModeService {
         }
     }
 
+    private void normalizeResolvers(Set<Device> strictDevices) {
+        for (Device device : strictDevices) {
+            if (!"tor".equals(effectiveResolver(device))) {
+                dnsServer.useTorResolver(device);
+            }
+        }
+    }
+
+    private void verifyResolvers(Set<Device> strictDevices) {
+        for (Device device : strictDevices) {
+            if (!"tor".equals(effectiveResolver(device))) {
+                throw new ApplyFailureException("resolver_not_tor");
+            }
+        }
+    }
+
     private void applyEnforcement(String reason, Set<Device> strictDevices, String signature) {
         long nextGeneration = generation + 1;
+        boolean active = healthState == TorPathState.ACTIVE;
         try {
-            // Validate/normalize the effective resolver invariant BEFORE the
-            // (expensive) firewall apply so a resolver failure does not
-            // regenerate firewall rules on every retry poll.
             if (dnsServer == null) {
                 throw new ApplyFailureException("dns_unavailable");
             }
-            for (Device device : strictDevices) {
-                if (!"tor".equals(effectiveResolver(device))) {
-                    dnsServer.useTorResolver(device);
-                }
-            }
-            for (Device device : strictDevices) {
-                if (!"tor".equals(effectiveResolver(device))) {
-                    throw new ApplyFailureException("resolver_not_tor");
-                }
+            if (active) {
+                // ACTIVE requires a verified Tor resolver before changing rules.
+                // This avoids applying active routing while DNS could resolve
+                // through a non-Tor resolver.
+                normalizeResolvers(strictDevices);
+                verifyResolvers(strictDevices);
             }
             NetworkStateMachine stateMachine = networkStateMachineProvider != null
                     ? networkStateMachineProvider.get() : null;
@@ -559,7 +570,7 @@ public class TorStrictModeService {
             stateMachine.updateFirewall();
 
             List<String> blocked = new ArrayList<>();
-            if (healthState != TorPathState.ACTIVE) {
+            if (!active) {
                 for (Device device : strictDevices) {
                     for (IpAddress address : device.getIpAddresses()) {
                         String ip = address.toString();
@@ -570,7 +581,16 @@ public class TorStrictModeService {
                 }
             }
             Collections.sort(blocked);
-            dnsServer.setStrictTorBlockedIps(blocked);
+            RuntimeException failClosedDnsFailure = null;
+            try {
+                dnsServer.setStrictTorBlockedIps(blocked);
+            } catch (RuntimeException e) {
+                if (active) {
+                    throw e;
+                }
+                // Fail-closed firewall/state-file layers still apply below.
+                failClosedDnsFailure = e;
+            }
 
             SquidConfigController squid = squidConfigControllerProvider != null
                     ? squidConfigControllerProvider.get() : null;
@@ -601,15 +621,23 @@ public class TorStrictModeService {
             }
             stateFile.write(nextGeneration, healthState, stateFileDevices);
 
+            if (!active) {
+                // OUTAGE/UNKNOWN fail-closed firewall, DNS blocked view (when
+                // writable) and state file are already in place even if the
+                // resolver cannot be normalized. Still require both
+                // normalization and verification before reporting enforced.
+                normalizeResolvers(strictDevices);
+                verifyResolvers(strictDevices);
+                if (failClosedDnsFailure != null) {
+                    throw failClosedDnsFailure;
+                }
+            }
+
             // Resolver normalization may have changed the device state; verify
             // and record the post-apply signature so enforced implies verified
             // DNS-over-Tor mapping and failure cannot leave a stale signature.
             String verifiedSignature = buildSignature(healthState, strictDevices);
-            for (Device device : strictDevices) {
-                if (!"tor".equals(effectiveResolver(device))) {
-                    throw new ApplyFailureException("resolver_not_tor");
-                }
-            }
+            verifyResolvers(strictDevices);
 
             generation = nextGeneration;
             appliedGeneration = nextGeneration;
