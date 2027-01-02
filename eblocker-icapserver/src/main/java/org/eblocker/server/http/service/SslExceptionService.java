@@ -1238,12 +1238,25 @@ public class SslExceptionService {
                     result.dropped++;
                     continue;
                 }
-                String id = boundedNullable(raw.getId(), MAX_ID_LENGTH);
+                String id;
+                try {
+                    id = boundedNullable(raw.getId(), MAX_ID_LENGTH);
+                } catch (RuntimeException e) {
+                    result.dropped++;
+                    continue;
+                }
                 if (id == null || !auditIds.add(id)) {
                     result.dropped++;
                     continue;
                 }
-                String targetId = boundedNullable(raw.getTargetId(), MAX_TARGET_ID_LENGTH);
+                String targetId;
+                try {
+                    targetId = boundedNullable(raw.getTargetId(), MAX_TARGET_ID_LENGTH);
+                } catch (RuntimeException e) {
+                    auditIds.remove(id);
+                    result.dropped++;
+                    continue;
+                }
                 if (targetId == null) {
                     auditIds.remove(id);
                     result.dropped++;
