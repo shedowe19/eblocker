@@ -860,10 +860,12 @@ full-recording `partiallyBlocked` counter are untouched.
   direct or hash-refreshed `filterdetails` URL without the in-memory `entry`
   param, the page rebuilds the type/category context from the query, loads
   `GET /api/blockers/?type=…&category=…`, finds/highlights the list by id,
-  prefills search and shows matching content entries or an honest
-  no-content-match/missing-list/load-error notice; targets/search terms are
-  echoed as provided. `centralRule` → device Rules tab
-  with highlight; `httpsException` → HTTPS exceptions page with `host`;
+  prefills search and shows matching content entries, an honest
+  content-unavailable notice when the API does not expose the list content
+  (built-in and URL-backed lists), or a no-content-match/missing-list/
+  load-error notice; targets/search terms are echoed as provided.
+  `centralRule` → device Rules tab with highlight; `httpsException` → HTTPS
+  exceptions page with `host`;
   `deviceAnalysis` → Doctor device-analysis tool view for the device (or run
   view for `runId` descriptors after verifying run availability), with
   disabled label/reason when unavailable. Removed/disabled/not-loaded/
@@ -1978,9 +1980,19 @@ destructive phase) and restored archives are indexed read-only under
 `/var/lib/eblocker-history-imports` (`0750 root:icapd`) trust-boundary
 directories; root helpers verify ownership/mode/no-follow handles, enforce
 bounded restore sizes/entries, clean stale stages, and pin the proof id under
-the helper lock through finalize. Restore selects only regular `.ebh` files within size
-bounds (symlinks/oversized entries ignored); `.cfg` is removed after a verified
-commit and `.partial` on failure.
+the helper lock through finalize, with early finalize failures touching
+`finalized` only when running inside the transient reset unit cgroup so the
+holder releases cleanly. Restore selects only regular `.ebh` files within size
+bounds (symlinks/oversized entries ignored) and scans at most 200,000 USB
+entries; `.cfg` is removed after a verified commit and `.partial` on failure.
+Stale `.cfg`/`.partial` files from aborted or retried preparations are removed
+during prepare/check/commit cleanup for bounded regular non-symlink files
+matching the strict history name pattern (the active proof `.cfg` remains
+until the verified commit). If restore validation/projection fails after the
+root worker restore, the restored staging under `/var/lib/eblocker-restored`
+is discarded with verified no-follow directory handles. `stopped_check`
+accepts `inactive` or `failed` because a SIGTERM-stopped service may be
+reported failed with exit code 143; both states mean it is no longer active.
 
 ### Tools
 

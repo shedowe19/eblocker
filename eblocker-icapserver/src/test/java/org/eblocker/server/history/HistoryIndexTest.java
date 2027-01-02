@@ -42,6 +42,45 @@ class HistoryIndexTest {
     }
 
     @Test
+    void failedImportValidationCanDiscardRestoredStagingWithoutFollowingLinks(@TempDir Path temp) throws Exception {
+        var attrs = Files.readAttributes(temp, java.nio.file.attribute.PosixFileAttributes.class);
+        var group = attrs.group();
+        var owner = attrs.owner();
+        Path usb = Files.createDirectory(temp.resolve("usb"));
+        Path source = Files.createDirectory(temp.resolve("source"));
+        Path archived = Path.of("var/lib/eblocker-history/statistics-v1.json");
+        Files.createDirectories(source.resolve(archived).getParent());
+        Files.writeString(source.resolve(archived), "{}");
+        char[] pass = "pw".toCharArray();
+        String id = "history-1700000000000-" + UUID.randomUUID();
+        HistoryUsb.seal(usb.resolve(id + ".ebh"), pass, new byte[]{1}, source);
+        Path restore = Files.createDirectory(temp.resolve("restore"));
+        Files.setPosixFilePermissions(restore,
+                java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+        String outputName = HistoryUsb.restore(pass, usb, restore, owner, HistoryUsb.RestoreLimits.DEFAULT);
+        assertEquals(id, outputName);
+        Path outside = Files.createDirectory(temp.resolve("outside"));
+        Path keep = Files.writeString(outside.resolve("keep"), "keep");
+        Files.createSymbolicLink(restore.resolve(outputName).resolve("escape"), outside);
+        Path index = Files.createDirectory(temp.resolve("index"));
+        Files.setPosixFilePermissions(index,
+                java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+        java.nio.file.attribute.UserPrincipal untrusted = () -> "untrusted-owner";
+        assertThrows(java.io.IOException.class, () -> HistoryIndex.project(restore, index, group, untrusted));
+        assertThrows(java.io.IOException.class, () -> HistoryIndex.project(restore, index, group, owner));
+        assertTrue(Files.exists(restore.resolve(outputName), LinkOption.NOFOLLOW_LINKS));
+        HistoryUsb.discardRestored(restore, owner, outputName);
+        assertFalse(Files.exists(restore.resolve(outputName), LinkOption.NOFOLLOW_LINKS));
+        assertEquals("keep", Files.readString(keep));
+        try (var files = Files.list(restore)) {
+            assertEquals(0, files.count());
+        }
+        try (var files = Files.list(index)) {
+            assertEquals(0, files.count());
+        }
+    }
+
+    @Test
     void rejectsUntrustedOwnerSymlinksAndLoosePermissions(@TempDir Path temp) throws Exception {
         var attrs = Files.readAttributes(temp, java.nio.file.attribute.PosixFileAttributes.class);
         var group = attrs.group();

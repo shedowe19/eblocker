@@ -764,11 +764,26 @@ data. There is no undo.
   latest USB history archive separately under `/var/lib/eblocker-restored`
   (root-owned `0700`; only regular `.ebh` files within size bounds are eligible
   (symlinks/oversized entries ignored); a corrupt selected archive is not
-  retried against older archives). Root helpers refuse restore/import directories that are
-  missing, symlinked, not owned by root, or group/other-writable; the
-  directories are provisioned by `/lib/tmpfiles.d/eblocker-history.conf`
-  (`/var/lib/eblocker-history-imports` is `0750 root:icapd`). The history
-  helper keeps its lock and pinned proof id through finalize.
+  retried against older archives); USB directory scans (archive selection and
+  stale-file cleanup) are bounded to 200,000 entries. Stale encrypted `.cfg`
+  files from aborted/retried preparations and interrupted `.partial` files are
+  removed during prepare/check/commit cleanup only when they match the strict
+  history file pattern, are bounded regular non-symlink files (active proof
+  `.cfg` kept until the verified commit; unsafe symlinks/directories ignored).
+  If restore validation fails after the root worker restored the archive (for
+  example invalid `/var/lib/eblocker-history-imports` owner/mode), the restored
+  staging under `/var/lib/eblocker-restored` is discarded through verified
+  no-follow handles before the API returns 409 `history_failed`. Root helpers
+  refuse restore/import directories that are missing, symlinked, not owned by
+  root, or group/other-writable; the directories are provisioned by
+  `/lib/tmpfiles.d/eblocker-history.conf` (`/var/lib/eblocker-history-imports`
+  is `0750 root:icapd`). The history helper keeps its lock and pinned proof id
+  through finalize; early finalize exits touch `finalized` only inside the
+  `eblocker-history-reset.service` cgroup so the reset lock holder releases.
+  `stopped_check` accepts systemd `inactive` or `failed`: a Type=simple JVM
+  (icapserver) stopped by SIGTERM can be recorded as failed/exit-code 143;
+  both states mean the unit is no longer active (and the check is repeated
+  after the commit).
 * **Via USB:** the legacy `eblocker-factory-reset.txt` marker and other
   direct launches of `factory_reset` are blocked: the script exits 77 unless
   started as the verified transient `eblocker-history-reset.service` with
@@ -1175,7 +1190,8 @@ latest in-memory ring ≤200 events).
 | `pf:decisions:index` | Set of device ids with decision data (entries are not individually pruned on expiry/TTL) | refreshed with writes; expires after retention | same as list |
 
 * **Rule jumps / target normalization:** `filterList` jumps carry
-  `jump.listId` as the Blocker API id exposed by `/api/blockers/` (resolved at
+  `jump.listId` as the non-negative Blocker API id exposed by `/api/blockers/`
+  (`0` is valid; built-in pseudo ids start at 0; resolved at
   read time: ExternalDefinition-backed lists use the definition id, built-in
   domain/pattern/malware/content lists use the process-local
   `BlockerIdTypeIdCache` pseudo id; unknown/unexposed lists omit the jump).

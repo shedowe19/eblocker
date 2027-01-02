@@ -26,6 +26,28 @@ media() {
 worker() {
     /usr/bin/java -Xmx192m -XX:-UsePerfData -cp /usr/lib/eblocker-history org.eblocker.server.history.HistoryUsb "$@"
 }
+if [[ $1 == finalize ]]; then
+    in_unit=0
+    accepted=0
+    stopped=()
+    reset_unit() {
+        [[ -n ${INVOCATION_ID:-} ]] && grep -q '/eblocker-history-reset.service$' /proc/self/cgroup
+    }
+    recover() {
+        local status=$?
+        trap - EXIT
+        if [[ $in_unit == 1 ]] || reset_unit; then
+            touch "$state/finalized" || true
+            if [[ $accepted == 1 ]]; then
+                touch "$state/failed" || true
+                logger -t eblocker-history 'History export failed. Factory reset canceled.' || true
+            fi
+        fi
+        for ((i=${#stopped[@]}-1;i>=0;i--)); do systemctl start --no-block "${stopped[i]}" || true; done
+        exit "$status"
+    }
+    trap recover EXIT
+fi
 exec 8>>"$state/lock"
 # The async finalize unit must not wait on the lock held by reset/holder; the
 # caller keeps that lock until finalize touches "$state/finalized".
@@ -39,8 +61,13 @@ case "$1" in
     echo "$device" >"$state/device"
     ;;
  restore)
-    worker restore
-    /usr/bin/java -Xmx96m -XX:-UsePerfData -cp /usr/lib/eblocker-history org.eblocker.server.history.HistoryIndex
+    restored=$(worker restore)
+    if ! /usr/bin/java -Xmx96m -XX:-UsePerfData -cp /usr/lib/eblocker-history org.eblocker.server.history.HistoryIndex; then
+        if [[ $restored =~ ^history-[0-9]{13}-[a-f0-9-]{36}$ ]]; then
+            /usr/bin/java -Xmx96m -XX:-UsePerfData -cp /usr/lib/eblocker-history org.eblocker.server.history.HistoryRestoreCleanup "$restored" || true
+        fi
+        exit 1
+    fi
     sync -f /var/lib
     ;;
  reset)
@@ -70,25 +97,20 @@ case "$1" in
     exit 1
     ;;
  finalize)
-    [[ -n ${INVOCATION_ID:-} && ${HISTORY_PROOF_ID:-} =~ ^[0-9]{13}-[0-9a-f-]{36}$ ]]
-    [[ -f "$state/proof" && ! -L "$state/proof" ]]
-    [[ "$(sed -n '1p' "$state/proof")" == "$HISTORY_PROOF_ID" ]]
-    [[ "$device" == "$(cat "$state/device")" ]]
-    grep -q '/eblocker-history-reset.service$' /proc/self/cgroup
-    IFS= read -r password
+    [[ -n ${INVOCATION_ID:-} && ${HISTORY_PROOF_ID:-} =~ ^[0-9]{13}-[0-9a-f-]{36}$ ]] || exit 1
+    grep -q '/eblocker-history-reset.service$' /proc/self/cgroup || exit 1
+    in_unit=1
+    [[ -f "$state/proof" && ! -L "$state/proof" ]] || exit 1
+    [[ "$(sed -n '1p' "$state/proof")" == "$HISTORY_PROOF_ID" ]] || exit 1
+    [[ "$device" == "$(cat "$state/device")" ]] || exit 1
+    IFS= read -r password || exit 1
     exec </dev/null >/dev/null 2>&1
-    worker check "$HISTORY_PROOF_ID" <<<"$password"
+    worker check "$HISTORY_PROOF_ID" <<<"$password" || exit 1
     exec 9>/run/eblocker-recording.lock
-    flock -n 9
+    flock -n 9 || exit 1
     if [[ -s /run/recording.pid ]] && kill -0 "$(cat /run/recording.pid)" 2>/dev/null; then exit 1; fi
-    stopped=()
-    recover() {
-        touch "$state/finalized" "$state/failed"
-        logger -t eblocker-history 'History export failed. Factory reset canceled.' || true
-        for ((i=${#stopped[@]}-1;i>=0;i--)); do systemctl start --no-block "${stopped[i]}" || true; done
-    }
-    trap recover EXIT
     rm -f "$state/failed"
+    accepted=1
     touch "$state/accepted"
     # Allow the web process to finish its response before stopping ICAP.
     sleep 2
@@ -102,6 +124,10 @@ case "$1" in
         fi
     done
     stopped_check() {
+        # Accept inactive and failed: a Type=simple unit stopped by SIGTERM (for
+        # example the JVM icapserver, exit code 143) can be recorded by systemd
+        # as failed/exit-code. Both states mean the unit is no longer active;
+        # active/deactivating still fail closed.
         local unit
         for unit in "${services[@]}"; do
             case "$(systemctl show -p ActiveState --value "$unit")" in

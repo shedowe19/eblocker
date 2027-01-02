@@ -488,4 +488,80 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         await settleSettings();
         expect(mock.count('POST', '/api/adminconsole/authentication/executeReset')).toBe(1);
     });
+
+    it('restores a filter overview deep link and its query after a full reload through the splash screen', async () => {
+        const hash = '#!/filter/overview?listId=12&highlight=telemetry.001-studio.com&q=telemetry.001-studio.com&type=PATTERN&category=ADS';
+        setLocation('/settings/' + hash);
+        const lists = [{
+            id: 12, name: { en: 'Ad Blocker', de: 'Werbe-Blocker' }, type: 'PATTERN', category: 'ADS',
+            url: 'https://lists.example/ads.txt', content: null, enabled: true, updateStatus: 'READY',
+            providedByEblocker: true
+        }];
+        await start({
+            splash: true,
+            extraRoutes: {
+                'GET /api/blockers/?includeContent=false': { body: lists }
+            }
+        });
+        expect(wrapper!.find('.settings-wizard-panel').exists()).toBe(true);
+        expect(window.location.hash).toBe(hash);
+
+        await findButton(wrapper!, 'OK').trigger('click');
+        await settleSettings();
+        expect(window.location.hash).toBe(hash);
+        expect(wrapper!.find('.settings-filter-overview').exists()).toBe(true);
+        const deeplink = wrapper!.get('[data-filter-deeplink]');
+        expect(deeplink.attributes('data-filter-deeplink')).toBe('matched');
+        expect(deeplink.get('[data-filter-deeplink-matched]').text()).toContain('Matched list: Ad Blocker');
+        expect(deeplink.get('[data-filter-deeplink-term]').text()).toContain('telemetry.001-studio.com');
+        expect(wrapper!.get('tr[data-filter-row="PATTERN:ADS"]').attributes('data-highlighted')).toBe('true');
+    });
+
+    it('restores a direct filter details deep link after a full reload through the splash screen', async () => {
+        const hash = '#!/filter/details?listId=3&highlight=list-alpha.example&q=list-alpha.example&type=DOMAIN&category=CUSTOM';
+        setLocation('/settings/' + hash);
+        const lists = [{
+            id: 3, name: { en: 'User custom domains', de: 'Eigene Domains' }, type: 'DOMAIN', category: 'CUSTOM',
+            url: 'https://lists.example/custom.txt', content: null, enabled: true, updateStatus: 'READY',
+            providedByEblocker: false
+        }];
+        await start({
+            splash: true,
+            extraRoutes: {
+                'GET /api/blockers/?type=DOMAIN&category=CUSTOM': { body: lists }
+            }
+        });
+        expect(wrapper!.find('.settings-wizard-panel').exists()).toBe(true);
+        expect(window.location.hash).toBe(hash);
+
+        await findButton(wrapper!, 'OK').trigger('click');
+        await settleSettings();
+        expect(window.location.hash).toBe(hash);
+        expect(wrapper!.find('.settings-filter-details').exists()).toBe(true);
+        expect(wrapper!.get('[data-filter-details-deeplink]').attributes('data-deeplink-state')).toBe('found');
+        expect((wrapper!.get('[data-filter-search]').element as HTMLInputElement).value).toBe('list-alpha.example');
+        expect(wrapper!.get('tr[data-filter-list-id="3"]').attributes('data-highlighted')).toBe('true');
+        expect(wrapper!.get('.settings-filter-details-summary').text()).toContain('User custom domains');
+        expect(wrapper!.get('[data-filter-content-unavailable]').text())
+            .toContain('Content matching is not available for this list');
+        expect(wrapper!.find('[data-filter-no-content-match]').exists()).toBe(false);
+    });
+
+    it('keeps a deep link through password login and the splash screen without resetting it', async () => {
+        setLocation('/settings/#!/system/status');
+        await start({ passwordRequired: true, splash: true });
+        expect(window.location.hash).toBe('#!/login');
+
+        await wrapper!.get('input[name="adminPassword"]').setValue('secret');
+        await wrapper!.get('form.settings-status-card').trigger('submit');
+        await settleSettings();
+        expect(wrapper!.find('.settings-wizard-panel').exists()).toBe(true);
+        expect(window.location.hash).toBe('#!/login');
+
+        await findButton(wrapper!, 'OK').trigger('click');
+        await settleSettings();
+        expect(window.location.hash).toBe('#!/system/status');
+        expect(wrapper!.find('.settings-toolbar-title').text()).toBe('System');
+        expect(wrapper!.text()).toContain('Switch off or restart the eBlocker.');
+    });
 });

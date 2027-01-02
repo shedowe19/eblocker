@@ -15,6 +15,10 @@ out=$(bash eblocker-icapserver/src/test/scripts/history_usb_media.sh)
 [[ "$out" == *"10 media checks passed"* ]] || fail "history_usb_media.sh failed: $out"
 pass "history_usb media checks"
 
+out=$(bash eblocker-icapserver/src/test/scripts/history_usb_lifecycle.sh)
+[[ "$out" == *"history_usb lifecycle checks passed"* ]] || fail "history_usb_lifecycle.sh failed: $out"
+pass "history_usb restore cleanup and early-finalize checks"
+
 TMPFILES="eblocker-icapserver/src/main/package/tmpfiles/eblocker-history.conf"
 [[ -f "$TMPFILES" ]] || fail "missing $TMPFILES"
 grep -Fxq 'd /var/lib/eblocker-restored 0700 root root -' "$TMPFILES" \
@@ -61,6 +65,8 @@ if grep -Fq 'flock -u' "$SCRIPT"; then fail "history_usb must not release the lo
 grep -Fq 'if [[ $1 != finalize ]]; then flock -n 8; fi' "$SCRIPT" \
     || fail "history_usb finalize must not re-acquire the held helper lock"
 grep -Fq 'stat -c' "$SCRIPT" || fail "history_usb must validate root-owned state directory"
+grep -Fq 'HistoryRestoreCleanup' "$SCRIPT" || fail "history_usb restore failure must discard restored staging"
+grep -Fq 'in_unit=1' "$SCRIPT" || fail "history_usb finalize must gate early finalized marker on reset unit"
 grep -Fq 'exit 77' eblocker-icapserver/src/main/package/scripts/factory_reset \
     || fail "factory_reset guard missing"
 pass "history_usb lock/proof handoff and factory_reset guard"
