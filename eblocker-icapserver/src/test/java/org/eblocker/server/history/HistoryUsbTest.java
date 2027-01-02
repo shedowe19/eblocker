@@ -12,6 +12,7 @@ import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -148,5 +149,153 @@ class HistoryUsbTest {
             assertThrows(java.io.IOException.class,
                     () -> HistoryUsb.readPassword(new ByteArrayInputStream(bad)));
         }
+    }
+
+    private static Path createState(Path temp) throws Exception {
+        Path state = Files.createDirectory(temp.resolve("state"));
+        Files.setPosixFilePermissions(state, PosixFilePermissions.fromString("rwx------"));
+        return state;
+    }
+
+    @Test
+    void prepareCleansStaleCfgAndPartialAndAbortedPrepareLeavesNone() throws Exception {
+        UserPrincipal owner = Files.readAttributes(temp, PosixFileAttributes.class).owner();
+        Path usb = Files.createDirectory(temp.resolve("usb"));
+        Path state = createState(temp);
+        char[] pass = "pw".toCharArray();
+        Path outside = Files.writeString(temp.resolve("outside.txt"), "keep");
+        String staleId = "history-1600000000000-" + UUID.randomUUID();
+        Path staleCfg = Files.writeString(usb.resolve(staleId + ".cfg"), "stale-cfg");
+        Path stalePartial = Files.writeString(usb.resolve(staleId + ".partial"), "stale-partial");
+        String unsafeId = "history-1700000000000-" + UUID.randomUUID();
+        Path symlinkCfg = Files.createSymbolicLink(usb.resolve(unsafeId + ".cfg"), outside);
+        Path oversizedCfg = usb.resolve("history-1700000000001-" + UUID.randomUUID() + ".cfg");
+        try (RandomAccessFile out = new RandomAccessFile(oversizedCfg.toFile(), "rw")) {
+            out.setLength(HistoryUsb.MAX_CFG_FILE_BYTES + 1);
+        }
+        Path foreign = Files.writeString(usb.resolve("notes.txt"), "keep");
+
+        HistoryUsb.prepare(pass, new ByteArrayInputStream("config-1".getBytes(StandardCharsets.UTF_8)),
+                usb, state, owner);
+        assertFalse(Files.exists(staleCfg));
+        assertFalse(Files.exists(stalePartial));
+        assertTrue(Files.exists(symlinkCfg, LinkOption.NOFOLLOW_LINKS));
+        assertTrue(Files.isSymbolicLink(symlinkCfg));
+        assertEquals("keep", Files.readString(outside));
+        assertTrue(Files.exists(oversizedCfg));
+        assertEquals("keep", Files.readString(foreign));
+        String firstId = Files.readAllLines(state.resolve("proof")).get(0);
+        Path firstCfg = usb.resolve("history-" + firstId + ".cfg");
+        assertTrue(Files.exists(firstCfg));
+
+        HistoryUsb.prepare(pass, new ByteArrayInputStream("config-2".getBytes(StandardCharsets.UTF_8)),
+                usb, state, owner);
+        String secondId = Files.readAllLines(state.resolve("proof")).get(0);
+        assertNotEquals(firstId, secondId);
+        assertFalse(Files.exists(firstCfg));
+        Path secondCfg = usb.resolve("history-" + secondId + ".cfg");
+        assertTrue(Files.exists(secondCfg));
+        try (var list = Files.list(usb)) {
+            List<String> names = list.map(p -> p.getFileName().toString()).toList();
+            assertTrue(names.contains("history-" + secondId + ".cfg"));
+            assertFalse(names.contains("history-" + firstId + ".cfg"));
+        }
+
+        Path abandoned = Files.writeString(
+                usb.resolve("history-1800000000000-" + UUID.randomUUID() + ".partial"), "abandoned");
+        assertThrows(java.io.IOException.class, () -> HistoryUsb.prepare(pass,
+                new ByteArrayInputStream(new byte[0]), usb, state, owner));
+        assertFalse(Files.exists(secondCfg));
+        assertFalse(Files.exists(state.resolve("proof")));
+        assertFalse(Files.exists(abandoned));
+        assertTrue(Files.isSymbolicLink(symlinkCfg));
+        assertEquals("keep", Files.readString(outside));
+    }
+
+    @Test
+    void failedCheckAndCommitKeepActiveProofUntilVerifiedCommit() throws Exception {
+        UserPrincipal owner = Files.readAttributes(temp, PosixFileAttributes.class).owner();
+        Path usb = Files.createDirectory(temp.resolve("usb"));
+        Path state = createState(temp);
+        Path archiveBase = Files.createDirectory(temp.resolve("root"));
+        char[] pass = "pw".toCharArray();
+        HistoryUsb.prepare(pass, new ByteArrayInputStream("config".getBytes(StandardCharsets.UTF_8)),
+                usb, state, owner);
+        Path proof = state.resolve("proof");
+        String id = Files.readAllLines(proof).get(0);
+        Path cfg = usb.resolve("history-" + id + ".cfg");
+        Path staleCfg = Files.writeString(
+                usb.resolve("history-1600000000000-" + UUID.randomUUID() + ".cfg"), "stale");
+        Path stalePartial = Files.writeString(
+                usb.resolve("history-1600000000000-" + UUID.randomUUID() + ".partial"), "stale");
+
+        assertThrows(Exception.class, () -> HistoryUsb.checkOrCommit(
+                "check", "wrong".toCharArray(), id, usb, state, archiveBase));
+        assertFalse(Files.exists(staleCfg));
+        assertFalse(Files.exists(stalePartial));
+        assertTrue(Files.exists(cfg));
+        assertTrue(Files.exists(proof));
+
+        Path blocker = Files.createDirectory(usb.resolve("history-" + id + ".partial"));
+        Files.writeString(blocker.resolve("block"), "x");
+        assertThrows(Exception.class, () -> HistoryUsb.checkOrCommit(
+                "commit", pass, id, usb, state, archiveBase));
+        assertTrue(Files.exists(cfg));
+        assertTrue(Files.exists(proof));
+        assertFalse(Files.exists(usb.resolve("history-" + id + ".ebh")));
+        Files.delete(blocker.resolve("block"));
+        Files.delete(blocker);
+
+        HistoryUsb.checkOrCommit("commit", pass, id, usb, state, archiveBase);
+        assertTrue(Files.exists(usb.resolve("history-" + id + ".ebh")));
+        assertFalse(Files.exists(cfg));
+        assertFalse(Files.exists(proof));
+    }
+
+    @Test
+    void archiveSelectionAndStaleCleanupEnforceEntryScanCap() throws Exception {
+        Path usb = Files.createDirectory(temp.resolve("usb"));
+        String valid = "history-1700000000000-" + UUID.randomUUID() + ".ebh";
+        Files.writeString(usb.resolve(valid), "x");
+        Files.writeString(usb.resolve("other-1"), "x");
+        Files.writeString(usb.resolve("other-2"), "x");
+        assertThrows(java.io.IOException.class,
+                () -> HistoryUsb.selectArchive(usb, HistoryUsb.MAX_ARCHIVE_BYTES, 2));
+        assertEquals(valid, HistoryUsb.selectArchive(usb, HistoryUsb.MAX_ARCHIVE_BYTES, 3));
+        Files.writeString(usb.resolve("history-1600000000000-" + UUID.randomUUID() + ".cfg"), "x");
+        assertThrows(java.io.IOException.class,
+                () -> HistoryUsb.cleanStaleUsbFiles(usb, null, 2));
+    }
+
+    @Test
+    void discardRestoredRemovesOnlyVerifiedStagingWithoutFollowingSymlinks() throws Exception {
+        UserPrincipal owner = Files.readAttributes(temp, PosixFileAttributes.class).owner();
+        Path restore = Files.createDirectory(temp.resolve("restore"));
+        Files.setPosixFilePermissions(restore, PosixFilePermissions.fromString("rwx------"));
+        String name = "history-1700000000000-" + UUID.randomUUID();
+        Path output = Files.createDirectory(restore.resolve(name));
+        Files.setPosixFilePermissions(output, PosixFilePermissions.fromString("rwx------"));
+        Path nested = Files.createDirectories(output.resolve("var/lib/eblocker-history"));
+        Files.writeString(nested.resolve("a.txt"), "restored");
+        Path outside = Files.createDirectory(temp.resolve("outside"));
+        Path keep = Files.writeString(outside.resolve("keep"), "keep");
+        Files.createSymbolicLink(output.resolve("escape"), outside);
+        Files.createSymbolicLink(nested.resolve("escape-file"), keep);
+
+        HistoryUsb.discardRestored(restore, owner, name);
+        assertFalse(Files.exists(output, LinkOption.NOFOLLOW_LINKS));
+        try (var list = Files.list(restore)) {
+            assertEquals(0, list.count());
+        }
+        assertEquals("keep", Files.readString(keep));
+
+        Path linkedOutput = restore.resolve("history-1700000000001-" + UUID.randomUUID());
+        Files.createSymbolicLink(linkedOutput, outside);
+        assertThrows(java.io.IOException.class,
+                () -> HistoryUsb.discardRestored(restore, owner, linkedOutput.getFileName().toString()));
+        assertTrue(Files.isSymbolicLink(linkedOutput));
+        assertEquals("keep", Files.readString(keep));
+        assertThrows(java.io.IOException.class,
+                () -> HistoryUsb.discardRestored(restore, owner, "../outside"));
     }
 }

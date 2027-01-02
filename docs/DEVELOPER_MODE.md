@@ -1963,9 +1963,19 @@ destructive phase) and restored archives are indexed read-only under
 `/var/lib/eblocker-history-imports` (`0750 root:icapd`) trust-boundary
 directories; root helpers verify ownership/mode/no-follow handles, enforce
 bounded restore sizes/entries, clean stale stages, and pin the proof id under
-the helper lock through finalize. Restore selects only regular `.ebh` files within size
-bounds (symlinks/oversized entries ignored); `.cfg` is removed after a verified
-commit and `.partial` on failure.
+the helper lock through finalize, with early finalize failures touching
+`finalized` only when running inside the transient reset unit cgroup so the
+holder releases cleanly. Restore selects only regular `.ebh` files within size
+bounds (symlinks/oversized entries ignored) and scans at most 200,000 USB
+entries; `.cfg` is removed after a verified commit and `.partial` on failure.
+Stale `.cfg`/`.partial` files from aborted or retried preparations are removed
+during prepare/check/commit cleanup for bounded regular non-symlink files
+matching the strict history name pattern (the active proof `.cfg` remains
+until the verified commit). If restore validation/projection fails after the
+root worker restore, the restored staging under `/var/lib/eblocker-restored`
+is discarded with verified no-follow directory handles. `stopped_check`
+accepts `inactive` or `failed` because a SIGTERM-stopped service may be
+reported failed with exit code 143; both states mean it is no longer active.
 
 ### Tools
 
