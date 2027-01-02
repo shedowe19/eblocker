@@ -860,10 +860,12 @@ full-recording `partiallyBlocked` counter are untouched.
   direct or hash-refreshed `filterdetails` URL without the in-memory `entry`
   param, the page rebuilds the type/category context from the query, loads
   `GET /api/blockers/?type=…&category=…`, finds/highlights the list by id,
-  prefills search and shows matching content entries or an honest
-  no-content-match/missing-list/load-error notice; targets/search terms are
-  echoed as provided. `centralRule` → device Rules tab
-  with highlight; `httpsException` → HTTPS exceptions page with `host`;
+  prefills search and shows matching content entries, an honest
+  content-unavailable notice when the API does not expose the list content
+  (built-in and URL-backed lists), or a no-content-match/missing-list/
+  load-error notice; targets/search terms are echoed as provided.
+  `centralRule` → device Rules tab with highlight; `httpsException` → HTTPS
+  exceptions page with `host`;
   `deviceAnalysis` → Doctor device-analysis tool view for the device (or run
   view for `runId` descriptors after verifying run availability), with
   disabled label/reason when unavailable. Removed/disabled/not-loaded/
@@ -891,7 +893,7 @@ run/descriptor fields are optional/additive. Tool execution is wired by
 `DoctorToolRunnerRegistrar` (explicitly bound for subsystem init) and runs
 asynchronously; results are persisted in `analysis:run:{id}` under the run
 TTL (never in audit or logs) and are bounded. No new configuration or Redis
-keys are added (`docs/configuration-reference.md` stays at 449 keys).
+keys are added (`docs/configuration-reference.md` stays at 457 keys).
 
 | Tool | P2 behaviour | Gating | Result / links | End / cancel |
 | --- | --- | --- | --- | --- |
@@ -1627,7 +1629,7 @@ The read-only hub API lives under
 static GET catch-all). Data comes from existing services only; missing data,
 missing time resolution and non-window-scoped counters are marked explicitly
 instead of fabricated. No mutations, no new Redis keys, no new config keys
-(`docs/configuration-reference.md` stays at 449 keys), no content or secrets
+(`docs/configuration-reference.md` stays at 457 keys), no content or secrets
 in responses/logs, no Tor control-protocol work and no DNS resolver changes.
 
 * **Context query:** flat `preset|from|to|compare|unit|deviceId` (same

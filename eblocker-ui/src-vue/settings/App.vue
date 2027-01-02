@@ -578,11 +578,6 @@ let authFlowCounter = 0;
 async function continueWorkflow(): Promise<void> {
     const nextState = router.getWorkflowState();
     let param = router.getWorkflowParam();
-    if (nextState !== undefined && !router.isWorkflowStatePersistent()) {
-        router.clearWorkflow();
-    } else {
-        router.isWorkflowStatePersistent(false);
-    }
     const validWorkflow = router.isStateValid(nextState);
     const transTo = validWorkflow ? nextState! : STATES.DEFAULT;
     param = validWorkflow ? param : { openNavbar: true };
@@ -591,8 +586,17 @@ async function continueWorkflow(): Promise<void> {
     const showSplash = splash.getValue() === true && !splash.hasBeenShown() && registration.isRegistered();
     startIdle();
     if (showSplash) {
-        router.goToState(STATES.SPLASH);
+        /*
+         * Keep the pending workflow and, for a deep link, its hash while the
+         * one-time splash screen is shown so it is restored after "OK".
+         */
+        router.goToState(STATES.SPLASH, undefined, validWorkflow ? { updateHash: false } : {});
         return;
+    }
+    if (nextState !== undefined && !router.isWorkflowStatePersistent()) {
+        router.clearWorkflow();
+    } else {
+        router.isWorkflowStatePersistent(false);
     }
     const result = router.goToState(transTo, param);
     if (result.cancelled && transTo !== STATES.DEFAULT) {
@@ -706,6 +710,8 @@ onMounted(async () => {
     logger.info('Overall execution states of eBlocker OS: ' + status.executionState);
     if (status.executionState !== 'OK' && status.executionState !== 'RUNNING') {
         router.goToState(STATES.STAND_BY);
+    } else if (router.getWorkflowState() !== undefined) {
+        router.goToState(STATES.AUTH, undefined, { updateHash: false });
     } else {
         router.goToState(STATES.AUTH);
     }

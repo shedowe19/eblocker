@@ -11,6 +11,24 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **UI polish: PF jump deep links, update actions and hash deep-link reload (#97/#186/#190/#134):**
+  FilterDetails Back preserves the jump query (including from static overview
+  rows with table data) and reports an existing list with malformed
+  type/category honestly instead of as missing; the eager load-time search
+  haystack warm-up is removed (lazy cached matching retained). When the
+  blockers API exposes no list content (built-in/URL-backed lists), the
+  content-match row shows a localized "content matching unavailable" note
+  instead of a misleading no-entry-match note. The reboot action ignores a
+  POST resolved after unmount (no refresh or 20 s confirmation timer is armed)
+  and UpdatePage queues a forced post-request status refresh that arrives
+  while a full status load is in flight without overwriting unsaved quiet
+  settings. Full-page reloads now keep valid hash deep links (filter
+  overview/details and decision handoff queries, including through login and
+  the one-time splash screen) instead of resetting to `#!/`. Updated
+  `docs/RUNBOOK.md` (non-negative `jump.listId` including 0) and
+  `docs/DEVELOPER_MODE.md`/`docs/RUNBOOK.md` config-reference key count
+  (457). No backend or configuration changes.
+
 - **Personal firewall decision filter-list jump: custom/other list deep links (#97, VM106 QA follow-up):**
   `filterList` decision jumps resolve the non-negative `/api/blockers/`
   Blocker API list id (including id `0` for the first built-in blocker; ids

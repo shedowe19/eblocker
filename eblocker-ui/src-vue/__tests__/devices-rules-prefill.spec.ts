@@ -3,7 +3,7 @@ import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import SettingsApp from '../settings/App.vue';
 import { createMockFetch, setLocation, setWindowWidth, type MockHandler, type MockResponseSpec } from './helpers';
-import { makeSettingsRoutes, settingsFallback, settleSettings } from './settings-helpers';
+import { findButton, makeSettingsRoutes, settingsFallback, settleSettings, type SettingsRouteOptions } from './settings-helpers';
 import { decisionItem, decisionResponse } from './decision-test-helpers';
 
 const USERS = [
@@ -173,7 +173,7 @@ describe('Devices rules tab prefill and scope-confirmed handoff from PF decision
         document.body.innerHTML = '';
     });
 
-    async function start(hash = '#!/devices/details?deviceId=1&tab=personalFirewall') {
+    async function start(hash = '#!/devices/details?deviceId=1&tab=personalFirewall', options: SettingsRouteOptions = {}) {
         setLocation('/settings/' + hash);
         const devices = makeDevices();
         const state = {
@@ -182,7 +182,7 @@ describe('Devices rules tab prefill and scope-confirmed handoff from PF decision
             rules: [] as Record<string, any>[]
         };
         const routes: Record<string, MockHandler | MockResponseSpec> = {
-            ...makeSettingsRoutes({ devices, users: USERS, profiles: PROFILES } as any),
+            ...makeSettingsRoutes({ devices, users: USERS, profiles: PROFILES, ...options } as any),
             'GET /api/adminconsole/devices': () => ({ body: devices }),
             'GET /api/adminconsole/devices/1': () => ({ body: devices[0] }),
             'GET /api/adminconsole/devices/2': () => ({ body: devices[1] }),
@@ -348,6 +348,30 @@ describe('Devices rules tab prefill and scope-confirmed handoff from PF decision
         expect(wrapper!.find('.central-rules-preview-panel').exists()).toBe(false);
         expect(state.previewBodies).toHaveLength(0);
         expect(state.applyBodies).toHaveLength(0);
+    });
+
+    it('keeps the handoff query and decision source through a full reload with splash enabled', async () => {
+        const hash = '#!/devices/details?deviceId=1&tab=rules&domain=blocked.example&action=ALLOW&includeSubdomains=false&source=decisions';
+        const { mock, state } = await start(hash, { splash: true });
+        expect(wrapper!.find('.settings-wizard-panel').exists()).toBe(true);
+        expect(window.location.hash).toBe(hash);
+
+        await findButton(wrapper!, 'OK').trigger('click');
+        await settleSettings();
+        expect(window.location.hash).toBe(hash);
+        expect(wrapper!.find('.settings-device-details').exists()).toBe(true);
+        expect(wrapper!.find('.settings-tab.is-active').text()).toBe('Central rules');
+        expect((wrapper!.get('#central-rule-domain').element as HTMLInputElement).value).toBe('blocked.example');
+        const radios = wrapper!.findAll('.settings-central-rules input[type="radio"]');
+        expect((radios.find((radio) => (radio.element as HTMLInputElement).value === 'ALLOW')!.element as HTMLInputElement).checked).toBe(true);
+        expect((wrapper!.get('#central-rule-subdomains').element as HTMLInputElement).checked).toBe(false);
+        const note = wrapper!.get('.central-rules-prefill-note').text();
+        expect(note).toContain('Prefilled from a Personal Firewall decision');
+        expect(note).not.toContain('HTTPS failure page');
+        expect(wrapper!.find('.central-rules-preview-panel').exists()).toBe(false);
+        expect(state.previewBodies).toHaveLength(0);
+        expect(state.applyBodies).toHaveLength(0);
+        expect(mock.count('POST', '/api/adminconsole/centraldomainrules')).toBe(0);
     });
 
     it('invalidates preview and confirm state when form fields change after preview', async () => {
