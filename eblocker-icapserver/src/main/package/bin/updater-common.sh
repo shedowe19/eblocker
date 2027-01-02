@@ -88,9 +88,16 @@ updater_log_dir() {
 # at the start of each run to keep each log bounded to the current run and keep
 # updates-failed reporting only the latest attempt's errors.
 truncate_updater_logs() {
-    local dir file
+    local dir file owner expected_owner
     dir=$(updater_log_dir)
+    expected_owner=$(id -u)
     for file in "$dir/install-eblocker-updates.log" "$dir/install-eblocker-updates.errors.log"; do
+        # Fail safe: only truncate existing regular non-symlink files owned by
+        # the expected user (root for the updater service). Skip absent,
+        # symlinked, non-regular or foreign-owned paths without aborting.
+        [[ -f "$file" && ! -L "$file" ]] || continue
+        owner=$(stat -c %u "$file" 2>/dev/null || echo bad)
+        [[ "$owner" == "$expected_owner" ]] || continue
         ( : > "$file" ) 2>/dev/null || true
     done
 }
