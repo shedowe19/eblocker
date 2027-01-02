@@ -718,6 +718,74 @@ describe('UpdatePage pending reboot banner', () => {
         expect(wrapper.get('.settings-reboot-drain').text()).toBe('Draining active connections before the restart…');
         wrapper.unmount();
     });
+
+    it('does not arm the confirmation timer or refresh after unmount while the reboot request is in flight', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(FIXED_NOW));
+        const request = deferred<{ data: Record<string, unknown> }>();
+        const status = baseStatus({ rebootPending: true, rebootReason: 'package-requested', drainState: 'waiting' });
+        const getStatus = vi.fn(async () => ({ data: { ...status } }));
+        const setStatus = vi.fn(() => request.promise);
+        const { wrapper } = mountUpdatePage({ status, getStatus, setStatus });
+        await settle();
+        expect(getStatus).toHaveBeenCalledTimes(1);
+
+        await wrapper.get('.settings-reboot-actions button').trigger('click');
+        await settle();
+        expect(setStatus).toHaveBeenCalledTimes(1);
+        wrapper.unmount();
+        request.resolve({ data: { updating: true } });
+        await settle();
+
+        expect(getStatus).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('queues a forced refresh while a full status load is in flight and preserves unsaved quiet settings', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(FIXED_NOW));
+        const waiting = baseStatus({ rebootPending: true, rebootReason: 'package-requested', drainState: 'waiting' });
+        const draining = baseStatus({
+            rebootPending: true, rebootReason: 'package-requested', drainState: 'draining',
+            quietUpdateMaxWait: 1200
+        });
+        const concurrentLoad = deferred<{ data: Record<string, unknown> }>();
+        let call = 0;
+        const getStatus = vi.fn(() => {
+            call++;
+            if (call === 1) {
+                return Promise.resolve({ data: { ...waiting } });
+            }
+            if (call === 2) {
+                return concurrentLoad.promise;
+            }
+            return Promise.resolve({ data: { ...draining } });
+        });
+        const setStatus = vi.fn(async () => ({ data: { updating: true } }));
+        const { wrapper } = mountUpdatePage({ status: waiting, getStatus, setStatus });
+        await settle();
+        expect(getStatus).toHaveBeenCalledTimes(1);
+
+        const quietInput = wrapper.get('#update-quiet-max-wait');
+        await quietInput.setValue('777');
+        await quietInput.trigger('input');
+        await wrapper.get('.settings-auto-update-edit').trigger('click');
+        await settle();
+        expect(getStatus).toHaveBeenCalledTimes(2);
+
+        await wrapper.get('.settings-reboot-actions button').trigger('click');
+        await settle();
+        expect(setStatus).toHaveBeenCalledTimes(1);
+        expect(getStatus).toHaveBeenCalledTimes(2);
+        expect(wrapper.get('.settings-reboot-actions button').text()).toContain('Restart requested…');
+
+        concurrentLoad.resolve({ data: { ...waiting, quietUpdateMaxWait: 900 } });
+        await settle();
+        expect(getStatus).toHaveBeenCalledTimes(3);
+        expect(wrapper.get('.settings-reboot-drain').text()).toBe('Draining active connections before the restart…');
+        expect((wrapper.get('#update-quiet-max-wait').element as HTMLInputElement).value).toBe('777');
+        wrapper.unmount();
+    });
 });
 
 describe('UpdatingView reboot pending and drain states', () => {
