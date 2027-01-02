@@ -723,13 +723,17 @@ full-recording `partiallyBlocked` counter are untouched.
   and diagnostic runs; keys use their own `pf:decisions:*` prefix and are
   never under `analysis:*`.
 * **Event schema/allowlist:** `{v,seq,ts,deviceId,target,layer,source,
-  decision,rule,ruleScope}` only: normalized hostname target (lowercase,
+  decision,rule,ruleScope,kind?}` only: normalized hostname target (lowercase,
   leading/trailing dots stripped, ≤253 chars, no URL path/query), per-device
   monotonic `seq`, ms UTC timestamp,
   `layer` ∈ `DNS|ACL|PATTERN|TLS|QUIC`, `decision` ∈ `allowed|blocked`,
   `rule` = #99 `DeviceEventRule` `{type,ruleId,listId,listName,profileId}`
   (types `list|pattern|central|exception|whitelist|https_exception|none`),
-  optional `ruleScope` `DEVICE|USER`. Forbidden: paths, queries, headers,
+  optional `ruleScope` `DEVICE|USER`, optional `kind` (`connection` only;
+  omitted for normal decision rows, so v1 rows stay readable and existing
+  JSON shape is unchanged; strict pre-`kind` readers reject new connection
+  rows, so downgrades rely on the 24 h retention/cleanup or key rollback).
+  Forbidden: paths, queries, headers,
   cookies, bodies, client IPs, DNS answers, TLS payload/keys, packet data.
   Values are sanitized/bounded on construction; invalid or oversized
   mandatory fields are rejected at the schema boundary. Allowed decisions
@@ -740,16 +744,57 @@ full-recording `partiallyBlocked` counter are untouched.
   `dns`) and `ACL` (http/HTTPS/SNI helper), list id and `ruleId=null`
   (the redirect/access-denied IP is no longer used as a rule id);
   `PatternBlockerUtils` records blocked pattern rule/list/name and passed
-  `type="none"`, isolating #99/#97 emission failures; `HostnameFilter` matched
-  `.domain` values are normalized (leading/trailing dots stripped) at the
-  event/recorder boundary (`DeviceEventSanitizer.normalizeDomain`), so stored
-  targets never keep the leading dot; `DomainBlockingService.Decision`
+  decisions with allow provenance when known: `TemporaryExceptionProcessor`
+  tags `type="exception"` with the active exception id,
+  `CustomDomainFilterWhitelistProcessor` tags central ALLOW as `type="central"`
+  (exact rule id/domain/scope) and local custom whitelist passes as
+  `type="whitelist"` (list id/name where available); genuinely unknown allow
+  context stays honest `type="none"`. Page-context domain whitelist
+  (`WhiteListConfig` ads/trackers) is not inferred at pass time: it skips
+  filters before matching without a per-request category/causal signal, so
+  those passes keep `type="none"` rather than guessing.
+  HTTPS exact/temporary exceptions are enforced by Squid `ssl_bump splice`
+  before ICAP, so they do not produce a pattern allow event and are never
+  guessed; pattern passes rooted in them only carry provenance when a
+  transaction hook supplies it. `PatternBlockerUtils` isolates #99/#97
+  emission failures; #99 run event shapes stay unchanged; `HostnameFilter`
+  matched `.domain` values are normalized (leading/trailing dots stripped) at
+  the event/recorder boundary (`DeviceEventSanitizer.normalizeDomain`), so
+  stored targets never keep the leading dot; `DomainBlockingService.Decision`
   carries typed provenance for temporary exceptions (`type="exception"`,
   exception id) and central rule override/ALLOW (`type="central"`, exact
   central rule id as `ruleId`, matched rule domain as captured `listName`,
-  scope `DEVICE|USER`). Local whitelist/pattern-exception allow attribution
-  remains honestly `none` in v1 (residual). TLS/QUIC connection sinks remain
-  PR3; DNS/ACL/PATTERN are covered in v1.
+  scope `DEVICE|USER`).
+* **TLS/QUIC connection context (`kind="connection"`):** P4.2 local sink
+  events from `eblocker-tls-forwarder` (`TLS_HANDSHAKE`) and
+  `eblocker-quic-proxy` (`QUIC` plus inner `TLS_HANDSHAKE`) feed
+  `FilterDecisionRecorder` for every enabled device with
+  `domainRecordingEnabled=true`, independent of an active
+  `DEVICE_ANALYSIS` run (`DeviceEventSinkServer` still feeds the run-scoped
+  #99 recorder for active runs; both coexist without duplicates). Rows are
+  metadata-only: layer `TLS` / source `sink-tls` for tls-forwarder and layer
+  `QUIC` / source `sink-quic` for quic-proxy, `rule.type="none"`, normalized
+  decision `allowed` for `ok|allowed`, `blocked` for
+  `blocked|failed|timeout|error|unsupported` (non-allowed connection outcome;
+  context only), `kind="connection"`, no port/transport/latency/IP/content/
+  TLS material. Events without a hostname (e.g. rejected handshake before
+  SNI) cannot be stored without fabricating a target and remain #99-only.
+  Connection rows are excluded from `summary.attempts`, allowed/blocked
+  counts, targets, `partialTargets` and `stageMixTargets` (avoiding double
+  counting QUIC-via-ICAP pattern decisions) and are exposed as context rows
+  only when the query filters by exact `target` or `layer` (see API contract).
+  Sink ingest re-validates the device (`enabled`, `domainRecordingEnabled`)
+  before writing a queued batch, so recording toggled off, disabled or
+  deleted devices never persist stale queued rows; `FilterDecisionRecorder`
+  adds a generation/existence guard when `DeviceService` is wired so
+  post-purge writes cannot recreate `pf:decisions:{deviceId}*` keys. Sink
+  sender-reported drops and pre-queue overflow for recording-only devices are
+  recorded via `FilterDecisionRecorder.recordDroppedEvents` into per-device
+  metadata/`coverage.dropped`/`truncated` without inventing event rows.
+  Connection rows share the per-device 5,000-event/~2 MiB caps and the 20,000
+  event scan budget with decision rows (no separate quota in this slice):
+  very high connection volume can evict oldest retained decisions or consume
+  scan budget, always visible via `dropped`/`scanTruncated`.
 * **Storage/retention:** per-device Redis list `pf:decisions:{deviceId}`
   (newest first), metadata `pf:decisions:{deviceId}:meta`
   (`epoch,dropped,bytes,count,lastSeq,firstEventAt`), lazy index set
@@ -760,9 +805,14 @@ full-recording `partiallyBlocked` counter are untouched.
   queue overflow drops the incoming event fail-open and counts it; oversized
   events/failed writes are fail-open and accounted; an in-memory latest ring
   (≤200 events, bounded by count/bytes) is merged with Redis without
-  duplicates by `seq`. A per-device epoch guards stale queued writes after
-  cleanup and is bootstrapped from persisted metadata on restart (so later
-  writes keep persisting after purge/re-add). Device deletion purges that device's keys via
+  duplicates by `seq`. Pre-ingest drops (sink sender reports/queue overflow) are
+  flushed through the same metadata path via `recordDroppedEvents` and
+  surface in `dropped`/`truncated` without fabricated rows. A per-device
+  epoch plus purge generation guards stale queued writes after cleanup and is
+  bootstrapped from persisted metadata on restart (so later writes keep
+  persisting after legitimate purge/re-add); when `DeviceService` is wired,
+  writes for deleted/disabled/recording-off devices are rejected. Device
+  deletion purges that device's keys via
   `DeviceService` delete listener; Developer Mode deactivation deletes only
   `analysis:*` and leaves decisions intact; dashboard view reset (#109/#111)
   never touches decisions; factory reset wipes Redis (`/var/lib/redis/*`).
@@ -784,8 +834,12 @@ full-recording `partiallyBlocked` counter are untouched.
   `recordingEnabled`, `truncated`, `dropped`, source `pf.decisions`
   (`measured|partial|missing` with `no_data|recording_disabled|
   retention_truncated|scan_truncated|source_unavailable|dropped_events`),
-  and per-layer coverage (TLS/QUIC marked `not_instrumented` with
-  `missing` in v1). Rule resolution is read-time current state via shared
+  and per-layer coverage: DNS/ACL/PATTERN `measured` with events else
+  `missing`/`no_data`; TLS/QUIC `measured` when connection events exist,
+  `missing`/`no_data` while the corresponding sink source heartbeat is fresh
+  (tls-forwarder / quic-proxy, 10 s TTL), and `missing`/`not_instrumented`
+  only when no events and no fresh sink instrumentation exists. Rule
+  resolution is read-time current state via shared
   `RuleReferenceResolver` (extracted from #99 `resolveRule`; injects full
   central/exception/HTTPS exception resolution into #99 too; adds
   `not_verifiable_indexed`); central rules resolve exactly by rule id +
@@ -827,7 +881,7 @@ full-recording `partiallyBlocked` counter are untouched.
     `adminconsole.statistics.error.requestTooLarge`; F1 context/device
     errors `adminconsole.diagnostics.error.*`). Error messages/logs never
     echo raw domains/queries. Response fields are documented in evidence
-    `impl-pf-decisions-97/api-contract.md`.
+    `impl-pf-decisions-sink-97/api-contract.md`.
 * **UI (PR2, read-only):** shared `DecisionBreakdownPanel` renders the
   decision response in Statistics → Firewall (inline drill-down opened via
   "Aufschlüsseln"/"Entscheidungen anzeigen", current toolbar range/device
@@ -838,22 +892,24 @@ full-recording `partiallyBlocked` counter are untouched.
   is off). Shows summary counts, partial reasons (`mixedTime`/`mixedDevices`)
   with explanation, stage-mix explanation, coverage `decisionStart`,
   retention/dropped/scan-truncated/source-unavailable/recording-off notices,
-  honest TLS/QUIC layer coverage (`measured`, `missing`/`no_data`, or
-  `missing`/`not_instrumented` only when instrumentation is genuinely
-  unavailable) and rule/list states (`active`, removed/disabled/not loaded,
-  `not_verifiable_indexed`, `lookup_failed`, `no_rule`). TLS/QUIC connection
-  context rows (`items[].kind="connection"`) are rendered distinctly with a
-  "Verbindung"/"Connection" chip and honest outcome wording ("Verbindung
-  erlaubt"/"Verbindung blockiert oder fehlgeschlagen", covering failed/
-  timed-out/unsupported outcomes) instead of rule-block labels; list shows
-  "—", rule shows "Verbindungsergebnis, keine Sperrregel", absent
-  `targetClass` shows honest connection-context wording (never a partial
-  badge), and no rule-jump/central-list handoff actions are offered. A
-  context note (connection rows present or TLS/QUIC layer selected) explains
-  connection outcomes are context only and not counted in decision/target/
-  partial totals; summary counts and legacy aggregate labels stay unchanged.
-  Semantic table with caption/`th scope` on desktop, stacked cards at 390 px,
-  DE/EN keys under `ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.*` and
+  honest TLS/QUIC layer coverage from sink events/heartbeats (`measured`,
+  `missing`/`no_data`, or `missing`/`not_instrumented` only when
+  instrumentation is genuinely unavailable) and rule/list states (`active`,
+  removed/disabled/not loaded, `not_verifiable_indexed`, `lookup_failed`,
+  `no_rule`). TLS/QUIC connection context rows (`items[].kind="connection"`)
+  are rendered distinctly with a "Verbindung"/"Connection" chip and honest
+  outcome wording ("Verbindung erlaubt"/"Verbindung blockiert oder
+  fehlgeschlagen", covering failed/timed-out/unsupported outcomes) instead
+  of rule-block labels; list shows "—", rule shows "Verbindungsergebnis,
+  keine Sperrregel", absent `targetClass` shows honest connection-context
+  wording (never a partial badge), and no rule-jump/central-list handoff
+  actions are offered. A context note (connection rows present or TLS/QUIC
+  layer selected) explains connection outcomes are context only and not
+  counted in decision/target/partial totals; summary counts and legacy
+  aggregate labels stay unchanged. Semantic table with caption/`th scope` on
+  desktop, stacked cards at 390 px, DE/EN keys under
+  `ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.*` and
+  `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.*`. Legacy
   `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.*`. Legacy
   `domains`/`windowDomains` blocks remain separately labelled; counts are
   never mixed. PR2 rendered the list read-only.
@@ -890,11 +946,18 @@ full-recording `partiallyBlocked` counter are untouched.
   device/user, and `confirmConflict`/preview gating is unchanged. No write
   endpoint is added from the breakdown. PATTERN rows optionally link to the
   existing HTTPS exception page (`host` highlight).
-* **Residuals:** exact rule verification for indexed pattern lists
-  (`not_verifiable_indexed`) and historical rule snapshots (resolution is
-  current-state) remain out of scope for the UI slices. TLS/QUIC P4.2
-  connection context rows are displayed as context only (no rule jump or
-  central-list handoff) and never counted in decision/partial totals.
+* **Residuals:** HTTPS-exception pattern allow provenance (Squid splices
+  before ICAP, so no transaction hook observes it; events that supply it
+  directly are still resolved), page-context domain-whitelist pass
+  provenance (no per-request category/causal signal; stays honest `none`),
+  exact rule verification for indexed pattern lists
+  (`not_verifiable_indexed`), shared connection/decision storage caps and
+  scan budget (no separate connection quota; visible via
+  `dropped`/`scanTruncated`), strict pre-`kind` reader downgrade, and
+  historical rule snapshots (resolution is current-state) remain documented
+  residuals. TLS/QUIC P4.2 connection context rows are displayed as context
+  only via `kind="connection"` (no rule jump or central-list handoff) and
+  never counted in decision/partial totals.
 
 ### P2 Doctor active tools backend (issue #98)
 
@@ -1180,8 +1243,9 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
   factory reset wipes Redis and clears in-memory state on restart. Admin
   sessions only; no external lookups, telemetry or client IP in audit.
   Two configuration keys were added for the P4.2 local sink
-  (`analysis.eventSink.socketPath`, `analysis.eventSink.statePath`; reference
-  is now **455 keys**) and no new Redis keys; `analysis.run.preRollSeconds`/
+  (`analysis.eventSink.socketPath`, `analysis.eventSink.statePath`; the full
+  configuration reference is **457 keys** after the later additions) and no
+  new Redis keys; `analysis.run.preRollSeconds`/
   `preRollMaxEvents` comments describe the active preparing pre-roll buffer
   and marker window (no key count change).
 * **Deferred:** Vue Device Analysis UI (follow-up showing pre-roll metadata);
@@ -1195,7 +1259,8 @@ re-check Developer Mode gating and enforce run TTL (404 after `expiresAt`).
 
 `eblocker-tls-forwarder` and `eblocker-quic-proxy` deliver structured,
 metadata-only `TLS_HANDSHAKE` / `QUIC` events to `icapserver` for active
-`DEVICE_ANALYSIS` runs without new network exposure or secrets:
+`DEVICE_ANALYSIS` runs and for enabled devices with `domainRecordingEnabled`
+(persistent #97 connection context), without new network exposure or secrets:
 
 * **Transport/auth:** an icapserver-owned Unix domain stream socket
   (`analysis.eventSink.socketPath`, default
@@ -1215,23 +1280,41 @@ metadata-only `TLS_HANDSHAKE` / `QUIC` events to `icapserver` for active
   unknown/content-like fields, URL paths/queries/credentials, wrong
   version/source/stage/transport/decision, stale timestamps and invalid IPs
   are rejected without logging payload data.
-* **Inert gating/lifecycle:** the sink publishes an atomic `0600` active-run
+* **Inert gating/lifecycle:** the sink publishes an atomic `0600`
   registration file (`analysis.eventSink.statePath`, default
-  `/run/eblocker-icap/device-analysis-active.json`) containing only active
-  device ids while at least one `DEVICE_ANALYSIS` run exists and is refreshed
-  every 2 s; it is removed on run finish/cancel/expire/remove, Developer Mode
-  deactivation/clear, factory-reset clear and icapserver shutdown/stale
-  startup. The Go services poll it (freshness 15 s), stay completely inert
-  without capture (TLS-forwarder also checks the exact device id), and send
-  content-free `{v:1,source,type:"heartbeat"}` heartbeats only while capture
-  is active. Heartbeat freshness (10 s TTL) drives conditional availability
+  `/run/eblocker-icap/device-analysis-active.json`) containing only device
+  ids: the union of active `DEVICE_ANALYSIS` run device ids and enabled
+  devices with `domainRecordingEnabled=true`. It is refreshed every 2 s (and
+  on device changes), and removed when neither active runs nor recording
+  devices remain (run finish/cancel/expire/remove, recording toggled off for
+  all devices, Developer Mode deactivation/clear, factory-reset clear and
+  icapserver shutdown/stale startup). The Go services poll it (freshness
+  15 s), stay completely inert while the list is empty (TLS-forwarder also
+  checks the exact device id; quic-proxy client-ip messages are still
+  resolved/dropped per device at ingest), and send content-free
+  `{v:1,source,type:"heartbeat"}` heartbeats only while the gate is active.
+  Heartbeat freshness (10 s TTL) drives conditional availability
   per service/stage: `measured` with real events, `no_data` while the stage
   source is registered with no events (`TLS_HANDSHAKE` requires the
   tls-forwarder heartbeat, `QUIC` requires quic-proxy; quic-proxy-only
   heartbeat does not claim TCP TLS coverage), `not_instrumented` when that
   source is not registered (service down/old binary).
-  The receiver only ingests events for a device with an active analysis run;
-  everything else is dropped silently without leaking.
+  The receiver validates attribution via `DeviceService` and ingests events
+  only for a known, enabled device with an active analysis run and/or
+  `domainRecordingEnabled=true` (unknown/disabled/off devices and
+  content-like payloads are dropped silently without logging payloads), and
+  re-validates the device state again in the ingest worker so batches queued
+  while recording is toggled off, the device disabled or deleted are dropped
+  instead of persisted.
+  Run events still go only to the run-scoped #99 recorder; recording-enabled
+  devices independently receive metadata-only `FilterDecisionRecorder`
+  connection rows (`kind="connection"`, layer `TLS`/`QUIC`, source
+  `sink-tls`/`sink-quic`, `rule.type="none"`) even without a run. When both
+  apply the same event feeds both recorders once. Sender-reported drops and
+  sink pre-queue overflow for recording-only devices are accounted via
+  `FilterDecisionRecorder.recordDroppedEvents` (visible in
+  `coverage.dropped`/`truncated`); post-purge writes are blocked by the
+  recorder's purge generation/existence guard.
 * **Metadata-only payload:** TLS-forwarder emits `TLS_HANDSHAKE` events for
   upstream uTLS handshake attempts (`source:"tls-forwarder"`,
   `domain` host only, `port`, `transport:"tcp"`, `latencyMs`, decisions
@@ -1257,17 +1340,21 @@ metadata-only `TLS_HANDSHAKE` / `QUIC` events to `icapserver` for active
   the client IP only inside the local envelope, is resolved to the device id
   at ingest and is never stored, logged, audited or put into Redis. No URL
   paths/queries, headers, cookies, bodies, payloads, keys/certificates or
-  client IP are persisted in events; event schema v1 is unchanged.
+  client IP are persisted in events; the #99 event schema v1 is unchanged
+  (persistent PF connection rows add only the optional `kind` to the filter
+  decision event schema v1).
 * **Bounded/fail-open and drops:** both Go services enqueue events on a
   bounded non-blocking channel (256 events; drop-oldest-side counter on
   overflow, failed sends counted, short dial/write timeouts) so proxy
   traffic never blocks on an absent/slow sink; worker batches up to 16
   events per device/client and reports sender dropped counts in the next
   envelope. Icapserver ingests asynchronously through a bounded queue
-  (1024) into the existing single-worker recorder; queue/ingest drops are
-  accounted in the run's `dropped` counter and reflected in progress,
-  summary and the `SYSTEM` dropped marker. Sequence ordering, final
-  snapshots and markers remain recorder-owned.
+  (1024) into the run-scoped recorder and/or the persistent decision
+  recorder; run queue/ingest drops are accounted in the run's `dropped`
+  counter and reflected in progress, summary and the `SYSTEM` dropped
+  marker (persistent decision queue/storage drops are reflected in
+  `pf:decisions` metadata/coverage). Sequence ordering, final snapshots and
+  markers remain recorder-owned.
 * **Timeline/summary/comparison:** `TLS_HANDSHAKE`/`QUIC` events group into
   "Vorgänge" by device+domain+proximity, appear in `stageCounts`/`events`
   and in `connections` entries with `stage` and `decision`; summary
@@ -1281,14 +1368,16 @@ metadata-only `TLS_HANDSHAKE` / `QUIC` events to `icapserver` for active
   chains/resolver answers are not genuinely observable in icapserver's path
   without packet capture (forbidden), and fabricating them is explicitly
   avoided.
-* **Config/ops:** two new keys (`analysis.eventSink.socketPath`,
-  `analysis.eventSink.statePath`; config reference **455 keys**), no new
-  Redis keys, no new ports; `/run/eblocker-icap` is provisioned by systemd
-  `RuntimeDirectory` on `icapserver.service` (packaging test asserted) and
-  existing/shared parent directories are never chmodded. Startup failures
-  are logged and counted (`startupFailures`). Runbook troubleshooting covers
-  socket/state file permissions, `systemctl status` of both Go services and
-  heartbeat-driven `not_instrumented`/`no_data` explanations.
+* **Config/ops:** two P4.2 keys (`analysis.eventSink.socketPath`,
+  `analysis.eventSink.statePath`; configuration reference **457 keys**
+  overall), no new Redis keys (persistent connection rows reuse
+  `pf:decisions:*`), no new ports; `/run/eblocker-icap` is provisioned by
+  systemd `RuntimeDirectory` on `icapserver.service` (packaging test
+  asserted) and existing/shared parent directories are never chmodded.
+  Startup failures are logged and counted (`startupFailures`). Runbook
+  troubleshooting covers socket/state file permissions, `systemctl status`
+  of both Go services and heartbeat-driven `not_instrumented`/`no_data`
+  explanations.
 ### P3 Tor-Doktor backend (issue #92)
 
 The P3 (#92) backend adds a Tor read model, a proper control-protocol client
@@ -1795,7 +1884,7 @@ in responses/logs, no Tor control-protocol work and no DNS resolver changes.
 
 Additive, backwards-compatible extension of the P1 hub endpoints (all
 existing fields, ids, statuses and semantics above stay unchanged; no new
-config keys, 455-key config reference unchanged). The DNS cache window
+config keys, 457-key config reference unchanged). The DNS cache window
 extension adds the additive CoreDNS Redis hash `dns_cache_bins` alongside
 the unchanged legacy `dns_cache_stats` hash:
 
@@ -2316,15 +2405,16 @@ new controls are rendered while Developer Mode is inactive. Each resource
 request generation/epoch: only the latest request may apply its response, so
 an older in-flight GET is ignored and cannot overwrite a newer post-action
 snapshot. Every authoritative mutation bumps the matching resource epoch
-before applying local state/PUT response and then always awaits a fresh
-post-mutation load that supersedes earlier requests (including an in-flight
-refresh): peer create/delete, peer device binding, LAN access toggle, routing
-save, device/user grant actions, endpoint save, mode apply and reset
-(`clearGatedState`/`setInactive` also invalidate epochs so responses from
-before AUS/deactivation are dropped). Realtime controls stay usable during a
-background refresh because the stale response simply loses to the fresh
-epoch; stale errors/loading updates are ignored too and grouped
-progress/loading flags belong to the newest request only.
+before applying local state/PUT response, so earlier in-flight requests are
+superseded: peer create/delete, peer device binding, LAN access toggle,
+routing save, device/user grant actions, mode apply and reset then await a
+fresh post-mutation load, while endpoint save bumps the endpoint epoch and
+applies the authoritative PUT response directly (no post-save GET)
+(`clearGatedState`/`setInactive` also invalidate epochs and reset loading
+flags so responses from before AUS/deactivation are dropped). Realtime
+controls stay usable during a background refresh because the stale response
+simply loses to the fresh epoch; stale errors/loading updates are ignored too
+and grouped progress/loading flags belong to the newest request only.
 
 * **Peer create/table/binding:** the create form has an optional device
   selector (tracked devices from `/api/adminconsole/devices`; devices already
@@ -2460,9 +2550,14 @@ every state change is reconciled from `GET /status` and `GET /profiles`.
   Status JSON reports interface state, public keys, handshake and byte
   counters. `wireguard_provider_routes` accepts mixed IPv4/IPv6 CIDRs and
   uses explicit `ip -4`/`ip -6 route` operations for set/clear/cleanup of the
-  numeric shared table ids (101–354, never touching mapped OpenVPN ids or
-  tables 253/254/255); `RoutingController` adds and cleans `wireguard<id>`
-  policy rules for both address families.
+  numeric shared table ids (`vpn.iproute2.rttables.offset` + route id,
+  passed by `RoutingController` as `--offset <n>`, default 100; cleanup
+  sweep `offset+1..offset+254`, never touching mapped OpenVPN ids or
+  hardcoded tables 253/254/255 (mapped `wireguard<id>` names are flushed by
+  their non-reserved numeric id), and set/clear/dns reject route ids whose
+  table collides with 253/254/255); `RoutingController` skips such colliding
+  ids when allocating shared routes and adds/cleans `wireguard<id>` policy
+  rules for both address families.
 * **State machine:** `DISABLED`, `STARTING`, `CONNECTED`, `DEGRADED`,
   `SWITCHING`, `ERROR`, transient `STOPPING`. Enabling is serialized, runs
   preflight, rejects active server experiment modes with
@@ -2470,7 +2565,8 @@ every state change is reconciled from `GET /status` and `GET /profiles`.
   address/AllowedIPs requirement (`409 profile_invalid` reason
   `ipv6_address_required` when IPv6 AllowedIPs exist without an IPv6 tunnel
   address), allocates a shared fwmark from `RoutingController`
-  (`wireguard<id>` table, prio 100+id), persists `enabled=true`, sets
+  (`wireguard<id>` table, prio offset+id from
+  `vpn.iproute2.rttables.offset`), persists `enabled=true`, sets
   `STARTING` with `provider-guard` hold-down if `killSwitch`, calls helper
   `up`, waits for the first handshake (≤15 s configured by
   `wireguard.provider.start.timeout.seconds`), installs IPv4+IPv6
@@ -2608,7 +2704,10 @@ every state change is reconciled from `GET /status` and `GET /profiles`.
   `ipv6Blocked`,
   `dnsMode`, `dnsResolverAttached`, `retryAttempt`, `retryInSeconds`, `lastError`,
   `serverMode`, addresses (v4/v6), endpoint, handshake/byte telemetry,
-  helper telemetry and capabilities. Preflight check ids:
+  helper telemetry and capabilities. `serverMode` reports the server
+  experiment mode (`AUS`/`LITE`/`FULL`) or `transitioning` while a server
+  mode transition is reserved/in progress (matching the
+  `server_mode_exclusion` preflight value). Preflight check ids:
   `developer_mode`, `server_mode_exclusion`, `profile_validation`,
   `endpoint_resolution`, `wireguard_helper`, `wireguard_module`,
   `wireguard_tools`, `ipv4_runtime`, `mtu`, `dns_mode`, `dns_runtime`,

@@ -532,8 +532,13 @@ class FilterDecisionRecorderTest {
     }
 
     @Test
-    void deviceDeleteListenerPurgesDeviceData() {
+    void deviceDeleteListenerPurgesDeviceDataAndPostPurgeWritesCannotRecreateKeys() {
         DeviceService deviceService = mock(DeviceService.class);
+        Device device = new Device();
+        device.setId(DEVICE_A);
+        device.setEnabled(true);
+        device.setDomainRecordingEnabled(true);
+        when(deviceService.getDeviceById(DEVICE_A)).thenReturn(device);
         AtomicReference<DeviceService.DeviceChangeListener> listener = new AtomicReference<>();
         doAnswer(inv -> {
             listener.set(inv.getArgument(0));
@@ -544,13 +549,96 @@ class FilterDecisionRecorderTest {
         assertNotNull(listener.get());
         record(recorder, DEVICE_A, "deleted.example", "blocked");
         assertTrue(recorder.flush());
-        Device device = new Device();
-        device.setId(DEVICE_A);
+        try (Jedis jedis = pool.getResource()) {
+            assertEquals(1L, jedis.llen(FilterDecisionStore.listKey(DEVICE_A)),
+                    "precondition: event persisted before delete");
+        }
+        when(deviceService.getDeviceById(DEVICE_A)).thenReturn(null);
         listener.get().onDelete(device);
         try (Jedis jedis = pool.getResource()) {
             assertFalse(jedis.exists(FilterDecisionStore.listKey(DEVICE_A)));
             assertFalse(jedis.exists(FilterDecisionStore.metaKey(DEVICE_A)));
         }
+
+        // A queued/late write after purge for the deleted device must not
+        // recreate pf:decisions keys.
+        record(recorder, DEVICE_A, "post-delete.example", "blocked");
+        assertTrue(recorder.flush());
+        try (Jedis jedis = pool.getResource()) {
+            assertFalse(jedis.exists(FilterDecisionStore.listKey(DEVICE_A)));
+            assertFalse(jedis.exists(FilterDecisionStore.metaKey(DEVICE_A)));
+            assertFalse(jedis.sismember(FilterDecisionStore.INDEX_KEY, DEVICE_A));
+        }
+        assertTrue(recorder.readDeviceEvents(DEVICE_A, T0.minusSeconds(1), T0.plusSeconds(10), 100)
+                .events.isEmpty());
+
+        // Re-adding a real enabled/recording device may persist again.
+        when(deviceService.getDeviceById(DEVICE_A)).thenReturn(device);
+        record(recorder, DEVICE_A, "re-added.example", "blocked");
+        assertTrue(recorder.flush());
+        try (Jedis jedis = pool.getResource()) {
+            assertEquals(1L, jedis.llen(FilterDecisionStore.listKey(DEVICE_A)));
+        }
+    }
+
+    @Test
+    void recordDecisionRequiresEnabledRecordingDeviceWhenDeviceServiceIsWired() {
+        DeviceService deviceService = mock(DeviceService.class);
+        Device device = new Device();
+        device.setId(DEVICE_A);
+        device.setEnabled(true);
+        device.setDomainRecordingEnabled(false);
+        when(deviceService.getDeviceById(DEVICE_A)).thenReturn(device);
+        recorder.setDeviceService(deviceService);
+
+        record(recorder, DEVICE_A, "recording-off.example", "blocked");
+        assertTrue(recorder.flush());
+        assertTrue(recorder.readDeviceEvents(DEVICE_A, T0.minusSeconds(1), T0.plusSeconds(10), 100)
+                .events.isEmpty());
+
+        device.setDomainRecordingEnabled(true);
+        device.setEnabled(false);
+        record(recorder, DEVICE_A, "disabled.example", "blocked");
+        assertTrue(recorder.flush());
+        assertTrue(recorder.readDeviceEvents(DEVICE_A, T0.minusSeconds(1), T0.plusSeconds(10), 100)
+                .events.isEmpty());
+
+        when(deviceService.getDeviceById(DEVICE_A)).thenReturn(null);
+        device.setEnabled(true);
+        record(recorder, DEVICE_A, "deleted.example", "blocked");
+        assertTrue(recorder.flush());
+        assertTrue(recorder.readDeviceEvents(DEVICE_A, T0.minusSeconds(1), T0.plusSeconds(10), 100)
+                .events.isEmpty());
+        try (Jedis jedis = pool.getResource()) {
+            assertFalse(jedis.exists(FilterDecisionStore.listKey(DEVICE_A)));
+            assertFalse(jedis.exists(FilterDecisionStore.metaKey(DEVICE_A)));
+        }
+
+        when(deviceService.getDeviceById(DEVICE_A)).thenReturn(device);
+        record(recorder, DEVICE_A, "recordable.example", "blocked");
+        assertTrue(recorder.flush());
+        try (Jedis jedis = pool.getResource()) {
+            assertEquals(1L, jedis.llen(FilterDecisionStore.listKey(DEVICE_A)));
+        }
+    }
+
+    @Test
+    void recordedDroppedEventsAreFlushedIntoMetadataWithoutInventingRows() throws Exception {
+        recorder.recordDroppedEvents(DEVICE_A, 3);
+        assertTrue(recorder.flush());
+        FilterDecisionRecorder.DeviceReadResult result =
+                recorder.readDeviceEvents(DEVICE_A, T0.minusSeconds(1), T0.plusSeconds(10), 100);
+        assertTrue(result.events.isEmpty());
+        assertEquals(3L, result.dropped);
+        assertEquals(3L, result.coverage.dropped);
+        assertEquals(3L, recorder.getDeviceCoverage(DEVICE_A).dropped);
+        try (Jedis jedis = pool.getResource()) {
+            assertEquals(0L, jedis.llen(FilterDecisionStore.listKey(DEVICE_A)));
+            assertTrue(jedis.get(FilterDecisionStore.metaKey(DEVICE_A)).contains("\"dropped\":3"));
+        }
+        recorder.recordDroppedEvents(DEVICE_A, 2);
+        assertTrue(recorder.flush());
+        assertEquals(5L, recorder.readDeviceEvents(DEVICE_A, T0.minusSeconds(1), T0.plusSeconds(10), 100).dropped);
     }
 
     @Test

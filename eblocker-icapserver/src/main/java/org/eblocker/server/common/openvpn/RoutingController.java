@@ -333,7 +333,8 @@ public class RoutingController {
         }
         deleteProviderRulePrefs(explicitIds);
         try {
-            scriptRunner.runScript(providerRoutesScript, "cleanup");
+            scriptRunner.runScript(providerRoutesScript, "--offset",
+                    String.valueOf(ipRouteRtTablesOffset), "cleanup");
         } catch (Exception e) {
             logger.warn("Could not clean stale WireGuard provider routes: {}", e.getClass().getSimpleName());
         }
@@ -456,9 +457,19 @@ public class RoutingController {
     private void initializeRoutes(int min, int max) {
         availableRoutes = new TreeSet<>();
         for (int i = min; i <= max; ++i) {
-            availableRoutes.add(i);
+            // Never allocate an id whose numeric table (offset + id) is one
+            // of the reserved system tables 253 (default), 254 (main) or
+            // 255 (local); otherwise flushing/using that provider table
+            // would touch main/default/local routing.
+            if (!isReservedRouteTableId(ipRouteRtTablesOffset + i)) {
+                availableRoutes.add(i);
+            }
         }
         allocatedRoutes = new TreeSet<>();
+    }
+
+    private static boolean isReservedRouteTableId(int tableId) {
+        return tableId == 253 || tableId == 254 || tableId == 255;
     }
 
     private void updateRoutes() {
@@ -538,7 +549,11 @@ public class RoutingController {
     }
 
     private void runProviderRoutesScript(List<String> arguments, String action) {
-        String[] args = arguments.toArray(new String[0]);
+        List<String> command = new ArrayList<>(arguments.size() + 2);
+        command.add("--offset");
+        command.add(String.valueOf(ipRouteRtTablesOffset));
+        command.addAll(arguments);
+        String[] args = command.toArray(new String[0]);
         try {
             int exitCode = scriptRunner.runScript(providerRoutesScript, args);
             if (exitCode != 0) {

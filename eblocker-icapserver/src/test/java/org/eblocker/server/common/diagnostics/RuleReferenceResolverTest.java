@@ -154,6 +154,30 @@ class RuleReferenceResolverTest {
     }
 
     @Test
+    void whitelistTypeResolvesViaDomainFilterListReference() {
+        DomainFilter<?> filter = mock(DomainFilter.class);
+        when(filter.getName()).thenReturn("Custom whitelist");
+        when(domainBlacklistService.getFilter(44)).thenReturn(filter);
+        RuleReferenceResolver.RuleResolution active = resolver.resolve(
+                new DeviceEventRule("whitelist", null, 44, "Stored name", 2));
+        assertEquals("Custom whitelist", active.listName);
+        assertEquals(RuleReferenceResolver.STATE_ACTIVE, active.ruleState());
+        assertFalse(active.removed);
+
+        when(domainBlacklistService.getFilter(45)).thenReturn(null);
+        RuleReferenceResolver.RuleResolution removed = resolver.resolve(
+                new DeviceEventRule("whitelist", null, 45, "Stored name", 2));
+        assertEquals(RuleReferenceResolver.STATE_LIST_REMOVED, removed.ruleState());
+        assertTrue(removed.removed);
+        assertEquals("list", removed.removedKind);
+
+        RuleReferenceResolver.RuleResolution noRef = resolver.resolve(
+                new DeviceEventRule("whitelist", null, null, null, 2));
+        assertEquals(RuleReferenceResolver.STATE_NOT_VERIFIABLE, noRef.ruleState());
+        assertFalse(noRef.removed);
+    }
+
+    @Test
     void listTypePresentMapsToActiveRuleStateButKeepsLegacyVerification() {
         DomainFilter<?> filter = mock(DomainFilter.class);
         when(filter.getName()).thenReturn("Domain list");

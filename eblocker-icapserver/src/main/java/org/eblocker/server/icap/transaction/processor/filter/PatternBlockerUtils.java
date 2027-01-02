@@ -118,18 +118,19 @@ public class PatternBlockerUtils {
             blockedDomainLog.addEntry(device.getId(), domain, category);
         }
         domainRecordingService.log(device, hostname, true, true);
-        recordDecision(device, domain, hostname != null ? hostname : domain, "blocked", filterResult, true);
+        recordDecision(device, domain, hostname != null ? hostname : domain, "blocked",
+                filterResult, true, transaction);
     }
 
     public void countPassedDomain(Session session, Transaction transaction) {
         Device device = deviceService.getDeviceById(session.getDeviceId());
         String hostname = UrlUtils.getHostname(transaction.getUrl());
         domainRecordingService.log(device, hostname, false, true);
-        recordDecision(device, hostname, hostname, "allowed", null, false);
+        recordDecision(device, hostname, hostname, "allowed", null, false, transaction);
     }
 
     private void recordDecision(Device device, String domain, String targetHostname, String decision,
-                                FilterResult filterResult, boolean blocked) {
+                                FilterResult filterResult, boolean blocked, Transaction transaction) {
         if (device == null) {
             return;
         }
@@ -182,18 +183,65 @@ public class PatternBlockerUtils {
         }
         if (capturePersistent) {
             try {
-                String ruleType = blocked ? "pattern" : "none";
-                DeviceEventRule rule = blocked
-                        ? new DeviceEventRule("pattern", ruleId, listId, listName, profileId)
-                        : new DeviceEventRule("none", null, null, null, profileId);
+                DeviceEventRule rule;
+                String ruleScope = null;
+                if (blocked) {
+                    rule = new DeviceEventRule("pattern", ruleId, listId, listName, profileId);
+                } else {
+                    DeviceEventRule allowRule = resolveAllowRule(transaction);
+                    ruleScope = resolveAllowRuleScope(transaction);
+                    if (allowRule != null) {
+                        rule = new DeviceEventRule(allowRule.getType(), allowRule.getRuleId(),
+                                allowRule.getListId(), allowRule.getListName(),
+                                allowRule.getProfileId() != null ? allowRule.getProfileId() : profileId);
+                    } else {
+                        rule = new DeviceEventRule("none", null, null, null, profileId);
+                    }
+                }
                 filterDecisionRecorder.recordDecision(device.getId(),
                         targetHostname != null ? targetHostname : domain,
                         FilterDecisionEvent.LAYER_PATTERN, blocked ? "blocked" : "allowed",
-                        rule, null, "pattern");
+                        rule, ruleScope, "pattern");
             } catch (RuntimeException e) {
                 logger.warn("Filter decision recorder hook failed in pattern blocker ({})",
                         e.getClass().getSimpleName());
             }
+        }
+    }
+
+    private DeviceEventRule resolveAllowRule(Transaction transaction) {
+        if (transaction == null) {
+            return null;
+        }
+        DeviceEventRule explicit = transaction.getAllowRule();
+        if (explicit != null) {
+            return explicit;
+        }
+        FilterResult filterResult = transaction.getFilterResult();
+        Filter decider = filterResult != null ? filterResult.getDecider() : null;
+        String definition = decider != null ? decider.getDefinition() : null;
+        if ("temporary-exception".equals(definition)) {
+            return new DeviceEventRule("exception", null, null, null, null);
+        }
+        if ("custom-ads-trackers".equals(definition) || "custom-whitelist".equals(definition)) {
+            return new DeviceEventRule("whitelist", null, null, null, null);
+        }
+        // Page-context domain whitelisting (WhiteListConfig ads/trackers) skips
+        // the ad/tracker filters before matching without a reliable per-request
+        // causal/category signal at pass time, so it must not be inferred here:
+        // keep provenance honest "none" unless an allow processor explicitly
+        // recorded it via transaction allow provenance.
+        return null;
+    }
+
+    private String resolveAllowRuleScope(Transaction transaction) {
+        if (transaction == null) {
+            return null;
+        }
+        try {
+            return transaction.getAllowRuleScope();
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 

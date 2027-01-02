@@ -70,10 +70,10 @@ class RoutingControllerWireGuardProviderTest {
 
         routingController.setWireGuardProviderRoutes(2, "wg1", List.of("0.0.0.0/0"));
         verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{
-                "set", "2", "wg1", "0.0.0.0/0"});
+                "--offset", "100", "set", "2", "wg1", "0.0.0.0/0"});
 
         routingController.deleteWireGuardProviderRoute(2);
-        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{"clear", "2"});
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{"--offset", "100", "clear", "2"});
         assertEquals(List.of(), routingController.getAllocatedProviderRoutes());
         String afterDelete = Files.readString(rtTablesResult, StandardCharsets.UTF_8);
         assertTrue(afterDelete.contains("101  openvpn1"), afterDelete);
@@ -110,7 +110,7 @@ class RoutingControllerWireGuardProviderTest {
         Mockito.clearInvocations(scriptRunner);
 
         routingController.cleanupStaleWireGuardProviderRoutes();
-        verify(scriptRunner).runScript(PROVIDER_ROUTES, "cleanup");
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, "--offset", "100", "cleanup");
         verify(scriptRunner).runScript(RECONFIGURE_POLICY, "-4", "wireguard", "100");
         verify(scriptRunner).runScript(RECONFIGURE_POLICY, "-6", "wireguard", "100");
         Mockito.verify(scriptRunner, Mockito.never()).runScript(RECONFIGURE_POLICY,
@@ -119,7 +119,7 @@ class RoutingControllerWireGuardProviderTest {
         Mockito.clearInvocations(scriptRunner);
         routingController.releaseAllWireGuardProviderRoutes();
         assertTrue(routingController.getAllocatedProviderRoutes().isEmpty());
-        verify(scriptRunner).runScript(PROVIDER_ROUTES, "cleanup");
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, "--offset", "100", "cleanup");
         String tables = Files.readString(rtTablesResult, StandardCharsets.UTF_8);
         assertTrue(tables.contains("101  openvpn1"), tables);
         assertFalse(tables.contains("wireguard"), tables);
@@ -141,7 +141,7 @@ class RoutingControllerWireGuardProviderTest {
                 new String[]{"-4", "--delete-prefs", "100", "1"});
         verify(scriptRunner).runScript(RECONFIGURE_POLICY,
                 new String[]{"-6", "--delete-prefs", "100", "1"});
-        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{"clear", "1"});
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{"--offset", "100", "clear", "1"});
         verify(scriptRunner).runScript(RECONFIGURE_POLICY, "-4", "wireguard", "100");
         verify(scriptRunner).runScript(RECONFIGURE_POLICY, "-6", "wireguard", "100");
         assertEquals(List.of(), routingController.getAllocatedProviderRoutes());
@@ -167,7 +167,7 @@ class RoutingControllerWireGuardProviderTest {
                 new String[]{"-4", "--delete-prefs", "100", "5", "7"});
         verify(scriptRunner).runScript(RECONFIGURE_POLICY,
                 new String[]{"-6", "--delete-prefs", "100", "5", "7"});
-        verify(scriptRunner).runScript(PROVIDER_ROUTES, "cleanup");
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, "--offset", "100", "cleanup");
         verify(scriptRunner).runScript(RECONFIGURE_POLICY, "-4", "wireguard", "100");
         verify(scriptRunner).runScript(RECONFIGURE_POLICY, "-6", "wireguard", "100");
 
@@ -179,7 +179,7 @@ class RoutingControllerWireGuardProviderTest {
         verify(scriptRunner).runScript(RECONFIGURE_POLICY, "-6", "wireguard", "100");
         Mockito.verify(scriptRunner, Mockito.times(2)).runScript(Mockito.eq(RECONFIGURE_POLICY),
                 Mockito.any(String[].class));
-        verify(scriptRunner).runScript(PROVIDER_ROUTES, "cleanup");
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, "--offset", "100", "cleanup");
     }
 
     @Test
@@ -190,11 +190,11 @@ class RoutingControllerWireGuardProviderTest {
         routingController.setWireGuardProviderDnsRules(providerRoute,
                 List.of("10.0.0.53", "2001:db8::53"));
         verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{
-                "dns-set", "1", "10.0.0.53", "2001:db8::53"});
+                "--offset", "100", "dns-set", "1", "10.0.0.53", "2001:db8::53"});
         routingController.setWireGuardProviderDnsRules(providerRoute, List.of());
-        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{"dns-set", "1"});
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{"--offset", "100", "dns-set", "1"});
         routingController.clearWireGuardProviderDnsRules(providerRoute);
-        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{"dns-clear", "1"});
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{"--offset", "100", "dns-clear", "1"});
 
         assertThrows(IllegalArgumentException.class,
                 () -> routingController.setWireGuardProviderDnsRules(99, List.of("10.0.0.53")));
@@ -217,6 +217,44 @@ class RoutingControllerWireGuardProviderTest {
         assertThrows(IllegalStateException.class,
                 () -> routingController.setWireGuardProviderRoutes(1, "wg1", List.of("10.0.0.0/8")));
         assertThrows(IllegalStateException.class, () -> routingController.clearWireGuardProviderRoutes(1));
+    }
+
+    @Test
+    void passesConfiguredRouteTableOffsetToProviderRoutesHelper() throws Exception {
+        RoutingController controller = new RoutingController(rtTablesFile.toString(),
+                rtTablesResult.toString(), "openvpn", "wireguard", 120, 1, 9, RECONFIGURE_TABLES,
+                RECONFIGURE_POLICY, "setClientRoute", "setClientRouteIp6", "clearClientRoute",
+                PROVIDER_ROUTES, scriptRunner);
+        Integer providerRoute = controller.createWireGuardProviderRoute();
+        assertEquals(1, providerRoute);
+        controller.setWireGuardProviderRoutes(providerRoute, "wg1", List.of("10.0.0.0/8"));
+        controller.setWireGuardProviderDnsRules(providerRoute, List.of("10.0.0.53"));
+        controller.clearWireGuardProviderDnsRules(providerRoute);
+        controller.clearWireGuardProviderRoutes(providerRoute);
+        controller.cleanupStaleWireGuardProviderRoutes();
+
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{
+                "--offset", "120", "set", "1", "wg1", "10.0.0.0/8"});
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{
+                "--offset", "120", "dns-set", "1", "10.0.0.53"});
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{
+                "--offset", "120", "dns-clear", "1"});
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{
+                "--offset", "120", "clear", "1"});
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, "--offset", "120", "cleanup");
+    }
+
+    @Test
+    void skipsRouteIdsWhoseNumericTableCollidesWithReservedSystemTables() throws Exception {
+        RoutingController controller = new RoutingController(rtTablesFile.toString(),
+                rtTablesResult.toString(), "openvpn", "wireguard", 100, 152, 156, RECONFIGURE_TABLES,
+                RECONFIGURE_POLICY, "setClientRoute", "setClientRouteIp6", "clearClientRoute",
+                PROVIDER_ROUTES, scriptRunner);
+        // offset 100 + ids 153/154/155 maps to reserved tables 253/254/255.
+        assertEquals(152, controller.createWireGuardProviderRoute());
+        assertEquals(156, controller.createWireGuardProviderRoute());
+        org.junit.jupiter.api.Assertions.assertNull(controller.createWireGuardProviderRoute());
+        assertEquals(List.of(152, 156), controller.getAllocatedProviderRoutes());
     }
 
     @Test

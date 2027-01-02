@@ -3,6 +3,7 @@ package org.eblocker.server.icap.transaction.processor;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import org.eblocker.server.common.diagnostics.TemporaryExceptionService;
+import org.eblocker.server.common.recorder.DeviceEventRule;
 import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.transaction.Decision;
 import org.eblocker.server.common.util.UrlUtils;
@@ -44,9 +45,14 @@ public class TemporaryExceptionProcessor implements TransactionProcessor {
         if (domain == null || domain.isBlank()) {
             domain = transaction.getDomain();
         }
-        if (domain != null && temporaryExceptionService.isExempt(session.getDeviceId(), domain)) {
+        TemporaryExceptionService.ActiveException exception = domain != null
+                ? temporaryExceptionService.findExempt(session.getDeviceId(), domain) : null;
+        if (exception != null) {
             transaction.setDecision(Decision.PASS);
             transaction.setFilterResult(FilterResult.pass(exceptionFilter));
+            transaction.setAllowRule(new DeviceEventRule("exception", exception.getExceptionId(),
+                    null, null, null));
+            transaction.setAllowRuleScope(null);
         }
         return true;
     }

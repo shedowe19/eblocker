@@ -69,8 +69,10 @@ type sinkStats struct {
 // It writes newline-free JSON envelopes to a 0600 Unix domain socket owned by
 // icapserver. The hot path only performs a map lookup and a non-blocking
 // channel send; all dialing, gate polling and batching happen on background
-// goroutines. It stays inert unless the active-run registration file lists a
-// device (for deviceId sources) or any active capture (for clientIp sources).
+// goroutines. The registration file lists active DEVICE_ANALYSIS run devices
+// and recording-enabled devices (ids only); the sink stays inert unless a
+// device is listed (for deviceId sources) or any gate is active (for clientIp
+// sources).
 type deviceEventSink struct {
 	source          string
 	attributionKind string

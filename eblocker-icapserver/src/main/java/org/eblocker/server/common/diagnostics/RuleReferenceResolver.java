@@ -157,7 +157,8 @@ public class RuleReferenceResolver {
             if ("verified_absent".equals(ruleVerification)) {
                 return STATE_RULE_REMOVED;
             }
-            if ("list".equalsIgnoreCase(type) && "not_verifiable".equals(ruleVerification)
+            if (("list".equalsIgnoreCase(type) || "whitelist".equalsIgnoreCase(type))
+                    && "not_verifiable".equals(ruleVerification)
                     && Boolean.TRUE.equals(listExists)) {
                 return STATE_ACTIVE;
             }
@@ -240,7 +241,8 @@ public class RuleReferenceResolver {
                 resolvedName = rule.getListName();
                 source = resolvedName != null ? "event" : null;
                 ruleVerification = "no_list_id";
-            } else if ("list".equals(type) && domainBlacklistService != null && rule.getListId() != null) {
+            } else if (("list".equals(type) || "whitelist".equals(type))
+                    && domainBlacklistService != null && rule.getListId() != null) {
                 DomainFilter<?> filter = domainBlacklistService.getFilter(rule.getListId());
                 listLoaded = filter != null;
                 if (filter != null) {
