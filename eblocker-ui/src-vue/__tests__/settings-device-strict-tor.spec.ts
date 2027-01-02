@@ -413,6 +413,55 @@ describe('Settings device details - strict Tor mode toggle', () => {
         expect(card.find('[data-device-strict-error]').exists()).toBe(false);
     });
 
+    it('keeps the neutral unavailable state during persistent status retries without flickering to Enabled', async () => {
+        const device = makeDevice({ torStrictMode: true });
+        const { mock } = await start({ device, strictStatusFailed: true });
+        const statusUrl = '/api/adminconsole/doctor/tor/status?deviceId=1';
+        const card = () => wrapper!.get('[data-device-strict-card]');
+        expect(card().attributes('data-device-strict-state')).toBe('unavailable');
+        expect(card().get('[data-device-strict-state-badge]').text()).toBe('Unknown (status unavailable)');
+        expect(card().get('[data-device-strict-state-badge]').classes()).toContain('tor-status-badge-neutral');
+        expect(mock.count('GET', statusUrl)).toBe(1);
+
+        let releaseRetry: ((value: MockResponseSpec) => void) | null = null;
+        mock.route('GET', statusUrl, () => new Promise<MockResponseSpec>((resolve) => {
+            releaseRetry = resolve;
+        }));
+        await vi.advanceTimersByTimeAsync(4000);
+        await settleSettings();
+        expect(mock.count('GET', statusUrl)).toBe(2);
+        expect(releaseRetry).not.toBeNull();
+        // While the retry after a previous failure is still in flight, the card
+        // must not optimistically fall back to the green "Enabled" label.
+        expect(card().attributes('data-device-strict-state')).toBe('unavailable');
+        expect(card().get('[data-device-strict-state-badge]').text()).toBe('Unknown (status unavailable)');
+        expect(card().get('[data-device-strict-state-badge]').text()).not.toBe('Enabled');
+        expect(card().get('[data-device-strict-state-badge]').classes()).not.toContain('tor-status-badge-ok');
+        expect(card().get('[data-device-strict-hint]').text()).toContain('current enforcement state is unavailable');
+        expect(card().get('[data-device-strict-hint]').text()).not.toContain('enforced fail-closed');
+
+        releaseRetry!({ status: 500, body: { error: 'boom' } });
+        await settleSettings();
+        expect(card().attributes('data-device-strict-state')).toBe('unavailable');
+        expect(card().get('[data-device-strict-state-badge]').text()).toBe('Unknown (status unavailable)');
+
+        // Another persistent failure poll must never render an enabled/enforced claim.
+        mock.route('GET', statusUrl, { status: 500, body: { error: 'boom' } });
+        await vi.advanceTimersByTimeAsync(4000);
+        await settleSettings();
+        expect(mock.count('GET', statusUrl)).toBeGreaterThanOrEqual(3);
+        expect(card().attributes('data-device-strict-state')).toBe('unavailable');
+        expect(card().get('[data-device-strict-state-badge]').text()).toBe('Unknown (status unavailable)');
+        expect(card().get('[data-device-strict-state-badge]').classes()).not.toContain('tor-status-badge-ok');
+
+        // Recovery: a successful status response clears the failure flag.
+        mock.route('GET', statusUrl, { body: makeStrictStatus('1', strictModeActive('1')) });
+        await vi.advanceTimersByTimeAsync(4000);
+        await settleSettings();
+        expect(card().attributes('data-device-strict-state')).toBe('active');
+        expect(card().get('[data-device-strict-state-badge]').text()).toBe('Active (fail-closed)');
+    });
+
     it('clears strict mode locally, hides the toggle and shows a notice when Tor is turned off', async () => {
         const { device } = await start({ device: makeDevice({ torStrictMode: true }) });
         expect(wrapper!.find('[data-device-strict-card]').exists()).toBe(true);
