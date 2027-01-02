@@ -838,11 +838,22 @@ full-recording `partiallyBlocked` counter are untouched.
   is off). Shows summary counts, partial reasons (`mixedTime`/`mixedDevices`)
   with explanation, stage-mix explanation, coverage `decisionStart`,
   retention/dropped/scan-truncated/source-unavailable/recording-off notices,
-  honest missing/`not_instrumented` TLS/QUIC layers and rule/list states
-  (`active`, removed/disabled/not loaded, `not_verifiable_indexed`,
-  `lookup_failed`, `no_rule`). Semantic table with caption/`th scope` on
-  desktop, stacked cards at 390 px, DE/EN keys under
-  `ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.*` and
+  honest TLS/QUIC layer coverage (`measured`, `missing`/`no_data`, or
+  `missing`/`not_instrumented` only when instrumentation is genuinely
+  unavailable) and rule/list states (`active`, removed/disabled/not loaded,
+  `not_verifiable_indexed`, `lookup_failed`, `no_rule`). TLS/QUIC connection
+  context rows (`items[].kind="connection"`) are rendered distinctly with a
+  "Verbindung"/"Connection" chip and honest outcome wording ("Verbindung
+  erlaubt"/"Verbindung blockiert oder fehlgeschlagen", covering failed/
+  timed-out/unsupported outcomes) instead of rule-block labels; list shows
+  "—", rule shows "Verbindungsergebnis, keine Sperrregel", absent
+  `targetClass` shows honest connection-context wording (never a partial
+  badge), and no rule-jump/central-list handoff actions are offered. A
+  context note (connection rows present or TLS/QUIC layer selected) explains
+  connection outcomes are context only and not counted in decision/target/
+  partial totals; summary counts and legacy aggregate labels stay unchanged.
+  Semantic table with caption/`th scope` on desktop, stacked cards at 390 px,
+  DE/EN keys under `ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.*` and
   `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.*`. Legacy
   `domains`/`windowDomains` blocks remain separately labelled; counts are
   never mixed. PR2 rendered the list read-only.
@@ -879,10 +890,11 @@ full-recording `partiallyBlocked` counter are untouched.
   device/user, and `confirmConflict`/preview gating is unchanged. No write
   endpoint is added from the breakdown. PATTERN rows optionally link to the
   existing HTTPS exception page (`host` highlight).
-* **Residuals:** TLS/QUIC P4.2 sink rows, local whitelist allow provenance,
-  exact rule verification for indexed pattern lists
-  (`not_verifiable_indexed`), and historical rule snapshots (resolution is
-  current-state) remain out of scope for the UI slices.
+* **Residuals:** exact rule verification for indexed pattern lists
+  (`not_verifiable_indexed`) and historical rule snapshots (resolution is
+  current-state) remain out of scope for the UI slices. TLS/QUIC P4.2
+  connection context rows are displayed as context only (no rule jump or
+  central-list handoff) and never counted in decision/partial totals.
 
 ### P2 Doctor active tools backend (issue #98)
 

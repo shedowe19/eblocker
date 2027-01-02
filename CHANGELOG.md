@@ -11,6 +11,21 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **UI: render TLS/QUIC connection context rows in PF decisions (#97):**
+  `firewallDecisions.ts` strictly maps optional `items[].kind` (`connection`
+  only; malformed items are dropped safely) and `DecisionBreakdownPanel`
+  renders TLS/QUIC connection context rows distinctly in the table and mobile
+  cards: "Verbindung"/"Connection" chip, honest outcome wording ("Verbindung
+  erlaubt"/"Verbindung blockiert oder fehlgeschlagen") instead of rule-block
+  labels, list "—"/rule "Verbindungsergebnis, keine Sperrregel", honest
+  target-class context when `targetClass` is absent, and no rule-jump or
+  central-list handoff actions. A context note (shown for connection rows or
+  TLS/QUIC layer selection) explains they are context only and not counted in
+  decision/target/partial totals; coverage layers display
+  `measured`/`no_data`/`not_instrumented` honestly. Summary counts and legacy
+  aggregate labels stay unchanged. Tests cover DTO mapping, table/cards,
+  pagination, coverage labels, DE/EN and Statistics/Device integration; docs
+  updated. No backend or configuration changes (reference stays 457 keys).
 - **Tor strict mode: fail-closed apply when resolver normalization fails in OUTAGE/UNKNOWN (#173 follow-up):**
   `TorStrictModeService` now applies the fail-closed firewall snapshot
   (OUTAGE/UNKNOWN drop rules), DNS blocked REFUSED view and Go state file

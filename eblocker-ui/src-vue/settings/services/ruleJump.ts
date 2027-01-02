@@ -1,5 +1,5 @@
 import { createDefaultAnalysisContext, serializeAnalysisContextQuery } from './analysisContext';
-import type { DecisionItemDto } from './firewallDecisions';
+import { isConnectionDecision, type DecisionItemDto } from './firewallDecisions';
 
 export const DECISION_ACTION_KEY_PREFIX = 'ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.';
 
@@ -216,6 +216,9 @@ export function decisionJumpAvailability(
     const rawKind = typeof item.jump?.kind === 'string' ? item.jump.kind.trim() : '';
     const kind = normalizeJumpKind(rawKind);
     const jumpLabel = prefix + 'ACTION_JUMP';
+    if (isConnectionDecision(item)) {
+        return disabledJump('none', jumpLabel, prefix + 'JUMP_REASON_CONNECTION_CONTEXT');
+    }
     if (kind === null) {
         return disabledJump('none', jumpLabel, prefix + 'JUMP_REASON_UNKNOWN');
     }
@@ -337,6 +340,9 @@ export function buildDecisionJumpNavigation(
 }
 
 export function suggestedCentralRuleAction(item: DecisionItemDto): 'ALLOW' | 'BLOCK' | null {
+    if (isConnectionDecision(item)) {
+        return null;
+    }
     const decision = (item.decision || '').trim().toLowerCase();
     if (decision === 'blocked') {
         return 'ALLOW';
@@ -348,6 +354,9 @@ export function suggestedCentralRuleAction(item: DecisionItemDto): 'ALLOW' | 'BL
 }
 
 export function buildDecisionHandoffNavigation(item: DecisionItemDto): DecisionNavigation | null {
+    if (isConnectionDecision(item)) {
+        return null;
+    }
     const action = suggestedCentralRuleAction(item);
     const deviceId = item.jump?.deviceId || item.device?.id;
     const domain = typeof item.target === 'string' ? item.target.trim() : '';

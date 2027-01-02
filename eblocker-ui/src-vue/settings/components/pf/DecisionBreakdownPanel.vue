@@ -133,6 +133,9 @@ const scanTruncated = computed(() => summary.value?.scanTruncated === true);
 const sourceUnavailable = computed(() => source.value?.reason === 'source_unavailable');
 const hasNotInstrumentedLayer = computed(() => (coverage.value?.layers || [])
     .some((layer) => layer.reason === 'not_instrumented'));
+const hasConnectionRows = computed(() => items.value.some((item) => isConnection(item)));
+const connectionLayerSelected = computed(() => filters.layer === 'TLS' || filters.layer === 'QUIC');
+const showConnectionNote = computed(() => hasConnectionRows.value || connectionLayerSelected.value);
 
 function unwrapResponse(result: DecisionLoaderResult): DecisionResponseDto {
     if (result && typeof result === 'object' && 'data' in result && result.data) {
@@ -537,25 +540,56 @@ function layerLabel(layer: string | null | undefined): string {
         : i18n.t(shared + 'NOT_AVAILABLE');
 }
 
-function decisionLabel(decision: string | null | undefined): string {
-    const normalized = typeof decision === 'string' ? decision.toLowerCase() : '';
+function isConnection(item: DecisionItemDto | null | undefined): boolean {
+    return item?.kind === 'connection';
+}
+
+function decisionLabel(item: DecisionItemDto): string {
+    const normalized = typeof item.decision === 'string' ? item.decision.toLowerCase() : '';
+    if (isConnection(item)) {
+        if (normalized === 'allowed') {
+            return i18n.t(shared + 'CONNECTION_DECISION_ALLOWED');
+        }
+        if (normalized === 'blocked') {
+            return i18n.t(shared + 'CONNECTION_DECISION_BLOCKED');
+        }
+        return i18n.t(shared + 'DECISION_UNKNOWN_VALUE', { value: normalized || '-' });
+    }
     if (normalized === 'allowed' || normalized === 'blocked') {
         return i18n.t(shared + 'DECISION_' + normalized.toUpperCase());
     }
     return i18n.t(shared + 'DECISION_UNKNOWN_VALUE', { value: normalized || '-' });
 }
 
-function decisionIcon(decision: string | null | undefined): string {
-    if (decision === 'allowed') {
+function decisionIcon(item: DecisionItemDto): string {
+    if (isConnection(item)) {
+        if (item.decision === 'allowed') {
+            return '✓';
+        }
+        if (item.decision === 'blocked') {
+            return '!';
+        }
+        return '?';
+    }
+    if (item.decision === 'allowed') {
         return '✓';
     }
-    if (decision === 'blocked') {
+    if (item.decision === 'blocked') {
         return '✕';
     }
     return '?';
 }
 
 function decisionClass(item: DecisionItemDto): string {
+    if (isConnection(item)) {
+        if (item.decision === 'allowed') {
+            return 'is-connection is-allowed';
+        }
+        if (item.decision === 'blocked') {
+            return 'is-connection is-connection-blocked';
+        }
+        return 'is-connection is-unknown';
+    }
     if (item.decision === 'allowed') {
         return 'is-allowed';
     }
@@ -563,6 +597,14 @@ function decisionClass(item: DecisionItemDto): string {
         return 'is-blocked';
     }
     return 'is-unknown';
+}
+
+function showTargetClassContext(item: DecisionItemDto): boolean {
+    return isConnection(item) && (!item.targetClass || item.targetClass === 'unknown');
+}
+
+function showTargetClassification(item: DecisionItemDto): boolean {
+    return !isConnection(item) || !showTargetClassContext(item);
 }
 
 function targetClassLabel(targetClass: string | null | undefined): string {
@@ -619,6 +661,9 @@ function deviceText(item: DecisionItemDto): string {
 }
 
 function listText(item: DecisionItemDto): string {
+    if (isConnection(item)) {
+        return i18n.t(shared + 'LIST_CONNECTION');
+    }
     const type = (item.rule.type || 'none').toLowerCase();
     if (type === 'none' || item.ruleState === 'no_rule') {
         return i18n.t(shared + 'LIST_NONE');
@@ -648,6 +693,9 @@ function listText(item: DecisionItemDto): string {
 }
 
 function ruleText(item: DecisionItemDto): string {
+    if (isConnection(item)) {
+        return i18n.t(shared + 'RULE_CONNECTION');
+    }
     const type = (item.rule.type || 'none').toLowerCase();
     if (type === 'none' || item.ruleState === 'no_rule') {
         return i18n.t(shared + 'RULE_NONE');
@@ -679,6 +727,9 @@ function ruleText(item: DecisionItemDto): string {
 }
 
 function showRuleState(item: DecisionItemDto): boolean {
+    if (isConnection(item)) {
+        return false;
+    }
     return item.ruleState !== 'no_rule' && !(item.rule.type === 'none' && item.ruleState === 'no_rule');
 }
 
@@ -721,6 +772,9 @@ function jumpReasonId(item: DecisionItemDto, variant: 'table' | 'card'): string 
 }
 
 function openJump(item: DecisionItemDto): void {
+    if (isConnection(item)) {
+        return;
+    }
     const state = jumpState(item);
     if (!state.enabled) {
         return;
@@ -732,15 +786,22 @@ function openJump(item: DecisionItemDto): void {
 }
 
 function canHandoff(item: DecisionItemDto): boolean {
+    if (isConnection(item)) {
+        return false;
+    }
     return buildDecisionHandoffNavigation(item) !== null;
 }
 
 function handoff(item: DecisionItemDto): void {
+    if (isConnection(item)) {
+        return;
+    }
     executeDecisionNavigation(ctx.router, buildDecisionHandoffNavigation(item));
 }
 
 function showHttpsExceptionAction(item: DecisionItemDto): boolean {
-    return item.layer === 'PATTERN'
+    return !isConnection(item)
+        && item.layer === 'PATTERN'
         && item.jump?.kind !== 'httpsException'
         && buildHttpsExceptionOpenNavigation(item.target) !== null;
 }
@@ -952,6 +1013,12 @@ function openDevice(item: DecisionItemDto): void {
                 {{ i18n.t(shared + 'PARTIAL_EXPLANATION') }}
             </p>
             <p :id="stageMixExplanationId" class="pf-decisions-hint">{{ i18n.t(shared + 'STAGE_MIX_NOT_PARTIAL') }}</p>
+            <p
+                v-if="showConnectionNote"
+                class="pf-decisions-explanation pf-decisions-connection-note"
+                role="note"
+                data-decisions-connection-note
+            >{{ i18n.t(shared + 'CONNECTION_NOTE') }}</p>
 
             <div v-if="error" class="pf-decisions-error-banner" role="alert" data-decisions-error>
                 <span>{{ i18n.t(error) }}</span>
@@ -988,8 +1055,10 @@ function openDevice(item: DecisionItemDto): void {
                             <tr
                                 v-for="item in items"
                                 :key="item.id"
+                                :class="{ 'pf-decisions-row-connection': isConnection(item) }"
                                 :data-decision-id="item.id"
                                 :data-decision-target="item.target"
+                                :data-item-kind="isConnection(item) ? 'connection' : undefined"
                             >
                                 <th scope="row" class="pf-decisions-time" :title="item.ts || undefined">
                                     {{ eventTimestamp(item.ts) }}
@@ -1002,6 +1071,11 @@ function openDevice(item: DecisionItemDto): void {
                                         @click="filterByTarget(item.target)"
                                     >{{ item.target }}</button>
                                     <span class="pf-decisions-layer-chip" :data-layer="item.layer">{{ layerLabel(item.layer) }}</span>
+                                    <span
+                                        v-if="isConnection(item)"
+                                        class="pf-decisions-kind-chip"
+                                        data-kind-chip="connection"
+                                    >{{ i18n.t(shared + 'KIND_CONNECTION') }}</span>
                                 </td>
                                 <td v-if="showDevice" class="pf-decisions-device">
                                     <button
@@ -1014,34 +1088,48 @@ function openDevice(item: DecisionItemDto): void {
                                     <span v-else>{{ deviceText(item) }}</span>
                                 </td>
                                 <td class="pf-decisions-decision-cell">
-                                    <span class="pf-decisions-badge" :class="decisionClass(item)" :data-decision="item.decision">
-                                        <span aria-hidden="true">{{ decisionIcon(item.decision) }}</span>
-                                        <span>{{ decisionLabel(item.decision) }}</span>
-                                    </span>
                                     <span
-                                        class="pf-decisions-class-badge"
-                                        :class="targetClassClass(item)"
-                                        :data-target-class="item.targetClass"
-                                        :aria-describedby="item.targetClass === 'partiallyBlocked' ? partialExplanationId : undefined"
+                                        class="pf-decisions-badge"
+                                        :class="decisionClass(item)"
+                                        :data-decision="item.decision"
+                                        :data-kind="isConnection(item) ? 'connection' : undefined"
                                     >
-                                        <span aria-hidden="true">{{ targetClassIcon(item.targetClass) }}</span>
-                                        <span>{{ targetClassLabel(item.targetClass) }}</span>
+                                        <span aria-hidden="true">{{ decisionIcon(item) }}</span>
+                                        <span>{{ decisionLabel(item) }}</span>
                                     </span>
                                     <span
-                                        v-for="reason in item.partialReasons"
-                                        :key="reason"
-                                        class="pf-decisions-reason"
-                                        :data-partial-reason="reason"
-                                    >{{ partialReasonLabel(reason) }}</span>
-                                    <span
-                                        v-if="item.stageMix"
-                                        class="pf-decisions-stagemix"
-                                        :aria-describedby="stageMixExplanationId"
-                                        data-stage-mix
-                                    >
-                                        <span aria-hidden="true">i</span>
-                                        <span>{{ i18n.t(shared + 'STAGE_MIX') }}</span>
-                                    </span>
+                                        v-if="showTargetClassContext(item)"
+                                        class="pf-decisions-context-badge"
+                                        data-target-class="context"
+                                    >{{ i18n.t(shared + 'CLASS_CONNECTION_CONTEXT') }}</span>
+                                    <template v-else>
+                                        <span
+                                            class="pf-decisions-class-badge"
+                                            :class="targetClassClass(item)"
+                                            :data-target-class="item.targetClass"
+                                            :aria-describedby="item.targetClass === 'partiallyBlocked' ? partialExplanationId : undefined"
+                                        >
+                                            <span aria-hidden="true">{{ targetClassIcon(item.targetClass) }}</span>
+                                            <span>{{ targetClassLabel(item.targetClass) }}</span>
+                                        </span>
+                                        <template v-if="showTargetClassification(item)">
+                                            <span
+                                                v-for="reason in item.partialReasons"
+                                                :key="reason"
+                                                class="pf-decisions-reason"
+                                                :data-partial-reason="reason"
+                                            >{{ partialReasonLabel(reason) }}</span>
+                                            <span
+                                                v-if="item.stageMix"
+                                                class="pf-decisions-stagemix"
+                                                :aria-describedby="stageMixExplanationId"
+                                                data-stage-mix
+                                            >
+                                                <span aria-hidden="true">i</span>
+                                                <span>{{ i18n.t(shared + 'STAGE_MIX') }}</span>
+                                            </span>
+                                        </template>
+                                    </template>
                                 </td>
                                 <td class="pf-decisions-list">{{ listText(item) }}</td>
                                 <td class="pf-decisions-rule">
@@ -1053,37 +1141,44 @@ function openDevice(item: DecisionItemDto): void {
                                     >{{ ruleStateLabel(item) }}</span>
                                 </td>
                                 <td class="pf-decisions-actions" :data-decision-actions="item.id">
-                                    <button
-                                        type="button"
-                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-jump-button"
-                                        data-action="jump"
-                                        :data-jump-kind="item.jump?.kind || 'none'"
-                                        :disabled="!jumpState(item).enabled"
-                                        :title="jumpTitle(item)"
-                                        :aria-describedby="!jumpState(item).enabled ? jumpReasonId(item, 'table') : undefined"
-                                        @click="openJump(item)"
-                                    >{{ i18n.t(jumpState(item).labelKey) }}</button>
+                                    <template v-if="!isConnection(item)">
+                                        <button
+                                            type="button"
+                                            class="eb-button eb-button-secondary pf-decisions-action pf-decisions-jump-button"
+                                            data-action="jump"
+                                            :data-jump-kind="item.jump?.kind || 'none'"
+                                            :disabled="!jumpState(item).enabled"
+                                            :title="jumpTitle(item)"
+                                            :aria-describedby="!jumpState(item).enabled ? jumpReasonId(item, 'table') : undefined"
+                                            @click="openJump(item)"
+                                        >{{ i18n.t(jumpState(item).labelKey) }}</button>
+                                        <span
+                                            v-if="!jumpState(item).enabled"
+                                            :id="jumpReasonId(item, 'table')"
+                                            class="pf-decisions-action-reason"
+                                            :data-jump-reason="jumpState(item).reasonKey"
+                                        >{{ jumpReasonText(item) }}</span>
+                                        <button
+                                            v-if="canHandoff(item)"
+                                            type="button"
+                                            class="eb-button eb-button-secondary pf-decisions-action pf-decisions-handoff-button"
+                                            data-action="handoff"
+                                            :title="i18n.t(shared + 'ACTION_HANDOFF_HINT')"
+                                            @click="handoff(item)"
+                                        >{{ i18n.t(shared + 'ACTION_HANDOFF') }}</button>
+                                        <button
+                                            v-if="showHttpsExceptionAction(item)"
+                                            type="button"
+                                            class="eb-button eb-button-secondary pf-decisions-action pf-decisions-https-action"
+                                            data-action="https-exception"
+                                            @click="openHttpsException(item)"
+                                        >{{ i18n.t(shared + 'ACTION_HTTPS_EXCEPTION') }}</button>
+                                    </template>
                                     <span
-                                        v-if="!jumpState(item).enabled"
-                                        :id="jumpReasonId(item, 'table')"
-                                        class="pf-decisions-action-reason"
-                                        :data-jump-reason="jumpState(item).reasonKey"
-                                    >{{ jumpReasonText(item) }}</span>
-                                    <button
-                                        v-if="canHandoff(item)"
-                                        type="button"
-                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-handoff-button"
-                                        data-action="handoff"
-                                        :title="i18n.t(shared + 'ACTION_HANDOFF_HINT')"
-                                        @click="handoff(item)"
-                                    >{{ i18n.t(shared + 'ACTION_HANDOFF') }}</button>
-                                    <button
-                                        v-if="showHttpsExceptionAction(item)"
-                                        type="button"
-                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-https-action"
-                                        data-action="https-exception"
-                                        @click="openHttpsException(item)"
-                                    >{{ i18n.t(shared + 'ACTION_HTTPS_EXCEPTION') }}</button>
+                                        v-else
+                                        class="pf-decisions-action-context"
+                                        data-action-context="connection"
+                                    >{{ i18n.t(shared + 'ACTION_CONNECTION_CONTEXT') }}</span>
                                     <slot v-if="hasExtraRowActions" name="row-actions" :item="item" />
                                 </td>
                             </tr>
@@ -1096,8 +1191,10 @@ function openDevice(item: DecisionItemDto): void {
                         v-for="item in items"
                         :key="'card-' + item.id"
                         class="pf-decisions-card"
+                        :class="{ 'pf-decisions-card-connection': isConnection(item) }"
                         :data-decision-id="item.id"
                         :data-decision-target="item.target"
+                        :data-item-kind="isConnection(item) ? 'connection' : undefined"
                     >
                         <dl class="pf-decisions-card-dl">
                             <div class="pf-decisions-card-item">
@@ -1114,6 +1211,11 @@ function openDevice(item: DecisionItemDto): void {
                                         @click="filterByTarget(item.target)"
                                     >{{ item.target }}</button>
                                     <span class="pf-decisions-layer-chip" :data-layer="item.layer">{{ layerLabel(item.layer) }}</span>
+                                    <span
+                                        v-if="isConnection(item)"
+                                        class="pf-decisions-kind-chip"
+                                        data-kind-chip="connection"
+                                    >{{ i18n.t(shared + 'KIND_CONNECTION') }}</span>
                                 </dd>
                             </div>
                             <div v-if="showDevice" class="pf-decisions-card-item">
@@ -1132,34 +1234,48 @@ function openDevice(item: DecisionItemDto): void {
                             <div class="pf-decisions-card-item">
                                 <dt>{{ i18n.t(shared + 'COL_DECISION') }}</dt>
                                 <dd>
-                                    <span class="pf-decisions-badge" :class="decisionClass(item)" :data-decision="item.decision">
-                                        <span aria-hidden="true">{{ decisionIcon(item.decision) }}</span>
-                                        <span>{{ decisionLabel(item.decision) }}</span>
-                                    </span>
                                     <span
-                                        class="pf-decisions-class-badge"
-                                        :class="targetClassClass(item)"
-                                        :data-target-class="item.targetClass"
-                                        :aria-describedby="item.targetClass === 'partiallyBlocked' ? partialExplanationId : undefined"
+                                        class="pf-decisions-badge"
+                                        :class="decisionClass(item)"
+                                        :data-decision="item.decision"
+                                        :data-kind="isConnection(item) ? 'connection' : undefined"
                                     >
-                                        <span aria-hidden="true">{{ targetClassIcon(item.targetClass) }}</span>
-                                        <span>{{ targetClassLabel(item.targetClass) }}</span>
+                                        <span aria-hidden="true">{{ decisionIcon(item) }}</span>
+                                        <span>{{ decisionLabel(item) }}</span>
                                     </span>
                                     <span
-                                        v-for="reason in item.partialReasons"
-                                        :key="reason"
-                                        class="pf-decisions-reason"
-                                        :data-partial-reason="reason"
-                                    >{{ partialReasonLabel(reason) }}</span>
-                                    <span
-                                        v-if="item.stageMix"
-                                        class="pf-decisions-stagemix"
-                                        :aria-describedby="stageMixExplanationId"
-                                        data-stage-mix
-                                    >
-                                        <span aria-hidden="true">i</span>
-                                        <span>{{ i18n.t(shared + 'STAGE_MIX') }}</span>
-                                    </span>
+                                        v-if="showTargetClassContext(item)"
+                                        class="pf-decisions-context-badge"
+                                        data-target-class="context"
+                                    >{{ i18n.t(shared + 'CLASS_CONNECTION_CONTEXT') }}</span>
+                                    <template v-else>
+                                        <span
+                                            class="pf-decisions-class-badge"
+                                            :class="targetClassClass(item)"
+                                            :data-target-class="item.targetClass"
+                                            :aria-describedby="item.targetClass === 'partiallyBlocked' ? partialExplanationId : undefined"
+                                        >
+                                            <span aria-hidden="true">{{ targetClassIcon(item.targetClass) }}</span>
+                                            <span>{{ targetClassLabel(item.targetClass) }}</span>
+                                        </span>
+                                        <template v-if="showTargetClassification(item)">
+                                            <span
+                                                v-for="reason in item.partialReasons"
+                                                :key="reason"
+                                                class="pf-decisions-reason"
+                                                :data-partial-reason="reason"
+                                            >{{ partialReasonLabel(reason) }}</span>
+                                            <span
+                                                v-if="item.stageMix"
+                                                class="pf-decisions-stagemix"
+                                                :aria-describedby="stageMixExplanationId"
+                                                data-stage-mix
+                                            >
+                                                <span aria-hidden="true">i</span>
+                                                <span>{{ i18n.t(shared + 'STAGE_MIX') }}</span>
+                                            </span>
+                                        </template>
+                                    </template>
                                 </dd>
                             </div>
                             <div class="pf-decisions-card-item">
@@ -1180,37 +1296,44 @@ function openDevice(item: DecisionItemDto): void {
                             <div class="pf-decisions-card-item pf-decisions-card-actions">
                                 <dt>{{ i18n.t(shared + 'COL_ACTIONS') }}</dt>
                                 <dd class="pf-decisions-actions" :data-decision-actions="'card-' + item.id">
-                                    <button
-                                        type="button"
-                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-jump-button"
-                                        data-action="jump"
-                                        :data-jump-kind="item.jump?.kind || 'none'"
-                                        :disabled="!jumpState(item).enabled"
-                                        :title="jumpTitle(item)"
-                                        :aria-describedby="!jumpState(item).enabled ? jumpReasonId(item, 'card') : undefined"
-                                        @click="openJump(item)"
-                                    >{{ i18n.t(jumpState(item).labelKey) }}</button>
+                                    <template v-if="!isConnection(item)">
+                                        <button
+                                            type="button"
+                                            class="eb-button eb-button-secondary pf-decisions-action pf-decisions-jump-button"
+                                            data-action="jump"
+                                            :data-jump-kind="item.jump?.kind || 'none'"
+                                            :disabled="!jumpState(item).enabled"
+                                            :title="jumpTitle(item)"
+                                            :aria-describedby="!jumpState(item).enabled ? jumpReasonId(item, 'card') : undefined"
+                                            @click="openJump(item)"
+                                        >{{ i18n.t(jumpState(item).labelKey) }}</button>
+                                        <span
+                                            v-if="!jumpState(item).enabled"
+                                            :id="jumpReasonId(item, 'card')"
+                                            class="pf-decisions-action-reason"
+                                            :data-jump-reason="jumpState(item).reasonKey"
+                                        >{{ jumpReasonText(item) }}</span>
+                                        <button
+                                            v-if="canHandoff(item)"
+                                            type="button"
+                                            class="eb-button eb-button-secondary pf-decisions-action pf-decisions-handoff-button"
+                                            data-action="handoff"
+                                            :title="i18n.t(shared + 'ACTION_HANDOFF_HINT')"
+                                            @click="handoff(item)"
+                                        >{{ i18n.t(shared + 'ACTION_HANDOFF') }}</button>
+                                        <button
+                                            v-if="showHttpsExceptionAction(item)"
+                                            type="button"
+                                            class="eb-button eb-button-secondary pf-decisions-action pf-decisions-https-action"
+                                            data-action="https-exception"
+                                            @click="openHttpsException(item)"
+                                        >{{ i18n.t(shared + 'ACTION_HTTPS_EXCEPTION') }}</button>
+                                    </template>
                                     <span
-                                        v-if="!jumpState(item).enabled"
-                                        :id="jumpReasonId(item, 'card')"
-                                        class="pf-decisions-action-reason"
-                                        :data-jump-reason="jumpState(item).reasonKey"
-                                    >{{ jumpReasonText(item) }}</span>
-                                    <button
-                                        v-if="canHandoff(item)"
-                                        type="button"
-                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-handoff-button"
-                                        data-action="handoff"
-                                        :title="i18n.t(shared + 'ACTION_HANDOFF_HINT')"
-                                        @click="handoff(item)"
-                                    >{{ i18n.t(shared + 'ACTION_HANDOFF') }}</button>
-                                    <button
-                                        v-if="showHttpsExceptionAction(item)"
-                                        type="button"
-                                        class="eb-button eb-button-secondary pf-decisions-action pf-decisions-https-action"
-                                        data-action="https-exception"
-                                        @click="openHttpsException(item)"
-                                    >{{ i18n.t(shared + 'ACTION_HTTPS_EXCEPTION') }}</button>
+                                        v-else
+                                        class="pf-decisions-action-context"
+                                        data-action-context="connection"
+                                    >{{ i18n.t(shared + 'ACTION_CONNECTION_CONTEXT') }}</span>
                                     <slot v-if="hasExtraRowActions" name="row-actions" :item="item" />
                                 </dd>
                             </div>
