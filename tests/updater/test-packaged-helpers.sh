@@ -8,7 +8,7 @@
 set -euo pipefail
 
 # Root-only checks (foreign-owned logs, extracted ownership) should also run in
-# non-root CI when passwordless sudo is available.
+# non-root CI when non-interactive sudo is available.
 if [[ "$(id -u)" != 0 ]]; then
     if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
         exec sudo -n -E -- "${BASH:-/bin/bash}" \
@@ -95,7 +95,7 @@ if [[ "$(id -u)" == 0 ]]; then
     [[ "$(stat -c '%u %g' "$log_dir")" == "0 0" ]] \
         || fail "extracted /var/log/eblocker-updater is not root:root"
 else
-    pass "SKIPPED: extracted log-dir ownership check requires root (no passwordless sudo)"
+    pass "SKIPPED: extracted log-dir ownership check requires root (no non-interactive sudo)"
 fi
 pass "packaged units use root-only 0700 updater log dir and packaged directory enforces 0700 root:root"
 
@@ -172,7 +172,7 @@ if [[ "$(id -u)" == 0 ]]; then
     grep -Fq 'packaged foreign log' "$temp/logs/install-eblocker-updates.errors.log" \
         || fail "packaged truncate_updater_logs truncated foreign-owned log"
 else
-    pass "SKIPPED: packaged foreign-owner truncation case requires root (no passwordless sudo)"
+    pass "SKIPPED: packaged foreign-owner truncation case requires root (no non-interactive sudo)"
 fi
 pass "packaged log truncation is symlink/hardlink-safe, regular-file/owner-guarded and fail-safe"
 

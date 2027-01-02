@@ -10,7 +10,7 @@
 set -euo pipefail
 
 # Privileged cases (foreign-owned paths, postinst migration/mode checks) must
-# run in CI too; re-exec under passwordless sudo when available.
+# run in CI too; re-exec under non-interactive sudo when available.
 if [[ "$(id -u)" != 0 ]]; then
     if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
         exec sudo -n -E -- "${BASH:-/bin/bash}" \
@@ -317,7 +317,7 @@ if [[ "$(id -u)" == 0 ]]; then
     grep -Fq 'foreign-owned log' "$sec_logs/install-eblocker-updates.errors.log" \
         || fail "foreign-owned log was truncated instead of skipped"
 else
-    pass "SKIPPED: foreign-owner truncation case requires root (no passwordless sudo)"
+    pass "SKIPPED: foreign-owner truncation case requires root (no non-interactive sudo)"
 fi
 pass "truncation skips non-regular paths and foreign-owned logs fail-safe"
 
@@ -490,7 +490,7 @@ if [[ "$(id -u)" == 0 ]]; then
     [[ "$(sha256sum "$temp/helper-foreign.log" | cut -d' ' -f1)" == "$foreign_before" ]] \
         || fail "updater-log-run modified foreign-owned log"
 else
-    pass "SKIPPED: updater-log-run foreign-owner case requires root (no passwordless sudo)"
+    pass "SKIPPED: updater-log-run foreign-owner case requires root (no non-interactive sudo)"
 fi
 pass "updater-log-run handles mixed safe/unsafe stdio and '-' sentinels fail-safe"
 pass "updater-log-run refuses symlinks, FIFOs, hardlinks, foreign-owned and directory paths"
@@ -684,7 +684,7 @@ EOF
     [[ -z "$(ls -A "$realdir")" ]] \
         || fail "postinst migration wrote through symlinked log directory"
 else
-    pass "SKIPPED: postinst migration root-only checks require root (no passwordless sudo)"
+    pass "SKIPPED: postinst migration root-only checks require root (no non-interactive sudo)"
 fi
 pass "postinst creates 0700 root log dir and migrates only regular single-link root logs"
 
@@ -741,7 +741,7 @@ if [[ "$(id -u)" == 0 ]]; then
         [[ "$?" == 2 ]] || fail "updates-failed did not return 2 for foreign-owned error log"
     fi
 else
-    pass "SKIPPED: updates-failed foreign-owner case requires root (no passwordless sudo)"
+    pass "SKIPPED: updates-failed foreign-owner case requires root (no non-interactive sudo)"
 fi
 pass "updates-failed reads only regular single-link owned logs from the root-only dir"
 
@@ -782,7 +782,7 @@ if [[ "$(id -u)" == 0 ]]; then
     fi
     rm -f "$running_log"
 else
-    pass "SKIPPED: updates-running-info foreign-owner case requires root (no passwordless sudo)"
+    pass "SKIPPED: updates-running-info foreign-owner case requires root (no non-interactive sudo)"
 fi
 printf 'running info seed\n' > "$running_log"
 chmod 600 "$running_log"
