@@ -2843,6 +2843,30 @@ inspect the stored JSON with `redis-cli GET CentralDomainRulesConfig`:
    `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
    and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
 
+### 4.7.0 release preparation diagnostics (unpublished; published snapshot remains 4.6.14)
+
+The 4.7.0 preparation (`release/4.7.0`, base main `ee5e71ae`, version bump
+`4.6.14` → `4.7.0`, 2027-01-02) is a feature and hardening release: Tor
+strict mode (fail-closed IPv4/IPv6/QUIC/outage, CoreDNS `0.9-14`
+`strictrefuse`), Personal Firewall decision transparency, Doctor/device
+analysis, statistics hub and windowed DNS cache (`dns_cache_bins`), WireGuard
+phases 1–4, updater overhaul, diagnostics privacy profiles, history
+archive/USB-verified factory reset, HTTPS exceptions/v7 backup, root-only
+updater/DHCP logs (`/var/log/eblocker-updater`, `/var/log/eblocker-dhcp`,
+0700 root) and root-safe diagnostics read/publish (`log-read-safe`,
+`publish-tree`). Diagnostic notes in this runbook cover the new paths,
+strict-mode state, probe helper, updater drain/reboot gate, WireGuard state
+and backup contents. **No new 4.7.0 VM/RPi images** (latest VM 4.6.4, latest
+RPi 4.6.8; Pi off/not on site); no tag, GitHub Release or APT sync in
+preparation; configuration reference 457 keys. Prep checks: Maven 4682
+icapserver tests (0 failures/errors, 7 skipped) + 86 certificate-validator +
+baseconfig 0; UI Vitest 105 files / 1382 tests, typecheck + SPA builds; Go
+license-server and CoreDNS Go tests (6 packages); CI shell/helper suites
+incl. `test-dhcp-log-hardening` 33 PASS; VM106 follow-up live QA PASS with
+exact released 4.6.14 baseline restored. Evidence:
+`/var/lib/eblocker-vm/evidence/4.7.0/prep/`,
+`/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
+
 ### 4.6.14 final hotfix diagnostics (published snapshot; 2026-12-31)
 
 The 4.6.14 hotfix (PR #78, commit `0878e9ee`, merge `3da3eaf6`; prep PR #79

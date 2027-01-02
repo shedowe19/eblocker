@@ -425,7 +425,7 @@ systemctl is-active eblocker-tls-forwarder
 # binaries, service/path units and enable symlinks.
 EOS
 
-log "verifying 4.6.14 system/backport package versions from the local APT repository"
+log "verifying 4.7.0 system/backport package versions from the local APT repository"
 vm_ssh "sudo -n env EXPECTED_UNBOUND_VERSION='$EXPECTED_UNBOUND_VERSION' EXPECTED_TOR_VERSION='$EXPECTED_TOR_VERSION' EXPECTED_SQUID_VERSION='$EXPECTED_SQUID_VERSION' bash -s" <<'EOS'
 set -euo pipefail
 check_version() {

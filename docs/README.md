@@ -17,9 +17,27 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **final 4.6.14
-  hotfix release entry** (published snapshot; 2026-12-31; `[Unreleased]`
-  empty): device list export fix for the 4.6.13 regression DEFECT-1 (PR
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **4.7.0
+  release preparation entry** (2027-01-02; `[Unreleased]` empty; version bump
+  `4.6.14` → `4.7.0`; published snapshot remains `v4.6.14` until release):
+  feature and hardening release — Tor strict mode, Personal Firewall decision
+  transparency, Doctor and device analysis, Developer statistics hub and
+  windowed DNS cache (CoreDNS `0.9-14`), WireGuard phases 1–4, updater
+  overhaul, diagnostics privacy/anonymization, history archive and
+  USB-verified factory reset, HTTPS exception suggestions and v7 backup (SSL
+  exceptions, OpenVPN config encryption, WireGuard state), root-only
+  updater/DHCP logs and root-safe diagnostics read/publish, Dependabot
+  bumps; prep tests Maven 4682 icapserver tests incl. 7 skipped + 86
+  certificate-validator + baseconfig 0, UI Vitest 105 files / 1382 tests,
+  Go license-server and CoreDNS Go tests (6 packages), CI shell/helper
+  suites incl. `test-dhcp-log-hardening` 33 PASS, config reference 457
+  keys, VM106 follow-up live QA PASS with exact released 4.6.14 baseline
+  restored; **no new 4.7.0 images** (latest VM 4.6.4, RPi 4.6.8); no
+  tag/GitHub Release/APT sync in prep; history 4.6.14/…/4.6.1 retained;
+  evidence `/var/lib/eblocker-vm/evidence/4.7.0/prep/`,
+  `/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
+  The historical **final 4.6.14 hotfix release entry** (published snapshot;
+  2026-12-31): device list export fix for the 4.6.13 regression DEFECT-1 (PR
   #78/commit `0878e9ee`/merge `3da3eaf6`; raw `.noSerialization()` response,
   non-conflicting `type` query parameter, strict `Format.fromString`, real
   HTTP `DeviceExportHttpIntegrationTest`), all 4.6.13 contents retained
@@ -281,7 +299,11 @@ depending on external repositories or concurrent work are marked
   VM106 live 61/65 with DEFECT-1 device export), 4.6.14 final hotfix
   (device export over real HTTP: raw response, non-conflicting `type`
   parameter, real HTTP integration tests; VM106 live 65/65, DEFECT-1 fixed),
-  data stores, root scripts via `script_wrapper`, external
+  4.7.0 preparation (Tor strict mode, PF decision transparency, Doctor/device
+  analysis, statistics hub/windowed DNS cache, WireGuard phases 1–4, updater
+  overhaul, diagnostics privacy, history/USB-verified reset, HTTPS
+  exceptions/v7 backup, CoreDNS `0.9-14`, root-only logs and root-safe
+  diagnostics; no new images; VM106 follow-up live QA PASS), data stores, root scripts via `script_wrapper`, external
   services/egress, verified-vs-to-verify summary (4.6.14 final VM106 65/65;
   4.6.13 final VM106 61/65; 4.6.12 final VM106 63/63; 4.6.11 historical
   VM106 72/72; 4.6.10 historical VM106 285/285).
@@ -297,7 +319,9 @@ depending on external repositories or concurrent work are marked
   egress; final VM106 63/63), 4.6.13 final (local-only central rules/
   cachestats/export, no new egress; VM106 61/65), 4.6.14 final hotfix (device
   export raw response over real HTTP via `?type=`, no new egress; VM106
-  65/65), and code-verified vs inferred.
+  65/65), 4.7.0 preparation (local-only Tor/PF/analysis sinks, diagnostics
+  privacy profiles, encrypted WireGuard/SSL/OpenVPN backup values, history
+  archive/USB reset, no new external egress), and code-verified vs inferred.
 * [RUNBOOK.md](RUNBOOK.md) — services/units/ports, logs and rotation, Redis
   keys/migrations/backups, backup/restore, updates/recovery, factory reset,
   diagnostics contents, Tor/OpenVPN/DNS/Squid/cert-validator
@@ -312,7 +336,10 @@ depending on external repositories or concurrent work are marked
   final diagnostics for reset gating, network restore, central domain
   rules, DNS cache/resolver info, device export/recording (VM106 61/65);
   4.6.14 final hotfix diagnostics for device export `?type=` raw response and
-  400/401/405 cases, verified live 65/65),
+  400/401/405 cases, verified live 65/65; 4.7.0 preparation diagnostics for
+  Tor strict mode/probes, Doctor/device analysis, WireGuard, updater
+  drain/reboot gate, root-only updater/DHCP logs and root-safe diagnostics
+  read/publish, config reference 457 keys),
   security-sensitive files and permissions.
 * [ON_DEVICE_VERIFICATION.md](ON_DEVICE_VERIFICATION.md) — packaged `.deb`
   install, runtime checks, legacy-JKS upgrade, test-device license activation

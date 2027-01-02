@@ -6,6 +6,30 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
+**4.7.0 release preparation (unreleased; no new VM/RPi images; published snapshot remains v4.6.14):**
+eBlockerOS **4.7.0** preparation on `release/4.7.0` (base main `ee5e71ae`,
+version bump `4.6.14` → `4.7.0`, 2027-01-02) is a feature and hardening
+release (Tor strict mode, Personal Firewall decision transparency, Doctor
+and device analysis, statistics hub/windowed DNS cache with CoreDNS
+`0.9-14`, WireGuard phases 1–4, updater overhaul, diagnostics privacy,
+history archive/USB-verified factory reset, HTTPS exceptions and v7 backup,
+root-only updater/DHCP logs, root-safe diagnostics read/publish). **No new
+4.7.0 RPi/VM images** (latest RPi image remains
+`eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`, latest VM image remains
+`4.6.4.20261224160745`; Pi off/not on site; `rpi/SHA256SUMS` 7/7,
+`images/SHA256SUMS` 12/12, `artifacts/SHA256SUMS` 4 lines and context
+`SHA256SUMS` 4/4 unchanged; no user image decision was requested); no
+package/image build, tag, GitHub Release or APT sync in preparation (CoreDNS
+package `0.9-14`; the RPi build-script expected version and CI fixtures are
+updated for a future image). Prep checks: Maven 4682 icapserver tests (0
+failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0; UI
+Vitest 105 files / 1382 tests, typecheck + SPA builds; Go license-server and
+CoreDNS Go tests (6 packages); CI shell/helper suites incl.
+`test-dhcp-log-hardening` 33 PASS; config reference 457 keys; VM106
+follow-up live QA PASS with exact released 4.6.14 baseline restored.
+Evidence: `/var/lib/eblocker-vm/evidence/4.7.0/prep/`,
+`/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
+
 **4.6.14 final hotfix release (published snapshot; no new VM/RPi images):**
 eBlockerOS **4.6.14** (annotated tag `v4.6.14` object `55d1fb47…` → merge
 commit `f033ec54f43eca989fad1c65bb933e8e43154b48`, `Merge pull request #79`;
@@ -887,10 +911,12 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-squid-common` (`7.8-1+eblocker4` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.6.14.<14-digit timestamp>` for new builds; the current latest published
-RPi image remains `4.6.8.20261225021754`; no 4.6.9, 4.6.10, 4.6.11, 4.6.12, 4.6.13 or 4.6.14
-image was built (the 4.6.9/4.6.10/4.6.11 releases used packages only and
-build no images, the 4.6.12 release builds no images, the 4.6.13 release builds no images, the 4.6.14 release builds no images, user decision) and no
+(`4.7.0.<14-digit timestamp>` for new builds; the current latest published
+RPi image remains `4.6.8.20261225021754`; no 4.6.9, 4.6.10, 4.6.11, 4.6.12,
+4.6.13, 4.6.14 or 4.7.0 image was built (the 4.6.9/4.6.10/4.6.11 releases used
+packages only and build no images, the 4.6.12/4.6.13/4.6.14 releases build no
+images, user decision; 4.7.0 preparation builds no image, no user image
+decision requested) and no
 4.6.5, 4.6.6 or 4.6.7
 RPi image was built;
 retained previous product images are `4.6.4.20261224160745`,
@@ -903,8 +929,9 @@ builds included `4.5.1.20261223032248`, `4.5.0.20261222192856`,
 was `4.1.2.20261221033032`). If `EBLOCKER_EXPECTED_VERSION` is empty, the script
 selects the newest coherent set and fails if the four versions differ; set
 `EBLOCKER_EXPECTED_VERSION` to pin an exact release (for example the latest
-published image build `4.6.8.20261225021754`; a future 4.6.14 image build
-would use `4.6.14.<timestamp>`, the 4.6.14/4.6.13/4.6.12/4.6.11/4.6.10/4.6.9/4.6.7
+published image build `4.6.8.20261225021754`; a future 4.7.0 image build
+would use `4.7.0.<timestamp>` (no 4.7.0 image is built in release preparation),
+the 4.6.14/4.6.13/4.6.12/4.6.11/4.6.10/4.6.9/4.6.7
 package release baselines are `4.6.14.20261231111111`/
 `4.6.13.20261231095159`/`4.6.12.20261231064930`/`4.6.11.20261231043649`/
 `4.6.10.20261230164612`/`4.6.9.20261230072516`/`4.6.7.20261225003923`, and no
@@ -915,7 +942,7 @@ package release baselines are `4.6.14.20261231111111`/
 
 | Package | Default expected version |
 | --- | --- |
-| `eblocker-coredns` | `0.9-13` |
+| `eblocker-coredns` | `0.9-14` |
 | `eblocker-network-tools` | `2.4.5` |
 | `eblocker-squid` | `7.8-1+eblocker4` |
 
@@ -944,7 +971,7 @@ installed but disabled, while root-SSH mode additionally enables root password
 login. Their versions and architectures are verified before and after
 finalization.
 
-`eblocker-coredns` 0.9-13 declares runtime dependencies on `unbound`,
+`eblocker-coredns` 0.9-14 declares runtime dependencies on `unbound`,
 `unbound-anchor` and `dns-root-data`. With the backport local repository,
 the exact backport packages above are installed even with
 `--no-install-recommends`; `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`
@@ -1034,7 +1061,7 @@ reference.
 | `EBLOCKER_RPI_BACKPORTS_DEB_DIR` | `$ARM64_DEB_DIR:$ALL_DEB_DIRS` | Backport `.deb` directory or colon-separated list (Unbound, Tor, OpenSSH) |
 | `EBLOCKER_RPI_ROOT_EXTRA_MB` | `4096` | Extra root partition size in MiB (> 0) |
 | `EBLOCKER_EXPECTED_VERSION` | empty (auto) | Pin the four application packages to an exact version |
-| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-13` | Expected arm64 CoreDNS version |
+| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-14` | Expected arm64 CoreDNS version |
 | `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION` | `2.4.5` | Expected arm64 network-tools version |
 | `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.8-1+eblocker4` | Expected arm64 Squid version |
 | `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.8-1+eblocker4` | Expected `eblocker-squid-common` version |

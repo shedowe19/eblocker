@@ -4,2735 +4,699 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.14`; the historical `4.6.13`, `4.6.12`, `4.6.11`, `4.6.10`, `4.6.9`, `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
+version (current release `4.7.0`; the historical `4.6.14`, `4.6.13`, `4.6.12`, `4.6.11`, `4.6.10`, `4.6.9`, `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
 `4.6.0`, `4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`,
-`4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
+`4.3.0`, `4.2.0`, `4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-- **DHCP log: root-only write path and safe diagnostics reads (#213):**
-  the dhclient exit hook `updateIP` no longer shell-redirects
-  `/var/log/eblocker/lastreceived_dhcp_ip.log` into icapd-owned
-  `/var/log/eblocker`; it writes through the new `eblocker-dhcp-log` helper
-  (`O_NOFOLLOW|O_NONBLOCK`, `fstat` on the opened descriptor validating
-  regular/single-link/root-owned, fd-based truncate/write, no path re-open)
-  into the packaged root-only `0700 root:root` `/var/log/eblocker-dhcp`
-  directory (jdeb directory entry, `/lib/tmpfiles.d/eblocker-dhcp.conf`,
-  baseconfig postinst ensure, safe missing-dir creation). `eblocker-baseconfig`
-  postinst migrates legacy root-owned regular DHCP logs race-safely
-  (post-move revalidation inside the root-only dir, rejects symlinks/FIFOs/
-  hardlinks/foreign entries without following) and reliably upgrades existing
-  installations whose old stock `updateIP` conffile was kept by
-  `--force-confold`: exact known legacy stock content is replaced atomically
-  with the packaged hardened hook and backed up to
-  `/etc/dhcp/updateIP.legacy-stock.bak`, while locally modified conffiles are
-  preserved with a warning and the hardened stock stays available at
-  `/opt/eblocker-baseconfig/share/updateIP`/`.dpkg-dist`. `diagnostics-report`
-  now reads the DHCP log (new path with validated legacy fallback),
-  `/var/log/eblocker/eblocker-system.log*` (written by `icapd` log4j2 in its
-  still-writable `0750` log dir), updater/system/certvalidator/openvpn/DHCP/
-  sysstat/apt logs and the TLS certificate through the new `log-read-safe`
-  helper (`O_NOFOLLOW` + `fstat` regular/single-link/owner validation,
-  fd-based read/copy, root-only temp copies for `zgrep`), rejecting planted
-  symlinks/FIFOs/hardlinks without losing normal diagnostics output or
-  redaction semantics; `developer_logs` now copies the `icapd`-owned system
-  log through the same helper before tailing it. `diagnostics-report` also
-  validates its argv/output directory strictly (`diag-raw-*` 0700 dir under
-  `/opt/eblocker-icap/tmp`, canonical path/owner/mode; arbitrary/symlinked/
-  traversal/foreign paths and extra args rejected) and stages all root output
-  in a private root-only `mktemp -d`, then publishes via new
-  `log-read-safe publish-tree` using dir-fd `O_NOFOLLOW`/`O_EXCL`, refusing to
-  overwrite existing entries and chowning only newly created files/dirs (the
-  blanket recursive `chown` is removed); system-log copies are capped at
-  16 MiB/file and 64 MiB total (oversized logs skipped with warning), and the
-  locally-modified `updateIP` conffile warning explicitly notes the remaining
-  legacy insecure path until merged. Added adversarial
-  symlink/FIFO/TOCTOU/race tests, output-dir/publish/chown regression tests,
-  legacy log and conffile migration tests (stock upgrade, backup, modified
-  conffile preservation), diagnostics functional checks, packaged deb checks,
-  docs updates; no configuration key is added (reference remains 457).
-- **Updater: close stat-then-open TOCTOU for root-written logs (#207):**
-  all root-written updater/reboot/recovery logs now live in the packaged
-  root-only `0700 root:root` `/var/log/eblocker-updater` directory (systemd
-  `LogsDirectory=eblocker-updater`/`LogsDirectoryMode=0700`, deb directory and
-  postinst ensure) outside icapd-owned `/var/log/eblocker`, so icapd can no
-  longer plant symlinks/FIFOs for systemd `append:` logs or race log
-  replacement. `truncate_updater_logs()` opens each log once with
-  `O_NOFOLLOW|O_NONBLOCK`, validates regular/single-link/owner via `fstat` and
-  truncates the descriptor (symlink/FIFO/foreign/hardlink safe); a new
-  `updater-log-run` helper does the same for shell append/truncate paths
-  (`updates-download-start`, `updates-recovery-start`, recovery/service
-  wrappers). Consumers `updates-failed`, `updates-running-info` and
-  `diagnostics-report` read the new directory and refuse unsafe log paths;
-  `recover-eblocker-updates.sh` clears the new error log. Postinst migrates
-  existing regular single-link root-owned logs from `/var/log/eblocker`,
-  revalidates each moved entry inside the root-only dir before chown/chmod and
-  rejects/removes raced symlinks/directories without following links; no
-  diagnostics content is lost and no configuration key is added (reference
-  remains 457). Added adversarial symlink/FIFO/foreign/hardlink/directory
-  tests, migration symlink/dir swap-race tests, consumer/path tests, packaged
-  deb/unit checks and docs updates.
-- **Statistics: purge legacy `recorded_domains` on device delete/reset (#205 QA N1):**
-  annotate `DomainRequestRecorder` as
-  `@SubSystemService(EVENT_LISTENER, initPriority=6, allowUninitializedCalls=true)`
-  so the production subsystem scanner runs its idempotent `@SubSystemInit init()`
-  after `DeviceService`/`FilterDecisionRecorder` and before
-  `DeviceEventSinkServer`, registering a delete/reset listener that validates and
-  normalizes `device:<mac>`/hardware-address ids and purges all legacy
-  `recorded_domains:device:<mac>:*` hour bins (Redis SCAN/pipeline DEL, history
-  archive and in-memory current bin) without touching other devices or
-  non-device keys; failures are logged fail-open. A per-device purge generation
-  (incremented on delete/reset/developer purge, checked under the recorder
-  monitor alongside the `DeviceService` recordability guard) rejects in-flight
-  writes that pass the guard before a purge; `DomainRecordingService` queue
-  entries capture that generation at enqueue time so queued pre-purge entries
-  are dropped even after a same-MAC re-add (post-purge requests record
-  normally). Device reset purges legacy history too (reset recreates the same id
-  with defaults; matches `pf:decisions` #204 semantics; dashboard view reset
-  #109 stays view-only). Added real-Redis listener/mapping/startup tests and
-  explicit `EblockerModule` binding test; no config/API/UI changes (reference
-  stays 457).
-- **HTTPS exception v7 backup: drop oversized audit IDs with partial-import warning (#206):**
-  audit entries with `id` > 128 or `targetId` > 300 characters are now
-  dropped per entry (releasing any already-registered duplicate ID) and
-  counted toward `SSL_EXCEPTIONS_PARTIALLY_IMPORTED` during verify and
-  restore instead of aborting with HTTP 400; valid neighboring entries and
-  strict validation of all other fields are unchanged. No configuration keys
-  added (reference remains 457).
-- **PF decisions: wire `FilterDecisionRecorder` subsystem init for device-delete/reset purge (#200 QA F1):**
-  annotate `FilterDecisionRecorder` as
-  `@SubSystemService(EVENT_LISTENER, initPriority=5, allowUninitializedCalls=true)`
-  so the production subsystem scanner actually runs its `@SubSystemInit init()`
-  after `DeviceService` (priority 0) and before `DeviceEventSinkServer`
-  (priority 15); init is now idempotent (single listener registration) and
-  purges `pf:decisions:{deviceId}`/`:meta`/index on both device delete and
-  device reset. Added production startup-scanner/index wiring test plus
-  real-Redis delete/reset listener purge assertions; no config/API/UI changes
-  (reference stays 457).
-- **HTTPS exception stores in v7 configuration backups (#101 follow-up):**
-  v7 exports now include `eblocker-config/sslExceptions.json` (format
-  `shedowe-ssl-exceptions-backup-v1`, schema 1; missing/zero schema and null
-  lists default tolerantly, future/negative schema rejected) covering exact
-  exceptions, temporary test exceptions, suggestion dismissals and the last 50
-  audit entries (24 h undo expiry, undone state and `before` snapshots
-  preserved). Hosts, labels, device IDs, actor refs, dismissal keys and audit
-  snapshots are encrypted per value with the backup password (`@JsonEncrypt` +
-  AES-256-GCM); only allowlisted metadata is exported and Squid ACL
-  artifacts/secrets are never included. Restore validates hosts/IPs/scopes/
-  device IDs and undo `before` snapshots strictly, bounds timestamps against
-  trusted restore time (temporary lifetime max 60 min, audit undo window max
-  24 h, future/missing/overlong timestamps clamped/expired), clamps durations
-  and caps (20 active temp, 64 distinct active hosts, 100 inactive temp, 50
-  audit, 1000 exact, 1000 dismissals, 256 device IDs, bounded IDs/text;
-  expired ACTIVE entries marked `EXPIRED`; missing existing device IDs
-  preserved like live stores; malformed device IDs filtered with warning),
-  replaces all stores atomically (save/artifact failure rolls back stores and
-  ACLs), regenerates Squid exact/temp artifacts and requests a reload;
-  invalid/foreign/over-cap/filtered/pruned entries are reported with
-  `SSL_EXCEPTIONS_PARTIALLY_IMPORTED`, while fresh valid exports read one
-  consistent snapshot without stale inactive entries and verify cleanly
-  (including factory-reset verification). `includeKeys=false` warns
-  `NO_PASSWORD_SSL_EXCEPTIONS_NOT_IMPORTED` and leaves existing exceptions
-  untouched; older v7 backups without the entry remain readable and leave
-  existing HTTPS exceptions untouched. Added provider and configuration-backup
-  roundtrip/cap/legacy/undo/timestamp-PoC/atomic-save regression tests, updated
-  backup docs; no configuration keys added (reference remains 457).
-- **PF decisions: TLS/QUIC connection context, allow provenance and P4.2 sink/docs alignment (#97):**
-  P4.2 local sink events from `eblocker-tls-forwarder` (`TLS_HANDSHAKE`) and
-  `eblocker-quic-proxy` (`QUIC` and inner `TLS_HANDSHAKE`) now feed
-  `FilterDecisionRecorder` for enabled devices with
-  `domainRecordingEnabled=true`, independent of an active `DEVICE_ANALYSIS`
-  run (run-scoped #99 events remain unchanged and both coexist without
-  duplicates). Rows are metadata-only connection context: optional
-  `kind:"connection"` (v1-compatible, omitted on normal rows), layer
-  `TLS`/`QUIC`, source `sink-tls`/`sink-quic`, rule type `none`, normalized
-  decision `allowed` for `ok|allowed` and `blocked` for
-  `blocked|failed|timeout|error|unsupported`; no port, transport, latency,
-  client IP or content. The 0600 registration file now publishes the union
-  of active-run and recording-enabled device ids (ids only) and refreshes on
-  device changes; Go services stay inert while it is empty. `DecisionQueryService`
-  excludes connection rows from `summary` attempts/allowed/blocked/targets and
-  partial/stageMix math, exposes them as context rows only for exact
-  target/layer queries, and reports honest TLS/QUIC `coverage.layers`
-  (`measured` with events, `missing`/`no_data` when sink heartbeat is fresh,
-  `missing`/`not_instrumented` only when unavailable). Pattern pass provenance
-  now tags temporary exceptions (`exception` + id), central ALLOW (`central`
-  + id/domain/scope), and local custom whitelist passes (`whitelist`, list
-  id/name where available), keeping honest `none` for unknown context,
-  page-context domain-whitelist passes without a per-request category/causal
-  signal, and unchanged #99 run events; HTTPS-exception provenance remains
-  unobserved because Squid splices before ICAP. Sink ingest re-validates
-  device enabled/recording/existence for queued batches; recorder purge
-  generation/existence guard prevents post-purge deleted-device key
-  recreation; sender/pre-queue drops for recording-only devices feed
-  recorder metadata/`dropped`/`truncated`; connection rows share per-device
-  caps and scan budget with decision rows (documented tradeoff, visible
-  drops/truncation). P4.2 docs/config-reference comments updated (key count
-  stays 457); no new config keys.
-- **WireGuard review nits (provider/phase-4):** remove unused
-  `WireGuardProviderDevicesRequest`/`WireGuardProviderEnabledRequest` model
-  classes and wildcard imports in WireGuard tests; pass
-  `vpn.iproute2.rttables.offset` to `wireguard_provider_routes` via
-  `--offset <n>` (helper validates bounds and rejects route/table ids
-  colliding with reserved 253/254/255; `RoutingController` skips colliding
-  ids on allocation and cleanup skips reserved 253/254/255 for both mapped
-  `wireguard<id>` names (flushed by numeric id) and the numeric sweep);
-  add provider boot-restore cleanup test with a persisted runtime route id
-  and ERROR-state `endpointResolvedIp` refresh/clear test; provider
-  `GET /status.serverMode` now reports `transitioning` during a reserved/
-  in-progress server transition; boot server restore failures refresh DNS
-  peer mappings (both IPv6-prerequisite and start-failure paths); a clean
-  provider race loss in server mode apply no longer records
-  `lastError=apply_failed`; Phase-4 UI clears endpoint/peers/gated loading
-  flags when leaving gated state and keeps gated loading sequenced so an
-  older pending load cannot clear the newest load's lock; docs/changelog
-  wording now matches endpoint save applying the authoritative PUT response
-  (while other mutations await a fresh load).
-- **Follow-up hardening: bounded event persistence drain, safe updater log truncation, jump id invariant and reboot preemption marker cleanup (#184/#187/#191/#193):**
-  `DeviceEventRecorder` now limits one active persistence request to a bounded
-  number of append batches and reschedules remaining unpersisted events through
-  the normal active-persistence queue, so sustained event streams cannot hold
-  the worker/write lock and starve final snapshots, markers or removal; new
-  tests cover multi-byte UTF-8 byte caps, single events above the byte cap,
-  mid-drain append failure retry/order and sustained-arrival fairness.
-  `truncate_updater_logs` skips symlinked, non-regular and foreign-owned log
-  paths fail-safe (normal logs still truncate per run), `eblocker-updater.service`
-  sets `UMask=0077`, and packaged helper/logging/unit tests assert the
-  behavior. `BlockerService` resolves `MALWARE_URL` only to the built-in
-  Blocker API id exposed by `getBlockers()` (no dangling definition ids), and
-  `eblocker-reboot.sh` clears an unconsumed `/run/eblocker-updater-reboot-now`
-  marker on early/disabled-wait exits while preserving wait preemption.
-  No configuration key changes (reference remains 457).
-- **UI: render TLS/QUIC connection context rows in PF decisions (#97):**
-  `firewallDecisions.ts` strictly maps optional `items[].kind` (`connection`
-  only; malformed items are dropped safely) and `DecisionBreakdownPanel`
-  renders TLS/QUIC connection context rows distinctly in the table and mobile
-  cards: "Verbindung"/"Connection" chip, honest outcome wording ("Verbindung
-  erlaubt"/"Verbindung blockiert oder fehlgeschlagen") instead of rule-block
-  labels, list "—"/rule "Verbindungsergebnis, keine Sperrregel", honest
-  target-class context when `targetClass` is absent, and no rule-jump or
-  central-list handoff actions. A context note (shown for connection rows or
-  TLS/QUIC layer selection) explains they are context only and not counted in
-  decision/target/partial totals; coverage layers display
-  `measured`/`no_data`/`not_instrumented` honestly. Connection chips/badges and
-  context notes wrap at word boundaries (no mid-word breaks in the 1280 table)
-  and use semantic light/dark soft status tokens with adequate contrast in
-  both themes. Summary counts and legacy aggregate labels stay unchanged.
-  Tests cover DTO mapping, table/cards, pagination, coverage labels, DE/EN and
-  Statistics/Device integration; docs updated. No backend or configuration
-  changes (reference stays 457 keys).
-- **Tor strict mode: fail-closed apply when resolver normalization fails in OUTAGE/UNKNOWN (#173 follow-up):**
-  `TorStrictModeService` now applies the fail-closed firewall snapshot
-  (OUTAGE/UNKNOWN drop rules), DNS blocked REFUSED view and Go state file
-  even when resolver normalization/verification fails (e.g. externally
-  changed resolver plus Redis/write failure), instead of aborting before
-  `updateFirewall()` and leaving stale ACTIVE rules. `enforced` stays false
-  (`enforcement_pending` for `resolver_not_tor`, `enforcement_failed` for
-  write failures), retries continue (failed applies no longer skip because
-  an old applied signature matches) and recovery to ACTIVE still requires
-  normalization and verification before `enforced=true`. Added active→outage
-  resolver write/verification failure and recovery tests; updated RUNBOOK/
-  DEVELOPER_MODE strict-mode wording. No config/API changes (reference stays
-  457).
-- **Updater: reject/defer recovery while reboot gate is pending/active (#189 L-2 follow-up):**
-  `POST /api/adminconsole/updates/status {"recovering":true}` returns HTTP
-  409 `adminconsole.updates.error.recoveryBlockedByPendingReboot` when a
-  reboot is pending or the gate is waiting/draining/restarting/rebooting;
-  recovery remains available without a pending gate.
-  `recover-eblocker-updates.sh` independently fails closed before `dpkg`
-  when the pending state/flag exists, `eblocker-reboot.service` is active,
-  the reboot gate lock is held or another updater is live, and with no gate
-  pending it routes the safety reboot through the gated manual
-  (`automatic=0`) `eblocker-reboot.sh` drain/reboot path instead of a direct
-  `systemctl reboot`. Added controller/HTTP and shell tests (including drain
-  order and blocked pending/active cases); updated RUNBOOK/DEVELOPER_MODE.
-- **Docs: Tor transport probe wording, loopback HTTPTunnelPort and config-key count:**
-  corrected `torTcpEgressProbe` descriptions to the local loopback-only
-  HTTPTunnelPort CONNECT probe (`127.0.0.1:12347`, unauthenticated local Tor
-  listener, no external ICAP client, no payload, honest blocked/failed
-  limits; TransPort 12346 resets direct CONNECT), documented the
-  loopback-only caveat in README/DATA_FLOW/GLOSSARY/RUNBOOK/DEVELOPER_MODE,
-  and updated stale configuration-reference counts from 449 to 457 keys.
-- **History/USB cleanup hardening (#134 QA/review follow-ups):**
-  prepare/check/commit now remove stale encrypted `.cfg` files from
-  aborted/retried preparations and interrupted `.partial` files for strict,
-  bounded regular non-symlink history names only (ignoring symlinks/dirs,
-  keeping the active proof `.cfg` until the verified commit, which now deletes
-  the proof only after archive read-back). `selectArchive` and stale-file scans
-  are capped at 200,000 USB entries. Failed restore validation/projection
-  discards the newly restored root-only staging under
-  `/var/lib/eblocker-restored` via verified no-follow handles before returning
-  409 `history_failed`. `history_usb finalize` touches `finalized` on early
-  failure exits only inside the `eblocker-history-reset.service` cgroup so the
-  reset lock holder cannot stay blocked, and `stopped_check` accepting
-  `inactive`/`failed` (SIGTERM exit 143) is documented as intentional.
-- **UI polish: PF jump deep links, update actions and hash deep-link reload (#97/#186/#190/#134):**
-  FilterDetails Back preserves the jump query (including from static overview
-  rows with table data) and reports an existing list with malformed
-  type/category honestly instead of as missing; the eager load-time search
-  haystack warm-up is removed (lazy cached matching retained). When the
-  blockers API exposes no list content (built-in/URL-backed lists), the
-  content-match row shows a localized "content matching unavailable" note
-  instead of a misleading no-entry-match note. The reboot action ignores a
-  POST resolved after unmount (no refresh or 20 s confirmation timer is armed)
-  and UpdatePage queues a forced post-request status refresh that arrives
-  while a full status load is in flight without overwriting unsaved quiet
-  settings. Full-page reloads now keep valid hash deep links (filter
-  overview/details and decision handoff queries, including through login and
-  the one-time splash screen) instead of resetting to `#!/`. Updated
-  `docs/RUNBOOK.md` (non-negative `jump.listId` including 0) and
-  `docs/DEVELOPER_MODE.md`/`docs/RUNBOOK.md` config-reference key count
-  (457). No backend or configuration changes.
-- **UI polish: device analysis preparing state and Tor strict status retry (#175/#176 follow-ups):**
-  suppress the top-level dropped-events banner while a device analysis is
-  still preparing (pre-roll drops stay visible in the preparing progress
-  instead), use preparing-specific wording for the tool-card active note,
-  run-card progress and the start notification, rephrase the pre-roll
-  summary note to avoid pluralization errors at count 1, treat only an
-  explicit `preRollSupported: false` as unsupported across the tool card,
-  run card and summary panel, expose static preparing banners as
-  `role="note"` so only the sr-only live region announces the transition,
-  and keep the device strict Tor status neutral while a failing status retry
-  is in flight instead of briefly flickering to "Enabled". No backend or
-  configuration changes.
-- **Personal firewall decision filter-list jump: custom/other list deep links (#97, VM106 QA follow-up):**
-  `filterList` decision jumps resolve the non-negative `/api/blockers/`
-  Blocker API list id (including id `0` for the first built-in blocker; ids
-  are parsed/serialized as non-negative integers, rejecting negative,
-  non-numeric and malformed values while treating empty/missing as absent)
-  and, for lists without a static overview row (e.g. `DOMAIN`/`CUSTOM`,
-  `DOMAIN`/`PARENTAL_CONTROL`), show a matched notice with an "Open list"
-  action instead of a false missing notice and open `filterdetails` directly
-  with a synthesized type/category/localized-name entry and
-  `type`/`category`/`listId`/`q`/`highlight` query. `FilterDetailsPage` is
-  self-sufficient when opened from a direct or hash-refreshed deep link
-  without the in-memory `entry` param: it rebuilds the type/category context
-  from the query, loads `GET /api/blockers/?type=…&category=…`, finds and
-  highlights the list by id, prefills search, shows content matches and keeps
-  honest missing-list/load-error notices; static category jumps still
-  highlight the overview row and open details with prefilled search. Targets
-  and search terms are echoed as provided without leading-dot rewriting; new
-  DE/EN strings live under `ADMINCONSOLE.FILTER_OVERVIEW.DEEPLINK.*`. No
-  backend/Java or configuration changes (reference stays 457).
-- **PF decisions: resolve filter-list jump ids to Blocker API ids and normalize leading-dot targets (#97, VM106 QA findings 1–2):**
-  `DecisionQueryService` now resolves `jump.listId` for `filterList` jumps to
-  the Blocker API id exposed by `/api/blockers/`, computed at read time via
-  `BlockerService` (`ExternalDefinition`-backed lists use the definition id;
-  built-in domain/pattern/malware/content lists use the process-local
-  `BlockerIdTypeIdCache` pseudo id assigned consistently with
-  `BlockerService.getBlockers()`; unknown/unexposed lists omit the jump).
-  Stored `event.rule.listId` and API `rule.listId` keep the underlying
-  filter-list reference. `DeviceEventSanitizer.normalizeDomain` strips leading
-  dots in addition to trailing dots, so `HostnameFilter` matched `.domain`
-  values become normalized targets (`list-alpha.example`) in
-  `FilterDecisionEvent`, persistent decision rows and #99 device events;
-  legacy persisted dotted rows normalize on
-  deserialization and exact-target filters match them. Added unit coverage
-  for `BlockerService`/`BlockerIdTypeIdCache` id resolution against
-  `getBlockers()`, `DecisionQueryService` jump and target filtering,
-  sanitizer/schema/recorder and hook paths. Updated `docs/DEVELOPER_MODE.md`
-  and `docs/RUNBOOK.md`; no UI or configuration changes (reference remains 457
-  keys).
+## [4.7.0] - 2027-01-02
 
-- **UI follow-ups: localized history errors and PF rule-jump handoff polish (#134/#97):**
-  map the backend history error keys `historyUnavailable`/`historyProtected`
-  to localized `HISTORY_UNAVAILABLE`/`HISTORY_PROTECTED` messages instead of
-  the generic `UNKNOWN` fallback. The rule-jump handoff now carries
-  `source=decisions` in the route query so reloaded/bookmarked URLs keep the
-  decision prefill note instead of the HTTPS note, and editing domain, action,
-  subdomains, scope or target user after a preview invalidates the preview and
-  confirm state until a fresh preview is run. Filter details caches lowercased
-  search haystacks and per-list content lines, shows an error with retry when
-  the deep-linked list load fails instead of staying in `loading`, disabled
-  decision jump buttons keep their visible label as accessible name with the
-  reason referenced via `aria-describedby`, unknown API jump kinds map to the
-  honest unknown-target reason, and outdated PR3 residuals are removed from
-  `docs/DEVELOPER_MODE.md`. No backend or configuration changes.
+eBlockerOS **4.7.0** is the next minor feature release after 4.6.14 and the
+largest feature and hardening release since the modernization: opt-in
+fail-closed **Tor strict mode**, **Personal Firewall decision transparency**,
+the **Doctor** tool workspace with temporary **device analysis**, the
+**Developer statistics hub** with windowed DNS cache statistics,
+**WireGuard** (server Lite/Full IPv4/Full IPv6 with DNS push, outgoing
+provider and device/user authorization), the **updater overhaul**
+(quiet-network deferral, download/install separation, restart bundling,
+reboot gating and connection drain), **diagnostics privacy** profiles with
+redaction and anonymization, **history archive and USB-verified factory
+reset**, **HTTPS exception suggestions and v7 backup**, plus a broad security
+hardening wave (root-only updater and DHCP logs, root-safe diagnostics
+read/publish, WireGuard authorization/backup hardening). At preparation time
+the published snapshot remains `v4.6.14`; **no new 4.7.0 VM/RPi images** are
+built (latest VM image 4.6.4, latest RPi image 4.6.8).
 
-- **Updater: preserve updater logs on service stop (issue #80, F1 follow-up):**
-  `eblocker-updater.service` now uses `StandardOutput=append:` /
-  `StandardError=append:` instead of `truncate:`. systemd re-opens the unit's
-  stdio files for `ExecStopPost=/bin/rm -f /run/eblocker-updater-running`, so
-  the old `truncate:` mode wiped both
-  `/var/log/eblocker/install-eblocker-updates*.log` files to 0 bytes on every
-  service stop (reported as finding F1 in #80 VM106 QA). The install script now
-  calls `truncate_updater_logs` once at startup before its first log line,
-  preserving per-run bounded logs and latest-attempt `updates-failed` error
-  detection; `ExecStopPost` marker cleanup and PID/cmdline/
-  owner/mode-validated stale-marker handling are unchanged. Added
-  `test-updater-logging.sh` (unit static assertions plus a systemd
-  truncate/append open-semantics simulation mirroring the QA repro, stop-time
-  marker cleanup and startup truncation), updated
-  `test-install-eblocker-updates.sh`/CI wiring and RUNBOOK log/marker notes.
-  No `configuration.properties` changes (reference stays 457); no UI changes.
+### Highlights
 
-- **Updater: start reboot gate non-blocking from `updates-start` (issue #80, follow-up):**
-  `updates-start` now starts `eblocker-reboot.service` with `systemctl
-  --no-block` in the pending-reboot branch so `POST
-  /api/adminconsole/updates/status {"updating":true}` returns immediately
-  while the oneshot gate continues its quiet wait/drain; the UI can refresh
-  live status instead of hitting its 20 s timeout and showing a false error.
-  The reboot-now marker, `|| true` error handling, quiet-wait/drain gating
-  and lock behavior are unchanged. Shell tests assert the non-blocking
-  invocation (with a fake systemctl that would block on a synchronous start)
-  and RUNBOOK wording is updated.
+- **Tor strict mode (#92):** per-device opt-in fail-closed Tor enforcement.
+  ACTIVE allows only DNS to eBlocker (and DHCP client traffic) and drops
+  QUIC/UDP 443; IPv6 is always blocked except DNS to eBlocker and ICMPv6
+  ND/RS/NA; OUTAGE/UNKNOWN allows only DNS to eBlocker and blocks all other
+  traffic including LAN/admin. Enforced through IPv4/IPv6 `TOR-STRICT`
+  firewall chains, a synchronous DNS `REFUSED` view (CoreDNS `strictrefuse`),
+  Squid ACL sync/reload, an atomic Go state file consumed by the QUIC proxy
+  and TLS forwarder, and a health state machine that fails closed at boot and
+  requires stable healthy polls before recovery. Device details gain a
+  confirmation-gated toggle; the Doctor gains a live Tor view and a real
+  `TOR_PROBE` (`path` and confirmation-gated `strict-abort`) with host and
+  device-bound probes that always restore the previous Tor runtime state.
+- **Personal Firewall decision transparency (#97):** an always-on, bounded,
+  metadata-only decision recorder (`pf:decisions:*`, 24 h retention,
+  5,000 events / ~2 MiB per device) and a read-only breakdown panel in
+  Statistics → Firewall and Device details → Personal firewall. Rows show
+  target/layer, decision, resolved list/rule and honest provenance
+  (temporary exception, central ALLOW, local whitelist, HTTPS exception
+  unobserved because Squid splices before ICAP), partial/stage-mix
+  classification and coverage markers. TLS/QUIC connection context from the
+  local forwarder sinks is shown separately and excluded from decision
+  totals. Decision rows deep-link to filter lists (including custom/other
+  lists), central rules, HTTPS exceptions and device analysis, and offer a
+  scope-confirmed "Take over into central list" handoff.
+- **Doctor, device analysis and local instrumentation (#98, #99):** the
+  Doctor becomes a device/range-aware workspace with tool registry,
+  active/recent runs, playback markers, content-free audit and a real
+  temporary `DEVICE_ANALYSIS` run (5/10/15/30 min) with a preparing
+  pre-roll phase, grouped timeline, read-time rule/list resolution,
+  bounded single-target temporary exception, before/after comparison and
+  authenticated JSON export. `eblocker-tls-forwarder` and
+  `eblocker-quic-proxy` feed metadata-only `TLS_HANDSHAKE`/`QUIC` events
+  over an icapserver-owned Unix socket.
+- **Developer statistics hub and windowed DNS cache (#95, #96):** a sixth
+  Developer Mode tab with seven URL-state sub-tabs (Overview, Devices,
+  DNS/Resolver, Firewall, HTTPS, VPN/Tor, System/Updates), shared analysis
+  window/comparison context, seven read-only admin endpoints with honest
+  `measured`/`partial`/`missing` source status, and windowed DNS cache
+  hits/misses/hit rate from CoreDNS `0.9-14` minute bins (`dns_cache_bins`).
+- **WireGuard phases 1–4 (#93, #107):** developer-only server experiment
+  from `AUS`/`LITE` through `FULL` IPv4 routing to Full dual-stack IPv6 with
+  DNS push (MTU 1280, per-install ULA, NAT66); outgoing provider with
+  dual-stack routing, DNS modes and leak validation, DEGRADED/kill-switch
+  retry policy and A→B profile switching with rollback; fail-closed
+  device/user authorization and peer device binding; v7 backup/restore of
+  server and provider state with encrypted keys; Vue UIs for server and
+  provider.
+- **Updater overhaul (#80):** configurable quiet-network deferral (defaults
+  8 KiB/s threshold, 30 s quiet window, 900 s max wait) editable in the
+  Update page, download/install separation, immediate install and "Reboot
+  now", restart bundling, explicit reboot gating with bounded connection
+  drain, non-blocking gate start, recovery blocked while a reboot is
+  pending, and root-only updater logs (`/var/log/eblocker-updater`, 0700
+  root) with TOCTOU-safe helpers and race-safe migration.
+- **Diagnostics privacy (#102, #103):** `SHORT` (default, aggregate-only),
+  `SUPPORT` (pseudonymized, curated logs) and `DETAIL` (raw, still
+  SecretGuard-protected) profiles with preview-before-download, one-time
+  job-gated download, a redaction/anonymization engine (manifest schema v2),
+  an independent anonymization verification harness/scanner and fixes for
+  all live-QA privacy defects.
+- **History archive and USB-verified factory reset (#109, #111, #134):**
+  device history preserved outside Redis under `/var/lib/eblocker-history`
+  with rotating segments and no automatic deletion; destructive legacy
+  routes return 403 and clearing requires Developer Mode, admin password
+  and explicit confirmation; factory reset requires a verified current v7
+  export and re-entered backup password, with encrypted USB backup/read-back
+  verification (`history_usb`, EBH1/AES-GCM). Dashboard "Clear display
+  only" keeps recordings; device delete/reset purge legacy recorded domains.
+- **HTTPS exceptions and configuration backup (#101, #121, #129):** suggested
+  exceptions from communication failures with exact-host/IP badges, 7-day
+  frequency, existing-rule chips, test-once/permanent flows, dismissals and
+  a 24 h/last-50 audit with undo; v7 backups now include SSL exceptions and
+  WireGuard state with encrypted secrets plus atomic restore; OpenVPN client
+  configuration is encrypted in v7 archives; restoring backups with system
+  users on custom profiles no longer fails; oversized SSL audit IDs are
+  dropped with a partial-import warning.
+- **Everyday UI, help and platform hardening:** contextual help drawer on
+  every page (#89), accurate backup/restore help (#90), saved device list
+  views (#87), independent IP columns and mobile identifier fallback (#88),
+  paginated/sortable HTTPS failure tables (#100), DNS resolver statistics in
+  context and on mobile (#85), dashboard SSL check only with valid CA (#86),
+  fragFINN labelled as search-helper whitelist (#91), plus root-only DHCP
+  and updater logs, root-safe diagnostics read/publish (C-1 fix), Dependabot
+  bumps (Maven Wrapper 3.4.1, enforcer 3.8.0, zxing 3.6.0, vite 8.4.6,
+  vue-tsc 3.4.5) and CoreDNS `0.9-14`.
 
-- **Update menu: announce pending reboot and drain state, offer immediate reboot (issue #80, UI follow-up):**
-  the Update page shows a persistent pending-reboot banner with localized
-  reason classes from `rebootReason` (safe fallback for unknown sanitized
-  tokens), the latest `rebootScheduledAt` deadline formatted in the browser
-  locale/timezone with a live countdown, and an honest quiet-window/bounded
-  drain explanation; while `rebootPending` is true normal “Update now” and the
-  automatic-updates toggle are disabled with explanatory hints. `UpdatePage`
-  and `UpdatingView` map `drainState` (`waiting`, `draining`, `restarting`,
-  `rebooting`; unknown/transient states return to `idle`) with priority over
-  normal update/quiet-wait text, keep polling, and hold the updating view
-  while a reboot is pending. Both views offer “Reboot now” / “Jetzt neu
-  starten” behind an accessible confirmation dialog warning that active
-  streams and connections may be interrupted; the action reuses
-  `POST /api/adminconsole/updates/status {"updating":true}` (with a pending
-  reboot `updates-start` only signals/starts the reboot gate non-blocking,
-  never apt/dpkg) with pending/disabled state, error + retry and no
-  double-trigger. Existing
-  quiet-network settings and “Install now” behavior are preserved when no
-  reboot is pending. `UpdatingView` polls `GET
-  /api/adminconsole/updates/status` every 2 s while mounted and refreshes
-  immediately after a reboot request so live `drainState`/`rebootPending`
-  state is not frozen by the `/systemstatus` cache once the updater stops;
-  overlapping poll responses are sequence-guarded, the reboot action is
-  disabled with an explanation during checking/downloading/recovering, and an
-  unconfirmed request clears to a retryable error after 20 s. Adds DE/EN
-  strings, Vitest component/service tests, browser checks at 1280 (EN) and
-  390 (DE), and RUNBOOK/DEVELOPER_MODE notes; no backend/Java changes.
+### Added
 
-- **Updater: PR #184 review/security hardening (issue #80, part 3 follow-up):**
-  fixed Maven resource filtering corrupting `${file}` in packaged
-  `updater-common.sh` (state writes now work from the built deb and a
-  packaged-deb content/execution check verifies extracted helpers); hardened
-  `/run/eblocker-updater-reboot.lock` to mode 0600 root/current-user with
-  owner/mode/symlink validation, fail-closed errors and `UMask=0077`;
-  separated `/run/eblocker-updater-reboot-now` preemption from the installer
-  marker and blocked `updates-start`/`updates-start-automatic` from starting
-  apt/dpkg while reboot is pending (manual request starts/forces the gated
-  reboot only), with updater-active checks and rollback/restart of previously
-  active Squid/TLS/QUIC frontends on abort/reboot-command failure; made
-  updater-active markers PID/cmdline/owner validated with stale cleanup,
-  signal traps and `ExecStopPost`, and removed the pre-#184
-  `systemctl status` staging fallback so first upgrade restarts icapserver
-  immediately; raised reboot unit timeout to 90000 s, bounded
-  `run_bounded` fallback with TERM→KILL, stripped multiarch suffixes in
-  reboot classification, handled `DateTimeException` and empty runtime status
-  when no reboot is pending, and updated RUNBOOK/DEVELOPER_MODE/tests.
-
-- **Updater: restart bundling, reboot gating and connection drain (issue #80, part 3):**
-  maintainer scripts of `eblocker-icapserver`, `eblocker-baseconfig`,
-  `eblocker-certificate-validator` and `eblocker-squid` now detect an active
-  updater run (`/run/eblocker-updater-running`, legacy automatic marker or
-  `EBLOCKER_UPDATER_RUNNING=1`) and stage canonical unit names in the
-  root-owned mode-0600 `/run/eblocker-updater-restart-needed` file instead of
-  restarting services mid-install (atomic/deduped, allow-listed tokens;
-  `daemon-reload`/enables and dpkg repairs unchanged). After installation,
-  `install-eblocker-updates.sh` classifies reboot need explicitly (Debian
-  `/run/reboot-required[.pkgs]` contract plus kernel/libc/systemd/base-OS
-  package classes) and no longer touches `/run/reboot-required` for pure
-  eBlocker package/UI/list updates; pending reboots are coalesced in
-  `/run/eblocker-updater-reboot-pending`. Without a pending reboot, a new
-  controlled phase (`updater-restart-services.sh`) performs a final bounded
-  quiet wait for automatic core restarts and drains connections before
-  restarting staged units once in fixed order (graceful Squid stop with
-  `shutdown_lifetime 10 seconds`, TLS/QUIC stop after Squid drain, icapserver
-  within its 30 s stop timeout, `EBLOCKER_UPDATE_DRAIN_SECONDS` bound 1..300
-  default 15, timeouts/failures logged and non-fatal). `eblocker-reboot.sh`
-  replaces the immediate `systemctl reboot` in `eblocker-reboot.service`: it
-  acquires a lock, coalesces reasons, announces/logs the pending reboot and
-  latest deadline, waits for a bounded quiet-traffic window (same heuristic
-  and manual override/preemption), drains connections, and clears
-  `/run/eblocker-updater-reboot-pending` and `/run/reboot-required[.pkgs]`
-  only after `systemctl reboot` succeeds; failures keep flags pending.
-  `recover-eblocker-updates.sh` keeps its forced safety reboot while marking
-  the updater active during `dpkg --configure -a`. Additive status API fields
-  `rebootPending`, `rebootScheduledAt`, `rebootReason` and `drainState`
-  (backend only; update-menu UI remains a separate frontend PR). Added
-  deterministic shell suites `test-restart-bundling.sh` and extended
-  static/quiet tests + Java `UpdaterRuntimeStateTest`/status tests; docs and
-  packaging checks updated. No `configuration.properties` key changes
-  (reference stays 457), no UI/CoreDNS file changes.
-
-- **Updater: download/install separation and configurable quiet deferral (issue #80, part 2):**
-  `install-eblocker-updates.sh` now downloads package files with
-  `apt-get -y --download-only dist-upgrade` after `apt-get update` and the
-  plan/removal guard, before waiting for a quiet installation window; download
-  traffic is not deferred and a download failure aborts without installing.
-  Automatic updates then wait as before (no apt lock held), re-check the plan
-  and re-download if it changed, and install from cached packages with
-  `--no-download` plus `--force-confdef/--force-confold`. Empty and list-only
-  plans never wait; manual updates still install immediately. Quiet-update
-  settings (`quietUpdateEnabled`, `quietUpdateMaxWait`, `quietUpdateWindow`,
-  `quietUpdateInterval`, `quietUpdateThresholdKib`, defaults 1/900/30/5/8
-  matching the script) are now part of `AutomaticUpdaterConfiguration`,
-  persisted in Redis, exposed additively via the update status/config API
-  (missing fields preserve existing values) and written atomically to
-  `/opt/eblocker-icap/updater/settings.conf` (`0644`, packaged `0750 icapd:icapd`
-  directory) by `QuietUpdateSettingsStore`. The root updater reads the file
-  with a strict whitelist parser (regular files only, max 4 KiB, bounded
-  integers, no shell sourcing); precedence is built-in defaults <
-  `/etc/default/eblocker-updater` (unchanged dpkg conffile) < managed file
-  (present only after explicit API configuration). Explicit immediate
-  installation while an automatic run is waiting is supported end-to-end:
-  `POST /api/adminconsole/updates/status {"updating":true}` in state
-  `UPDATING` calls the new `SystemUpdater.requestImmediateUpdate()`, which
-  runs `updates-start` to touch `/run/eblocker-updater-now` and preempts the
-  wait at the next sample. Extended deterministic updater tests (download
-  ordering/lock/plan-change/download-failure, managed-settings parser and
-  runtime override) and Java tests for configuration, storage, controller and
-  preemption; docs updated. No configuration.properties keys change
-  (reference stays 457); update-menu UI and restart bundling are covered by
-  follow-up PRs.
-
-- **Update menu: configure quiet-network installation and start immediate install (issue #80, UI follow-up):**
-  The Update page now exposes the quiet-update settings (enable/disable,
-  maximum wait, quiet window, sample interval and traffic threshold in
-  KiB/s, bounds 1–86400) loaded from the effective status values and saved via
-  `automaticUpdatesConfig` while preserving the existing automatic-update time
-  window (begin/end). Invalid inputs are blocked with accessible inline errors
-  before any request; failed saves show an alert and roll back the draft to the
-  last persisted values. Automatic-update configuration controls (toggle,
-  set-time dialog and quiet form) are gated on a successful status load: a
-  failed or pending initial status request disables them, shows an error with
-  retry, and never posts default values over persisted settings. The existing
-  automatic-update toggle and set-time dialog semantics remain unchanged
-  (time-only posts keep persisted quiet values). The Updating view now shows
-  an “Install now” / “Jetzt installieren” action while
-  an automatic update is waiting for a quiet network (`waitingForQuietNetwork`);
-  it posts `{updating:true}` to preempt the wait, disables the button while
-  pending, reports errors inline, keeps polling, and is not shown for
-  downloading/checking/recovery or other states. Adds DE/EN strings, Vitest
-  component/service tests and browser checks at 1280 (EN) and 390 (DE).
-
-- **History archive, protected cleanup and USB-verified factory reset (#109 / PR #134):**
-  device history is preserved outside Redis under `/var/lib/eblocker-history`
-  (firewall bins, HTTPS failures, events, filter counters, resolver overflow
-  and confirmed cache windows; rotating 1/6/12/24 h and 1/7/30 day segments,
-  storage reserve warning, no automatic deletion). The legacy destructive
-  routes for events, HTTPS failures and total/device blocked-domain stats
-  return HTTP 403; clearing is only available in Developer Mode → Tools with
-  admin password and explicit confirmation. Factory reset requires active
-  Developer Mode, a password-protected administrator account, a verified
-  current V7 export and re-entered backup password/confirmation; a root
-  `history_usb` helper encrypts configuration and history to USB
-  (EBH1/AES-GCM), verifies read-back and stops writers in order before reset,
-  while direct legacy/USB-marker launch of `factory_reset` exits 77. Restored
-  USB history is imported separately under `/var/lib/eblocker-restored` and
-  counted apart from live data (`HistoryStatistics`, offline
-  `HistoryRecovery`). Recording files move to
-  `/var/lib/eblocker-history-capture/current/...` and `recording_start`
-  receives time/size limits; the configuration reference is regenerated
-  (457 keys). Adds history/USB/controller/CoreDNS regression tests; the
-  dashboard display-only reset from #111 is unchanged. Restore/import
-  directories `/var/lib/eblocker-restored` (`0700 root:root`) and
-  `/var/lib/eblocker-history-imports` (`0750 root:icapd`) are provisioned by
-  `/lib/tmpfiles.d/eblocker-history.conf`; root helpers verify owner/mode and
-  use no-follow secure directory handles, the helper lock is held through
-  finalize with a pinned `HISTORY_PROOF_ID`, restore enforces byte/entry caps
-  and cleans stale stages, password/key buffers are wiped, and archive
-  selection ignores symlinks/oversized files (`nosuid,nodev,noexec` USB mount).
-  CI now runs `tests/recording/history.sh` and `history_usb_media.sh` plus
-  packaging assertions via `tests/ci/test-history-usb.sh`.
-
-- **Personal firewall decision rule jump and scope-confirmed handoff (#97, PR3):**
-  decision rows now offer fixed-route actions derived from the server `jump`
-  descriptor (never raw URLs): `filterList` opens `filteroverview` with
-  `listId`/`highlight`/`q`, where the matching category row is highlighted and
-  scrolled into view and `filterdetails` opens with the search prefilled and
-  the referenced list highlighted (honest missing-list/load-error notices and
-  matching content lines or an explicit no-content-match note); `centralRule`
-  opens the device Rules tab with the domain highlighted; `httpsException`
-  opens the HTTPS exceptions page with the host highlighted; `deviceAnalysis`
-  opens the Doctor device-analysis tool view for the device (or the run view
-  for `runId` descriptors after checking run availability) and disabled states
-  for removed/disabled/not-loaded/lookup-failed/unknown jumps show a visible
-  reason/tooltip. The `#99` device-analysis timeline uses the same shared
-  filter-list jump helper. “In zentrale Liste übernehmen” / “Take over into
-  central list” prefills the existing Rules tab with the target domain and
-  the inverse suggested action (blocked → ALLOW, allowed → BLOCK), both
-  actions and explicit `DEVICE`/`USER` scope selection remain in the existing
-  form; preview now displays the scope explicitly and the confirm button names
-  the concrete device or user (e.g. “Confirm as device rule for …”), still
-  requiring preview + explicit confirmation/`confirmConflict` with no direct
-  write endpoint from the breakdown. PATTERN rows optionally link to the
-  existing HTTPS exact-host exception flow; device names in the all-device
-  statistics view link to the device personal-firewall tab. Also hardens the
-  PR #185 client mapping (rejects malformed payload types, maps non-`ApiError`
-  failures to UNKNOWN instead of NETWORK), extends 44 px touch targets to the
-  new device/statistics controls, gives the decision panel an accessible name
-  and visible focus indicator, and removes hard-coded 24 h/storage-only
-  wording. Adds `filter-overview-deeplink.spec.ts`,
-  `devices-rules-prefill.spec.ts` plus rule-jump/route tests. No new backend
-  endpoints or config keys (reference stays 457).
-
-- **Personal firewall decision breakdown UI (#97, PR2):** shared read-only
-  `DecisionBreakdownPanel` shows individual firewall decisions with time,
-  target/layer, device, decision, resolved list/rule and honest rule states
-  in Statistics → Firewall (inline "Aufschlüsseln" drill-down using the
-  current toolbar range/device context and Developer-Mode statistics
-  endpoint) and Device details → Personal firewall (admin device endpoint
-  without Developer Mode, window selector 15m/1h/6h/24h/custom,
-  "Aufschlüsseln" actions from summary/domain rows, no fetch while recording
-  is off). Adds summary counts (decisions/checks, allowed, blocked, targets,
-  partial/stage-mix targets), partial classification badges/reasons
-  (`mixedTime`/`mixedDevices`) with explanation that no page-level partial
-  loading is claimed, stage-mix explanation, filters (target
-  classification/decision/layer/exact hostname validation), cursor "Mehr
-  laden", loading skeleton, error/retry preserving old rows, coverage
-  `decisionStart`, retention/dropped/scan-truncated/source-unavailable/
-  no-data/recording-off notices and honest TLS/QUIC `not_instrumented`
-  layer states. Legacy `domains`/`windowDomains`/recording aggregates remain
-  separately labelled and are not mixed with decision counts. Adds strict
-  client DTO/query service mapping with DE/EN error messages, semantic table
-  with caption/`th scope` on desktop and stacked cards at 390 px, complete
-  DE/EN strings (`ADMINCONSOLE.PERSONAL_FIREWALL.DECISIONS.*`,
-  `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.DECISIONS.*`), Vitest unit and
-  integration coverage, and browser evidence. No rule-jump or central-list
-  actions yet (PR3), no backend/config keys changed (reference stays 457).
-
-- **Personal firewall decision breakdown backend (#97, PR1):** adds an
-  always-on, bounded, metadata-only `FilterDecisionRecorder`/store under
-  `pf:decisions:*` (24 h retention via `domainRecorder.binLifetimeInSeconds`,
-  5,000 events / ~2 MiB per device, drop-oldest with visible dropped count,
-  fail-open async queue, device-delete purge; untouched by Developer Mode
-  deactivation and dashboard view reset) gated by `domainRecordingEnabled`.
-  Records per-check `FilterDecisionEvent` schema v1 (ts, device, normalized
-  target, layer DNS/ACL/PATTERN/TLS/QUIC, decision, rule/list provenance,
-  central scope; no paths/headers/bodies/secrets) from DNS/ACL,
-  pattern-blocker and temporary-exception/central-override hooks, sharing
-  `DeviceEventRule`/sanitizer and fixing the DNS list target-as-rule-id
-  provenance. Adds shared `RuleReferenceResolver` (extracted from #99
-  `resolveRule`, adding central/exception/HTTPS-exception resolution) and
-  read-only `DecisionQueryService` with window/retention clamp, scan budget,
-  honest `mixedTime`/`mixedDevices` partial classification (stage mix
-  explanation not partial), cursor pagination and jump descriptors. New
-  admin endpoints `GET /api/adminconsole/developer/statistics/firewall/decisions`
-  (Developer-Mode gated) and `GET /api/adminconsole/device-recorder/{deviceId}/decisions`
-  (admin JWT, no Developer Mode), both `Cache-Control: no-store` and strict
-  query validation. Central rule provenance carries exact central rule id +
-  scope and the resolver verifies exact id/scope (no masking by same-domain
-  other-scope rules); persisted epoch is restored on restart after purge;
-  hook/recorder failures are isolated per recorder; #99 uses the extended
-  resolver states; malformed device path ids return 400. Legacy aggregate
-  counters, `windowDomains` and #99 run-scoped events/storage are unchanged;
-  no config keys added (reference stays 457). UI, TLS/QUIC sink rows and
-  scope-confirmed rule deep-links follow in PR2/PR3; docs updated in
-  `DEVELOPER_MODE.md`/`RUNBOOK.md`.
-
-- **Personal firewall dashboard clear keeps recordings (#109 / PR #111):**
-  clearing the device firewall card on the dashboard (`DELETE
-  /api/dashboard/domain/recorder/{deviceId}`) now clears only that device's
-  dashboard view; recorded bins, full per-domain counters and statistics are
-  retained, and new requests after a clear are counted as new in the dashboard
-  while admin/export totals keep the full history. The dashboard label is now
-  "Nur Anzeige leeren" / "Clear display only". The legacy adminconsole
-  `DELETE /api/adminconsole/device-recorder/{deviceId}` shares the same
-  view-clear operation and no longer deletes recordings; history purge is
-  deferred to an admin-authorized follow-up. Redis bin persistence writes
-  value and expiry atomically (`SET ... PXAT`), and failed persistence leaves
-  both views unchanged. Adds recorder/controller/data-source regression tests;
-  no config-key, authorization or rule changes (reference stays 457).
-
-- **Device probe ingress firewall path (#92 F5):** fixed device-bound helper
-  probes bypassing interface-scoped eBlocker rules on the root-helper veth
-  `ebtorp0`: firewall generation now emits strict-device-scoped probe-ingress
-  NAT rules (eBlocker DNS UDP/TCP 53 -> CoreDNS local port and IPv4 TCP ->
-  Tor DNAT; IPv6 strict DNS redirect) plus fail-closed filter rules that
-  accept only those redirected local DNS/Tor ports for known strict-device
-  source IPs and drop/reject all other `ebtorp0` input/forward traffic (also
-  without strict devices). This makes `device_dns` reach eBlocker CoreDNS
-  through the real firewall path (genuine answer/REFUSED/timeout instead of
-  `send_failed`), keeps `device_tcp` on the device's Tor path in strict
-  ACTIVE and blocked in OUTAGE, and never opens a blanket interface bypass.
-  Adds IPv4/IPv6 simulator tests for strict/non-strict sources, active/outage
-  routing and fail-closed ingress, IPv4 golden config updates, and a root
-  iptables/netns helper smoke (`tests/ci/test-tor-probe-ingress.sh`, wired
-  into CI) verifying real ebtorp0 DNS/Tor DNAT and outage blocking. No config
-  keys/API/UI changes (reference stays 457).
-
-- **Tor probe watchdog ownership guard (#92 follow-up):** fixed the stale
-  watchdog race after a SIGKILLed helper: helper commands serialize on a
-  0600 `/run/eblocker-tor-probe.lock` (fd closed in the watchdog and probe
-  child process tree) and bump a 0600 `/run/eblocker-tor-probe.owner` runtime
-  generation on `setup`/`probe`/`teardown`; watchdog cleanup only runs when
-  it can acquire the command lock non-blockingly and its probe generation
-  still matches, so a stale watchdog exits without killing/deleting a freshly
-  started holder/veth/route/state while dead-probe residue (including stale
-  out files) is still cleaned when no newer helper owns the runtime. Adds
-  root smoke `tests/ci/test-tor-probe-watchdog.sh` (new setup+probe survives
-  the 1 s window, new setup without active probe survives, stale residue
-  cleanup) and packaging assertions; no config keys/UI/API changes (reference
-  stays 457).
-
-- **PR #178 review follow-ups (QA fixes):** reserved loopback port `12347`
-  parity across CoreDNS `localzones`, UI local-DNS validator and
-  ARCHITECTURE docs (Go/UI tests assert `127.0.0.1:12347` rejected); helper
-  watchdog/parent-death cleanup now also kills the holder, removes veth/
-  netns/state/pid file and setup PID-file write failure cleans the started
-  holder; `TorControlClient` interleaved-event-skip loops are bounded
-  (`MAX_SKIPPED_EVENTS=64`, overflow -> `protocol_error`) with raw-protocol
-  test; docs corrected to actual `unshare -Un` + uid/gid map holder and
-  pidfile/nsenter cleanup semantics; loopback-only unauthenticated Tor
-  HTTPTunnelPort 12347 note added to RUNBOOK/DEVELOPER_MODE.
-
-- **VM106 QA fixes (F1–F4):** F1 `TorControlClient` now consumes the trailing
-  same-code final status line (`250 OK`/`650 OK`) after `+` data blocks on
-  commands and events, validates multiline continuation codes/terminators
-  and rejects malformed/truncated replies (`protocol_error`/`eof`); raw
-  byte-level control-server tests cover realistic `GETINFO circuit-status`
-  (data + `.` + `250 OK`) followed by sequential commands, multiline/data/
-  error forms, interleaved events and malformed/truncated cases (fixes
-  persistent-connection desync/Recv-Q leftovers, false strict OUTAGE flapping
-  and strict-abort `restore_failed`). F2 device probe helper no longer uses
-  `ip netns add`/`/run/netns` mount propagation: `setup` starts a long-lived
-  `unshare -n` holder (fallback `unshare -Un` with non-root uid/gid map
-  `0 65534 1`) and probes/configures via
-  `nsenter -t <pid> [-U] -n` with pid file `/run/eblocker-tor-probe.netns`,
-  preserving UID/source/destination allowlists, ports 53/443, route/neighbor
-  conflict checks, watchdog/trap cleanup and adding startup/teardown stale
-  cleanup; works under `icapserver.service` without CAP_SYS_ADMIN and cleans
-  stale veth/holder/routes after kill -9/restart; allowlist is written by
-  icapd in `prepare()` before Tor interrupt/helper use. F3 `tor_transport`
-  now uses Tor's loopback `HTTPTunnelPort 127.0.0.1:12347` (added to
-  `torrc.template`; Tor TransPort 12346 only handles NAT original-destination
-  connections and resets direct HTTP CONNECT); classifies 2xx `over_tor`,
-  refused/non-2xx/timeout `blocked`, reset/EOF/malformed `failed`; tests incl.
-  Tor HTTP/1.0 200 response, reset/EOF, 501/502/timeout; reserved loopback
-  port and docs updated. F4 `eblocker-coredns` Debian package bumped to
-  `0.9-14` (changelog, Makefile source deps incl. `strictrefuse`/`cachestats`,
-  RPi expected version and CI version/release-asset fixtures) so APT ships the
-  strictrefuse view and windowed `dns_cache_bins`; docs note 0.9-14
-  requirement. No new config keys (457), no UI changes.
-
-- **Tor strict mode probes review fixes (PR #177 / #92 slice B):** F1 local
-  send/no-route outcomes (`send_failed`/`no_route`), SERVFAIL and unexpected
-  DNS replies map to `failed` device rows and never count as valid blocked
-  evidence (only observed `blocked/timeout` or `blocked/refused` passes the
-  verifier); probes serialized via JVM lock + helper `flock`, cleanup no
-  longer deletes the shared netns default route. F2 endpoint IPv4/IPv6
-  literals and eBlocker addresses are pre-resolved/snapshotted before
-  `SETCONF DisableNetwork=1`; endpoint lookup failure fails closed
-  (`failed/endpoint_unresolved`) instead of silently setting
-  `ipv6Unsupported` (only genuinely absent IPv6/AAAA marks unsupported). F3
-  helper refuses to overwrite pre-existing host route/neighbor
-  (`source_route_conflict`/`source_neighbor_conflict`), minimizes the
-  temporary `/32`/`/128` route window, removes route/neigh/state before
-  returning, uses EXIT/INT/TERM/HUP traps + parent-death/SIGKILL watchdog
-  (`/run/eblocker-tor-probe.state`) and startup/teardown stale cleanup. F4
-  DNS probe uses connected UDP, validates transaction ID/QR/source/question
-  and maps non-A/AAAA/unexpected replies to `unexpected_answer`/`unexpected_response`
-  (failed). F5 helper requires real UID root/icapd, source IP from strict
-  state file, destination allowlist `/opt/eblocker-icap/network/tor-probe-targets.json`
-  (written 0600 by icapd) and fixed DNS/TCP ports 53/443. F6 setup failures
-  are retried (not sticky), status-null `TOR_PROBE` fallback reports real
-  `torTcpEgressProbe`, tiny-budget `tor_transport` no longer clamps up to
-  250 ms, and `iproute2`/`python3`/route-residual semantics are documented.
-  Tests cover no_route/EADDRNOTAVAIL/non-A/AAAA/wrong-tid/wrong-question,
-  cold-resolution failure, route conflict, allowlist failure, retry/fallback.
-  No new config keys (reference stays 457); no UI diff.
-
-- **Tor strict mode probes (PR #173 follow-up / #92 slice B):** local Tor TCP
-  egress probe `torTcpEgressProbe` (`method:"tor_transport"`,
-  `scope:"tor_path"`, HTTP CONNECT to `ipv4.eblocker.org:443` via
-  `127.0.0.1:tor.port`; 2xx `over_tor`, refused/501/502/timeout `blocked`, no
-  payload; capability true only when TransPort is configured/wired). New
-  packaged root helper `/opt/eblocker-icap/scripts/eblocker-tor-probe`
-  (`setup` creates holder netns + veth pair without host IP and
-  self-tests; `probe-v4`/`probe-v6` inject packets with the device source IP
-  via temporary host route/permanent neighbor and print one-line JSON
-  results; `teardown`; strict argument validation, bounded timeouts, cleanup
-  on error, no packet capture) invoked lazily through `ScriptRunner`/sudo
-  wrapper; `deviceBoundLeakProbe` flips only after setup+self-test success
-  (otherwise false + note `device_bound_probe_unavailable` + `unsupported`
-  rows `probe_helper_unavailable`). Strict-abort adds device-scope rows
-  (`device_dns` UDP/53 to eBlocker for `ipv4.eblocker.org` A /
-  `ipv6.eblocker.org` AAAA and `device_tcp` TCP/443 to endpoint literals),
-  requires real device IPv4 DNS+TCP evidence and no direct answer (IPv6
-  unsupported flagged `ipv6Unsupported:true`), adds result token
-  `device_probe_unavailable`, reports `strictAbort.deviceBoundLeakProbe`
-  truthfully, tears down the helper on shutdown/abort and still restores Tor
-  on helper timeout/crash. Status/`TOR_PROBE` capabilities and notes reflect
-  real readiness; `probes_host_scope_only` is dropped once device probes are
-  ready. Tests cover TransPort classification, helper invocation/validation/
-  timeout/malformed/unavailable, device row mapping, verifier matrix, HTTP
-  result/capabilities and packaging/executable/whitelist; no new config keys
-  (reference stays 457); UI labels remain slice C.
-
-- **Tor strict mode UI (slice C, #92):** device details now offer a "Strict
-  Tor mode" toggle (only for Tor-routed devices or a stored strict flag;
-  disabled when the device is not eligible) sending `PUT
-  /api/adminconsole/tor/strict/{deviceId}` with strict JSON
-  `{enabled:true,confirm:true}` after a Q1 confirmation dialog (IPv6/QUIC
-  always blocked, outage blocks all device traffic incl. LAN/admin except
-  DNS to eBlocker, remote/admin lockout and recovery, Tor/VPN-off clears
-  strict mode, fail-closed) and `{enabled:false}` immediately without a
-  dialog; stable 400/403/404/413/401/network error tokens are localized,
-  failures roll back the toggle, the card shows enabled/enforced/outage/
-  pending state from the Doctor Tor status, and turning Tor or VPN off
-  clears the flag locally with a notice. Doctor Tor strict-mode card renders
-  the real state badge, active blocks, pending/failed/disabled reasons,
-  outage/unknown warnings and timestamps/generation (no stale deferred
-  wording); statistics Tor card mirrors the state read-only. `TOR_PROBE`
-  UI handles additive slice-B fields/tokens (`strict_mode_not_enabled`,
-  `strict_enforcement_not_applied`, `device_probe_unavailable`,
-  `restore_unverified`, device-scope rows `device_dns`/`device_tcp`,
-  `tor_transport`, `directAnswer`, `strictState`, `strictRestoreVerified`,
-  `ipv6Unsupported`, `deviceBoundLeakProbe`, capabilities list, passed
-  badge only when passed) and updated strict-abort confirmation text
-  covering strict preconditions, global interrupt and strict devices
-  blocking during the check; DE/EN parity, Vitest specs and mocked
-  Playwright evidence updated.
-- **Device analysis UI follow-up for preparing phase, pre-roll and PF exception
-  coverage (#99):** the Doctor device-analysis UI now renders `PENDING` runs
-  as “Preparing”/“Wird vorbereitet” with an honest countdown from `endsAt`
-  (no null-`startedAt` assumptions), an explanatory preparing banner/pending
-  summary and timeline placeholders (no false no-measurement/error state while
-  preparing), working End/Cancel during preparing, seamless polling
-  `PENDING→RUNNING` transition, and an honest ended-before-running empty
-  result. Pre-roll metadata is shown truthfully: stale
-  `preRollSupported:false`/“sync_start_no_preparing_phase”/“Vorlauf nicht
-  verfügbar” texts are removed; descriptor/summary/run-result show
-  `preRollSeconds`/`preRollMaxEvents` and `preRollEventCount`/`preRollDropped`
-  with wording that the ring only covers events captured during the short
-  preparing phase (not a guaranteed pre-start capture) and retroactive markers
-  reach back only over captured events. The exception dialog lists covered
-  layers from `exceptionLayers` (`dns`, `pattern`, `https`, `pf`), shows exact
-  target/device, ~10 s Squid ACL/DNS TTL lag and non-overridden protected-layer
-  caveats, and shows a deferred-layer warning only when
-  `exceptionDeferredLayers` is non-empty (`[]` = no warning). DE/EN locales,
-  Vitest specs (preparing lifecycle, pre-roll counts/stale removal, exception
-  coverage) and mocked Playwright evidence updated; no backend changes.
-- **Tor strict mode round-2 review fixes (PR #173 / #92):** resolver
-  invariant now uses the effective resolver (assigned per-device override ??
-  global default resolver) consistently in normalization, verification,
-  applied signature and live enforcement, so global default resolver `tor`
-  without an override enforces normally without a pending/re-apply loop;
-  resolver normalization/validation runs before the IPv4/IPv6 firewall apply
-  so resolver failures do not regenerate firewall rules on retry. Added an
-  ACTIVE-only IPv4 DHCP client exception before the strict MAC DROP (UDP
-  source port 68 → destination port 67 from 0.0.0.0 to 255.255.255.255,
-  subnet broadcast, eBlocker or gateway; OUTAGE keeps drop-all) with golden
-  rules/simulator tests; `Rule`/`Simulator` gained minimal source-port
-  matching. Removed a vacuous verifier test assertion (now asserts SETCONF
-  and restore). Documented MAC-randomization/new-device identity and the
-  CoreDNS unlisted-client/firewall-primary reload-lag residual plus DHCP
-  tradeoff in RUNBOOK/DEVELOPER_MODE; contract/design/REPORT updated. No new
-  config keys (reference stays 457).
-- **Tor strict mode security review fixes (PR #173 / #92):** fail-closed
-  identity model tightened: IPv6 DNS-to-eBlocker mangle exceptions are
-  IP-keyed to the device's known IPv6 addresses (same set as
-  `StrictTorBlockedIps`/resolver mapping); MAC rules remain only for
-  destination-restricted ICMPv6 ND/RS/NA (link-local, `ff02::/16`,
-  eBlocker) and the MAC DROP. IPv4 adds strict-device `-m mac --mac-source`
-  DROP rules in `TOR-STRICT` (all states, incl. LAN/admin; no MAC DNS) so
-  secondary/spoofed IPv4 cannot escape Tor routing, while known IPv4 rules
-  remain for slice-B probes. `TorStrictModeService` enforces and verifies
-  the device resolver `tor` invariant before recording applied (live
-  `isEnforcedFor` also requires it; mismatch keeps `enforcement_pending`),
-  reconciles on device IP changes, cleans stale blocked DNS/state-file
-  artifacts on boot/failed-disable restart, and fails apply rather than
-  silently skipping null firewall/DNS/Squid/state-file layers; snapshot
-  excludes gateway/eBlocker IPs like MACs. Squid reload outcome is tracked
-  (`UNKNOWN/SUCCESS/FAILED`) and strict apply forces a verified synchronous
-  reload when ACL changed or last reload unknown/failed. `TOR_PROBE`
-  strict-abort now resolves the target device and no-ops without touching
-  Tor unless strict is enabled, enforced and global state `ACTIVE`
-  (`strict_mode_not_enabled` / `strict_enforcement_not_applied`), cannot
-  pass if enforcement is lost during/after the probe, and
-  `strictRestoreVerified` checks applied ACTIVE + enforced state (not only
-  health state); legacy service-less verifier unit wiring unchanged.
-  Minimal DE/EN i18n keys/mappings added so the existing Doctor Tor card
-  shows the new strict mode reason/note/probe tokens honestly (no redesign;
-  full slice-C UI remains separate). New tests: IPv4/IPv6 golden firewall
-  rules (IP-keyed DNS, MAC drops, ND destination scope), unlisted IPv6
-  firewall simulation, restore resolver normalization/pending, device IP
-  change reconcile, stale artifact cleanup after failed disable/restart,
-  null-layer failure, Squid failed-async-reload forced reload, strict-abort
-  no-op/precondition/applied-state matrix, endpoint 413, UI i18n mapping
-  spec. No new config keys (reference stays 457).
-- **Tor strict mode enforcement (#92 remainder, slice A):** per-device opt-in
-  fail-closed strict Tor mode (`Device.torStrictMode`, default false, Redis
-  persistence, v7/legacy backup and redaction allowlist, generic device PUT
-  preserves value; cleared by `AnonymousService.disableTor`/`enableVpn`,
-  provider assignment and Tor/VPN switches; device disable keeps flag
-  inactive). New confirm-gated admin endpoint
-  `PUT /api/adminconsole/tor/strict/{deviceId}` (strict JSON
-  `{enabled,confirm}`; stable 400 tokens `confirmationRequired`/`notRouted`/
-  `deviceDisabled`, 404 unknown device, content-free AUDIT; enable
-  normalises resolver to `tor`). `TorStrictModeService` health state machine
-  (`UNKNOWN` boot fail-closed, first failure → `OUTAGE`, recovery after
-  `tor.strict.recovery.stable-polls` healthy polls, `tor.strict.poll.seconds`
-  poll, event triggers, explicit evaluate) applies mangle `TOR-STRICT` chain
-  first in IPv4/IPv6 `PREROUTING` (ACTIVE drops UDP/443 only; OUTAGE/UNKNOWN
-  allows DNS to eBlocker then drops all incl. LAN/admin; IPv6 always blocks
-  except DNS to eBlocker and ICMPv6 ND/RS/NA), synchronous DNS blocked
-  `REFUSED` view (`DnsServerConfig.strictTorBlockedIps`, CoreDNS
-  `strictrefuse` keeping hosts/local zones), Squid ACL sync/reload, atomic
-  `0644` Go state file `/opt/eblocker-icap/network/tor-strict.state`, then
-  enforced/generation; failures retain safe rules + bounded retry and
-  content-free AUDIT. QUIC proxy rejects strict client IPs at handshake and
-  TLS forwarder rejects strict device headers via state file (firewall
-  primary, ~1 s mtime cache, missing/invalid warn only), Java TLS-forwarder
-  excludes strict devices. Status `strictMode` fills real
-  supported/available/enabled/enforced/failClosed/state/reason/outageSince/
-  lastTransitionAt/appliedAt/generation/blocks, `plannedBlocks=[]`,
-  `capabilities.strictModeEnforcement=true`; `TOR_PROBE strict-abort` takes
-  `strictModeEnforced` from the real service and adds additive
-  `strictState`/`strictRestoreVerified`/`deviceBoundLeakProbe:false` plus
-  `restore_unverified` when strict recovery cannot be confirmed within the
-  bounded ≤10 s restore wait; `deviceBoundLeakProbe`/`torTcpEgressProbe`
-  remain false. Device delete/reset and backup restore reconcile the strict
-  set; Redis `tor:strict:state` is informational only. New config keys
-  `tor.strict.poll.seconds=2` and `tor.strict.recovery.stable-polls=3`
-  (reference now 457 keys). Full strict-mode device toggle/redesigned UI remains slice C; minimal DE/EN token-compat i18n was added in the review-fix commit.
-- **Device analysis pre-roll review follow-ups (#99, PR #172 review):**
-  `endRun` now accepts a `PENDING`/preparing `DEVICE_ANALYSIS` run
-  (`POST /runs/{id}/end` → `COMPLETED` with honest empty/truncated result:
-  `startedAt:null`, `eventCount:0`, `preRollEventCount:0`, honest
-  `preRollDropped`; pre-roll capture released, preparing handoff cleared,
-  runner `onEnd` invoked, audit `END`; late async preparation completion is a
-  no-op; `cancelRun` remains `CANCELLED`). Wording/docs/contract corrected to
-  state honestly that preparing is the short async capture-arming handoff
-  (typically milliseconds in production; deterministic tests can hold it), the
-  2 min/500-event ring is a bounded retention window over events actually
-  captured while `PENDING` (not a guaranteed 2-minute pre-start capture), and
-  retroactive markers reach back up to `preRollSeconds` only over captured
-  events. `analysis.run.preRollSeconds <= 0` now uses the 120 s default
-  (consistent with other clamps; config reference stays 455 keys) instead of
-  producing a 1 s preparing timeout with `preRollSupported:true`. Tests:
-  service/HTTP end-during-PENDING and cancel-during-PENDING with late
-  preparation, preRollSeconds=0 clamp assertions.
-
-- **Device analysis PF exception closure (#99):** the temporary exception
-  contract now declares the PF (Personal Firewall) layer as covered:
-  `DEVICE_ANALYSIS` descriptor `exceptionLayers` is
-  `["dns","pattern","https","pf"]` and `exceptionDeferredLayers` is `[]`; no
-  runtime/firewall change is needed because eBlocker PF domain blocking and
-  recording is served by the already-covered `DomainBlockingService.isBlocked`
-  (CoreDNS `domainfilter`, Squid external ACL helper, access-denied handler)
-  and `TemporaryExceptionProcessor` (pattern, SSL-bumped HTTPS and
-  QUIC-via-ICAP), with PF recording showing allowed during the exception.
-  Exact normalized target on the run's device only (no subdomains/CNAME
-  expansion/IP allowlist); no kernel per-domain packet rule, firewall
-  rules/ipsets, lists, profiles or whitelists change. Documented caveats:
-  Squid external ACL helper cache (`ttl=10 negative_ttl=10`) and blocked DNS
-  TTL 10 s can add up to ~10 s activation/expiry latency; malware
-  URL/pattern, BPJM, parental-control access restrictions, HTTPS Shield
-  content/download protection, provider QUIC block, Tor/private routing and
-  strict Tor outage rules (#92) are not overridden. Added regression tests
-  for real `DomainBlockingService`/domain filter, Squid ACL `RequestHandler`
-  (DNS/HTTP/SNI), access-denied path/access restrictions, pattern/HTTP/HTTPS/
-  QUIC-via-ICAP `TemporaryExceptionProcessor` + PF recording, malware/BPJM/
-  HTTPS-Shield negative paths, processor ordering, and descriptor HTTP/
-  contract fields; existing exception/banner/expiry response fields and
-  config/Redis key counts (455) unchanged; no UI diff.
-
-- **Device analysis preparing phase and 2 min / 500-event pre-roll buffer
-  (#99, P4.1 gap):** `DEVICE_ANALYSIS` now starts two-phase when its runner
-  supports preparation (production `DeviceAnalysisService`): the run is
-  created `PENDING` with additive `createdAt` and `startedAt:null`, device
-  capture/pre-roll is armed, and the run transitions to `RUNNING` (setting
-  `startedAt`) only when async capture preparation completes via
-  `PreparableDiagnosticToolRunner.PreparationControl.complete()`. Requested
-  durations (`300|600|900|1800` s) and 409 conflict semantics are unchanged;
-  preparing counts against the requested duration (`endsAt = createdAt +
-  duration`, total active time ≤30 min) and is bounded by
-  `min(duration, analysis.run.preRollSeconds)`, failing the run with
-  `error.timeout` on expiry or the supplied error key on preparation
-  failure. While `PENDING`, hooks/local sinks for the device (and markers
-  added during preparing) append metadata-only candidates into a bounded
-  in-memory per-device pre-roll ring (`analysis.run.preRollSeconds` default
-  120 s; values <=0 use default 120; `analysis.run.preRollMaxEvents` default
-  500, event byte cap; oldest evicted, time-window/oversize/sink drops counted
-  honestly in `preRollDropped`, never persisted before merge). The preparing
-  phase is the short async capture-arming handoff (typically milliseconds in
-  production; tests can hold it); the ring is a bounded retention window over
-  actually captured events, not a guaranteed 2-minute pre-start capture. On `PENDING → RUNNING`
-  retained candidates merge into the run event sequence with monotonic
-  `seq`/`runId` and preserved timestamps (`ts < startedAt` allowed inside
-  the pre-roll window), then obey the normal 5,000-event/2 MiB ring and
-  async Redis persistence caps; schema v1/no-content allowlist unchanged.
-  Timeline/summary/comparison/export include merged pre-roll events;
-  retroactive markers inside `startedAt - preRollSeconds` align with them
-  (comparison windows use the pre-roll floor) while outside markers still
-  return 400 `invalidMarker`. Descriptor/summary/result expose
-  `preRollSupported:true`, `preRollReason:null`; summary/result add
-  `preRollEventCount`/`preRollDropped` (summary/result also expose seconds/
-  max) and progress reports buffered candidates while preparing. Pre-roll
-  state is discarded on cancel, fail, timeout, delete, Developer Mode
-  deactivation and restart recovery (`INTERRUPTED`) without persisting
-  candidates for runs that never reached `RUNNING`. No new config keys
-  (reference stays 455; pre-roll comments updated) or Redis keys. Tests:
-  recorder ring/cap/2-min window/per-device isolation/cleanup, service-level
-  PENDING→RUNNING merge with pre-roll events and markers, timeouts/failures/
-  cancel/delete/deactivation/restart, marker alignment in timeline/summary/
-  comparison, HTTP PENDING pre-roll flow, descriptor/summary/result fields.
-
-
-- **Windowed DNS cache statistics UI (#96):** the Developer-Mode Statistics
-  hub DNS subtab now renders the additive `cache.windowCounters` model:
-  window and comparison hits/misses/lookups/hit rate with deltas only when
-  both windows have measured data, hit rates only with a known denominator
-  (`missing`/`no_denominator` otherwise), bin resolution/flush/retention
-  metadata (1-minute bins, 5 s flush, 24 h retention), coverage/bin-range
-  details, and explicit markers for `boundary_partial`, `coverage_partial`,
-  `retention_truncated`, empty `no_data`, `source_unavailable` and the
-  legacy/old-CoreDNS fallback (`no_time_bins`/`no_time_dimension`). The
-  legacy cumulative cache snapshot and since-boot items stay visible and
-  are relabelled when windowed values are present; the previous
-  unconditional no-time-dimension wording is replaced by the honest
-  old-CoreDNS fallback note. Adds DE/EN i18n keys (parity), reason/source
-  labels (`no_time_bins`, `boundary_partial`, `coverage_partial`,
-  `retention_truncated`, `dns.cache.window`), Vitest coverage for all
-  cache-window states, and Playwright mocked DNS evidence (EN 1280, DE 390).
-- **Windowed DNS cache hits/misses and hit rate (#96):** CoreDNS
-  `cachestats` now accumulates unpublished hit/miss deltas per UTC minute
-  bin in memory and flushes them every 5 s to the additive Redis hash
-  `dns_cache_bins` (`<binStartEpochMillis>:hits`/`:misses`; bins retained for
-  at least 24 h + one bin, once-per-minute trim, 26 h TTL refreshed on
-  writes; bounded pending map; legacy `dns_cache_stats` flush/reset/restart
-  semantics unchanged, and confirmed cache flushes keep already published
-  history bins while discarding only unpublished deltas — ≤5 s loss on
-  crash/restart/Redis error is exposed via `flushIntervalSeconds:5` and a
-  `coverageNote`). The statistics hub reads `dns_cache_bins` in
-  `JedisDnsDataSource` with bounded HSCAN/defensive parsing and fail-open
-  error handling, and fills the additive `cache.windowCounters` contract
-  when bins exist: `windowScoped:true`, window + comparison `hits`/`misses`/
-  `totalLookups`/`hitRate` clipped to `[from,to]`/compare bounds (1-minute
-  bin overlap, edge-crossing bins flagged `boundaryBins`/`boundaryPartial`),
-  hit rate only with denominator > 0 (`missing`/`no_denominator` otherwise),
-  comparison objects for totals/hits/misses/hit rate following existing
-  delta/deltaPercent rules, and explicit markers for coverage
-  (`firstBin`/`lastBin`/`coveredFrom`/`coveredTo`/`coveragePartial`),
-  retention (`retentionSeconds:86400`/`retentionTruncated`), empty windows
-  (`missing/no_data`, `insufficientData/no_data`), Redis read failure
-  (`missing/source_unavailable`, `windowScoped:false`) and legacy/old
-  CoreDNS fallback (`windowScoped:false`, `no_time_dimension` plus
-  `binsStatus:"missing"`/`binsReason:"no_time_bins"`, comparison
-  `insufficientData/not_window_scoped`). Legacy cache snapshot fields and
-  `sinceBoot` restarts/flushes/lastRestart/lastFlush stay byte-compatible;
-  no new config keys (reference stays 455); the DNS subtab UI rendering is
-  covered by the UI follow-up entry above. Tests: Go
-  cachestats bin accumulation/flush/reset/restart/retention/bounds/clock/
-  Redis-error/concurrency tests + `go vet`/`go test`; Java
-  `JedisDnsDataSource`/`DnsStatisticsService`/hub window clipping/comparison/
-  hit-rate/legacy/error tests and HTTP JSON contract test; docs
-  (`DEVELOPER_MODE`, `RUNBOOK`, CoreDNS plugin README) updated; ten
-  pre-existing diagnostics run tests move their fixed 2027-01-01 fixture
-  clock to 2030-01-01 (test-only) so their 1 h Redis TTL no longer expires
-  against wall-clock time in CI.
-- **QUIC event decision accuracy fix (#99, F-Q1, VM106 live QA):**
-  `eblocker-quic-proxy` no longer labels every ICAP REQMOD prepared/modified
-  response as `blocked`. A normal allowed HTTP/3 GET fulfilled by
-  `UpstreamTlsForwarderProcessor` (ICAP prepared 200 origin response in
-  default config `tls.forwarder.enabled=true`) now emits `QUIC` decision
-  `allowed`, while genuine eBlocker block/redirect/no-content substitutes
-  (307 to `about:blank`, 303 block/redirect without Content-Type, 204
-  no-content with `Access-Control-Allow-Origin: *`, empty blocked
-  iframe/stylesheet substitutes, and the eBlocker one-pixel block SVG) still
-  emit `blocked`; ICAP 204 streaming fallback stays `allowed` and ICAP/upstream
-  failures stay `error`. Classification is instrumentation-only (client
-  response bytes/headers/status unchanged), inspects status/headers/body only
-  in memory and never copies paths/headers/body/certs into events or logs;
-  allowlist unchanged, no new config keys (reference stays 455), no Java/UI
-  changes. Tests: classifier unit table plus fake-ICAP e2e prepared-200 allow
-  vs prepared-200 block vs 204 stream with exactly one QUIC event per request
-  and no content leaks; Go suite + `-race` clean.
-- **Device analysis UI source labels (VM106 QA F-UI1, #99):** map the P4.2
-  event-sink sources `tls-forwarder` and `quic-proxy` to localized source
-  labels (`TLS_FORWARDER`: "TLS forwarder"/"TLS-Forwarder",
-  `QUIC_PROXY`: "QUIC proxy"/"QUIC-Proxy") in the Device Analysis timeline
-  instead of falling back to "unknown (…)". All real backend event sources
-  (`request-handler`, `pattern`, `icap`, `tor-probe`, `run-api`,
-  `tls-forwarder`, `quic-proxy`) are mapped with the localized unknown
-  fallback kept for genuinely unknown sources; backend source-literal scan
-  and rendering tests added; DE/EN parity 5739/5739.
-- **Device analysis P4.2 instrumentation (#99, local TLS/QUIC event sinks):**
-  `eblocker-tls-forwarder` and `eblocker-quic-proxy` now emit metadata-only
-  `TLS_HANDSHAKE` and `QUIC` events for active `DEVICE_ANALYSIS` runs to
-  icapserver over a local icapserver-owned Unix domain stream socket
-  (`analysis.eventSink.socketPath`, default
-  `/run/eblocker-icap/device-events.sock`, mode 0600 `icapd:icapd`, no TCP
-  port/HTTP route/token; strict trust-boundary validation of version/source/
-  stage/transport/decision/host/timestamps/size/rate with unknown or
-  content-like fields rejected and payload data never logged). TLS-forwarder
-  emits `TLS_HANDSHAKE` (`ok|failed|timeout|blocked`, host-only SNI,
-  port/transport/latencyMs, `source:"tls-forwarder"`) for upstream uTLS
-  handshake attempts, attributed via the local `X-eBlocker-Device-Id` header
-  set by `UpstreamTlsForwarderProcessor` and scrubbed before upstream
-  requests (client-spoofed header rejected); QUIC-proxy emits `QUIC`
-  (`allowed|blocked|error|unsupported`, host-only SNI, port 443,
-  transport `quic`, latencyMs) for HTTP/3 policy outcomes and inner
-  `TLS_HANDSHAKE` (`ok|failed|blocked`) for QUIC TLS handshake results
-  (`source:"quic-proxy"`), with client IP resolved to the device at ingest
-  and never persisted/logged/audited/Redis. Both sinks use a bounded
-  non-blocking 256-event queue with visible drop/failure counters and short
-  timeouts (fail-open in proxy hot paths), batch up to 16 events per
-  device/client, report sender-dropped counts, and stay inert without
-  capture via an atomic 0600 active-run registration file
-  (`analysis.eventSink.statePath`, default
-  `/run/eblocker-icap/device-analysis-active.json`, device ids only,
-  refreshed every 2 s/removed on run end/cancel/expire/remove/clear/Developer
-  Mode deactivation/shutdown) plus content-free heartbeats. Icapserver
-  validates/re-ingests only for the active run's device via a bounded queue
-  (1024) into the existing single-worker recorder; ingest/sender drops are
-  accounted in run `dropped` (progress/summary/SYSTEM marker), preserving
-  seq ordering/final snapshots/markers. Availability semantics: `measured`
-  with real events, `no_data` while the stage source heartbeat is fresh
-  (tls-forwarder for `TLS_HANDSHAKE`, quic-proxy for `QUIC`),
-  `not_instrumented` when that source is not registered (service down/not
-  started);
-  `TLS_HANDSHAKE`/`QUIC` timeline groups now include `connections` entries
-  with `stage`/`decision`, summary counts/sources reflect conditional
-  availability, and comparison exposes measured `tls`/`quic` metrics when
-  instrumented or present (still missing/not_instrumented otherwise).
-  `DNS_CNAME` remains honestly `not_instrumented` (per-query CNAME/resolver
-  attribution is not observable in icapserver's resolver path without
-  packet capture; no resolver values fabricated); no content fields, URL
-  paths/queries, headers, cookies, bodies, payloads, keys/certificates or
-  stored client IPs; event schema v1 unchanged. Two new configuration keys
-  (config reference **455 keys**), no new Redis keys/ports; tests in both Go
-  modules (metadata-only, sanitization/no-content, gating/inert, heartbeat,
-  overflow/non-blocking, absent sink, shutdown, device/client attribution,
-  e2e QUIC/TLS events) and icapserver (strict validator, real Unix-socket
-  e2e ingest, gating, drop accounting, lifecycle, availability/timeline/
-  summary/comparison, device-header scrub); docs (`DEVELOPER_MODE`,
-  `RUNBOOK`, evidence contract) updated. Remaining deferrals: `DNS_CNAME`/
-  per-query resolver attribution, Vue Device Analysis UI, opt-in report export.
-- **P4.2 review round 1 fixes (PR #167):** F1 provision the default runtime
-  directory in production using systemd `RuntimeDirectory=eblocker-icap` +
-  `RuntimeDirectoryMode=0700` on `icapserver.service` (packaging test asserts
-  unit + default config paths), and surface sink startup failures via a
-  `startupFailures` counter plus warning log instead of a silent disable;
-  F2 never chmod existing/shared parent directories (only a leaf directory
-  created by the sink gets 0700; socket/state files stay 0600; tests cover
-  shared 0755 parent vs created dedicated dir and startup failure); F3
-  deduplicate rejected QUIC handshake `TLS_HANDSHAKE` events so each
-  handshake outcome emits exactly one event (ClientHello rejection marker
-  consumed by the ConnContext close path; e2e tests for rejected/allowed/
-  failed paths); F4 track sink registration per service/stage (`TLS_HANDSHAKE`
-  requires tls-forwarder heartbeat, `QUIC` requires quic-proxy; quic-proxy
-  inner TLS events still measured when present) with updated tests/docs; F5
-  null-recorder events fallback uses registered sink heartbeats; F6 remove
-  unused `fallback` QUIC decision from allowlists/docs; F7 pre-existing
-  tls-forwarder `-race` test note unchanged. Config reference stays 455 keys.
-- **Tor status `exitNodes.actual.reason` for non-routed/disabled devices (QA DEFECT-01, #92):** `TorStatusService` now keeps the intended actual-exit reason for devices that are not Tor-routed/disabled (`tor_disabled`, `not_routed`, `device_disabled`) and for routed devices with an unreachable control connection (`control_unavailable`); previously the reason was written onto `response.exitNodes.actual` and then overwritten by the fresh empty `ActualExit` object, producing `actual:{}` in the API. Configured exit-country intent (`configuredCountries`/`configuredSource` from the Tor controller) is still shown for non-Tor devices, no actual circuit/relay/country is fabricated, mismatch stays `null`, and existing state warnings (`tor_disabled`, `device_not_routed_through_tor`, `device_disabled`) remain unchanged. No new label/error keys (existing UI DE/EN `EXIT_REASON` keys cover these reasons), no UI/config changes (config reference stays 453 keys); unit and HTTP regression tests added for routed/unavailable/non-routed/disabled devices.
-- **Tor-Doktor UI (#92, PR follow-up):** the Doctor's `Tor` view is now a real
-  per-device read model view instead of a placeholder: device selector/context
-  inherited from URL/statistics, `GET /api/adminconsole/doctor/tor/status?deviceId=…`
-  with manual refresh, refresh-on-focus after the server cache TTL, stale-data
-  clearing on device switch and no default polling; honest device states
-  (routed/`tor_disabled`/`not_routed`/`device_disabled` never shown as a
-  misleading 0 %), bootstrap tag/percentage + circuit-established, configured
-  exit countries vs actual exit relay/country with mismatch/unknown warnings
-  and a link to the Tor page, last probe latency or "not measured yet", newest
-  disturbance/reconnect failure or "no disturbance since …", per-device DNS
-  path chain with resolver/strict flags and mismatch warnings, strict-mode
-  status with honest `strict_mode_not_enforced` labelling, capabilities and
-  notes (TLS/QUIC bypass, IPv6, host-scope probes). `TOR_PROBE` is rendered as
-  a real Doctor tool (available, abort supported, dynamic `mode`/`confirm`
-  param fields): path check (`path`) and confirmation-gated strict-mode abort
-  check (`strict-abort`, required risk checkbox in the start dialog explaining
-  the global Tor interrupt, 30 s bound, automatic restore and that saved Tor
-  settings are never edited), structured result view for IPv4/IPv6 rows
-  (`over_tor`/`direct`/`blocked`/`unsupported`/`failed`), global
-  `interruptScope`, restore verified/failed states with abort-guard notice,
-  `strict_mode_not_enforced` banner, TLS/QUIC bypass note, device context,
-  TOR stage summary and Tor-view deep link — no generic JSON or raw tokens;
-  409 `conflictActiveTorProbe` maps to its reason/active run. The statistics
-  VPN/Tor subtab gains a live read-only Tor status card fed by the F4 endpoint
-  (device-filter select/unsupported/gated/loading/error/403/401 states,
-  refresh, Tor-Doktor and Tor-page links) plus a Tor-Doktor link from the
-  panel. DE/EN parity (5137 → 5472 keys each), accessible sections/progressbar,
-  tables with responsive columns, reduced-motion rules, Vitest specs (4 new
-  files) and Playwright EN 1280/DE 390 evidence; frontend-only, no backend
-  changes or new runtime dependencies.
-- **Temporary device analysis UI (#99, P4):** Doctor `DEVICE_ANALYSIS` tool card
-  is now real (availability from `/tools`, device required, durations
-  5/10/15/30 min default 10, descriptor privacy/not-recorded/visibility/
-  retention notes, honest `preRollSupported:false` note; placeholder handling
-  remains generic only). New device-analysis workspace opened from the tool
-  card, active/recent run cards or deep link (`/doctor?view=device-analysis&
-  runId=…`) with F1 `device-analysis` context in URL + sessionStorage:
-  prominent "Mark playback start"/"Wiedergabestart markieren" marker button,
-  adjustable timeline focus window (default −30 s … +90 s), grouped
-  "Vorgänge" timeline with CNAME/answer/connection correlation, read-time
-  rule/list resolution (honest indexed/disabled/removed/not-loaded states,
-  removed list shows ids + "Liste nicht mehr vorhanden", filter-list link
-  when resolvable), markers add (now/retroactive)/rename/remove/reference
-  with first-marker reference and context sync, explicit missing-measurement
-  rows (`not_instrumented`, `device_not_routed`, `no_data`, `dropped`),
-  summary with per-stage counts, dropped count, first issue/error/block after
-  reference marker and `noMeasurement` empty state, bounded single-target
-  temporary exception dialog (1/5/10/15 min default 5, capped at 30 min and
-  run `endsAt`, privacy/no-persistent-change wording), active exception
-  banner with countdown/end/expiry refresh and clear 409 second-exception
-  messages, descriptive before/after comparison panel (decisions, DNS
-  answers, IPv4/IPv6, TCP, TLS/QUIC missing, aborts, latency; deltas,
-  insufficient-data and missing labels, before/during windows, split/before
-  controls, refresh on exception/marker changes), bounded authenticated
-  Bearer blob JSON download (no raw API anchors), delete analysis action with
-  confirmation and 400 invalidTool/409/404 handling, active events polling
-  without overlapping requests, statistics overview/devices/firewall
-  "Geräteanalyse"/"Device analysis" entries with device+context+`returnTo`,
-  DE/EN parity (5737 keys each) with extended non-vacuous backend
-  labelKey/descriptor/error key scans, accessible dialogs (focus trap/
-  restore), aria-live state announcements (countdowns aria-hidden), responsive
-  layout/CSS; Vitest + mocked-API Playwright evidence (EN 1280, DE 390).
-- **Temporary device analysis backend (#99, P4):** `DEVICE_ANALYSIS` is now
-  a real run on the F3 lifecycle (descriptor available, Developer Mode,
-  device required, durations 5/10/15/30 min default 10 max 30, one per
-  device/max concurrency 409, start-confirmation metadata); capture flows
-  through existing P0.5 recorder hooks for that device only with `EXCEPTION`
-  now instrumented by the run API, `TOR` measured when P3 Tor-Doktor summary
-  events exist and otherwise honestly missing
-  (`device_not_routed`/`not_instrumented`), `DNS_CNAME`/`TLS_HANDSHAKE`/
-  `QUIC` honestly missing, pre-roll
-  buffer documented as not implementable with synchronous start
-  (`preRollSupported:false`); grouped "Vorgänge" timeline/summary with
-  read-time list/rule resolution and removed markers, marker
-  rename/remove/reference (content-free), bounded single-target temporary
-  exception (1/5/10/15/30 min, default 5, clamped to run end, lazy +
-  scheduler + lifecycle expiry, DNS/pattern/HTTPS override before normal
-  decision covering DNS/pattern/PF/HTTPS via the existing hooks, no
-  persistence), before/after comparison with
-  insufficient-data/missing markers, bounded authenticated JSON download,
-  manual `DELETE /runs/{id}`, no-content/allowlist tests, docs/contract
-  updates; no new config/Redis keys (P4 adds none; reference was 453 including merged P3 Tor keys; P4.2 above adds two keys, now 455). Review round 1
-  fixes: honest read-time rule resolution against real `FilterManager`
-  (indexed ADS/TRACKER_BLOCKER/MALWARE lists are not falsely reported
-  removed; disabled/deleted-rule/removed-list states distinguished), manual
-  `DELETE /runs/{id}` restricted to `DEVICE_ANALYSIS` (other active tools
-  rejected with `400 invalidTool` and left running; active device analysis
-  cancels/cleans up before removal), comparison marker windows clamped to
-  run start/end/now and rule-resolution cache keyed without seq. Also fixed
-  a race in `DeviceEventRecorder` persistence queue accounting: the worker
-  now polls under the queue lock and enqueue wakes it, so final snapshots
-  cannot be left queued while `flush()` observes zero pending tasks
-  (CI flake in `finalSnapshotQueueDropIsVisibleInRunProgressAndEventsResponse`).
-- **Tor-Doktor backend P3 review round 2 fixes (PR #163):** abort-guard recovery is now ownership-aware (`GuardEntry.ownerInstanceId` + active-run tracking): the periodic `TorAbortGuardRecovery` skips guards owned by an active strict-abort run of the current process (`SKIPPED_ACTIVE`; never restores/clears/audits mid-probe) and recovers only stale guards from previous process instances or inactive/expired runs; `TorStrictAbortVerifier` releases the active-run marker after restore. Recovery restarts on Developer Mode reactivation (`DeveloperModeService.addActivationListener`) and `TorDisturbanceMonitor.shutdown()` is wired into production `BackgroundServices.shutdown()`. Malformed guard entries are no longer TTL-refreshed forever: retried at most 3 times, then discarded with best-effort default reset and content-free audit `event=tor_abort_guard_malformed_removed`. `TorControlClient` enforces the remaining monotonic deadline per connect/auth/read/retry stage (not per command), restore uses its own bounded 15 s restore deadline (documented precisely: probe budget + restore budget, restore before strict-slot release), and duplicate/misplaced Javadoc fixed. Tests added/updated for active-probe recovery exclusion, deactivation→reactivation recovery, malformed-guard bound, ownership/store recovery and stage deadlines; config reference unchanged at 453 keys.
-- **Tor-Doktor backend P3 review round 1 fixes (PR #163):** parse real Tor v3 `ns/id` router-status `r` lines (IPv4 token after digest/date/time, validated as IP literal; whitespace-tolerant) and real `circuit-status` `BUILD_FLAGS=`/`PURPOSE=`/`TIME_CREATED=` tokens so exit relay IP/country/mismatch works against real Tor; add realistic-format regression tests. Strict-mode abort restore is now attempted after every SETCONF attempt, including SETCONF-OK-but-GETCONF-verification-failure and reply-lost-but-applied, with `restored`/`restoreVerified` true only after GETCONF matches the previous runtime value and the Redis guard cleared only after verified restore; failed/ambiguous restores keep the guard and a periodic bounded-backoff recovery loop (`TorAbortGuardRecovery`, guard TTL 24 h refreshed while retrying, stops on shutdown/Developer Mode deactivation, content-free AUDIT line on recovery) replaces the one-shot startup attempt. Tor DNS path now uses only the effective per-device resolver (explicit non-Tor override no longer labelled Tor when the default resolver is `tor`); dead EblockerDnsServer helpers removed. `TorControlClient` reads lines via a bounded byte reader (over-long lines rejected while reading, 4 MiB data-reply cap), tightens `getInfoValue` key=value matching, and supports a non-extendable monotonic deadline (`withDeadlineNanos`) that caps connect/read/retry budgets; TOR_PROBE enforces a hard deadline across probe/restore, clamps DNS/TCP probe timeouts to the remaining budget, restores before releasing the strict slot, and includes `device{id,usesTor,state}` context/`device_not_using_tor` plus `strictAbort.interruptScope:"global"`/`strict_abort_interrupts_tor_globally` note. Tests added for all review probes; config reference unchanged at 453 keys.
-- **Doctor active tools UI review fixes (#98, PR #162):** fixed "To manual
-  recording" navigating to the real `manualrecording` state; result links
-  (`status`/`preview`/recording `status`/`result`) and report download now use
-  the authenticated API/file-download path instead of raw API anchors or
-  `window.location.href` (with bounded inline output and translated 401/
-  unavailable errors); the active-run poller retries with bounded backoff
-  and re-arms after initial/visibility failures (errors surfaced outside the
-  Recordings view with retry); run origin URLs are sanitised to the backend
-  query allowlist (including nested `returnTo`) while the UI back button
-  restores the full prior URL; report job states are localized.
-- **Doctor active tools UI (#98):** the Doctor now has a device/range
-  context header (inherited from analysis context/URL) and views
-  `Diagnose`, `Werkzeuge` (registry cards from `/tools` with gating,
-  capabilities, param forms and honest disabled placeholders for
-  `TOR_PROBE` #92 and `DEVICE_ANALYSIS` #99), `Aufzeichnungen` (active and
-  recent runs with countdown, progress, state badges, end/cancel/stop-all,
-  retention/expiry, result banners for aborted/truncated/limit/external/
-  superseded/expired/placeholder states and bounded output/report/recording
-  results) and `Tor` (placeholder note, no dead actions). Start actions use
-  a confirmation dialog with tool/device/range/privacy+retention note and
-  handle 403 developer-inactive/409 conflicts with `activeRunId`; active
-  runs are polled every 2 s only while active runs exist (paused when the
-  tab is hidden) with a compact "Aufzeichnung läuft · endet …" indicator on
-  the Doctor header and statistics pages. Statistics panels (overview KPIs,
-  device rows, DNS, firewall, HTTPS, VPN/Tor, system) and existing
-  recording/diagnostics pages link via "Im Doktor öffnen" with context and
-  validated `returnTo`; the Doctor restores the exact prior statistics URL
-  ("Zurück zu …"), falls back to statistics/dashboard, and records `RETURN`
-  for run origins. Existing manual recording, PF recording, SSL recording,
-  diagnostics report and diagnosis flows stay unchanged; new DE/EN strings
-  with parity; frontend-only, no new runtime dependencies.
-- **Tor-Doktor backend P3 (#92):** additive backend increment on top of P0/P0.5/P1/P1.5/P2 with no Tor routing changes and no changes to saved Tor settings. Adds `TorControlClient` on the existing control port/cookie authentication with control-spec framing (multi-line `250-`/`250+`/`250 `, data replies, asynchronous `650` events), serialised shared request connection, timeouts/reconnect and a persistent `SETEVENTS STATUS_CLIENT NOTICE WARN ERR` connection; typed commands `GETINFO status/bootstrap-phase`, `status/circuit-established`, `circuit-status`, `stream-status`, `traffic/read`, `traffic/written`, `GETCONF ExitNodes StrictNodes`, `ns/id/<fingerprint>` plus runtime-only `SETCONF`/`RESETCONF`/`SIGNAL`/`CLOSECIRCUIT`; bounded Redis disturbance ring `tor:status:events` (last 20, TTL 24 h, sanitized/no secrets, `sinceRestart`/`retained` labelling); local Tor GeoIP database lookup (`/usr/share/tor/geoip`/`geoip6`, no external lookup) for exit relay/country mismatch/unknown warnings; new cached read model `GET /api/adminconsole/doctor/tor/status?deviceId=…` (admin JWT, strict single-device query validation, honest disabled/not-routed states never a misleading 0 %, bootstrap/circuit/control state, configured vs actual exit countries, last probe latency or not measured, newest disturbance/reconnect failure, per-device DNS path chain with mismatch warnings and strict flags, per-device strict-mode capability status, device filter/context); real `TOR_PROBE` tool replacing the P2 placeholder descriptor (`availability:"available"`, developerMode gating, 30 s timeout, `mode` `path|strict-abort` with boolean `confirm:true` required for strict-abort, single strict slot 409 `conflictActiveTorProbe`): host/Tor-path probe rows for IPv4/IPv6 (`over_tor|direct|blocked|unsupported|failed`, eBlocker-owned endpoints only, explicit scope/capability markers for unavailable device-bound/Tor-TCP probes), TLS/QUIC bypass note, confirmation-gated strict-mode abort check that interrupts Tor runtime path via `SETCONF DisableNetwork=1`, probes IPv4/IPv6 (any Tor-path answer reported as unexpected direct answer; errors as blocked), always restores the exact previous runtime value in a finally guard with `GETCONF` verification and a 120 s Redis crash-recovery guard `tor:status:abort-guard`, never edits torrc/Redis exit settings, reports `strict_mode_not_enforced` honestly while fail-closed routing enforcement stays deferred, keeps terminal state/partial result on timeout/cancel/end/expire, stores result in existing run metadata plus content-free `TOR` summary event (`DeviceEventRecorder.recordTorSummary`, TOR availability now `no_data`/`measured`) and content-free audit; reserved alias `POST /api/adminconsole/doctor/tools/tor-probe` registered before the static catch-all; four new config keys (`tor.status.cache.seconds`, `tor.geoip.v4.file`, `tor.geoip.v6.file`, `tor.probe.timeout.millis`; config reference now 453 keys); docs (`DEVELOPER_MODE`, `RUNBOOK`, evidence `api-contract.md`), tests (control framing/serialisation/timeouts/reconnect/async events against a fake Tor control server, local GeoIP, Redis ring cap/TTL, path classification, read model mapping/caching, strict-abort state machine incl. restore on timeout/cancel/failure, guard recovery, TOR_PROBE run lifecycle/timeout/audit/TOR event, HTTP status/alias routes); Doctor Tor UI, VPN/Tor live hub telemetry, fail-closed strict-mode routing enforcement and device-bound leak probes remain deferred.
-- **Doctor active tools P2 review round 2 fixes (PR #161):** restart
-  interrupt recovery now detects a detached manual recording process on the
-  fresh `RecordingService` via `recording_status` and stops it
-  (`recording_stop`, result `orphanCleanup:true`) instead of skipping as
-  already stopped; Doctor manual run `onSync` now enforces recording
-  time/size limits itself (`RecordingService.enforceRecordingLimit`, no
-  legacy `/recording/status` polling dependency) and transitions to
-  COMPLETED/stopped with `stopReason:"limit"`/`limitReached`/`limitReason`;
-  manual start and identity binding are atomic via
-  `RecordingService.startRecording(request)` returning the bound
-  `RecordingSnapshot`; tests added for restart-orphan recovery, size/time
-  limits without legacy polling, concurrent `stopRecordingIfMatches`, and
-  atomic start; docs/contract updated. No new config/Redis keys.
-- **Doctor active tools P2 review fixes (PR #161):** fix production
-  DIAGNOSTICS_REPORT failure — `DiagnosticsReportService` now passes an
-  explicit empty client-address argument to the report script when the
-  client address is null (Doctor tool runs record no client IP; manifest/
-  redaction stay null-safe), with a new test using the real
-  `DiagnosticsReportService` + real `ScriptRunnerUnix` path; helper exit code
-  124 (GNU timeout) now deterministically maps to `timedOut:true` / FAILED
-  `adminconsole.diagnostics.error.timeout` with partial output preserved
-  (Java wait timeout also covered); manual recording runs are bound to the
-  opaque `RecordingService` recording identity (`getRecordingSnapshot` /
-  `stopRecordingIfMatches`) so stops are job-scoped, external/legacy stops
-  or newer recordings reconcile a RUNNING run to COMPLETED/`stoppedExternally`
-  without killing the newer recording (old expiry/cancel skip stopping with
-  `stopSkipped:true`, `ownership_mismatch`, `otherRecordingActive:true`);
-  cancelled DNS runs now report `success:false`, end-vs-completion races
-  keep `aborted`/`abortReason`/`success` consistent, and
-  `destroyProcessTree` closes the descendants stream. Tests/docs/contract
-  updated; no new config/Redis keys.
-- **Doctor active tools backend P2 (#98):** additive, backwards-compatible
-  F3 execution/state backing for the #98 Doctor inventory while keeping P0
-  endpoints/fields/error codes stable, all 11 descriptors, per-tool gating,
-  concurrency 409, content-free audit, strict JSON/413 and relative
-  origin/returnTo validation; no new config or Redis keys (config reference
-  stays 449 keys). Real async runs for `PING`/`TRACEROUTE`/`DNS_QUERY` reuse
-  the existing developer helpers (strict host/DNS validation, no shell,
-  effective duration 15/60/10 s timeout, 64 KiB output cap + truncation,
-  process abort with explicit `abortSupported` marker and
-  `abortUnavailable`/"Abbruch nicht verfügbar" fields for DNS),
-  `SYSTEM_INFO` snapshot linked to System/Updates, `DOCTOR_DIAGNOSIS` via
-  existing `runDiagnosis()`, `DIAGNOSTICS_REPORT` run with status/download
-  links and safe job-scoped `cancelIfJob`, `MANUAL_RECORDING` adapter on the
-  shared singleton `RecordingService` (time/size limits, end/cancel/expire
-  stop, single-active rule preserved), per-device `PF_DOMAIN_RECORDING`
-  active-state adapter with stop and explicit unbounded
-  `runsUntilDisabled`/`until_disabled` flag (expiry leaves the legacy toggle
-  on), and read-only `SSL_ERROR_RECORDING` state snapshot (toggle stays on
-  existing endpoint). Descriptors and runs expose additive capability/
-  metadata/result-link fields (`availability`, `availabilityReason`,
-  `endSupported`, `abortSupported`, `runsUntilDisabled`, `resultAvailable`,
-  `resultLinks`); `TOR_PROBE` (#92) and `DEVICE_ANALYSIS` (#99) remain
-  honest placeholders (`availability:"placeholder"` with issue reasons, no
-  fabricated results). Adds content-free `POST /runs/{id}/return` audit
-  action (`RETURN`), error keys
-  `adminconsole.diagnostics.error.timeout` and
-  `...conflictActiveDiagnosticsReport`; tests (command/snapshot/report/
-  recording/PF runners, contract, HTTP P2, controlled helper, report cancel)
-  and docs (`DEVELOPER_MODE`, `RUNBOOK`, evidence `api-contract.md`).
-- **Developer statistics hub frontend P1.5 (#96):** consumes the additive
-  backend P1.5 fields in the existing hub panels without changing legacy
-  fields: DNS/Resolver renders `resolvers[].timeouts`/`nameservers[].timeouts`
-  (count/total/rate, `no_denominator`, compare counts/rates and comparison
-  markers), per-point `total`/`timeoutRatePercent` columns and aligned
-  `compareSeries[]` charts/tables with `compareSeriesId` matching (legacy
-  `comparePoints` fallback kept); the DNS cache snapshot stays visible while
-  `cache.windowScoped:false`/`windowCounters` render the honest
-  "Fensterwerte nicht verfügbar: Cache-Statistik ohne Zeitdimension" note,
-  and the old #96 follow-up note is removed. Firewall renders additive
-  `windowDomains` (bin resolution, window/coverage/boundary markers,
-  `partial`/`bin_resolution`/`source_unavailable`/`no_data` states, unique
-  domain summary and top domains) clearly separated from legacy
-  full-recording blocks, making clear it is not per-request resolution and
-  has no comparison yet (#97). HTTPS charts the envelope `https.failures`
-  series (window + compare buckets for count/certError/tlsReset/other) with
-  text summaries, tables and untimed/truncated/device-filter/source-
-  unavailable/empty markers while legacy failure fields stay unchanged.
-  Adds DE/EN locale keys for the new UI states (exact parity), extends
-  `statistics-i18n.spec.ts` with the full backend labelKey set, adds P1.5
-  panel state/legacy-fallback tests and mocked Playwright EN 1280/DE 390
-  evidence.
-- **Developer statistics hub P1.5 review fixes (PR #159):** `DomainRequestRecorder.getRecordedDomainBins` now returns detached deep copies (current bin copied under the recorder monitor; persisted bins fetched outside the monitor so slow Redis reads cannot block `recordRequest`; bounded rotation race documented), eliminating concurrent-modification/500 risks while firewall reads recorder bins; adds snapshot/concurrency/slow-I/O tests and verifies the review race probe (0 CMEs). HTTPS `https.failures` bucketing is now one-pass O(occurrences + buckets) with a brute-force equivalence test. DNS timeout `rateReason` uses `no_data`/`source_unavailable` when the source is unavailable and only `no_denominator` when data is available with total 0; compare series ids use the collision-proof `dns.compare.<resolver>.<nameServer>` namespace; firewall `windowDomains` with a null recorder aligns with legacy `source_unavailable`; `api-contract.md`/docs updated.
-- **Developer statistics hub P1.5 / #96 DNS, cache, firewall and HTTPS
-  windowed aggregates backend:** additive, backwards-compatible extension
-  of the P1 hub responses (all existing fields/ids/statuses stay stable; no
-  new config/Redis keys; config reference remains 449 keys; no CoreDNS/Go
-  changes). DNS adds per-resolver and per-nameserver `timeouts` breakdown
-  (window count/total/rate with no-denominator marker, compare
-  count/total/rate and timeout/rate comparison markers mirroring compare
-  failures/bucket limits), per-point `total`/`timeoutRatePercent`, and
-  top-level aligned `compareSeries[]` per nameserver (`scope:"compare"`,
-  compare bounds, ≤240 points, `windowSeriesId`/`compareSeriesId`).
-  DNS cache window scoping is honestly marked unavailable
-  (`cache.windowScoped:false`, `windowScopedReason:"no_time_dimension"`,
-  `cache.windowCounters` with `missing`/`no_time_dimension` and comparison
-  markers) because CoreDNS cachestats stores one cumulative window in the
-  `dns_cache_stats` hash without time bins; legacy snapshot fields and
-  since-boot restarts/flushes remain unchanged. Firewall adds
-  `windowDomains` aggregated from recorder timestamped bins (unique-domain
-  summary/top domains, `partial`/`bin_resolution`, resolution/coverage/
-  boundary markers, source `domain.recorder.window`) while legacy
-  `domains`/`topDomains` stay `partial`/`no_time_resolution` until #97; new
-  `DomainRequestRecorder.getRecordedDomainBins`. HTTPS populates `series`
-  with `https.failures` buckets (count + certError/tlsReset/other,
-  window/compare clipped ≤240 points) from stored occurrence timestamps,
-  propagating untimed/truncated/device-filter markers and
-  source-unavailable/empty markers. Adds `StatisticsP15Test` (7 tests),
-  extends `DomainRequestRecorderTest` (bins test) and HTTP JSON assertions;
-  docs (`DEVELOPER_MODE`, `RUNBOOK`) and evidence `api-contract.md` updated.
-- **Developer statistics hub frontend P1 round 1 review fixes (PR #158):**
-  uses the current hash query as the single source of truth for
-  `?tab=statistics&…` hydration and tab switches so cleared device filters
-  and custom ranges replaced by presets are not resurrected from stale
-  `router.current.query` after reload/deep-link while unrelated query params
-  are preserved; renders the served `compareFrom`/`compareTo` comparison
-  window echo in the toolbar and panel notices with clear none/unavailable
-  labels; adds the missing
-  `ADMINCONSOLE.DEVELOPER.STATISTICS.FIREWALL.SERIES.QUERIES` labelKey plus
-  a test scanning every backend statistics labelKey against both locales;
-  clears stale panel data on context changes and when a new request fails,
-  deduplicates Tor missing telemetry entries, localizes Exit status/ms
-  labels, refreshes only the active panel on window focus, and adds
-  mobile filter-sheet focus trap/focus restore and custom-range error
-  `aria-describedby` wiring.
-- **Developer statistics hub frontend P1 (issue #95):** adds the sixth
-  Developer Mode tab `statistics` with seven URL-state sub-tabs (Übersicht,
-  Geräte, DNS/Resolver, Firewall, HTTPS, VPN/Tor, System/Updates), a shared
-  `AnalysisToolbar` (Zeitraum presets/custom ISO range, Vergleich, Einheit,
-  Gerät, Zurücksetzen, mobile filter sheet), F1 `analysisContext` hydration
-  from URL query with `history.replaceState` + per-scope sessionStorage copy
-  and unsupported-field "nicht verfügbar" markers, and typed fetch for all
-  seven backend endpoints with parallel panel loading, AbortController
-  cancellation on context change, per-panel loading/error/empty/retry states,
-  manual refresh + refresh on focus (no polling), and developer-mode 403 →
-  inactive handling. Panels render envelope echo (`Erfassung ab`, effective
-  window, timezone, clamp), source status/reasons, comparison
-  delta/percent/insufficient/unavailable markers, device-filter partial/
-  unfiltered markers, snapshot limitations, separate "Seit Neustart" strips,
-  inline SVG charts with text summaries/tables, and only links to existing
-  routes (device details/PF recording, SSL fails/exceptions, Tor, VPN,
-  stats sub-tabs); Tor-Doctor (#92), device analysis (#99), and DNS
-  comparison extensions (#96) are noted as follow-ups. Adds Vitest coverage
-  for the service, toolbar, all panels and DeveloperPage integration; DE/EN
-  locale parity preserved.
-- **Developer statistics hub backend P1 round 3 review fixes (PR #157):**
-  `filter.stats.days` retention is mirrored raw without clamping (matching
-  `FilterStatisticsService.deleteOldCounters`) so configured `0`/negative
-  values place the cutoff at start of today/future and device-filtered
-  since-boot filter totals always use the partial/global fallback markers
-  instead of marking a truncated retained subset as `measured`; when
-  `totalStats.begin` is null, since-boot items use the boot reference/kind
-  (`bootTime`, `boot`) instead of a null `lastReset` reference. Adds
-  regression tests for raw retention `0`, `-1`, `1` and default `7` days
-  (measured boundary vs fallback) and null-reset reference for firewall and
-  overview; docs and api-contract updated.
-- **Developer statistics hub backend P1 round 2 review fixes (PR #157):**
-  device-filtered since-boot filter totals are now retention-aware: the
-  per-device recomputation from `lastReset` is only reported
-  `measured`/`lastReset` when `lastReset` lies within the
-  `filter.stats.days` retention cutoff (start of day minus retention days,
-  mirroring counter pruning); if `lastReset` predates the cutoff (or the scan
-  fails/no device IP exists), the retained subset is never shown as measured
-  — global totals remain with `partial`/`device_filter_partial`,
-  `filter.total` partial, and `deviceFilter.partial:true`,
-  `precision:"partial"`, `unfilteredFields` for
-  `sinceBoot:firewall.total.queries|blocked` (same for the overview
-  since-boot strip). Overview DNS KPI comparisons (`dns.queries`,
-  `dns.timeouts`) now propagate resolver compare-source failures/limitations
-  (`unavailable/source_unavailable` or `unavailable/no_time_resolution`) to
-  match the DNS endpoint instead of reporting `insufficientData/no_data`.
-  Adds a DST `sameTimeLastWeek` (25 h compare across spring-forward,
-  231/240 points at 375 s) test to `StatisticsDnsWindowTest`, plus retention
-  cutoff/boundary and overview compare-failure regression tests; docs and
-  api-contract wording aligned.
-- **Developer statistics hub backend P1 round 1 review fixes (PR #157):**
-  DNS resolver buckets are now end-bounded and clipped to the requested
-  window/compare windows: final buckets crossing a window end get clipped
-  labels and exact aggregate-difference counts (latency/rating omitted on the
-  clipped point; unavailable exact clipping reports
-  `partial`/`no_time_resolution`), and effective bucket seconds consider the
-  longer of current/comparison windows (DST `sameTime*`) so every series and
-  compare series stays within 240 points; tests cover 15m/hour, 1h/day,
-  6h/day, 15m auto, custom unaligned ranges, boundary events, DST
-  sameTimeYesterday and sameTimeLastWeek. Firewall/overview domain totals and
-  since-boot recording counters now aggregate per unique domain via the same
-  `DomainAggregate` statuses as top domains (`domains.total == totalDomains`;
-  mixed DNS blocked/allowed across devices is `partiallyBlocked`). Overview
-  `dns.resolver` source/KPI status now uses the same resolver-status
-  aggregation as the DNS endpoint (measured plus missing/partial resolver →
-  `partial`/`partial_sources`; device filter overrides non-missing reason with
-  `unsupported_device_filter`). Firewall/overview since-boot filter totals
-  are device-filtered over `[lastReset, now)` using device IPs when possible;
-  fallback global totals are marked `partial`/`device_filter_partial` with
-  `deviceFilter.partial:true`, `precision:"partial"` and
-  `deviceFilter.unfilteredFields`; filter series points are clipped to the
-  requested bounds. VPN profile truncation uses a dedicated
-  `vpnProfilesTruncated` flag; DNS empty-window comparison returns
-  `insufficientData`/`no_data`; `TorController.hasControlConnection` is
-  `volatile`. New tests: `StatisticsDnsWindowTest` (7) plus 6 regression
-  tests in `StatisticsHubServiceTest` (targeted 46 tests / 0F / 0E); full
-  backend and UI suites rerun, config reference unchanged (449 keys).
-- **Developer statistics hub backend P1 (issue #95):** adds read-only
-  admin-console endpoints
+- **Tor strict mode backend (#92):** per-device `Device.torStrictMode`
+  (default off, Redis persistence, v7/legacy backup and redaction allowlist,
+  cleared by Tor/VPN/provider switches, inactive while the device is
+  disabled); confirm-gated `PUT /api/adminconsole/tor/strict/{deviceId}`
+  with stable error tokens and content-free audit; `TorStrictModeService`
+  health machine (`UNKNOWN` boot fail-closed, `OUTAGE`, recovery after
+  `tor.strict.recovery.stable-polls` healthy polls every
+  `tor.strict.poll.seconds`, event triggers); IPv4/IPv6 `TOR-STRICT` mangle
+  chains (ACTIVE drops UDP/443, IPv4 MAC drops for spoofed secondary
+  addresses, ACTIVE-only DHCP client exception, OUTAGE/UNKNOWN drop rules);
+  IPv6 IP-keyed DNS-to-eBlocker exceptions and destination-restricted
+  MAC rules for ICMPv6 ND/RS/NA; synchronous blocked DNS `REFUSED` view via
+  CoreDNS `strictrefuse`; Squid ACL sync with verified reload; atomic `0644`
+  state file `/opt/eblocker-icap/network/tor-strict.state` consumed by the
+  QUIC proxy and TLS forwarder (firewall remains primary); status
+  `strictMode` fields and `capabilities.strictModeEnforcement=true`.
+- **Tor strict mode UI (#92):** device-details "Strict Tor mode" toggle
+  with confirmation dialog (IPv6/QUIC blocks, outage blocks all traffic
+  including LAN/admin except DNS to eBlocker, remote lockout/recovery,
+  Tor/VPN-off clears strict mode, fail-closed), localized errors and
+  rollback; Doctor strict-mode card and read-only statistics card.
+- **Tor-Doktor and probes (#92):** `TorControlClient` (control port/cookie
+  auth, control-spec framing, bounded deadlines, reconnects, persistent
+  `SETEVENTS`), `GET /api/adminconsole/doctor/tor/status?deviceId=…` cached
+  read model, local Tor GeoIP exit-relay/country mismatch warnings, bounded
+  Redis disturbance ring (last 20, 24 h TTL), real `TOR_PROBE` tool
+  (`path`/`strict-abort`, 30 s bound, single strict slot 409
+  `conflictActiveTorProbe`, `SETCONF DisableNetwork=1`, `GETCONF`-verified
+  restore, crash-recovery guard, saved Tor settings/torrc never edited),
+  device-scoped `device_dns`/`device_tcp` probes through the packaged root
+  helper `eblocker-tor-probe` (holder netns via `unshare -n`, veth
+  `ebtorp0`, destination allowlist, source/destination ports 53/443),
+  strict-device-scoped probe-ingress NAT/filter rules, watchdog ownership
+  guard and loopback-only Tor `HTTPTunnelPort 127.0.0.1:12347`
+  (`tor_transport` probe; TransPort 12346 resets direct CONNECT). Honest
+  `exitNodes.actual.reason` for non-routed/disabled devices and unreachable
+  control connections. New keys `tor.strict.poll.seconds`,
+  `tor.strict.recovery.stable-polls`, `tor.status.cache.seconds`,
+  `tor.geoip.v4.file`, `tor.geoip.v6.file`, `tor.probe.timeout.millis`.
+- **Personal Firewall decisions backend (#97):** `FilterDecisionRecorder`
+  schema v1 (ts, device, normalized target, layer DNS/ACL/PATTERN/TLS/QUIC,
+  decision, rule/list provenance, central scope; no paths, headers, bodies,
+  secrets), shared `RuleReferenceResolver`, `DecisionQueryService` with
+  window/retention clamping, scan budget, cursor pagination, honest
+  `mixedTime`/`mixedDevices` partial classification and jump descriptors;
+  endpoints `GET /api/adminconsole/developer/statistics/firewall/decisions`
+  and `GET /api/adminconsole/device-recorder/{deviceId}/decisions` (both
+  `Cache-Control: no-store`, strict query validation); P4.2 local sink
+  events become metadata-only connection context rows (no port, transport,
+  latency, client IP or content; omitted from summary counts; honest
+  TLS/QUIC `coverage.layers`); provenance for temporary exceptions, central
+  ALLOW and local custom whitelists; device-delete/reset purge of
+  `pf:decisions:*` and legacy `recorded_domains` with purge-generation
+  guards; filter-list jump IDs resolve to Blocker API IDs (including id 0)
+  and leading-dot targets normalize.
+- **Personal Firewall decisions UI (#97):** `DecisionBreakdownPanel` in
+  Statistics → Firewall and Device details → Personal firewall (15m/1h/6h/
+  24h/custom window, summary counts, partial/stage-mix explanations,
+  target/decision/layer/exact-hostname filters, "load more", coverage and
+  retention notices), distinct TLS/QUIC connection context rows with honest
+  outcome wording and no rule-jump actions, fixed-route jump actions
+  (`filterList`, `centralRule`, `httpsException`, `deviceAnalysis`) with
+  honest disabled/missing reasons, "Take over into central list" prefilling
+  the existing Rules form with the inverse action and explicit
+  device/user-scope preview plus confirmation (no direct write endpoint).
+- **Device event recorder and Doctor foundation (#98, #99):** immutable
+  metadata-only event schema v1 (`DeviceEventRecorder`, stages DNS_QUERY,
+  DNS_CNAME, DNS_ANSWER, FILTER_DECISION, CONNECT_TCP, TLS_HANDSHAKE, QUIC,
+  ABORT, TOR, PLAYBACK_MARKER, EXCEPTION, SYSTEM), bounded 5,000-event /
+  2 MiB per-run ring with asynchronous Redis persistence and visible drop
+  counters, `GET /api/adminconsole/diagnostic-tools/runs/{id}/events`;
+  shared `AnalysisWindow` analysis/comparison context, 11-tool descriptor
+  registry, `DiagnosticRunService` lifecycle (`PENDING → RUNNING →
+  COMPLETED|FAILED|CANCELLED|EXPIRED|INTERRUPTED`) with concurrency and
+  per-device limits, playback markers, bounded audit log (`analysis:audit`)
+  and strict JSON/request limits; `analysisContext` Vue store.
+- **Doctor active tools (#98):** real async runs for `PING`, `TRACEROUTE`,
+  `DNS_QUERY`, `SYSTEM_INFO`, `DOCTOR_DIAGNOSIS`, `DIAGNOSTICS_REPORT`,
+  `MANUAL_RECORDING`, `PF_DOMAIN_RECORDING` and `SSL_ERROR_RECORDING`
+  adapters, content-free `RETURN` audit, Doctor UI views Diagnose /
+  Werkzeuge / Aufzeichnungen / Tor with device/range context, tool cards,
+  confirmation dialogs, active-run polling, result/ download links and
+  statistics deep links with validated `returnTo`.
+- **Temporary device analysis (#99):** `DEVICE_ANALYSIS` runs (5/10/15/30
+  min, default 10, one per device, max 30 min) with short asynchronous
+  preparing phase (`PENDING`, additive `createdAt`, `startedAt:null`) and a
+  bounded in-memory pre-roll ring (`analysis.run.preRollSeconds` default
+  120 s, `analysis.run.preRollMaxEvents` default 500 events; values ≤ 0 use
+  the 120 s default). The ring retains only events actually captured during
+  the preparing handoff — it is not a guaranteed 2-minute pre-start capture —
+  and reports `preRollEventCount`/`preRollDropped` honestly; merged events
+  keep timestamps inside the pre-roll window and obey the normal ring and
+  persistence caps. Bounded single-target temporary exception (1/5/10/15 min
+  default 5, clamped to run end, covers DNS, pattern, HTTPS and Personal
+  Firewall via existing hooks, ~10 s Squid ACL/DNS TTL lag, never overrides
+  malware/BPJM/HTTPS Shield/provider QUIC/Tor routing, no persistent
+  change), markers with rename/remove/reference, before/after comparison,
+  grouped timeline and authenticated JSON export.
+- **Device analysis UI and instrumentation (#99):** preparing state with
+  countdown and honest pre-roll display, timeline with localized source
+  labels (`tls-forwarder`, `quic-proxy`), temporary-exception dialog showing
+  covered/deferred layers, active exception banner, comparison panel,
+  delete action and statistics/Doctor entries; metadata-only
+  `TLS_HANDSHAKE`/`QUIC` local event sinks in `eblocker-tls-forwarder` and
+  `eblocker-quic-proxy` over a 0600 `icapd:icapd` Unix socket
+  (`/run/eblocker-icap/device-events.sock`) with bounded non-blocking
+  queues, drop counters, 0600 active-run registration file (union of active
+  analysis runs and recording-enabled devices), heartbeats and honest
+  `measured`/`no_data`/`not_instrumented` availability (`DNS_CNAME` stays
+  `not_instrumented`); new keys `analysis.eventSink.socketPath`,
+  `analysis.eventSink.statePath`. QUIC proxy now distinguishes allowed
+  HTTP/3 responses from real eBlocker block/redirect/no-content substitutes
+  (F-Q1).
+- **Developer statistics hub (#95, #96):** read-only admin endpoints
   `GET /api/adminconsole/developer/statistics/{overview,devices,dns,firewall,https,vpn-tor,system}`
-  registered before the static GET catch-all, gated by admin-console JWT and
-  active Developer Mode (`403 adminconsole.developer.error.inactive`), using
-  the shared F1 `AnalysisWindow` context (flat
-  `preset|from|to|compare|unit|deviceId` query, clamping, comparison window,
-  buckets, timezone, device validation) and echoing the effective context +
-  `sources:[{id,status,reason,captureStart}]` in every envelope. All subtabs
-  aggregate existing services only (DNS resolver/cache stats, filter
-  statistics, domain recorder, SSL failures, Tor/VPN status, system info,
-  service states, update status, recent events) with explicit
-  `measured|partial|missing` sources and reasons
-  (`no_data|source_unavailable|no_time_resolution|not_instrumented|not_window_scoped|unsupported_device_filter|device_filter_partial|window_too_short|missing_timestamps|occurrences_truncated|no_denominator`),
-  comparison deltas only when both windows have data (else
-  `insufficientData`/`unavailable` markers), a separate `scope:"sinceBoot"`
-  strip with references, honest partial/unsupported device filter handling,
-  bounded responses (≤240 points/series, bounded lists) and an in-process
-  10 s/64-entry LRU response cache keyed by endpoint + canonical context
-  query. Strict query validation rejects unknown/duplicate/control/malformed
-  query input (`400 adminconsole.statistics.error.invalidRequest`, F1
-  `invalidContext|invalidDevice|rangeUnavailable`) and oversized query/body
-  (`413 adminconsole.statistics.error.requestTooLarge`) with no raw
-  Jackson/500s; GET only. Adds unit/service/cache/controller/HTTP regression
-  tests (embedded Jetty with real auth/gating, route ordering, JSON shapes),
-  docs in `docs/DEVELOPER_MODE.md` and `docs/RUNBOOK.md`, and no new config
-  or Redis keys (configuration reference remains 449 keys); no UI changes in
-  this PR (Vue hub shell and P1.5 #96/P3 F4 extensions follow, contract in
-  implementation evidence `api-contract.md`).
-- **Diagnostics P0.5 device event recorder backend (F2, #97/#99):** adds
-  `DeviceEventRecorder` (`common.recorder`) with immutable schema v1
-  metadata-only events (allowlisted fields only: no URL paths/queries,
-  headers, cookies, auth data, bodies, TLS contents or packet captures),
-  stages `DNS_QUERY, DNS_CNAME, DNS_ANSWER, FILTER_DECISION, CONNECT_TCP,
-  TLS_HANDSHAKE, QUIC, ABORT, TOR, PLAYBACK_MARKER, EXCEPTION, SYSTEM` and
-  availability values `measured, not_instrumented, no_data, dropped, expired,
-  privacy_disabled`. icapserver hooks in `RequestHandler` (DNS query, filter
-  decision with profile/list/target, abort), `PatternBlockerUtils` (pattern
-  filter decision with rule/list/profile, abort; aggregate counters
-  unchanged) and `TransactionHandler` (connect and actual/decided abort
-  metadata: applied block/redirect/no-content markers on transactions,
-  malware/BPJM policy redirects, explicit BLOCK/REDIRECT/ASK decisions and
-  processor exceptions emit abort; allowed/forwarded HTTPS including
-  tls-forwarder responses is not misclassified as abort; ignored NO_CONTENT
-  on allowed requests is not abort; no fabricated TLS outcome) bind only to
-  the active `DEVICE_ANALYSIS` run of the same device, are inert without a
-  run and fail open without content logging. Active runs use a bounded in-memory ring
-  (5000 events / 2 MiB defaults, clamped 20000/64 MiB) asynchronously
-  persisted with coalesced per-run batches on a single worker via pipelined
-  Redis `RPUSH`/`LTRIM`/`PEXPIREAT` to `analysis:run:{id}:events` (TTL synced
-  to run `expiresAt`); persistence queue is bounded (default 256/cap 4096)
-  with drop counter (active requests dropped first; dropped final
-  snapshots/markers counted into run `dropped` progress/API counters), final
-  snapshots use pipelined replace, and `flush()` runs outside the run service
-  lock; active-run event polls read memory without flushing Redis. Markers
-  append `PLAYBACK_MARKER` events for `DEVICE_ANALYSIS` only and are ordered
-  with run lifecycle/final snapshots (active markers recorded under the run
-  service lock; finished markers queued after pending final snapshots); other
-  tools return empty event pages/progress. Overflow drops oldest events and
-  reports `dropped` counts/availability marker; oversized events are not
-  persisted. Schema v1 accepts only `v=1` and bounds `latencyMs`; the 2 min/500
-  pre-roll buffer is reserved for P4's preparing phase (no dead pre-roll code
-  in P0.5). Implements
-  `GET /api/adminconsole/diagnostic-tools/runs/{id}/events`
-  (`afterSeq&stage&domain&limit`, strict 400 validation including duplicate
-  query keys and signed numbers, ordered paging, context/events/availability/
-  nextAfterSeq/hasMore/dropped envelope, 401/403/404/past-TTL semantics, route
-  registered before static catch-all) and reports `not_instrumented` markers
-  for `DNS_CNAME`, `QUIC`, `TLS_HANDSHAKE`, `TOR` and `EXCEPTION` per Q7.
-  Cleanup removes buffers/events on run removal/TTL/expiry/cancel/interrupt/
-  deactivation (only `analysis:*` keys) and startup purges orphan run
-  sub-keys; no new config keys (reference remains 449 keys); docs updated in
-  `docs/DEVELOPER_MODE.md` and `docs/RUNBOOK.md`; no UI/Tor/P4.2 sinks.
-- **Diagnostics/statistics/device-analysis P0 foundation completion backend
-  (issues #92/#95/#98/#99):** extends the F1/F3 foundation with the P0
-  backend contract and hardening. `AnalysisWindow` now accepts the nested
-  JSON contract `{range:{from,to,preset}, compare, unit, deviceId, marker?}`
-  (plus legacy query params), validates `marker` (`markerAt`/`markerLabel`)
-  without using it yet, echoes `sources:[{id,status,reason,captureStart}]`,
-  documents capture-start/boot-time/timezone semantics and adds
-  `resolveSinceBoot()` for `scope=sinceBoot`. `DiagnosticToolRegistry`
-  exposes the 11-tool design §#98 descriptor inventory (doctor diagnosis,
-  ping, traceroute, DNS query, system info, diagnostics report, manual
-  recording, PF domain recording, SSL error recording, Tor probe, device
-  analysis) with default/max duration and gating metadata. Run model
-  adds `maxDuration`, `error` and `result` placeholder; start accepts
-  optional `durationSeconds` (bounded by descriptor max), enforces one
-  `DEVICE_ANALYSIS` per device, one manual recording and configurable
-  concurrency, and returns 404 for unknown tools. Adds bounded playback
-  markers (`POST/GET /runs/{id}/markers`, `{at?,label?}`, 2 min pre-roll for
-  device analysis, ≤20 default/cap 100, Redis `analysis:run:{id}:markers`,
-  audit action `MARKER`), a bounded Redis audit log (`analysis:audit`,
-  default 200 entries/24 h, actions start/end/cancel/marker/probe/failed/
-  expire/interrupt, no content/labels/URLs/domains/client IP) with
-  `GET /api/adminconsole/diagnostic-tools/audit`, and per-tool gating
-  (registry admin-only; developerMode tools 403
-  `adminconsole.developer.error.inactive` for start and existing
-  developer-tool run operations; everyone tools allowed for admins;
-  audit requires active Developer Mode). JSON POST endpoints now parse strict
-  object bodies with a 64 KiB limit (malformed/wrong-type/trailing/non-object
-  → 400 stable keys, oversized → 413, no raw Jackson/500) and route
-  registration precedes the static catch-all. Cleanup on Developer Mode
-  deactivation now removes all `analysis:*` keys (including markers, reserved
-  `:events` and audit) while leaving unrelated Redis keys untouched; factory
-  reset continues to wipe Redis. Adds HTTP-level embedded Jetty regression
-  tests plus expanded unit tests; config adds 7 keys
-  (`analysis.run.maxMarkers`, `analysis.run.preRollSeconds`,
-  `analysis.run.maxEvents`, `analysis.run.maxEventBytes`,
-  `analysis.run.preRollMaxEvents`, `analysis.audit.maxEntries`,
-  `analysis.audit.ttlSeconds`; reference now 449 keys); docs updated in
-  `docs/DEVELOPER_MODE.md` and `docs/RUNBOOK.md`; no UI changes. Review
-  round 1 fixes: per-tool start gating is re-checked atomically under the
-  service lock with creation/persistence and deactivation cleanup (a
-  concurrent start after deactivation returns 403 with no run/START audit;
-  run accessors/audit/list filtering fail closed); active runs past `endsAt`
-  lazily expire in `listMarkers` and all accessors consistently; runs past
-  `expiresAt` TTL return 404 and are removed on `getRun`/`end`/`cancel`/
-  markers/list even if Redis still holds them; removed the unapproved
-  `UPDATE_CHECK` 12th tool so the registry matches design §#98 (11 tools);
-  strict JSON now rejects unknown top-level/origin/marker fields and
-  duplicate keys; `origin.url` query keys/context values are allowlisted and
-  validated; audit actor for admin-console requests is explicitly
-  `admin`/`adminconsole` (never a managed-device session); invalid/null
-  timezone falls back to UTC; corrupt unknown-tool runs fail closed while
-  Developer Mode is inactive; restored PENDING startup-recovery coverage.
-- **WireGuard API JSON strictness follow-up (PR #152 review nits):**
-  `PUT /mode`, `PUT /endpoint` and `PUT /peers/{id}/routing` now parse
-  strict JSON object bodies: malformed JSON, trailing tokens and non-object
-  bodies return 400 `invalidRequest` or `wireguardInvalidEndpoint`, and JSON
-  conversion failures map to those keys or existing field validation keys
-  with no raw Jackson text/500. Provider
-  `POST`/`PUT /provider/profiles` reject trailing tokens in profile JSON;
-  provider `PUT /profiles/{id}/routing|devices|enabled` now require strict
-  JSON objects with typed fields (malformed/trailing/non-object/wrong-type
-  bodies return 400 `wireguardProviderInvalidRequest`; valid requests and
-  business validation unchanged; `POST /profiles/import` keeps its
-  `text/plain` contract). Removed unused `WireGuardPeerCreateRequest`/
-  `WireGuardPeerDeviceRequest` classes and test imports; corrected Phase 3c
-  backup docs (enabled-profile intent; `activeProfileId`/`runtimeState` not
-  exported) and fail-closed reconciliation wording.
+  with shared `AnalysisWindow` context, `measured`/`partial`/`missing`
+  sources and explicit reason codes, bounded series (≤ 240 points), 10 s
+  LRU response cache, strict query validation; DNS timeout breakdown and
+  aligned comparison series, firewall `windowDomains` from recorder bins,
+  HTTPS failure buckets; sixth Developer tab with seven sub-tabs, toolbar
+  (presets/custom range, comparison, unit, device, reset), inline SVG
+  charts, tables, separate "since restart" strips and honest markers.
+- **Windowed DNS cache statistics (#96, CoreDNS `0.9-14`):** CoreDNS
+  `cachestats` accumulates per-UTC-minute hit/miss bins and flushes them
+  every 5 s to Redis hash `dns_cache_bins` (≥ 24 h retention, 26 h TTL,
+  bounded pending map; legacy `dns_cache_stats` semantics unchanged);
+  statistics hub exposes additive `cache.windowCounters` with window and
+  comparison hits/misses/lookups/hit rate, boundary/coverage/retention
+  markers, `no_data`/`source_unavailable` reasons and legacy old-CoreDNS
+  fallback; DNS subtab renders window/comparison values and metadata.
+- **WireGuard server (#93, #107):** Phase 1 `AUS`/`LITE` server (IPv4-only
+  `wg0`, UDP 51820, NAT44 `10.13.13.0/24`, per-peer LAN access, root helper
+  `wireguard-server-control`, encrypted peer keys, developer API and
+  Developer UI with preflight, confirmation and client-config/QR download);
+  Phase 2a `FULL` mode with per-peer routing (`FULL_TUNNEL`/`LAN_ONLY`/
+  `CUSTOM`, `resolvedAllowedIps`, routing editor UI); Phase 2b Full
+  dual-stack IPv6 with per-install ULA `/64`, deterministic peer `/128`s,
+  MTU 1280, DNS push (`<ula>::1, 10.13.13.1` for `FULL_TUNNEL`), IPv6
+  firewall/NAT66/forwarding rules, full preflight hard gates and Phase 2b
+  UI; Phase 4 device/user authorization (`wireGuardEnabled` grants on
+  devices and users, peer device binding, denied peers removed from runtime
+  `wg0`, firewall and DNS mapping, fail-closed reconciliation, Developer UI
+  authorization panel and binding columns). Backups preserve
+  `wireGuardEnabled`; device export adds a "WireGuard enabled" column.
+- **WireGuard outgoing provider (#93, #107):** Phase 3a IPv4 provider core
+  (encrypted provider profiles and peers, strict wg-quick `.conf` importer
+  with secret-free preview, root helper `wireguard-provider-control`,
+  `wg1`, fwmark policy tables and rules, Squid provider ACL marks, device
+  assignment with `force` conflict confirmation, server↔provider mutual
+  exclusion, developer API); Phase 3b dual-stack IPv6 (NAT66, IPv6 guard
+  and preflight gates, IPv4-only tunnel blocking device IPv6), DNS modes
+  and leak validation (`wgprovider-<id>`/`-v6` resolvers, `acceptDnsLeak`),
+  health monitor (`DEGRADED`, backoff retries, kill switch configured/active,
+  fail-open when disabled), A→B profile switching with rollback
+  (`SWITCHING`), and the Developer → WireGuard → Provider Vue UI (status,
+  profiles, importer, preflight, devices, client config/QR, reset).
+- **WireGuard backup/restore (#93, Phase 3c):** v7 archive includes
+  `eblocker-config/wireGuardState.json` (`shedowe-wireguard-backup-v1`)
+  with server and provider state, AES-256-GCM-encrypted private/preshared
+  keys, encrypted export required, quiesce/validation before mutation,
+  passwordless-import warnings (`NO_PASSWORD_WIREGUARD_NOT_IMPORTED`,
+  `NO_PASSWORD_WIREGUARD_PROVIDER_NOT_IMPORTED`) and runtime restart only
+  in active Developer Mode; explicit archive format detection (Classic
+  `VERSION_6_WITH_WIREGUARD` and unknown/foreign/duplicate entries rejected
+  with `UNSUPPORTED_FORMAT`), full dry-run validation before any restore
+  mutation.
+- **Updater (#80):** configurable quiet-network deferral (defaults: enabled,
+  5 s interval, 30 s quiet window, 900 s max wait, 8 KiB/s threshold;
+  `1..86400` bounds) persisted in Redis and written atomically to
+  `/opt/eblocker-icap/updater/settings.conf`; root updater whitelist parser
+  with precedence defaults < `/etc/default/eblocker-updater` < managed file;
+  download/install separation (`apt-get --download-only` before waiting,
+  plan re-check and `--no-download` install), immediate install preempting a
+  waiting automatic run, restart bundling via root-owned 0600
+  `/run/eblocker-updater-restart-needed` with a controlled drain/restart
+  phase (`EBLOCKER_UPDATE_DRAIN_SECONDS` 1..300, default 15), explicit reboot
+  classification and pending-reboot coalescing, `eblocker-reboot.sh` quiet
+  wait/drain/reboot gate, additive status fields `rebootPending`,
+  `rebootScheduledAt`, `rebootReason`, `drainState`; Update page quiet
+  settings form, "Install now", pending-reboot banner with countdown and
+  "Reboot now" confirmation, 2 s live polling.
+- **Diagnostics privacy (#102, #103):** profiles `SHORT` (default,
+  `MINIMAL`/`AGGREGATE`), `SUPPORT` (`EXTENDED`/`PSEUDONYMIZE`) and `DETAIL`
+  (`FULL`/`NONE`, always-on SecretGuard) with fixed section registry;
+  unguessable `jobId` single-slot jobs (15 min expiry, 0700/0600 temp
+  permissions, one-time download, cancel); preview endpoint with manifest,
+  SHA-256s, withheld entries/reasons, redaction counts and bounded snippets;
+  server-side redaction engine with structured JSON/TSV sanitizers and
+  ordered free-text passes (URLs, IPv4/IPv6, MAC/BSSID, e-mail, SSIDs,
+  hostnames/FQDNs, usernames, identifiers) and deterministic tokens
+  (`device-1`, `host-1`, `net-N-host-M`, `client-1`, `gw-1`, `dns-1`);
+  curated SUPPORT logs (≤ 500 lines/file, secret-touched lines dropped);
+  manifest schema v2; SecretGuard covers PEM/static keys, Bearer/JWT,
+  credential/PSK/license fields, system token and key-material files;
+  post-redaction independent verification with fail-closed withholding.
+- **Diagnostics UI and verification harness (#102, #103):** diagnostics page
+  defaults to Short report, profile radio cards with scope summaries,
+  raw-data acknowledgement for Local detail analysis, progress/cancel,
+  preview with file table, snippets, SHA-256 and localized warnings, and
+  download only after explicit confirmation; P3 UI polish (all redaction
+  classes, schema v2 types, a11y/mobile); P4 synthetic fixture, Java profile
+  tests over SHORT/SUPPORT/DETAIL, in-JVM `MarkerLeakScanner` and
+  stdlib-only Python `scan_archive.py` (zip-slip/size guards, marker/secret
+  scans, CRC/SHA/manifest verification, JSON/Markdown reports, non-zero exit
+  on hits), wired into CI; local OS hostname redaction in SUPPORT with
+  explicit warnings when unresolved.
+- **History archive and protected cleanup (#109, #134):** device history
+  stored under `/var/lib/eblocker-history` (firewall bins, HTTPS failures,
+  events, filter counters, resolver overflow and confirmed cache windows;
+  1/6/12/24 h and 1/7/30 day segments, storage reserve warning, no
+  automatic deletion); legacy destructive event/HTTPS-failure/stats routes
+  return HTTP 403; Developer Mode → Tools clearing with admin password and
+  explicit confirmation; recording files moved to
+  `/var/lib/eblocker-history-capture/current/...` with time/size limits;
+  restored USB history imported separately under `/var/lib/eblocker-restored`
+  and counted apart (`HistoryStatistics`, offline `HistoryRecovery`).
+- **USB-verified factory reset (#109, #134):** factory reset requires active
+  Developer Mode, a password-protected administrator account, a verified
+  current v7 export and re-entered backup password/confirmation; root
+  `history_usb` helper encrypts configuration and history to USB
+  (EBH1/AES-GCM), verifies read-back and stops writers in order before
+  reset; direct legacy/USB-marker `factory_reset` launch exits 77; root
+  helpers verify owner/mode with no-follow handles, enforce byte/entry caps,
+  wipe password/key buffers, pin the proof ID through finalize and ignore
+  symlinks/oversized files on USB media.
+- **HTTPS exception suggestions (#101):** `GET /api/adminconsole/ssl/errors`
+  adds normalized host/IP kind, structured devices, mapped errors
+  (`CERT_ERROR`/`TLS_RESET`/`OTHER`) plus raw errors, 7-day occurrences
+  (count/first/last), existing-rule chips, active temporary test and
+  server-side dismissals; admin endpoints under
+  `/api/adminconsole/ssl/exceptions` for temporary per-device/all-device
+  test exceptions (1–60 min, default 10, max 20 active), idempotent
+  exact-host/IP exceptions, dismiss/undismiss, 24 h/last-50 audit with
+  conflict-checked undo, preview and DNS-allow preview; expiry sweep every
+  10 s, recording-off revocation (`RECORDING_DISABLED`), atomic Squid ACL
+  artifacts and reload, rollback on artifact write failure; UI decision rows,
+  test-once dialog with countdown, permanent exact-host dialog, legacy
+  low-level app/website dialogs behind subdomain-coverage warnings, hidden
+  suggestions section, rule deep links, undo toasts and a new HTTPS
+  exceptions tab (`#!/https/exceptions`).
+- **Configuration backup improvements (#101, #121, #129):** v7 backups
+  include `eblocker-config/sslExceptions.json` (`shedowe-ssl-exceptions-backup-v1`,
+  schema 1; hosts, labels, device IDs, actor refs, dismissal keys and audit
+  snapshots encrypted with the backup password; strict validation, atomic
+  replacement with rollback, ACL regeneration and reload; partial-import
+  warning `SSL_EXCEPTIONS_PARTIALLY_IMPORTED`; passwordless import warning
+  `NO_PASSWORD_SSL_EXCEPTIONS_NOT_IMPORTED`); OpenVPN client configuration
+  (`sourceConfig`, `userOptions`, `inlinedContentByName`) encrypted in v7
+  archives with legacy plaintext archives still importable; backup restore
+  handles system users assigned to custom profiles and non-system users on
+  online devices without HTTP 500 or device loss (validated before mutation);
+  USB restore UI retries drive-status errors, survives re-login, and public
+  CA endpoints work during pending device rediscovery; network backup
+  preserves `privacyExtensionsEnabled`/gateway and validates staged resolver
+  before writing; factory-reset proof allows only the informational
+  `LICENSE_LOCAL_ONLY_NOT_BACKED_UP` notice and revokes unused one-time
+  tokens on cancel; oversized SSL audit IDs (`id` > 128 or `targetId` > 300)
+  are dropped per entry with `SSL_EXCEPTIONS_PARTIALLY_IMPORTED` instead of
+  aborting verify/restore.
+- **UI and help improvements:** contextual right-side help overlay with
+  focus trap, route-to-topic mapping and back history (#89); backup/restore
+  help covering scope, paths, certificates/password and restore (#90);
+  saved device list views (Compact/Network/Family/All/custom) with column
+  panel, migration of `columns.v1` and always-full export (#87); device list
+  identifier rule with independent IP columns and mobile fallback (#88);
+  HTTPS communication-failure tables filter/sort across all entries with
+  15/30/50/100 paging and sticky headers (#100); DNS resolver statistics
+  scrolled/focused in context and compact mobile server cards (#85);
+  dashboard SSL background check only with a valid CA, current/renewal CA
+  checked separately, invalid serial numbers rejected with HTTP 400 (#86);
+  fragFINN list labelled as search-helper whitelist for its five technical
+  domains (#91); HTTPS exception apps bulk action only touches visible,
+  checked, inactive apps and waits for PUT confirmation (PR #104).
+- **Developer tooling and configuration:** configuration reference
+  regenerated (now 457 keys); CoreDNS package `0.9-14` with `strictrefuse`
+  and windowed `dns_cache_bins` (`cachestats`); `eblocker-tor-probe`
+  helper, `updater-log-run`, `eblocker-dhcp-log`, `log-read-safe`; new CI
+  suites `test-dhcp-log-hardening.sh`, `test-tor-probe-ingress.sh`,
+  `test-tor-probe-watchdog.sh`, `test-history-usb.sh`,
+  `test-restart-bundling.sh`, `test-updater-logging.sh` plus diagnostics
+  anonymization fixture export/scan and history/recording tests.
 
-- **HTTPS suggested exceptions UI (#101 P4–P7):**
-  turns Communication Failures into decision rows with exact-host/IP
-  badges, structured devices (HTTPS inspection/error recording flags),
-  mapped reasons with raw-error toggle, 7-day frequency/first/last,
-  relative+absolute last occurrence, existing-rule chips (exact, legacy
-  app/trusted website, central/local DNS allow) and effect summary; app
-  rows gain the same metadata, per-row trust with undo and details while
-  bulk edit stays. Adds test-once dialog (5/10/15 min default 10,
-  suggestion device scope plus explicit all devices, live preview
-  warnings/no-IP blocking, retry copy, temporary create/stop, visual
-  countdown and `aria-live` start/1-minute/expiry announcements,
-  new-failure hint), permanent exact-host dialog (optional label, preview
-  warnings, conflict handling), legacy app/website dialogs behind an
-  explicit subdomain-coverage warning (also for bulk legacy actions, which
-  are labelled as legacy trusted-app/trusted-website actions), server-side
-  hide/unhide with a hidden-suggestions section, rule-open deep links, undo
-  toast and panel undo reconciled from API (stale-response guards incl.
-  clear-recordings/recording-toggle epoch invalidation; derived undo only
-  from a successful refresh containing the new audit; app-trust undo bounded
-  to the toast and state-revalidated with conflict refresh; 409
-  `UNDO_CONFLICT` reload + localized message), DNS-allow deep link into
-  device details
-  Rules tab with prefilled `domain`/`action=ALLOW`/`includeSubdomains=false`
-  and device (never auto-applied), and a new "HTTPS exceptions" tab
-  (`#!/https/exceptions`) listing active temporary/permanent exact
-  exceptions, delete confirmation, remaining time and last-50/24h audit
-  with undo (recording-disabled entries shown as not undoable). Persistent
-  wording callout distinguishes HTTPS exceptions from DNS allow, bulk legacy
-  actions carry legacy labels, help topic/template text updated, all new
-  strings DE/EN with parity,
-  recording-off refreshes revoked temp tests while "Delete all
-  recordings" keeps exceptions/dismissals/audit; no backend changes.
-- **HTTPS suggested exceptions backend (#101 P4–P6):**
-  `GET /api/adminconsole/ssl/errors` keeps the legacy `domains`/`modules` maps
-  and adds per-domain/module suggestion metadata (normalized host/IP kind,
-  structured devices, mapped `errors` (`CERT_ERROR`/`TLS_RESET`/`OTHER`) plus
-  `rawErrors`, occurrence list/count/first/last with 7-day window,
-  `existingRules` for `HTTPS_EXACT`, `HTTPS_TRUSTED_WEBSITE`, `HTTPS_APP`,
-  `DNS_CENTRAL_ALLOW`, `DNS_LOCAL_ALLOW`, active temp test, server-side
-  dismissals); `FailedConnection` gains `totalCount`/`firstOccurrence` with
-  backwards-compatible JSON defaults and occurrence-preserving merges.
-  Adds DataSource-backed stores and adminconsole endpoints under
-  `/api/adminconsole/ssl/exceptions` (temporary per-device/all-device test
-  exceptions 1–60 min default 10, max 20 active; idempotent exact-host/IP
-  exceptions; suggestion dismiss/undismiss; 24h/last-50 audit with
-  conflict-checked undo; preview including CentralDomainRuleService DNS-allow
-  preview). `SslExceptionService` sweeps expiry at startup and every 10s,
-  revokes active temp exceptions with `RECORDING_DISABLED` audit when
-  recording is turned off, refreshes per-device addresses on device changes,
-  and writes anchored exact-host/IP and temp include ACL artifacts atomically.
-  `squid.ssl.template` adds exact-host/IP splice ACLs after the legacy
-  whitelist pairs before `ssl_bump bump` and includes
-  `/etc/squid/ssl-temp-exceptions.conf`; `squid_reconfigure` copies/prunes
-  the new artifacts and `factory_reset` cleans them. Review follow-ups expose
-  suggestion `occurrenceCount` (plus legacy `totalCount`), make all expiry
-  observation paths rewrite ACL artifacts/reload immediately, keep exact/temp
-  IDs monotonic across audit history, roll back state and restore ACL files on
-  artifact write failure (`500 SSL_EXCEPTION_ARTIFACT_FAILED`), persist
-  scheduled inactive pruning and add duplicate/dismissal undo conflict checks.
-  No UI changes; Vue follow-up consumes `api-contract.md`.
+### Changed
 
+- **CoreDNS `0.9-14`:** package version bumped from `0.9-13` (changelog,
+  Makefile source deps incl. `strictrefuse`/`cachestats`, RPi expected
+  version and CI version/release-asset fixtures); APT now ships the
+  `strictrefuse` view for Tor strict mode and windowed `dns_cache_bins` for
+  DNS cache statistics. Docs note the `0.9-14` requirement.
+- **Configuration reference:** now **457 keys** (up from 426 in 4.6.14),
+  adding keys for Tor strict mode, Tor diagnostics/probes, the diagnostic
+  run/analysis foundation and local event sinks, and the WireGuard provider.
+  The final hardening follow-ups (#205–#214) add no new configuration key
+  (reference remains 457).
+- **Dependabot bumps:** Maven Wrapper `3.4.1`, `maven-enforcer-plugin`
+  `3.8.0`, zxing `3.6.0` (core/javase), UI dev dependencies `vite` `8.4.6`
+  and `vue-tsc` `3.4.5`.
+- **Diagnostics defaults and manifests:** the diagnostics page defaults to
+  Short report on every visit; `SHORT`/`SUPPORT` now emit real redacted
+  reports instead of fail-closed `pending_redaction` withholding; manifest
+  schema version is 2 with `net`/`fields_dropped` and all class counters;
+  `POST /api/adminconsole/diagnostics/report` accepts `{"profile": "…"}`
+  (body-less defaults to `SHORT`); download requires the matching `jobId`.
+- **Personal firewall and history semantics:** the dashboard firewall card
+  action is now "Nur Anzeige leeren"/"Clear display only" and only clears
+  the dashboard view while recordings/statistics are retained; the legacy
+  adminconsole delete shares this view-clear; dashboard view reset no longer
+  deletes data, while device delete/reset purge recorded data and archive
+  entries. Decision/target totals exclude TLS/QUIC connection context rows.
+- **Tor configuration:** `torrc.template` adds a loopback-only,
+  unauthenticated `HTTPTunnelPort 127.0.0.1:12347` used solely by the local
+  `TOR_PROBE` `tor_transport` diagnostics; the reserved loopback port is
+  rejected by the UI local-DNS validator and CoreDNS `localzones`.
+- **Updater behaviour:** automatic updates download first (not deferred),
+  wait for a quiet network without holding the APT lock, then install from
+  cache; empty/list-only plans proceed immediately; manual updates install
+  immediately; core-service restarts are bundled and staged until after
+  install, followed by a bounded connection drain or a gated reboot; a
+  pending reboot disables normal "Update now" and the automatic-updates
+  toggle and blocks update recovery.
+- **WireGuard status and flags:** provider status reports `transitioning`
+  during server transitions and `killSwitchConfigured` separately from
+  currently enforced `killSwitchActive`; server status adds authorized/denied
+  peer counts; device/user grants default off for legacy data.
+- **UI polish and routing:** full-page reloads keep valid hash deep links
+  (filter overview/details, PF decision handoff, Doctor views) through login
+  and splash; history errors are localized (`HISTORY_UNAVAILABLE`/
+  `HISTORY_PROTECTED`); rule-jump handoff invalidation after edits and
+  `source=decisions` persistence; device-analysis dropped-events banner
+  suppressed while preparing; neutral strict-status while a retry is in
+  flight; localized Tor probe/source labels and provider/authorization
+  reason texts (DE/EN parity).
+- **Documentation and release metadata:** README, SECURITY, artifacts and
+  docs updated for the 4.7.0 preparation; historical 4.6.14/earlier facts
+  retained.
 
-- **WireGuard Phase 4 API error hardening (VM106 QA F1/F2):**
-  `PUT /authorization/devices/{deviceId}`, `PUT /authorization/users/{userId}`
-  and `PUT /peers/{id}/lan-access` now require a strict JSON boolean body;
-  malformed JSON, `null`, objects/arrays/strings/numbers and trailing-token
-  bodies return HTTP 400 with stable error keys (`wireguardInvalidAuthorization`
-  or `invalidRequest`) and never leak raw Jackson/deserialization text.
-  `PUT /peers/{id}/device` strictly requires a JSON object with a string or
-  null `deviceId` (400 `wireguardInvalidDevice` otherwise). `POST /peers`
-  validates JSON body types and now maps invalid/unknown `deviceId` to 400
-  `wireguardInvalidDevice` (instead of `wireguardInvalidPeerName`), maps
-  already-bound devices to 409 `wireguardPeerUpdateFailed`, and keeps
-  `wireguardInvalidPeerName` for name errors; malformed create bodies return
-  400 `invalidRequest`. Added controller, service and real-HTTP regression
-  tests for all invalid body shapes and valid binding/creation paths.
-  No new locale keys (existing EN/DE keys reused).
-- **WireGuard Phase 4 UI: peer device binding, authorization display and device/user grant panel (Developer → WireGuard → Server):**
-  adds an optional device binding selector to the server peer create form
-  (`POST /peers {name, deviceId}`; unbound create unchanged) and **Bound
-  device** / **Authorization** columns to the peers table showing the bound
-  device name+id (or unbound admin peer), assigned user (system users marked),
-  authorized/denied chip with symbol and localized `authorizationReason`
-  (`UNBOUND`, `ALLOWED*`, `DEVICE_DISABLED`, `DEVICE_NOT_FOUND`,
-  `USER_*`) plus a visible explanation on denied rows. Each peer gets a
-  binding selector with **Bind device / Change binding / Unbind** actions
-  (`PUT /peers/{id}/device` with `{"deviceId":"device:..."}` or
-  `{"deviceId":null}`) protected by confirmation dialogs (unbind warns that
-  unbound admin peers remain eligible); devices already bound to another peer
-  are disabled, drafts revert on errors and peers/status/binding drafts are
-  reconciled from the API (no optimistic state). Status adds
-  `authorizedPeerCount`/`deniedPeerCount` with a denied-peers warning and
-  localized `authorization_reconcile_failed`/fail-closed AUS warning banner
-  (retry by re-applying Lite/Full); preflight localizes the `authorization`
-  check and renders `allowed/unbound/denied` details with a confirmable WARN
-  warning. Adds an **Authorization** panel (available while Developer Mode is
-  active, including AUS) with global runtime state/prerequisite/off warning,
-  per-device grant toggles from `GET /authorization/devices`
-  (`PUT /authorization/devices/{deviceId}`) with assigned user, effective
-  Allow/Deny and localized reasons for all reasons, and per-user grants from
-  the existing users API (`PUT /authorization/users/{userId}` -> boolean)
-  with real-user toggles and disabled system-user toggles/note (backend
-  `wireguardUserSystemNotAllowed` mapped); toggles are non-optimistic,
-  reconciled from API responses + overview/status/peers refreshes and include
-  loading, empty, load-error/offline and action-error retry/reload states,
-  including fail-closed `wireguardAuthorizationFailed` reconciliation.
-  Resource loads use per-resource request epochs (latest request wins,
-  including endpoint) and every mutation invalidates older GETs before
-  applying its response; peer create/delete, peer binding, LAN toggle,
-  routing save, device/user grants, mode apply and reset await a fresh
-  post-mutation load, while endpoint save bumps the endpoint epoch and
-  applies the authoritative PUT response directly (no post-save GET), so
-  stale in-flight refresh responses cannot overwrite a newer change; the
-  global runtime state shows a
-  loading/unknown placeholder until the first overview resolves, and
-  ambiguous offline binding failures reconcile committed state from the API.
-  Adds
-  EN/DE copy for all new labels/reasons/errors/dialogs (95 keys per locale,
-  parity), localizable error keys (`wireguardInvalidDevice`,
-  `wireguardDeviceNotFound`, `wireguardInvalidAuthorization`,
-  `wireguardUserNotFound`, `wireguardUserSystemNotAllowed`,
-  `wireguardAuthorizationFailed`), aria-labels/44 px targets/scrollable tables
-  with no overflow at 1280/390, Vitest service+component coverage and a
-  mocked-API Playwright check (EN 1280, DE 390). No backend changes.
-- **WireGuard provider live QA fixes (VM106 D1–D5):**
-  provider GET routes (`status`, `profiles`, profile, `routing`, `preflight`,
-  `client-config`, `qrcode`) are registered from `setUpRoutes()` before the
-  static-file catch-all so they return JSON/PNG instead of an empty 404 while
-  keeping Developer Mode/authentication gating and POST/PUT/DELETE behavior;
-  the firewall delta applier (`apply_firewall_configuration`) now handles
-  `iptables-restore` user-chain declarations (`:provider-guard -`, creating or
-  flushing the chain) and chain diffs remove jumps before flushing/deleting
-  chains (`-F`/`-X`), so `killSwitch=true` provider profiles enable, guard in
-  STARTING/DEGRADED/ERROR, and clear cleanly on CONNECTED/disable for IPv4 and
-  IPv6; provider status refreshes `endpointHost`/`endpointPort`/
-  `endpointResolvedIp` after profile switches and DEGRADED recovery; installed
-  `/etc/squid/wireguard-provider-*.acl` copies left by root `squid_reconfigure`
-  are pruned on reload (switch, disable, reset, teardown) instead of failing
-  with `AccessDeniedException`; HTTPS certificate/CA refresh during v7 backup
-  import updates the running connector's `SSLContext` in place instead of
-  unbinding/rebinding it, so full `includeKeys=true` imports return their HTTP
-  200 result/warnings response after commit; review follow-ups refresh the
-  runtime endpoint after active peer `syncConf` edits and device updates, make
-  firewall delta retries/removals idempotent even with existing provider-guard
-  jumps, and never prune installed Squid ACLs when the ACL source directory is
-  missing, unreadable or cannot be listed.
+### Fixed
 
-- **WireGuard Phase 4 backend: server peer device/user authorization, DNS mapping polish, boot guard and sync hardening:**
-  adds independent `wireGuardEnabled` grants on `Device` (Redis
-  `wireGuardEnabled`, default off for legacy data) and `UserModule`
-  (default off), with effective policy global WireGuard runtime ->
-  (device grant OR assigned real-user grant; transient operating user
-  ignored, built-in system users device-grant only, missing/foreign
-  users/devices fail closed, generic device enabled/paused orthogonal).
-  Peers can be bound with optional `POST /peers` `deviceId` or
-  `PUT /peers/{id}/device` (`null` unbinds; one peer per device); unbound
-  legacy/admin peers stay eligible. Denied bound peers are filtered from
-  `wg0` runtime AllowedIPs (`wg syncconf` used for peer-only helper
-  updates without interface flap), IPv4+IPv6 firewall peer rules and
-  per-device DNS mapping; authorization/binding changes reconcile
-  runtime/firewall/DNS and stop `wg0` fail-closed if reconciliation fails.
-  Adds Developer-gated authorization endpoints
-  (`GET /authorization/devices`, `GET/PUT /authorization/devices/{deviceId}`,
-  `PUT /authorization/users/{userId}`), peer view `authorized`/
-  `authorizationReason`/`assignedUserId`, status
-  `authorizedPeerCount`/`deniedPeerCount`, and preflight `authorization`
-  check. `EblockerDnsServer` maps IPv6 peer `/128` only in active Full
-  with matching persisted server ULA, applies default fallback for bound
-  devices without explicit filter sets, omits missing/denied binds, and
-  clears peer mappings on revoke/delete/Lite downgrade/server disable/
-  teardown/restore. `UsersBackupProvider`/v7 backups preserve
-  `wireGuardEnabled` on devices/users (old archives load false: unbound
-  peers stay active, bound peers fail closed until granted); device
-  CSV/TSV/XLSX export adds `WireGuard enabled`. `developer_boot_guard`
-  now stops/downs `wg0` and `wg1` first, reports unit/provider/link
-  failures truthfully and only then removes runtime configs/helper transfer
-  files when Developer Mode is inactive at boot. Server start/restore/switch
-  holds the shared peer lock, re-checks the authorization peer signature
-  after `serverState=true` and re-settles firewall/DNS if the signature
-  changed during settle so a revocation racing activation cannot leave a
-  denied peer in `wg0`; generic device assigned-user/delete/reset policy
-  mutations are serialized on the same peer monitor and deferred
-  fail-closed transitions run after releasing it. LITE<->FULL switches
-  reconcile target-mode peers before writing the interface config so
-  Address/MTU/ULA changes restart `wg-quick@wg0` (`wg syncconf` only for
-  peer-only changes). Authorization **and peer-binding** reconciliation
-  failures (including stop-helper failure) transition consistently to
-  `AUS`/disabled with `lastError=authorization_reconcile_failed` and allow
-  same-mode re-apply/provider use. DE/EN locale keys added for authorization
-  errors/check; backend-only, Vue selectors follow in a separate frontend
-  step.
-- **Diagnostics report: fix SUPPORT status-log withholding from JVM property FQDN false positives (DEFECT-05):**
-  FQDN/host residual detection now shares one candidate rule between the free-text
-  redactor and the independent residual scanner: JVM `-D` dotted system-property
-  names (e.g. `-Djdk.lang.Process.launchMechanism=FORK`,
-  `-Dio.netty.allocator.numDirectArenas=8`, `-Dio.netty.allocator.numHeapArenas=8`,
-  `-Djava.net.preferIPv4Stack=true`, `-Dlog4j2.configurationFile=...`, quoted, or
-  space-separated `-D name=value` only when followed by `=`) and dotted tokens
-  whose final label is an internal camelCase/PascalCase compound (uppercase after
-  index 0, e.g. `launchMechanism`, `numDirectArenas`,
-  `AsyncLoggerContextSelector`, `ProcessImpl`) are not treated as FQDN/host
-  residuals, so SUPPORT includes `eblocker-status.log` as REDACTED instead of
-  withholding it as `verification_failed`. ALL-CAPS and simple Capitalized
-  TLD-style labels (`COM`, `Com`, `Example`, `Local`, `Network`, `Lan`) and
-  special-use suffixes (`LocalDomain`/`localdomain`, matched case-insensitively)
-  remain host-like: mixed-case real FQDNs (`Evil.Example.Com`,
-  `printer.LocalDomain`, `host=Server.Example.Com`, `-Dhost=Server.Local`,
-  `EBMARK-target.Example.Com`), lowercase/ALL-CAPS hosts,
-  `.localdomain`/`.network`/`.com`/`.lan`, digit/hyphen labels, values after `=`
-  (`host=server.example.com`, `-Dhost=evil.example.com`), hostnames preceded by
-  `-`/`_` (`-pc.lan`) and standalone `-D <host>` are still detected, redacted and
-  verified. Simple Capitalized class-like tokens without internal uppercase (e.g.
-  `Preconditions`) may be over-redacted fail-safe. The FQDN pattern accepts full
-  63-character DNS labels and no longer matches a dotted prefix before a longer
-  label; timestamp/numeric masking and SHORT/DETAIL profiles are unchanged.
-- **Diagnostics report: fix SUPPORT over-withholding from generic labels (DEFECT-04):**
-  non-identifying generic directory/resolver labels (`client`/`server` from
-  OpenVPN listings, `dhcp`/`tor` and other generic resolver/config names)
-  are no longer registered as identifying known values, including built-in
-  resolver/transport/protocol/mode/provider labels (`custom`, `secure`, `dot`,
-  `doh`, `plain`, `tcp`, `udp`, `round_robin`, `random`, `doh3`,
-  `dns-over-tls`, `dns-over-https`, `cloudflare`, `quad9`) so raw-copied
-  structured fields (secureDns transport/modes, resolver protocol, device
-  vendor, custom-list `category=CUSTOM`) no longer withhold `dns-settings.json`,
-  `devices.json` or `custom-list-diagnostics.tsv` (real identities named any of
-  these labels, such as `guest`/`admin`, `client`, `custom` or `doh`, remain
-  redacted and verified via the upgrade rule), and known-value residual
-  verification now uses token/word
-  boundaries consistent with the redactor instead of raw substring matching,
-  so ordinary words/keys (`nameservers`, `monitor`, `factor`, `torrent`) no
-  longer trigger `known_value` residuals and withhold `devices.json`,
-  `dns-settings.json`, `eblocker-status.log`, `eblocker-system.log`,
-  `events.log`, `tasks-log.json`, `journal_catalog.log`, apt/update logs and
-  related sections as `verification_failed`. True leaks (discovered
-  identities followed/preceded by punctuation/underscore/hyphen, short
-  generic identities and an unredacted OS hostname) are still caught
-  fail-closed.
-- **WireGuard Phase 3c backend: v7 backup/restore + #94 format hardening:**
-  explicit archive format detection replaces version-number heuristics:
-  Classic `VERSION_6_WITH_WIREGUARD` (`eblocker-config/wireGuard.json`) is
-  rejected with a localized unsupported-format error
-  (`adminconsole.config_backup.error.unsupported_format`, EN/DE
-  `UNSUPPORTED_FORMAT`), as are unknown v6/v7 formats without authentication
-  metadata, foreign/extra entries (`wireGuard.json` in Shedowe v6/v7,
-  `wireGuardState.json` in v5/v6), duplicate and out-of-order entries;
-  Shedowe v1–v5, v6 signed and v7 encrypted archives (incl. older v7 without
-  the WireGuard entry) stay readable. Import now runs a full dry-run
-  validation pass over all providers/entries before the restore teardown
-  hook or any mutation, so rejected/corrupt archives cannot partially
-  delete or import data. v7 adds
-  `eblocker-config/wireGuardState.json` (format
-  `shedowe-wireguard-backup-v1`) with server state (mode, endpoint,
-  private/public key, ULA `/64`, peers with keys/IPv6/routing/LAN/deviceId
-  and ID sequence) and provider state (all profiles incl. keys, addresses,
-  DNS servers/`dnsMode`/`acceptDnsLeak`, MTU, routing mode/custom CIDRs,
-  killSwitch, deviceIds, peers, persisted enabled-profile intent
-  (`enabledProfileId`; runtime-only `activeProfileId`/`runtimeState` are not
-  exported), ID sequence); all
-  server/peer/provider private and preshared keys are encrypted via
-  `@JsonEncrypt`/AES-256-GCM, export without `CryptoService` fails closed,
-  and raw archives contain no plaintext keys. Restore quiesces/tears down
-  `wg0`/`wg1`, helper state, tables/rules/guard/resolvers/Squid
-  ACLs/firewall before applying, validates profiles/keys/CIDRs/device
-  conflicts (Tor/VPN Connect)/device existence and server↔provider
-  exclusivity before mutation, preserves peer/profile IDs and sequences
-  (revoked/deleted peers stay absent, IDs not reused), restores
-  assignments, and restarts runtime only with Developer Mode active (server
-  FULL keeps IPv6 boot fail-closed; provider starts enabled profile over
-  consistent routes/guard/firewall); start failures leave server `AUS` or
-  provider disabled with no stale state. `includeKeys=false`/passwordless
-  import omits both blocks with `NO_PASSWORD_WIREGUARD_NOT_IMPORTED` and
-  `NO_PASSWORD_WIREGUARD_PROVIDER_NOT_IMPORTED` (new `BackupWarning` IDs +
-  EN/DE locale keys) and leaves WireGuard torn down. WireGuard helper gains
-  `import-ula` for restoring the backed-up ULA; `DataSource` gains
-  `getIdSequence`. Docs `RUNBOOK.md` §4, `DEVELOPER_MODE.md`, tests
-  (format matrix/atomic rejection, server/provider backup services,
-  encrypted v7 roundtrip/plaintext scans, provider/backup-provider tests,
-  controller error mapping) updated. VM106 live E2E and UI warning mapping
-  remain separate QA/front-end follow-ups.
-- **Diagnostics P3 UI follow-up (PR #139 review nits / PR #142 warnings):**
-  localizes the two new SUPPORT hostname warnings (unresolved local OS
-  hostname and unresolved short hostname label) in EN/DE with escaped
-  verbatim fallback for unknown warnings; makes
-  `ADMINCONSOLE.REPORT.PREVIEW.TABLE_SCROLL_ARIA` count-aware
-  singular/plural in EN/DE; clarifies that manifest schema v2 curation
-  fields are accepted by UI types but not displayed.
-  `settings-diagnostics-privacy` tests cover EN/DE hostname warnings,
-  unknown fallback and 1-vs-many table labels; RUNBOOK §7 updated.
-  UI/locales/tests/docs only; no backend changes.
-- **WireGuard Phase 3b Provider Vue UI (Developer → WireGuard → Provider):**
-  adds the outgoing provider sub-tab alongside the unchanged server
-  experiment controls (`Server (incoming)` / `Provider (outgoing)`,
-  keyboard-navigable, Developer Mode gated with no provider calls while
-  inactive). Backend-driven only (no optimistic state): live status panel
-  (`GET /provider/status`, 5 s polling + manual refresh) with state chip,
-  active profile, `wg1` IPv4/IPv6 addresses, endpoint host/resolved IP:port,
-  handshake age, rx/tx, `guardActive`, `killSwitchActive`,
-  `killSwitchConfigured`, `ipv6Blocked`, DNS mode/`dnsResolverAttached`,
-  assigned device names, retry attempt/countdown, localized `lastError`,
-  `serverMode`, helper/capabilities and warnings for `DEGRADED`/
-  `SWITCHING`/`ERROR`/retry, `ipv6Blocked` fail-closed IPv6,
-  `killSwitch=false` fail-open fallback, active guard and non-`AUS` server
-  mode; secret-free profile cards with peer table; create/edit form with
-  client-side address/DNS/MTU/route/peer validation mirroring the backend,
-  `************` mask/keep and `clearPresharedKey` semantics, explicit
-  `acceptDnsLeak` confirmation; wg-quick `.conf` paste/file import (≤64 KiB)
-  with secret-free preview, line-numbered localized errors/warnings and
-  explicit commit (`?commit=true`); enable/switch always run preflight first
-  (blocked checks prevent PUT; warnings and switches require explicit
-  confirmation; blocked/rollback errors localize `wireguard_server_active`,
-  `handshake_failed` reasons incl. `profile_switch_failed`,
-  `profile_invalid` reasons incl. `ipv6_address_required`/DNS leak/
-  preflight checks, `device_conflict`, `confirmation_required`); disable
-  fail-open confirm; delete confirm (active profile teardown); per-profile
-  devices panel (`PUT /profiles/{id}/devices`) with `409 device_conflict`
-  list and explicit `force=true` confirmation; preflight panel with all
-  backend check ids (incl. `dns_leak_risk`, `ipv6_*`, `dns_runtime` values)
-  and PASS/WARN/FAIL labels; sensitive export warning + Blob download for
-  client config and PNG QR modal (filename from `Content-Disposition`,
-  focus/Escape/close, Object-URL revoke, `no-store`); regenerate key pair
-  (confirm, peers) and reset provider danger zone confirm; loading/empty/
-  offline/error states with retry; EN/DE locale parity for all new
-  `ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.*`/`SUBTAB.*` keys and server
-  `CONFLICT.WIREGUARD_PROVIDER_ACTIVE`; Vitest service/component/i18n tests
-  (adds 37 provider UI tests; full UI suite 74 files/964 tests), `vue-tsc` clean,
-  settings SPA build clean, mocked-API Playwright check (EN 1280, DE 390)
-  with screenshots; docs `DEVELOPER_MODE.md`/`RUNBOOK.md` updated. No
-  backend changes; no live VM106 provider run (UI verified against the
-  mocked backend contract at `e0938662`). Note `WireGuardProviderProfileView`
-  carries `hasPrivateKey`/`hasPresharedKey`; secrets are never rendered and
-  normalization strips any unexpected key fields.
+- **Tor and probes (#92):** `exitNodes.actual.reason` preserved for
+  non-routed/disabled devices and unreachable Tor control; strict-mode apply
+  now fails closed (OUTAGE/UNKNOWN rules, DNS and state file applied) even
+  when resolver normalization/verification fails, keeping `enforced=false`
+  and retrying; resolver invariant uses the effective per-device resolver;
+  ACTIVE-only DHCP client exception; device probe helper works under
+  `icapserver.service` without `CAP_SYS_ADMIN` (long-lived `unshare` holder,
+  `nsenter`, stale cleanup); stale watchdog race after a SIGKILLed helper;
+  control-spec trailing `250 OK`/`650 OK` handling, bounded event skips and
+  stage deadlines; probe results reject `send_failed`/`no_route`/SERVFAIL
+  as blocked evidence; endpoint resolution failure fails closed; route/
+  neighbor conflicts refused; `iproute2` cleanup no longer deletes the shared
+  netns default route; reserved loopback port parity.
+- **Personal firewall and device analysis (#97, #99):** QUIC events no
+  longer label every prepared ICAP 200 response as blocked; full TLS/QUIC
+  connection context and allow provenance mapping; `FilterDecisionRecorder`
+  and `DomainRequestRecorder` production subsystem initialization order so
+  device delete/reset purge listeners actually run; `recorded_domains`
+  purge generation rejects in-flight writes after purge; filter-list jump
+  IDs resolve to Blocker API IDs and leading-dot targets normalize;
+  deep-linked filter details work without in-memory state; malformed items
+  dropped safely; `DEVICE_ANALYSIS` end during `PENDING` completes honestly,
+  `preRollSeconds <= 0` uses 120 s default, `preRollSupported` handled
+  strictly, PF layer declared covered (`exceptionLayers`
+  `["dns","pattern","https","pf"]`, `exceptionDeferredLayers: []`);
+  bounded event persistence drain prevents sustained streams from starving
+  final snapshots/markers; sink registration/startup failure reporting,
+  shared-parent permissions untouched, duplicate rejected QUIC handshake
+  events removed.
+- **Diagnostics privacy (#102, #103):** fractional manifest timestamps no
+  longer fail verification (`DEFECT-01`); local OS hostname redacted in
+  SUPPORT with warnings (`DEFECT-02`); `bearer_credential` prose false
+  positives fixed (`DEFECT-03`); generic directory/resolver labels no longer
+  over-withhold with word-boundary residual checks (`DEFECT-04`); JVM `-D`
+  dotted property names and camelCase labels no longer withhold completed
+  logs (`DEFECT-05`); known values redacted next to punctuation and when
+  short/generic; malformed structured entries withheld fail-closed;
+  diagnostics job timeout (`124`) mapped to a clean timeout result; Doctor
+  report runs pass an explicit empty client address; Doctor UI localizes
+  all warnings, handles schema v2, and avoids rendering withheld content.
+- **Updater (#80):** updater logs preserved on service stop (systemd
+  `append:` + startup truncation instead of `truncate:`); reboot gate
+  started non-blocking from `updates-start`; recovery rejected/deferred
+  while a reboot gate is pending/active; reboot action ignores stale
+  POST responses after unmount and queued status refreshes no longer
+  overwrite unsaved quiet settings; managed settings parser hardened;
+  Maven resource filtering no longer corrupts `${file}` in packaged
+  `updater-common.sh`; reboot lock 0600 with owner/mode/symlink validation
+  and `UMask=0077`; active markers validated with stale cleanup; dry
+  reboot-preemption marker cleanup; bounded `run_bounded` fallback with
+  TERM→KILL; first upgrade restarts icapserver immediately.
+- **WireGuard (#93, #107):** server controller injection fix (all developer
+  routes work instead of HTTP 503); VM106 live QA fixes (provider GET routes
+  before static catch-all, `iptables-restore` user-chain and chain-diff
+  handling, Squid ACL pruning/permissions, in-place SSLContext refresh on
+  backup import, endpoint refresh, idempotent firewall delta cleanup);
+  provider DNS destination policy rules (CoreDNS-ignored `bind_host`
+  removed) and dual-stack resolver views; guard OUTPUT drops profile DNS and
+  scopes port 53; IPv6 QUIC rejection accepts LAN/link-local/ULA; IPv4-only
+  tunnel blocks device IPv6; stale routes/tables/rules cleaned on ERROR
+  retry, disable, teardown and boot; race-safe server↔provider exclusion
+  without deadlock; failed `syncConf` revert; server Full boot without IPv6
+  prerequisites fails closed; denied-peer reconciliation fires `AUS` with
+  `authorization_reconcile_failed`; `wireguardInvalidDevice` /
+  `wireguardInvalidAuthorization` strict JSON errors replace raw Jackson
+  errors or wrong keys; device-export over real HTTP unaffected.
+- **Backup, restore and history:** system users with custom profiles restore
+  without HTTP 500/device loss (#129); OpenVPN client configuration
+  encrypted in v7 (#121); SSL exception v7 backup validation/caps/atomic
+  rollback and oversized audit-ID partial import; backup archive format
+  detection rejects foreign/duplicate/out-of-order entries before mutation;
+  USB restore UI resilience; network restore resolver validation and in-place
+  `/etc/resolv.conf` update; history USB cleanup removes stale `.cfg`/
+  `.partial` files safely, caps archive scans at 200,000 entries, discards
+  failed restore staging and finalizes under the reset cgroup; stale
+  selected-route and leftover temp state cleaned.
+- **Home/dashboard/UI:** dashboard SSL background check no longer posts
+  `/ssl/test/undefined` and invalid serials return 400; HTTPS exception apps
+  bulk save only affects visible checked inactive apps and waits for
+  confirmation; device firewall ignores stale recorded-domain responses
+  after switching devices; DND/settings reset flows safe; mobile device
+  list keeps a readable identifier; localized errors and full hash
+  deep-link preservation.
+- **Statistics and CoreDNS:** windowed DNS cache flush/restart/crash loss
+  window documented (`flushIntervalSeconds: 5`, ≤ 5 s), confirmed flushes
+  keep published history bins; firewall reads use detached deep copies
+  (no concurrent modification/500); rate reasons distinguish `no_data`,
+  `source_unavailable`, `no_denominator`; compare series IDs collision-proof;
+  diagnostics test fixture clocks moved to 2030 to avoid Redis TTL expiry
+  in CI.
 
+### Security & Reliability
 
-- **Diagnostics report: redact local OS hostname in SUPPORT (DEFECT-02):**
-  the local system hostname (e.g. syslog/journal prefix) is read from
-  `/etc/hostname` with `/proc/sys/kernel/hostname` fallback through an
-  injectable, testable source and validated: BOM/trailing dot stripped;
-  underscores allowed; empty, <2/>253 chars, invalid syntax, IP literals and
-  `localhost`/`localhost.localdomain`/`localdomain`/`local`/`ip6-localhost`/
-  `ip6-loopback`/generic values are ignored; non-ASCII/IDN input is rejected
-  fail-safe and an unresolved hostname produces an explicit SUPPORT warning
-  (`SUPPORT could not determine the local OS hostname ...`) instead of silent
-  blind redaction. For a dotted FQDN hostname (`vmhost.example.test`) both the
-  full FQDN and its validated short label (`vmhost`) are registered (a dotted
-  FQDN with an unresolved 1-char/localhost-like short label emits an explicit
-  short-label SUPPORT warning). The OS hostname is registered before other
-  identities and token allocation (including `net-N`/`net-N-host-M`) avoids
-  raw token-shaped values (`host-1`, `device-1`, `client-1`, `gw-1`, `net-1`,
-  `net-1-host-1`, ...), preventing pseudonym merges and `verification_failed`
-  for token-shaped hostnames (covered by a regression matrix); the
-  emitted-token skip no longer hides strict OS
-  hostname values in redactor/verifier. Registered as known HOST identities
-  with strict token boundaries (`[A-Za-z0-9_-]` excluded; whitespace, `:`, `,`,
-  `.`, parentheses, `/`, EOL still redact), consistent `host-N` tokens/counters;
-  substring words (`my-host`, `host_extra`, `host2`) and service names
-  (`eblocker-icap.service` for hostname `eblocker`) are not rewritten; the
-  independent verifier checks full+short OS hostname with strict boundary so an
-  unredacted prefix fails closed. SHORT stays aggregate-only, DETAIL stays raw
-  by design; non-personal syslog service/process names stay literal. Generic
-  short hostnames (e.g. `dev`) can over-redact standalone words/paths (e.g.
-  `/dev/sda` → `/host-N/sda`) — fail-safe, documented in RUNBOOK. Adds
-  validation/fallback/FQDN-short/underscore/token-collision/verifier/SHORT/
-  DETAIL tests plus P4 fixture coverage.
-- **Diagnostics P4 scanner: fix `bearer_credential` prose false positives (DEFECT-03):**
-  `rules.json` no longer flags ordinary prose such as `Basic authentication.`,
-  `Basic configuration.`, `Bearer documentation.` or `Basic /usr/share/eblocker/config`:
-  `bearer_credential` requires a non-path token start, ≥12 chars, genuine
-  case-sensitive entropy (digit or symbol other than hyphen, or ≥2 uppercase
-  letters; pure lowercase/hyphenated words are not treated as tokens), and
-  excludes prose words only when not continued by credential characters (so
-  `Bearer token-abc...`/`auth-token-...` still match) plus sentence-ending
-  periods. `authorization_bearer` keeps real header credentials with the same
-  prose-continuation rule; `credential_assignment_unredacted` is restored to
-  flag weak/default assignments too (`password=changeme`, `API_KEY=example`,
-  `secret=value`). JVM `MarkerLeakScanner` loads the same rules; Python and
-  JVM prose/positive-credential tests added, P4 profile matrix/export scanner
-  passes for SHORT/SUPPORT/DETAIL including DETAIL prose lines.
-- **WireGuard Phase 3b provider round-2 review fixes (PR #141):** fixes
-  N1–N6. IPv6 guard OUTPUT now filters out IPv4 DNS literals (IPv6 generator
-  emits only IPv6 DNS destinations; mixed v4/v6 PROFILE DNS no longer renders
-  invalid ip6tables rules/firewall_failed/stale IPv6 rules) and guard DNS
-  drops are scoped to UDP/TCP port 53 in both families so non-DNS eBlocker
-  traffic to the same IP stays reachable. `vpn_policy_reconfigure` now
-  deletes only fwmark rules for the table prefix, preserving provider DNS
-  destination rules across route reconciliation (A→B switch cleanup/start and
-  VPN Connect route changes); `RoutingController` also clears stale DNS rules
-  by explicit route id and `wireguard_provider_routes cleanup_dns_rules`
-  restricts deletion to `lookup wireguard<id>` rules in the provider
-  priority range. IPv6 QUIC rejection now returns local/on-link/LAN/ULA/
-  link-local destinations before rejecting external UDP/443 (parity with
-  IPv4 LAN QUIC). `killSwitchConfigured` is derived from the active profile
-  (not the A/B guard-needed OR in SWITCHING/double-failure ERROR);
-  `guardActive`/`killSwitchActive` still report enforced guard.
-  `validate_ipv6_literal` rejects unspecified/loopback DNS literals (`::`/
-  `::1`). Adds regression tests: mixed-DNS IPv6 guard render/no-IPv4 rule
-  and port-scope tests, real-script `wireguard_provider_routes` +
-  `vpn_policy_reconfigure` fake-ip stateful integration sequence covering
-  route create/delete, switch-like clear and VPN Connect changes, IPv6 LAN
-  QUIC acceptance, N5 status derivation, N6 cleanup table restriction and
-  script `::` rejection; docs/RUNBOOK/CHANGELOG/PR body/REPORT corrected.
+- **Root-only updater logs and safe truncation (#207, #208, #212):** all
+  root-written updater/reboot/recovery logs moved to packaged
+  `0700 root:root` `/var/log/eblocker-updater` (systemd
+  `LogsDirectory=eblocker-updater`, `LogsDirectoryMode=0700`, deb/postinst
+  ensure) outside icapd-owned `/var/log/eblocker`; `truncate_updater_logs`
+  and the new `updater-log-run` helper open once with
+  `O_NOFOLLOW|O_NONBLOCK`, validate regular/single-link/owner via `fstat`
+  and truncate the descriptor; consumers refuse unsafe paths; postinst
+  migrates legacy regular single-link root-owned logs and revalidates inside
+  the root-only directory, rejecting raced symlinks/directories without
+  following links; `eblocker-updater.service` uses `UMask=0077`.
+- **Root-only DHCP log and race-safe migration (#213, #214):** the dhclient
+  hook `updateIP` writes through `eblocker-dhcp-log`
+  (`O_NOFOLLOW|O_NONBLOCK`, `fstat` regular/single-link/root-owned, fd-based
+  truncate/write) into `0700 root:root` `/var/log/eblocker-dhcp` (jdeb
+  directory entry, tmpfiles, postinst ensure, missing-dir creation);
+  postinst migrates legacy root-owned regular DHCP logs race-safely and
+  atomically replaces exact legacy stock `updateIP` conffiles with a backup
+  at `/etc/dhcp/updateIP.legacy-stock.bak` while preserving locally modified
+  conffiles with a warning (canonical hook at
+  `/opt/eblocker-baseconfig/share/updateIP`/`.dpkg-dist`).
+- **Root-safe diagnostics read/publish (C-1 fix, #213, #214):**
+  `diagnostics-report` validates argv/output directory strictly (`diag-raw-*`
+  0700 dir under `/opt/eblocker-icap/tmp`, canonical path/owner/mode;
+  arbitrary/symlinked/traversal/foreign paths and extra args rejected), reads
+  logs and TLS certificates through `log-read-safe` (`O_NOFOLLOW` + `fstat`
+  regular/single-link/owner validation, fd-based reads, root-only temp
+  copies for `zgrep`), stages root output in a private root-only
+  `mktemp -d`, and publishes via `log-read-safe publish-tree` using dir-fd
+  `O_NOFOLLOW`/`O_EXCL`, refusing to overwrite existing entries and chowning
+  only newly created files/dirs (blanket recursive `chown` removed);
+  system-log copies capped at 16 MiB/file and 64 MiB total.
+- **Tor strict fail-closed and probe hardening (#92, #173, #177):** strict
+  enforcement covers IPv4, IPv6, QUIC and outage/unknown states, fails
+  closed at boot and on resolver-normalization failures, applies fail-closed
+  rules/DNS/state file before marking enforced, verifies Squid reload, and
+  never edits saved Tor settings or torrc; probe helper requires real
+  UID root/icapd, allowlisted destinations, strict ports and cleans stale
+  state; test suite includes `test-tor-probe-ingress.sh`,
+  `test-tor-probe-watchdog.sh`.
+- **WireGuard authorization and backup hardening (#93, Phase 4):**
+  authorization changes reconcile runtime/firewall/DNS and stop `wg0`
+  fail-closed on failure; denied bound peers are filtered from AllowedIPs,
+  firewall rules and DNS mapping; peer-binding/authorization reconciliation
+  failures transition to `AUS`; strict JSON bodies and stable error keys on
+  all authorization/peer endpoints; all WireGuard private/preshared keys
+  encrypted in v7 backups, export fails closed without crypto service, raw
+  archives contain no plaintext keys, restore validates before mutation and
+  restarts runtime only in active Developer Mode.
+- **Backup encryption and validation (#101, #121):** SSL exception hosts,
+  labels, device IDs, actor refs, dismissal keys and audit snapshots
+  encrypted per value (AES-256-GCM) in v7 backups, with timestamp bounds,
+  entry caps, atomic store/ACL rollback and strict validation; OpenVPN
+  client configuration encrypted with the backup password; format
+  detection and full dry-run validation before restore mutation.
+- **Updater hardening (#80, #184/#187/#191/#193):** reboot lock
+  `0600` with owner/mode/symlink validation, fail-closed errors,
+  `UMask=0077`; `/run/eblocker-updater-reboot-now` preemption kept separate
+  from the installer marker; `updates-start` cannot run apt/dpkg while a
+  reboot is pending (manual request only starts/forces the gated reboot);
+  previously active Squid/TLS/QUIC frontends rolled back on abort; active
+  markers validated by PID/cmdline/owner with stale cleanup; `eblocker-reboot.sh`
+  clears unconsumed reboot-now markers on early exits; `DeviceEventRecorder`
+  bounded persistence drain prevents lock starvation; reboot unit timeout
+  raised to 90000 s.
+- **History/USB security (#109, #134):** root helpers verify owner/mode and
+  use no-follow secure directory handles; helper lock held through finalize
+  with pinned `HISTORY_PROOF_ID`; restore enforces byte/entry caps and cleans
+  stale stages; password/key buffers wiped; archive selection ignores
+  symlinks/oversized files on `nosuid,nodev,noexec` USB mounts; finalize
+  failure exits touch `finalized` only inside the reset unit cgroup.
+- **Diagnostics anonymization and verification (#102, #103):** SHORT/SUPPORT
+  redaction/pseudonymization with post-redaction independent verification
+  and fail-closed section withholding; SecretGuard in every profile;
+  synthetic-fixture P4 scanner enforces zip-slip/size guards, manifest/CRC/
+  SHA verification and non-zero exit on any leak or mismatch; CI runs the
+  fixture export and scan.
+- **Hardening follow-ups (#205–#214):** legacy `recorded_domains` purge on
+  device delete/reset with production subsystem startup wiring
+  (#205/#210); SSL exception v7 backup oversized audit-ID partial import
+  with warning (#206/#211); root-only updater logs with TOCTOU-safe helper
+  and race-safe migration (#207/#212); repeated restart-bundling
+  verification (#208/#209); root-only DHCP log, root-safe diagnostics
+  read/publish (C-1 fix), adversarial/malformed-argv tests and live QA with
+  baseline restore (#213/#214).
+- **Dependency and package hygiene:** official Dependabot bumps Maven Wrapper
+  `3.4.1`, `maven-enforcer-plugin` `3.8.0`, zxing `3.6.0`, vite `8.4.6`,
+  vue-tsc `3.4.5`; CoreDNS `0.9-14`; no new configuration key added by the
+  final hardening follow-ups (reference remains 457).
 
-- **WireGuard Phase 3b provider review fixes (PR #141):** fixes independent
-  review B1/H1–H3/M1–M3 and nits. DNS `PROFILE` tunnel routing no longer
-  relies on CoreDNS-ignored `bind_host`: destination policy rules
-  (`ip -4 rule to <dns>/32` / `ip -6 rule to <dns>/128 lookup <numeric table>`,
-  deterministic priorities 1000+id*8+slot) route CoreDNS queries to profile
-  DNS servers via the provider table, are refreshed on enable/edits/degraded
-  paths and cleared by `wireguard_provider_routes dns-set|dns-clear|clear|
-  cleanup` on disable/fail-open/switch/teardown; mixed dual-stack DNS maps
-  selected device IPv6 addresses to `wgprovider-<id>-v6` so CoreDNS renders
-  and uses both views (provider resolver configs no longer store misleading
-  `bind_host` options); guard OUTPUT drops profile DNS server destinations
-  fail-closed. `ipv6Blocked` also drops marked eBlocker/Squid IPv6 egress in
-  filter OUTPUT while guard is inactive. QUIC/HTTP3 (UDP/443) for
-  provider-selected devices (IPv4 + IPv6 MAC/IP) is no longer redirected to
-  the unmarked QUIC proxy and is rejected in FORWARD in tunnel/guard/
-  `ipv6Blocked` states so clients fall back to TCP/Squid (unselected devices
-  unchanged; documented as firewall block/fallback). Dual-stack `FULL_TUNNEL`
-  mangle returns for LAN prefixes, eBlocker addresses, loopback, link-local
-  and multicast before marking device and tunnel-address DNS traffic
-  (on-link LAN IPv6 stays local). Re-enabling an `ERROR`-with-route profile
-  reuses/clears the held route and stale table/Squid state instead of
-  leaking a new fwmark/table/rule. Double-failure switch ERROR with
-  `killSwitch=false` restores the default resolver, removes provider resolver
-  config and clears table/DNS rules (no dead tunnel resolver). Runtime-owned
-  `DEGRADED`/`ERROR` profile edits refresh device DNS mappings, resolver
-  registration/removal, table routes and DNS destination rules. Adds status
-  `killSwitchConfigured` (configured flag; `killSwitchActive` remains
-  currently-enforced guard), corrects parser message, docs/RUNBOOK/locale
-  wording to the implemented mechanisms, and canonical mixed IPv6 helper host
-  validation (rejects expanded `::`/`::1`). Adds regression tests: DNS
-  destination rule script/routing/service tests, CoreDNS dual-stack view Go
-  test, IPv6 marked OUTPUT/QUIC/LAN-return firewall tests, ERROR retry route
-  reuse, fail-open double-failure DNS cleanup, DEGRADED/ERROR edit refresh.
+### Release prep
 
-- **WireGuard Phase 3b outgoing provider backend (dual-stack, DNS, kill switch, profile switching):**
-  completes the developer provider backend (no Vue UI). **Dual-stack IPv6:**
-  profile IPv6 addresses/`::/0`/LAN_ONLY/CUSTOM routes are applied via the
-  helper (`ip address add` `/32`/`/128`, mixed `AllowedIPs`) and
-  `wireguard_provider_routes` (`ip -4`/`ip -6` numeric tables), with
-  `TableGeneratorIp6` provider marks, NAT66 `MASQUERADE -o wg1`, `nat OUTPUT
-  -o wg1 -j ACCEPT`, IPv6 `provider-guard` and IPv6 preflight gates
-  (`ipv6_feature`, `ipv6_forwarding`, `ipv6_nat66`, `ipv6_dns`,
-  `ipv6_readiness`); IPv4-only `FULL_TUNNEL` on IPv6-capable networks drops
-  selected devices' public IPv6 in ip6tables INPUT/FORWARD and reports
-  `ipv6Blocked=true`; enable-time `ipv6_runtime_deferred` and import parser
-  code became `ipv6_address_required` where IPv6 AllowedIPs lack an IPv6
-  tunnel address. **DNS modes/leak validation:** `EblockerDnsServer` gains
-  `wgprovider-<id>` (+ `wgprovider-<id>-v6` for mixed dual-stack DNS) bound
-  to the wg1 tunnel address(es), per-device resolver mapping, default
-  resolver restoration on disable/fail-open/teardown, resolver attachment
-  only after `CONNECTED`, `dns_leak_risk` preflight semantics
-  (`FULL_TUNNEL`+`killSwitch`+`DEFAULT` without `acceptDnsLeak=true` hard
-  fail; CUSTOM/LAN_ONLY DNS outside CIDRs warn `dns_server_not_routed`) and
-  truthful `dnsResolverAttached`/`dnsMode` status. **Health/kill switch:**
-  injectable-clock/scheduler health monitor marks `DEGRADED` on stale
-  keepalive handshake (>180 s) or missing `wg1`, retries with 5→10→20→40→60 s
-  backoff while enabled, keeps guard FORWARD + marked OUTPUT drop
-  (Squid HTTP(S) and tunnel-bound DNS fail closed) and tunnel resolver when
-  `killSwitch=true`, removes marks/routes/guard/Squid ACL and restores the
-  default resolver when `killSwitch=false`, recovers to `CONNECTED` on a
-  fresh handshake and reports `guardActive`/`killSwitchActive`/retry
-  fields truthfully; explicit disable stays intentional fail-open.
-  **Profile switching:** enabling B while A is active enters `SWITCHING`
-  with guard for A/B devices when either killSwitch applies, verifies B
-  handshake before installing B marks/routes/firewall/Squid/DNS, removes A
-  runtime/route/ACL/resolver, and restores A on failure (`profile_switch_failed`)
-  or keeps ERROR guard if restore fails; `409 profile_active` is removed.
-  Server↔provider race-safe mutual exclusion retained. Adds config keys
-  `wireguard.provider.start.timeout.seconds`,
-  `wireguard.provider.handshake.timeout.seconds`,
-  `wireguard.provider.status.interval.seconds` (config reference 439 keys),
-  EN/DE check copy, docs/RUNBOOK updates, and JUnit/shell tests for IPv6
-  firewall/NAT66/guard/block, DNS resolver modes/bind hosts, DEGRADED/retry/
-  kill-switch, A→B switch/rollback and helper dual-stack validation.
-  Capabilities report `phase: "3b"` with all provider backend flags true and
-  `deferred: []`. Out of scope/deferred: Provider Vue UI, Phase 3c (#94
-  backup contract + VM106 E2E/live drill), Phase 4; no live VM106 run.
-
-- **Diagnostics report: fractional manifest timestamps no longer fail verification (DEFECT-01):**
-  every real report job previously ended `FAILED / generation_failed` because
-  `generatedAt` is formatted with `ISO_INSTANT` (fractional seconds on a real
-  clock, e.g. `2026-12-31T18:36:46.123581517Z`) and the independent residual
-  FQDN detector misread the `.123Z`/`.123456789Z` fragment as a hostname, so
-  generated-manifest verification threw `Generated diagnostics manifest failed
-  safety verification`. The verifier now masks RFC3339/ISO-8601 timestamp spans
-  (any fractional digits, `Z` or `±HH:MM` offsets, space or `T` separator) before
-  FQDN scanning and rejects pure-numeric / numeric+`Z` last labels as TLD-like
-  fragments; real FQDNs/hostnames (including `.localdomain`, digit-containing
-  last labels and hosts after `/`) are still detected. The shared free-text
-  FQDN heuristic uses the same rule so timestamps in logs are not over-redacted.
-  Adds regression tests for timestamp variants, positive host leaks, realistic
-  generated metadata (semver, sizes, tokens, UUIDs, IP literals), fractional
-  clocks in service and P4 fixture tests across SHORT/SUPPORT/DETAIL, and a
-  Python scanner fractional-`generatedAt` test. Manifest timestamp format is
-  unchanged (timestamps are legitimate data).
-- **WireGuard Phase 3a provider round-2 review fixes (PR #138):** restores
-  race-safe server↔provider mutual exclusion without reintroducing the ABBA
-  deadlock: the server publishes a volatile transition reservation before
-  preflight and re-checks provider activity before `wg0` start; the provider
-  re-checks the server mode/reservation after preflight before persisting
-  `enabled=true`/starting `wg1`, so exactly one side wins (loser gets 409
-  `wireguard_provider_active`/`wireguard_server_active`); deadlock and
-  race tests are barrier/latch-based (no sleep reliance). Provider policy
-  rule/table cleanup now works on real iproute2: rules are deleted by
-  deterministic priority (`vpn_policy_reconfigure --delete-prefs offset id`)
-  and `wireguard_provider_routes` uses/flushes numeric table ids
-  (101–354 skipping rt_tables-mapped ids such as `openvpn<id>`) instead of
-  unreachable names. Imports reject any IPv6 `AllowedIPs` CIDR (including
-  dual-stack `LAN_ONLY`) when `Address` has no IPv6 address
-  (`ipv6_runtime_deferred`). ERROR-with-guard runtime now follows device
-  edits, provider→provider `force` reassignment, routing edits and renames
-  (guard inputs/CIDRs/ACL/name updated without tunnel restart); a failed
-  `syncConf` after rename reverts both DB and runtime name. Fake-`ip`
-  unknown-table-name tests and repeated win/lose concurrency tests added.
-  Still Phase 3a only; 3b/3c scope unchanged.
-
-- **WireGuard Phase 3a provider review fixes (PR #138):** fixes independent
-  review findings: `squid_reconfigure` now copies `wireguard-provider-*.acl`
-  alongside `vpn*.acl` into `/etc/squid` (and Java/factory reset clean the
-  installed copy on disable/reset/teardown) so the provider ACL and
-  `tcp_outgoing_mark` actually load; server mode is read as a volatile
-  snapshot (server→provider lock order only, server provider-active check
-  fails closed) removing the ABBA deadlock; disabling an inactive provider
-  profile no longer tears down the active tunnel/route/ACL; provider→provider
-  `force` device reassignment refreshes the source active profile's Squid
-  ACL; deleting the last provider route and boot restore clean stale
-  `wireguard<id>` policy rules/tables (cleanup sweeps the shared id pool);
-  a failed double restart keeps the previous profile's device ids/CIDRs in
-  `ERROR` so `guardActive=true` is truthful (documented: 3a guard covers only
-  IPv4 `FORWARD`, Squid HTTP(S) and eBlocker DNS still use WAN); masked
-  `presharedKey` without an existing PSK is rejected; importing `::/0`
-  without an IPv6 `Address` is rejected (`ipv6_runtime_deferred`); helper
-  validates args before installing its cleanup trap and transfer files are
-  created 0600 before writing secrets; active renames update status. Adds
-  regression tests and docs/RUNBOOK caveats; still Phase 3a scope only.
-
-- **WireGuard Phase 3a outgoing provider core (IPv4, backend):** adds
-  developer-gated provider profiles (`WireGuardProviderProfile`/`Peer`,
-  DataSource persistence with `@JsonEncrypt` keys, strict 64 KiB JSON model
-  validation/canonicalization and secret masking/`clearPresharedKey`), a
-  strict wg-quick `.conf` importer (rejects hooks/unknown keys/non-host
-  addresses/differing peer AllowedIPs, `ListenPort` warning, secret-free
-  preview + commit) and the root helper `wireguard-provider-control`
-  (`up/down/syncconf/status-json/delete/genkey`, owner-`icapd` transfer
-  files, `wg1.conf` 0600, direct `ip`/`wg` without wg-quick). Adds the
-  `WireGuardProviderService` IPv4 state machine (serialized enable,
-  preflight, first-handshake ≤15 s verification + rollback, disable as
-  intentional fail-open, delete/reset/teardown/boot cleanup), shared fwmark
-  allocation and `wireguard<id>` policy tables/rules (`RoutingController`,
-  `vpn_policy_reconfigure`, `wireguard_provider_routes`), `TableGeneratorIp4`
-  provider marks/OUTPUT mark/`MASQUERADE -o wg1`/`OUTPUT accept`/early
-  `provider-guard` chain, Squid provider ACL + `tcp_outgoing_mark`, device
-  assignment with Tor/VPN Connect conflict confirmation (`force`) and
-  bidirectional server/provider exclusion (`409 wireguard_server_active` /
-  `409 wireguard_provider_active`), and the developer API under
-  `/api/adminconsole/developer/wireguard/provider/*` (status, profiles,
-  import, keypair, routing, devices, enabled, preflight, reset,
-  client-config/qrcode with `Cache-Control: no-store`). Phase 3b/3c remain
-  deferred and are reported truthfully via status capabilities: IPv6
-  provider runtime and fail-closed IPv6 block, DNS resolver modes/leak
-  validation/`acceptDnsLeak`, `DEGRADED`/retry/kill-switch policy, profile
-  switching `SWITCHING` rollback, #94 backup contract, VM106 E2E and Vue UI.
-  Adds `wireguard.provider.command`,
-  `wireguard.provider.routes.command` and
-  `vpn.iproute2.rttables.provider.prefix` configuration keys, DE/EN locale
-  keys and docs. No live VM106 verification in this PR.
-
-- **Diagnostics P3 UI polish (issues #102/#103):** the diagnostics preview now
-  localizes every P2 backend warning sentence in DE/EN — including the new
-  SUPPORT token/curated-log and post-redaction verification-failed warnings —
-  with correct singular/plural forms; unrecognized warnings render verbatim
-  as escaped plain text. The redaction summary handles all backend counter
-  classes (`url`, `ipv6`, `ipv4`, `net`, `mac`, `bssid`, `email`, `host`,
-  `device`, `user`, `ssid`, `serial`, `devid`, `client`, `gateway`, `dns`,
-  `resolver`, `list`, `file`, `fields_dropped`) plus `gw`/`ip`/`ip6`/`network`
-  aliases in a stable order with DE/EN labels and a raw-key fallback for
-  unknown classes. Manifest schema v2 UI types accept optional section
-  curation fields (`originalLines`, `includedLines`, `lineLimit`, `curation`;
-  not displayed) and `withheld.sectionId`; `verification_failed` and
-  unknown withheld reasons are shown textually without ever rendering withheld
-  content. Accessibility/mobile polish adds a focusable labelled table scroll
-  region, visible focus outlines for preview/done/error headings and ≥44px
-  acknowledgement targets on coarse pointers. `settings-diagnostics-privacy`
-  tests cover all classes/warnings/schema v2/fallbacks and RUNBOOK §7 is
-  updated; no backend changes.
-- **Diagnostics anonymization verification harness (issue #103, P4):** adds a
-  generated synthetic fixture (`DiagnosticsAnonymizationFixture`, TEST-NET +
-  `EBMARK` markers only, no realistic logs/keys), a parameterized
-  `DiagnosticsAnonymizationProfileTest` over `SHORT`/`SUPPORT`/`DETAIL`, and
-  an in-JVM `MarkerLeakScanner` that both load the single rule file
-  `tools/diagnostics-anonymization-scan/rules.json`. The independent
-  stdlib-only Python scanner `tools/diagnostics-anonymization-scan/scan_archive.py`
-  enforces zip-slip/size guards, byte-wise UTF-8/Latin-1 marker and
-  secret-pattern scans, key-file-name checks, manifest schema v2 structure,
-  per-entry SHA-256/CRC and section-registry verification, preview-dump
-  scanning, and writes JSON + Markdown per-profile reports (non-zero exit on
-  any hit/mismatch); Python `unittest` self-tests cover zip-slip, CRC and
-  manifest tamper detection. The matrix proves zero marker/secret hits in
-  `SHORT`/`SUPPORT` archives and every preview dump, zero secret/key-material
-  hits in `DETAIL` (which remains raw PII by design; its README/manifest/no-PII
-  entries and entry names are still marker-scanned), SHORT aggregate-only
-  summaries, SUPPORT token consistency (`device-1`, `net-N-host-M`), withheld
-  manifest correctness, fail-closed unclassified entries, `jobId`-gated
-  one-time download and artifact deletion after download/cancel/expiry, and
-  exports archives + previews under
-  `eblocker-icapserver/target/diagnostics-anonymization` when
-  `-Ddiagnostics.export.dir=...` is set. Per-literal fixture/rule coverage
-  (full/uppercase/compressed IPv6 forms and all seeded network literals),
-  negative leak probes and a key-file-name hit self-test guard against
-  scanner-coverage gaps; reports distinguish enforced hits from raw
-  informational `DETAIL` occurrences. CI runs fixture export + scanner
-  after Maven and uploads the JSON/Markdown scan report; `RUNBOOK.md` §7 and
-  `DATA_FLOW.md` document the harness/scanner usage (`docs/DEVELOPER_MODE.md`
-  unchanged; no UI code changed).
-- **WireGuard Phase 2b Developer UI (Vue, issues #93/#107):** the Developer
-  WireGuard tab now matches the Phase 2b backend. FULL shows the dual-stack
-  facts (MTU 1280, `dnsPushed=true`, DNS servers `<ula>::1, 10.13.13.1`, ULA
-  prefix, server `<ula>::1`, IPv6 tunnel/DNS push/routing capabilities) with
-  a truthful no-RDNSS/DHCPv6/RA note; LITE stays IPv4-only (MTU 1420, no DNS
-  push, IPv6 leak warning) and AUS gating is unchanged. All Phase 2a copy
-  claiming IPv6/DNS deferral is removed. Preflight localizes `ipv6_ula`,
-  `ipv6_mtu` and `dns_resolver`, blocks FULL on any hard-gate FAIL, keeps the
-  warning confirmation flow and falls back gracefully for legacy check ids.
-  The per-peer routing editor accepts IPv4-only, mixed and IPv6-only CUSTOM
-  lists (including `::/0`) with backend-mirroring validation and displays
-  dual-stack resolved AllowedIPs (`0.0.0.0/0, ::/0`; LAN_ONLY adds
-  `fc00::/7`, `fe80::/10`); the LAN_ONLY warning rule is unchanged. Peer
-  views show `allowedIp6` and creation announces the `/128`; the endpoint
-  editor accepts IPv4, bare/bracketed IPv6 and DNS names with backend
-  normalization; `ipv6_prerequisites_missing` and
-  `wireguardIpv6PrerequisitesMissing` map to EN/DE messages. Client-config/QR
-  download behavior is unchanged and no longer described as IPv4-only in
-  Full. DE/EN parity, a11y/mobile and Vitest/Playwright checks extended; no
-  backend changes, provider UI, #94 backup or live VM106 IPv6 matrix.
-
-- **Diagnostics P2 follow-up (review #135 fixes):** known discovered
-  device/host/SSID/user/identifier values are now replaced and verified even
-  when adjacent to `.` `:` `_` `-` punctuation or when they are short/generic
-  names (e.g. `guest`, `admin`); FQDN handling covers `.localdomain`, real
-  TLDs such as `.network`/`.zip`, digit-containing and numeric last labels,
-  and hostnames after `/`; unquoted `SSID <name>` is redacted; malformed or
-  deeply nested structured JSON/TSV entries (devices, DNS, tasks, custom
-  lists) are withheld fail-closed with `verification_failed` instead of
-  free-text fallback; post-redaction verification now uses an independent
-  scanner (raw-substring known-value search outside emitted tokens plus
-  separately defined PII detectors) and counter/token state rollback is
-  atomic; structured CIDR addresses and trailing-dot hostnames use the same
-  address/host tokens as free text. Regression/probe tests and docs updated.
-- **Diagnostics: redaction/anonymization engine for Short report and Support (issues #102/#103, P2 backend):**
-  `SHORT` and `SUPPORT` now emit real redacted/pseudonymized reports instead
-  of fail-closed `pending_redaction` withholding. Adds a server-side
-  redaction engine with structured JSON/TSV field sanitizers (unknown fields
-  dropped and counted) and ordered free-text passes for URLs, IPv6 (compressed,
-  expanded, mixed-case, bracketed, zone, IPv4-mapped, NAT64, CIDR), IPv4,
-  MAC/BSSID, e-mail, SSIDs, hostnames/FQDNs, usernames and registration/device
-  identifiers. One in-memory registry per report gives deterministic,
-  first-appearance-consistent tokens (`device-1`, `host-1`, `user-1`, ...;
-  IPv4/IPv6 subnet grouping per Q4 as `net-N-host-M`, network/CIDR addresses
-  as `net-N/prefix`; admin client/gateway/DNS roles as `client-1`/`gw-1`/
-  `dns-1`; literals such as `127.0.0.1`, `255.255.255.0`, `::`, `::1` kept).
-  `SHORT` emits real summaries for status, DNS, tasks, devices, firewall,
-  events, custom lists and logs; `SUPPORT` includes all known redacted
-  sections (status, devices, DNS, firewall, DHCP leases, device properties,
-  registration, tasks, events, custom lists, logs) while withholding sysstat,
-  non-text apt archives, key material and unknown entries. Support logs are
-  curated to at most 500 lines per file (Q3: tail, plus WARN/ERROR lines for
-  system log/journal up to the same cap; secret-touched lines dropped and
-  counted) with curation metadata (`originalLines`, `includedLines`,
-  `lineLimit`, `curation`) in manifest sections. Post-redaction verification
-  re-runs SecretGuard and scans for residual PII patterns and known collected
-  values; failing sections are withheld as `verification_failed` fail-closed
-  without content/counters, and generated README/manifest/snippets are
-  verified too. Manifest schema version bumps to 2, adds the `net` and
-  `fields_dropped` counters and all class counters (zeros included);
-  README/pseudonym/verification/curation docs updated; DE/EN locale keys
-  added for new redaction classes, `WITHHELD_REASON.VERIFICATION_FAILED` and
-  new server warnings (SUPPORT copy updated; two new warning sentences render
-  verbatim until a UI touch-up). SecretGuard additionally covers
-  device/license credentials and Basic auth. P3 detail polish/cleanup and P4
-  (#103 scanner/CI harness) remain follow-ups.
-
-- **WireGuard Phase 2b Full IPv6 tunnel + DNS push backend (issues #93/#107):**
-  Full now runs the dual-stack server: per-install ULA `/64` in
-  `/etc/wireguard/wg0.ip6` (`fd00::/8`, helper-generated once, canonical
-  validation, no LAN-prefix overlap), server `<ula>::1/64`, deterministic
-  per-peer `allowedIp6` (`<ula>::n/128` matching `10.13.13.n/32`), dual-stack
-  `wg0` config with `MTU = 1280` and helper `ipv4|dual` modes, `accept_ra=0`
-  /`autoconf=0`/`use_tempaddr=0`, and backfill of existing Full peers.
-  Full preflight hard-gates IPv6 feature, global IPv6 on eth0, IPv6
-  forwarding, ip6tables NAT66, enabled/reachable eBlocker DNS and valid ULA
-  (replacing the confirmable `ipv6_tunnel_deferred` warning); Lite remains
-  IPv4-only with the IPv6 leak warning. `LITE ↔ FULL` re-syncs runtime
-  peers/interface (brief helper restart); Full boot without prerequisites
-  fails closed (`ipv6_prerequisites_missing`, keys/ULA kept); downgrade to
-  Lite removes IPv6 runtime/firewall state while keeping stored IPv6/routing
-  fields inactive. Client configs in Full render IPv6 Address/AllowedIPs
-  (`0.0.0.0/0, ::/0`; `LAN_ONLY` `fc00::/7, fe80::/10`; mixed/IPv6-only
-  `CUSTOM` now valid), `MTU = 1280` and `DNS = <ula>::1, 10.13.13.1` for
-  `FULL_TUNNEL` only while DNS is enabled; Lite renders IPv4 only with no
-  DNS/MTU/IPv6. Endpoint validation/rendering supports IPv6 literals
-  (`[addr]:51820`, bracketed or bare input normalized). Firewall:
-  `TableGeneratorIp4` adds wg0 DNS DNAT to `10.13.13.1:5300`;
-  `TableGeneratorIp6` adds Full-only wg0 DNS DNAT to `<ula>::1:5300`, NAT66
-  `-s <ula>::/64 -o eth0` MASQUERADE, UDP/51820 INPUT allow with TCP/51820
-  rejected, FORWARD whitelist (`2000::/3` per peer, `allowLanAccess`
-  `fc00::/7`/`fe80::/10`, default reject; invalid ULA fails closed) after
-  DoT/DoQ rejects; Lite/AUS leave ip6tables without WG rules. DNS per-device
-  mapping (`EblockerDnsServer`) registers bound peer IPv4+IPv6 addresses for
-  the device resolver/filter sets and includes unbound peers in the default
-  filtered peer set, refreshed on peer changes/wipe. Status exposes
-  `mtu`/`dnsPushed`/`dnsServers`/`ipv6.prefix` and
-  `capabilities.ipv6Tunnel/dnsPush` (FULL), persists ULA/IPv6 state in
-  DataSource and wipes it on reset/deactivation/factory reset/restore; DE/EN
-  check labels and docs updated. Backend-only change (the Vue 2b UI is the
-  separate entry above); no provider, #94 backup provider or Device/User
-  authorization; live IPv6/NAT66/CoreDNS/MTU matrix is QA scope.
-
-- **Backup restore: system users with custom profiles (issue #129):** importing a
-  v7 backup no longer fails with HTTP 500 `adminconsole.config_backup.error.import_failure`
-  when a system/built-in user (e.g. `Parent/Eltern`) is assigned to a custom
-  profile, or when a non-system user is still assigned to an online device.
-  Restore now detaches non-system users from remaining devices (temporarily
-  updating device user references) before deleting users, resets system users
-  referencing custom profiles to a built-in profile before deleting those
-  profiles, restores system users with their backed-up profile mapping
-  (including built-in default profile updates), and removes obsolete system
-  users after devices reference the restored users. Backup contents are
-  validated before any mutation; no device is deleted before users and
-  profiles have been restored, and complete device creation/update/deletion
-  only runs after user/profile restore succeeded, so the previous device loss
-  (devices already deleted before the failure) is avoided. The Redis-backed
-  data store has no cross-entity transaction: unexpected storage failures
-  during user/profile replacement can still leave user/profile state partially
-  restored and device user references detached, but no device is deleted.
-  Adds regression tests for the online-device/user case, the system-user custom
-  profile roundtrip with built-in profile updates, and invalid-backup safety.
-- **WireGuard Developer API controller injection fix:** `WireGuardServerController`
-  is now injected into its proxy controller at startup like the other REST
-  controllers, so all `/api/adminconsole/developer/wireguard/*` routes (Phase 1
-  status/mode/preflight/endpoint/peers/client-config/qrcode/reset and Phase 2a
-  per-peer routing) reach the real controller. Previously every route returned
-  HTTP 503 `Controller method … not yet available` in installed builds, and
-  the Developer WireGuard tab was redirected to standby. Adds a regression
-  test that checks every controller wrapped in `EblockerModule` receives an
-  implementation from `EblockerServerApp.doInjectRESTController()` and
-  verifies HTTP-level WireGuard route dispatch returns 403 instead of 503
-  when Developer Mode is inactive.
-- **Diagnostics: report profiles and preview before download (issues #102/#103, P1 UI):**
-  the diagnostics page now defaults to the **Short report** (Kurzbericht)
-  profile on every visit and offers Support and Local detail analysis as
-  native radio cards with included/not-included summaries; the local detail
-  analysis shows a persistent raw-data warning and requires an explicit
-  acknowledgement before generation. Creating a report (`POST
-  /api/adminconsole/diagnostics/report` with `{profile}`) shows a progress
-  state with cancel (`DELETE`) and polls the status until `FINISHED`, then
-  loads the server-redacted preview (`GET .../preview`) with profile/scope,
-  archive size, entry count, timestamp, copyable `manifestSha256`, redaction
-  counts, withheld count, secret-excluded count, a captioned file table
-  (path, size, text status, redactions, withheld reason), plain-text `<pre>`
-  snippets and warnings. Downloads happen only after an explicit confirmation
-  dialog via `GET .../download?jobId=...` (one-time artifact), never
-  automatically; cancelling or leaving the page deletes the job and discards
-  preview data, and a new report always starts with Short report. Profile
-  selection is not persisted and there are no upload or share controls.
-  DE/EN strings added.
-- **WireGuard Phase 2a Full mode and routing editor UI (issues #93/#107):**
-  the Developer WireGuard tab now supports `AUS`/`LITE`/`FULL` with the
-  existing preflight/confirmation flow (`FULL` runs the FULL preflight,
-  confirms warnings and sends `confirmWarnings=true`; `FULL -> LITE` and
-  `FULL -> AUS` use dedicated confirmations; `wireguardModeSwitchFailed` and
-  invalid-mode errors show a mapped error and reconcile status with no
-  optimistic state). Status shows FULL distinctly with Phase 2a
-  facts/capabilities (API phase 2, MTU 1420, DNS not pushed, empty DNS
-  servers, IPv6 tunnel and DNS push deferred to Phase 2b, `routingApi`).
-  A FULL-only per-peer routing editor (hidden when `capabilities.routingApi`
-  is false; LITE shows a hint) offers `FULL_TUNNEL` / `LAN_ONLY` / `CUSTOM`
-  with a multiline IPv4/IPv6 CIDR textarea whose UX validation mirrors the
-  backend (canonical form, dedup, <=64 entries, <=4096 chars, >=1 IPv4 CIDR
-  in 2a), maps `wireguardInvalidTunnelMode` / `wireguardInvalidCustomRoutes`
-  / offline errors, keeps drafts on failure with retry and no optimistic
-  state, shows `resolvedAllowedIps`, warns for `LAN_ONLY` without
-  `allowLanAccess`, explains IPv6 inertness and that routing changes do not
-  restart `wg0`. `IPV6_TUNNEL_DEFERRED` preflight check localized; DE/EN
-  parity incl. placeholders; AUS gating unchanged. A persisted FULL mode
-  that is not running (`enabled:false`, e.g. `boot_start_failed`) is shown
-  as "Full mode is selected, but not running" rather than active, and
-  FULL→LITE uses the normal LITE preflight/confirmation flow with
-  `confirmWarnings=true` instead of the running-only downgrade fast path;
-  routing saves in flight lock mode controls and late results/errors after
-  a mode change are ignored; the preflight target note follows the
-  displayed report until re-run. No Phase 2b/3 controls (no DNS push
-  toggle, MTU 1280 or provider tab).
-- **WireGuard Phase 1 Server Lite backend/helper/firewall/API (issues #93/#107):**
-  developer-only WireGuard server experiment (`AUS` / `LITE`, IPv4-only) with
-  a persisted experiment mode file, peers/endpoint in the DataSource
-  (`@JsonEncrypt` for peer private/preshared keys), root helper
-  `wireguard-server-control` (key/peer transfer-file validation under
-  `/opt/eblocker-icap/tmp`, `/etc/wireguard` 0700/0600, status JSON with
-  module/tool flags, no key logging), `wireguard-tools` dependency, systemd
-  `/etc/wireguard` writable path and factory-reset/backup-restore/Developer
-  Mode teardown gates. IPv4 firewall integration adds UDP/51820 INPUT allow,
-  NAT44 for `10.13.13.0/24` independent of masquerade, per-peer
-  `allowLanAccess` rules with canonical address validation and safe default
-  deny; IPv6 generators get no WireGuard rules in Lite. Developer API under
-  `/api/adminconsole/developer/wireguard` (`status`, `mode`, `preflight`,
-  `endpoint`, `peers`, `lan-access`, `client-config`/`qrcode` with
-  `Cache-Control: no-store`, `reset`; routing returns 404 in Lite) is
-  admin-authenticated and requires active Developer Mode; preflight/status
-  surface IPv6 facts and the Lite IPv6 leak warning; OpenVPN Mobile active
-  blocks enabling with 409 `openvpn_server_active`; AUS rejects
-  endpoint/peer/LAN/client-config/qrcode with 409 `wireguardModeInactive`;
-  start/disable/teardown roll back on failures (including firewall apply
-  failures propagated through `NetworkStateMachine.updateFirewall`) and
-  Developer Mode deactivation is re-checked under the transition lock.
-  Phase 1 excludes per-peer routing (`FULL`), IPv6 tunnel/DNS, provider mode,
-  #94 backup and Device/User authorization.
-- **WireGuard Phase 2a Full mode IPv4 routing backend (issues #93/#107):**
-  experiment mode `FULL` is now supported (`AUS ⇄ LITE ⇄ FULL`) on the same
-  IPv4 `wg0` runtime as Lite; `FULL` exposes the per-peer routing API
-  `PUT /api/adminconsole/developer/wireguard/peers/{id}/routing`
-  (`FULL_TUNNEL` / `LAN_ONLY` / `CUSTOM`) and returns 404 in `LITE`/`AUS`.
-  Adds `Ipv4Cidr`/`Ipv6Cidr` value objects, `WireGuardCustomRouteValidator`
-  (mixed canonical IPv4/IPv6 CIDRs, stable-order dedup, `::/0` accepted,
-  ≤64 entries, ≤4096 input chars, at least one IPv4 CIDR in 2a) and
-  `WireGuardClientRouteResolver` (FULL_TUNNEL `0.0.0.0/0`, LAN_ONLY static
-  private/link-local set, CUSTOM IPv4 routes, invalid legacy policies fall
-  back to FULL_TUNNEL; IPv6 route parts prepared and inert until 2b).
-  Routing changes persist only client policy and never restart `wg0`, sync
-  server peers or refresh the firewall; `FULL -> LITE` switches modes
-  without restart, keeps stored policies inactive and renders
-  `0.0.0.0/0`. Peer views expose `resolvedAllowedIps`; status exposes
-  `capabilities.routingApi` (FULL only), `phase:2`, `mtu:1420`,
-  `dnsPushed:false`, `dnsServers:[]`; preflight adds
-  `ipv6_tunnel_deferred` (`WARN`, confirmable) and keeps IPv6 checks
-  read-only; boot/teardown/rollback/OpenVPN conflict/Developer gating and
-  IPv4 firewall semantics match Phase 1 (no IPv6 WG rules). New DE/EN
-  locale keys for `wireguardInvalidTunnelMode`,
-  `wireguardInvalidCustomRoutes`, `wireguardModeSwitchFailed` and
-  `IPV6_TUNNEL_DEFERRED`. Phase 2a excludes the Vue Full/routing editor
-  (follow-up), IPv6 tunnel/ULA/NAT66/DNS push (2b), provider (3), #94 backup
-  and Device/User authorization.
-- **WireGuard Phase 1 Server Lite Developer UI (issues #93/#107):** new
-  **WireGuard** tab in the developer-only Developer page
-  (`DeveloperWireGuardTab.vue`), gated by Developer Mode with a dedicated
-  inactive state (no API calls while inactive and a gating alert on 403).
-  The tab covers the IPv4-only Lite experiment: `AUS` / `LITE` mode switch
-  with a preflight panel (read-only checks incl. IPv6 facts, textual
-  PASS/WARN/FAIL labels, re-run, blocked/conflict handling), explicit
-  confirmation dialogs with a persistent IPv6 leak warning, 409 mode
-  conflicts (e.g. OpenVPN Mobile active) shown without optimistic state,
-  server endpoint editor (`FIXED_IP` / `DYN_DNS` / `EBLOCKER_DYN_DNS`,
-  fixed UDP 51820), peer list with public key, handshake/RX/TX telemetry,
-  create/delete with confirmation, per-peer LAN access toggle, and AUS
-  gating aligned with the API: while the experiment is Off (AUS) the gated
-  endpoint/peer/LAN/config/QR endpoints are not called and a hint asks to
-  enable Lite first (stale 409 `wireguardModeInactive` responses are reconciled via status refresh),
-  on-demand client-config blob download (`wireguard-<id>.conf`) and QR code
-  display with a private-key warning, focus handling and object-URL
-  revocation (never logged or kept in state/DOM), and a confirmed
-  reset/teardown danger zone. Loading, empty, error/retry, offline and
-  unavailable states cover status, preflight, endpoint, peers and reset.
-  No routing editor, IPv6 tunnel/DNS controls, provider sub-tab, device
-  authorization, backup or dashboard card in Phase 1. DE/EN strings added
-  with parity.
-- **Diagnostics report privacy profiles, preview flow and SecretGuard backend
-  (issue #102/#103, P1):** diagnostics reports now support three
-  scope/anonymization presets (`SHORT` default = `MINIMAL`/`AGGREGATE`,
-  `SUPPORT` = `EXTENDED`/`PSEUDONYMIZE`, `DETAIL` = `FULL`/`NONE` plus
-  always-on SecretGuard) with a fixed section registry that withholds
-  unknown entries fail-closed in `SHORT`/`SUPPORT`. The backend runs jobs
-  with an unguessable `jobId` in a single slot, 15-minute expiry, restrictive
-  temp permissions (`0700` dirs / `0600` files under `tmpDir`), one-time
-  download deletion, cancel (`DELETE`), and exposes
-  `GET /api/adminconsole/diagnostics/preview` returning a safe manifest
-  (`sections` statuses/SHA-256, withheld entries + reasons, redaction counts,
-  `manifestSha256`), warnings and snippets (≤20 lines/2 KiB, never raw)
-  before download. `POST /report` accepts `{"profile":"…"}` (`202`; old
-  body-less POST defaults to `SHORT`; invalid profile `400`) and
-  `GET /download?jobId=…` returns `application/zip` only for the matching
-  finished job (`404`/`409` otherwise; no "download last report" shortcut).
-  Archives gain `README.txt` and `manifest.json`. `SecretGuard` removes PEM/
-  static key blocks, Bearer tokens, JWTs, credential/PSK/license fields, the
-  system token and key-material files (`*.key`, `*.pem`, `*.p12`,
-  `*-key.txt`) in every profile including `DETAIL`. In this P1 backend phase
-  `SHORT`/`SUPPORT` fail closed: sections pending the P2 redaction engine are
-  withheld (`pending_redaction`/`withheld`), `SHORT` emits only safe
-  aggregate summaries where trivially available (devices, firewall,
-  custom-list findings, events, log counts) plus `network-packet-info.log`
-  and `netty-pool.txt`; `DETAIL` includes raw non-secret entries and marks
-  unknown entries `UNCLASSIFIED`. Admin JWT authentication is unchanged; no
-  upload/telemetry or new unauthenticated/static routes. Tests cover the
-  profile/preset model, section registry, SecretGuard classes, job lifecycle
-  (conflict/cancel/expiry/one-time download/wrong jobId), fail-closed
-  archives, preview safety, manifest/zip integrity, log hygiene and route
-  authorization. UI preview step follows in the parallel frontend PR.
-- **Backup: encrypt OpenVPN client configuration in v7 archives (issue #121):**
-  the v7 backup password now protects the complete OpenVPN client
-  configuration (`OpenVpnClientBackup.configuration` with `@JsonEncrypt`:
-  `sourceConfig`, parsed `userOptions` and `inlinedContentByName`) in
-  addition to login passwords and external profile files, using the existing
-  AES-256-GCM per-value encryption inside the HMAC-authenticated archive.
-  Export refuses to run without an encryption service, and plaintext
-  configuration objects from older v5/v6/v7 archives remain importable
-  because the crypto deserializer falls back to normal parsing for
-  non-ciphertext object values. `includeKeys=false` still requires the
-  password, verifies the archive and skips the OpenVPN client provider with
-  the existing `NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED` warning without
-  parsing encrypted payloads. Help center, page help, DE/EN locale texts and
-  `RUNBOOK.md` §4/§9 now state accurately which values are encrypted and
-  which settings remain plaintext JSON; DE/EN UI tests updated.
-- **Help: contextual right-side overlay on every page (issue #89):** built-in
-  help now opens as a right-anchored drawer (`min(560px, 92vw)`, full height,
-  slide-in 200 ms / backdrop fade 150 ms, disabled for
-  `prefers-reduced-motion`) on desktop and fullscreen with safe-area insets
-  on phones, backed by a reusable `SideOverlay` (fixed overlay + backdrop,
-  `role="dialog"`, `aria-modal`, focus trap, Escape/backdrop/close,
-  focus return and scroll lock with scrollbar-gutter compensation). The page
-  stays mounted as a sibling, so search filters, forms and scroll position
-  survive opening and closing; a route change closes the overlay without
-  restoring the old scroll offset. The toolbar gains a visible `?` button
-  (“Hilfe zu dieser Seite” / “Help for this page”) on all content pages; the
-  hamburger menu item opens the same overlay and the button is hidden on
-  auth/system-flow routes. New `helpContext.ts` maps every route to a help
-  topic (unknown content routes fall back to `overview`; auth/system routes
-  return `null`), with the page label shown as “Hilfe zu …”. The overlay
-  starts on the route topic, keeps an internal topic history with a “Zurück”
-  button (hidden at the route topic), clears search when switching topics,
-  keeps search, quick answers, sidebar, related topics and the offline hint,
-  announces result counts/article headings with `aria-live="polite"`, focuses
-  the heading on open and exposes a mobile “Themen” disclosure. Inline help
-  icons (and inline help buttons) now open this contextual overlay for their
-  mapped topic, keeping the legacy rich-text dialog only as an unmapped
-  fallback. DE/EN strings added.
-- **Devices: saved list views and compact toolbar (issue #87):** the device
-  list toolbar now groups a view selector (presets Compact, Network, Family
-  for FAM licences, All and a single editable Custom view with an optional
-  name of up to 40 characters, default “Benutzerdefiniert”), a Columns panel
-  with the nine column checkboxes, search, an Export dropdown (CSV/TSV/XLSX),
-  Refresh and Edit. Views are stored per browser in
-  `eblocker.settings.devices.views.v2` (`{version:2, activeView, draft,
-  custom:{name, columns}}`); existing `columns.v1` choices are migrated once
-  (subset → Custom, all-true/absent/malformed → All) and the legacy key is
-  kept. Toggling a column in a built-in view switches to Custom without
-  mutating presets, unsaved changes are marked “Nicht gespeichert”, switching
-  away asks before discarding, and Escape/outside click restore the snapshot
-  taken on open with focus returning to the trigger. “Speichern”, “Verwerfen”
-  and “Standard wiederherstellen” (All + default Custom columns) sit in the
-  Columns panel, with a polite live-region confirmation after saving. The
-  identifier rule now counts the device name alongside IPv4/IPv6: the last
-  visible identifier is `aria-disabled` with a tooltip, while both IP columns
-  may be hidden when the name is visible (the mobile fallback remains).
-  Menus and checkboxes support arrow-key/Enter/Space/Escape operation, panels
-  scroll internally (`max-height: min(70dvh, 520px)`), touch targets are
-  ≥44 px on phones, and Export stays available and always exports all devices
-  regardless of search, view, columns or edit mode. DE/EN strings added.
-- **Help: backup scope, paths, certificates/password and restore explained
-  (issue #90):** the System → Backup page help and the inline help-center
-  topic “Backup and restore” (DE/EN) now replace the obsolete HTTPS
-  trusted-apps one-liner with the actual scope: every current v7 export
-  contains the complete configuration with no per-area selection (HTTPS
-  CA/renewal CA, enabled state and trusted apps/websites; users, profiles,
-  device records incl. saved IP addresses/online status/last-seen and device
-  settings, dashboard, custom domain filters and custom parental-control
-  lists; blockers, user-defined blockers, element-hiding rules, HTTPS Shield
-  and VirusTotal API key; Tor exit countries; eBlocker Mobile OpenVPN server
-  and VPN client profiles; registration/licence data when present; DNS incl.
-  resolvers, local records and local zones; general settings incl. admin
-  password hash; network incl. IPv6 router advertisements and privacy
-  extensions). Documented exclusions (central domain rules, local licence
-  entitlement, runtime data/caches/recordings) and that saved device IPs are
-  stored in the backup but not applied on restore (devices are rediscovered).
-  Describes both paths (file download/import and FAT32/exFAT USB stick with
-  `eblocker-config.eblcfg`, removal prompt and fresh-install boot restore
-  without automatic unmount), the backup password as the only password for
-  certificates/selected secrets (no separate certificate password; mandatory
-  for v6/v7 even when `includeKeys=false`; not the admin password;
-  unrecoverable), that v7 authenticates the whole archive but encrypts only
-  selected secrets (most other settings are plaintext JSON, documented as
-  known limitation),
-  restore/reboot/re-login and passwordless-backup semantics, supported
-  versions (v7 current, v6 readable, legacy v1–v5 with warning + explicit
-  confirmation and per-version scope), and factory-reset verification
-  requirements. Added DE/EN page-help paragraphs P2/P3, clarified the
-  include-keys label and added the missing DE/EN
-  `NO_PASSWORD_CONSOLE_PASSWORD_NOT_IMPORTED` warning text; recorded the
-  user-facing scope in `docs/RUNBOOK.md`. Added Vitest coverage for the DE/EN
-  scope, version and page-help text. Verification: Vitest 794/794 in 67
-  files, `vue-tsc`, settings SPA build; DE/EN locale parity 3179/3179 keys,
-  JSON parse and markdown links clean.
-- **Diagnostics/statistics/device analysis foundation (P0, issues #92/#95/#98/#99):**
-  landed the shared analysis-context and diagnostic-run foundation from the
-  diagnostics design without exposing the hub UI, recorder, Tor probes or
-  device-analysis execution yet. Backend `AnalysisWindow` resolves presets
-  `15m|1h|6h|24h|7d` or custom `from`/`to`, comparisons
-  `none|previous|sameTimeYesterday|sameTimeLastWeek`, units
-  `auto|minute|hour|day` with `bucketSeconds >= range/240` for `auto`, clamps
-  to capture start/now, validates `deviceId` and returns the context echo
-  (`from`, `to`, `compareFrom`, `compareTo`, `bucketSeconds`, `timezone`,
-  `deviceId`, `captureStart`, `bootTime`, `scope`). `DiagnosticToolRegistry`
-  registers `DEVICE_ANALYSIS` (30 min, one per device) and `TOR_PROBE`
-  (60 s) as `developerMode`-gated descriptors with cancel support.
-  `DiagnosticRunService` implements `PENDING -> RUNNING ->
-  COMPLETED|FAILED|CANCELLED|EXPIRED|INTERRUPTED`, `run-…` ids, at most two
-  concurrent active runs (configurable), one `DEVICE_ANALYSIS` per device,
-  HTTP `409` with active run id, Redis keys `analysis:run:{id}` and index
-  `analysis:runs`, 1 h finished-run TTL (configurable, max 24 h), startup
-  interruption recovery, scheduled cleanup, Developer Mode deactivation
-  cleanup and audit lines (start/end/cancel with admin actor ids, tool,
-  device, run id; no content, origin URL or client IP). New admin endpoints
-  under `/api/adminconsole/diagnostic-tools/{tools,runs,runs/{id},...}`
-  require an authenticated admin session and active Developer Mode;
-  `origin.url`/`returnTo` must be relative without scheme, host or `..`.
-  Frontend adds the plain Vue 3.5 `analysisContext` store
-  (`settings/services/analysisContext.ts`) with URL/`RouteMatch.query`
-  hydration, `history.replaceState` mirroring, per-scope `sessionStorage`
-  (`statistics`, `doctor`, `device-analysis`), explicit reset, preserved
-  unsupported URL fields marked "nicht verfügbar", safe `returnTo`
-  validation and `openInDoctor(tool, context)` deep links without
-  auto-start. Still out of scope for later phases: hub UI, event recorder,
-  Tor status/probes, device-analysis UI/execution, temporary exceptions and
-  report changes.
-- **Device list: mobile identifier and independent IP columns (#88):** the name
-  column now counts as a device identifier, so both IP columns can be hidden
-  on desktop while the name stays visible; hiding the last remaining of name,
-  IPv4 and IPv6 is still prevented and selections without any identifier fall
-  back to showing the name. On small screens the name is always visible, or a
-  readable fallback identifier (name, vendor with address, hostname, MAC or
-  device id) is shown when the name column is hidden.
-- **HTTPS communication failures: paginated, sortable tables (#100):** both the
-  suggested trusted apps and suggested trusted websites tables filter and sort
-  across all recorded entries before showing 15 rows per page by default, with
-  15/30/50/100 row choices, a hit-count range, previous/next paging and a
-  sticky header inside the scrollable table. Both searches remain independent
-  and reset their table to page 1; bulk selection and actions only consider
-  checked targets visible on the current page, preserving the confirmed-save
-  and retry behavior for suggested apps. The tables also show an empty row
-  when no entries match.
-- **DNS: resolver statistics in context and mobile server metrics (#85):** the
-  "Open resolver statistics" action on the DNS status page now scrolls to and
-  focuses the existing inline resolver statistics heading (respecting reduced
-  motion) instead of navigating to the server list. The DNS server list keeps
-  all measurements on small screens: response time and reliability are no
-  longer hidden at 390 px, and compact mobile cards replace the table below
-  600 px without horizontal page scrolling.
-- **Parental controls – fragFINN list labelled as search-helper whitelist
-  (#91):** filter list ID 10 (`fragfinn`) and built-in profile 7 no longer
-  claim a curated positive list of ~12,000 child-friendly pages. List name,
-  descriptions, profile name/description, dashboard labels, bundled help and
-  legacy help articles (DE/EN) now state that only the five technical search
-  helper domains (`cse.google.com`, `googleapis.com`, `www.googleapis.com`,
-  `www.google.com`, `duckduckgo.com`) are whitelisted; unknown targets and
-  direct access to other sites stay blocked. IDs, profile binding and the
-  shipped whitelist are unchanged; the unused legacy `FragFinnProvider` feed
-  integration stays unconfigured because the former XML feed returns HTTP 404
-  and no rights-cleared export is available. Added list-config,
-  blocking-service, migration-ID and locale/help consistency tests.
-- **Dashboard – SSL background check without CA (#86):** the HTTPS card
-  only runs the background certificate test when a device and at least one
-  CA certificate with a valid serial number are available, checks the
-  current and renewal CA separately, and never posts `/ssl/test/undefined`.
-  The dashboard SSL status only sets `executeSslBackgroundCheck` when a CA
-  certificate exists, and `POST /ssl/test/{serialNumber}` now rejects
-  missing, empty, `undefined`, malformed or non-positive serial numbers
-  with HTTP 400 instead of 500. Added controller and dashboard/Vitest
-  regression tests for zero, one and two CAs and invalid serial headers.
-- **Updater: automatic updates deferred during sustained traffic (issue #80):**
-  automatic/timer-triggered updates (`updates-start-automatic` marker) now wait
-  for a quiet receive period before installing: 5 s samples from
-  `/proc/net/dev` over non-virtual interfaces (loopback, veth/docker/br-/tun/
-  tap/wg/tailscale/virbr/cni/flannel/kube/podman/dummy/zt excluded), active
-  traffic >= 8 KiB/s (default `EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=8`, 64
-  kbit/s, covering typical 128–192 kbit/s audio streams) resets a 30 s quiet
-  window, bounded to 900 s max wait; counter decrease resets the window and
-  missing counters/empty/list-only plans proceed immediately. Manual UI/API
-  updates use `updates-start` (clear the marker) and install immediately
-  without waiting. Environment settings live in
-  `/etc/default/eblocker-updater` (`EnvironmentFile=-/etc/default/eblocker-updater`):
-  `EBLOCKER_QUIET_UPDATE`, `EBLOCKER_QUIET_UPDATE_MAX_WAIT`,
-  `EBLOCKER_QUIET_UPDATE_WINDOW`, `EBLOCKER_QUIET_UPDATE_INTERVAL`,
-  `EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB`. All env values are bounded to
-  `1..86400` with overflow-safe validation/fallback. `DebianUpdater` captures
-  all `Update:` status lines and install progress lines; the Updating view
-  derives the wait state from the ordered lines: it shows a localized waiting
-  status plus reason only while waiting and restores install progress once a
-  proceed/limit/manual/install line follows (no sticky wait state). A running
-  automatic wait can be preempted by a manual `updates-start` via
-  `/run/eblocker-updater-now` (checked each sample). The automatic marker is
-  consumed before `apt-get update`/plan simulation and cleaned up on failure
-  paths. `/etc/default/eblocker-updater` is shipped as a dpkg conffile so
-  admin edits survive package upgrades. The removal guard logs the full plan
-  on refusal. Tests: deterministic fake-clock `test-quiet-network.sh` (23
-  scenarios incl. parser fixtures, threshold boundaries, rollover,
-  late/missing counters, sleep failure, list/empty plans, manual
-  bypass/preemption, disabled opt-out, overflow env, marker cleanup on
-  failure, 100× repeat) and extended `test-install-eblocker-updates.sh`
-  (incl. jdeb conffile config), both run by `verify.yml` whose package check
-  also verifies the deb `conffiles`; documented in `docs/RUNBOOK.md`,
-  `tests/README.md` and `docs/configuration-reference.md` (427 keys).
-- **Backup/restore and factory-reset follow-ups (PR #77; commits `608afe95`,
-  `872d7a89`, `95387612`, `1002630b`, `6f4a8361`, `decb6a9c` and review-fix
-  commits):**
-  - **Factory reset proof:** export verification allows only the informational
-    `LICENSE_LOCAL_ONLY_NOT_BACKED_UP` notice; all other export warnings still
-    block. Blockers are fingerprinted without volatile refresh metadata
-    (`lastUpdate`, `updateStatus`), so running/failed list refreshes do not
-    block reset while `enabled`, rules, contents and settings still do.
-    Cancelling the reset/dialog or changing the selected file revokes the
-    server-side one-time token via `POST
-    /api/adminconsole/factoryreset/cancel` (unused tokens also expire after
-    five minutes).
-  - **Network backup/restore:** `NetworkConfiguration` carries
-    `privacyExtensionsEnabled` (export/restore; legacy archives preserve the
-    target value), automatic backups without a gateway preserve the target
-    gateway, and `apply_network_configuration` validates the staged resolver
-    (IPv4/IPv6 nameserver lines, empty list) before touching
-    `/etc/network/interfaces`, updates the existing `/etc/resolv.conf` in place
-    under `ProtectSystem=strict` with verified rollback, owner/mode restore and
-    safe creation of a missing target, and never writes `nameserver null`.
-  - **USB restore UI:** drive-status errors are retried instead of treating the
-    drive as removed, import completion survives re-login (including blocked
-    `sessionStorage`), and the public CA certificate endpoints return the CA
-    during pending device rediscovery without auto-enabling SSL for unknown
-    clients; unexpected session errors still propagate.
-  - **Tests/docs:** sandboxed CI regression test for
-    `apply_network_configuration` (`tests/ci/test-apply-network-configuration.sh`),
-    additional backend/UI tests for IPv6/null resolver input, blocker refresh
-    fingerprinting, reset token revocation and CA download, plus
-    `docs/RUNBOOK.md` and `docs/LOCAL_LICENSE.md` updates.
-- **HTTPS exception apps – visible selection and confirmed saving (PR #104;
-  commits `c4df2360`, `054bbd6a`):** the bulk activation action on the HTTPS
-  exceptions page (`SslFailsPage`) now only includes visible, checked and
-  still inactive apps from the current filtered list, leaving hidden or
-  already-enabled entries untouched. Saving waits for the per-app PUT
-  confirmation before marking an app enabled, reports failures through
-  localized error notifications, keeps failed entries selected for retry, and
-  ignores repeated clicks while a save is in progress. Added Vitest regression
-  tests for the filtered-selection and failure/retry behavior.
+- **Version and references:** project version bumped `4.6.14` → `4.7.0`
+  on `release/4.7.0` (base main `ee5e71ae`; POMs root/parent/baseconfig/
+  certificate-validator/icapserver/ui,
+  `eblocker-ui/package.json`/`package-lock.json`, `eblocker-lists`
+  dependency on `eblocker-icapserver:4.7.0`); current-version references
+  updated (`.github/ISSUE_TEMPLATE/bug_report.yml`,
+  `.github/workflows/release.yml`, `tests/ci/test-release-assets.sh` fixture
+  `4.7.0.20270102000000`, `tests/ci/test-quic-proxy-unit.sh` comment,
+  `tools/vm/build-vm-image.sh` log text, workflow docs/scripts,
+  `subprojects/README.md`, `eblocker-icapserver/readme.md`, README/SECURITY/
+  artifacts/docs preparation updates; historical references and third-party
+  versions unchanged).
+- **Release notes and UI:** DE/EN release notes/Splash/message-center texts
+  target eBlockerOS `4.7.0` with 3 highlights and links
+  `https://github.com/shedowe19/eblocker/releases/tag/v4.7.0` and Full
+  Changelog
+  `https://github.com/shedowe19/eblocker/compare/v4.6.14...v4.7.0`; UI
+  tests/fixtures updated with negative assertions against stale 4.6.14
+  titles/links; suite **105 files / 1382 tests**, typecheck and five SPA
+  builds PASS.
+- **Verification:** Maven icapserver **4682 tests, 0 failures/errors,
+  7 skipped** + certificate-validator **86** + baseconfig **0**; UI Vitest
+  **105 files / 1382 tests**, typecheck + SPA builds; Go license-server and
+  CoreDNS Go tests (6 packages) green; CI shell/helper suites green
+  including new `tests/ci/test-dhcp-log-hardening.sh` (**33 PASS**), updater
+  suites (`test-restart-bundling` 8, `test-install-eblocker-updates` 14,
+  `test-quiet-network` 39, `test-updater-logging` 19), `test-history-usb`
+  6, `test-packaged-helpers` 12, config reference **457 keys**; VM106
+  follow-up live QA **PASS** with the exact released 4.6.14 baseline restored
+  (`/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`).
+- **No new images and prep state:** **No new 4.7.0 VM/RPi images** (latest
+  VM image remains `4.6.4.20261224160745`, latest RPi image remains
+  `4.6.8.20261225021754`; Pi off/not on site; manifests/`artifacts/SHA256SUMS`
+  unchanged; no user image decision was requested for this release). At
+  preparation time the published snapshot remains **`v4.6.14`** (Release ID
+  `505269868`, tag `v4.6.14` → merge `f033ec54`); no package/image build,
+  tag, GitHub Release or APT sync was performed in preparation. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.7.0/prep/` and
+  `/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
+- **Open follow-ups (not 4.7.0 blockers):** central domain rules not yet part
+  of the configuration backup, APP-01 VM image window mapping unproven,
+  developer-mode accessibility reachability open, CI timing flake
+  `tests/ci/test-squid-boot-race.sh`, Debian Bookworm OpenSSL (announced
+  2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25 separately, long-term
+  `script_wrapper` helper split, F2 backup import `includeKeys=true`
+  SSL-context rebind and F3 `UsersBackupProvider`/`importDevices` side
+  effects, H4 explicit forward proxy 3128, npm dev-chain advisories
+  (`npm audit --omit=dev`: 0), operator custody of license signing
+  key/rotation secret/admin password hash, guard boot-time limit, and
+  `DNS_CNAME`/per-query resolver attribution not instrumented.
 
 ## [4.6.14] - 2026-12-31
+
+> Note: superseded by 4.7.0 (2027-01-02) above; the published snapshot
+> remains `v4.6.14` until the 4.7.0 release.
 
 - **Hotfix – device list export over the real HTTP server (4.6.13 regression
   DEFECT-1; PR #78, feature commit `0878e9ee`, merge

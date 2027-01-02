@@ -1,6 +1,9 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-31 (updated: 4.6.14 final hotfix release `v4.6.14`, tag object
+Date: 2027-01-02 (4.7.0 release preparation on `release/4.7.0`, base main
+`ee5e71ae`, version bump `4.6.14` → `4.7.0`; published snapshot remains
+`v4.6.14`; no new 4.7.0 VM/RPi images, latest VM 4.6.4, latest RPi 4.6.8;
+previous: 2026-12-31 updated: 4.6.14 final hotfix release `v4.6.14`, tag object
 `55d1fb47…` → merge `f033ec54`, Release ID `505269868`, 42 assets,
 249,449,142 B, SHA256SUMS `cd181d67…ea1b`, `Release packages` run
 `52953828081` success Attempt 1, 12m06s, APT sync `v4.6.14` with 505 checks
@@ -9,8 +12,8 @@ OK, VM106 live **65/65 PASS** with DEFECT-1 fixed live; 4.6.13 final release
 42 assets, 249,468,388 B, SHA256SUMS `52c01c57…5678`, `Release packages` run
 `52942846949` success Attempt 1, 12m15s, APT sync `v4.6.13` 505 checks OK
 attempt 1 in 20 s, VM106 live **61/65 PASS** with 4 FAIL = DEFECT-1 device
-export fixed in 4.6.14; project version `4.6.14`; no new
-4.6.14/4.6.13/4.6.12 images; 4.6.13/4.6.12 prep history and 4.6.11, 4.6.10,
+export fixed in 4.6.14; project version `4.7.0` (prep); no new
+4.6.14/4.6.13/4.6.12 or 4.7.0 images; 4.7.0 prep and 4.6.13/4.6.12 prep history and 4.6.11, 4.6.10,
 4.6.9, 4.6.8, 4.6.7, 4.6.6, 4.6.5, 4.6.4 historical).
 The eBlocker monorepo
 is hosted as a public GitHub repository:
@@ -35,7 +38,7 @@ are built from source first:
 | `org.eblocker:netty-icap:2.1.5` | `subprojects/netty-icap` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-crypto:2.9.8` | `subprojects/eblocker-crypto` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-registration-api:2.7.9` | `subprojects/eblocker-registration-api` | `workflows/eblocker/build-dependencies.sh` |
-| App packages (`4.6.14.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
+| App packages (`4.7.0.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
 | `eblocker-lists` (`3.1.0~daily+<timestamp>`) | `subprojects/eblocker-lists` | `workflows/lists/build-eblocker-lists-deb.sh` |
 | `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`, `eblocker-squid`, `eblocker-squid-common` | `subprojects/*` | `workflows/eblocker/build-external-packages.sh` (CI: native `amd64` on `ubuntu-latest`, native `arm64` on `ubuntu-24.04-arm`) |
 | `eblocker-network-tools`, `eblocker-squid` (`arm64`) | `subprojects/*` | `workflows/eblocker/build-external-arm64.sh` (local QEMU fallback; CI no longer uses it) |
@@ -45,18 +48,18 @@ Notes:
 * The old `.mvn/maven.config` files that pointed to excluded `settings.xml`
   files were removed from the subprojects. Maven settings are optional
   (`EBLOCKER_MAVEN_SETTINGS`, gitignored local `settings.xml`, or none).
-* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.6.14`
+* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.7.0`
   (built from this repository) instead of the historical `3.1.0` artifact.
   The lists sources were adapted for the current dependencies (JAXB
   dependencies, SLF4J 2 / Log4j 2.26.1, `commons-lang3`, public
   `HostnameFilter`/`HashingFilter` constructors) and write atomic temp files
   next to their target to avoid cross-device rename failures.
 * `workflows/eblocker/build-eblocker-packages.sh` runs the root `install`
-  phase, so `eblocker-icapserver:4.6.14` is available to the lists builder.
+  phase, so `eblocker-icapserver:4.7.0` is available to the lists builder.
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
-  compatibility; `eblocker-coredns` 0.9-13 is a static Go binary (Go >= 1.27.5,
+  compatibility; `eblocker-coredns` 0.9-14 is a static Go binary (Go >= 1.27.5,
   runtime dependencies `unbound`, `unbound-anchor` and `dns-root-data`) and is
   cross-built for `amd64` and `arm64` on the host. The release workflow builds
   amd64 network-tools/squid natively on `ubuntu-latest` and arm64
@@ -68,7 +71,7 @@ Notes:
   `workflows/eblocker/build-external-arm64.sh` remains available for local
   QEMU-based arm64 builds on hosts without an arm64 machine.
 * The local `tools/apt-server/refresh-eblocker-lists.sh` remains available for
-  manual/local list builds but requires the current `eblocker-icapserver:4.6.14`
+  manual/local list builds but requires the current `eblocker-icapserver:4.7.0`
   in `~/.m2` (run `workflows/eblocker/build-eblocker-packages.sh` or
   `mvn -DskipTests -pl eblocker-icapserver -am install` first).
 
@@ -113,7 +116,10 @@ published release set is `v4.6.14` (Release ID `505269868`, tag `v4.6.14`
 object `55d1fb47…` → merge `f033ec54`, workflow `52953828081` success
 12m06s, 42 assets = 41 `.deb` + `SHA256SUMS`, 249,449,142 B, `SHA256SUMS`
 `cd181d67…ea1b`, 41/41 OK, APT sync 505 checks OK attempt 1 in 19 s, VM106
-live 65/65 PASS, DEFECT-1 fixed live). The historical 4.6.13 release set is
+live 65/65 PASS, DEFECT-1 fixed live). The 4.7.0 release preparation moves
+the release asset set to CoreDNS `0.9-14` (`strictrefuse` and windowed cache
+bins) with project version `4.7.0`; no 4.7.0 assets are built in preparation.
+The historical 4.6.13 release set is
 `v4.6.13` (Release ID `505189937`, tag `v4.6.13` object `d7849c74…` → merge
 `1b4644b5`, workflow `52942846949` success 12m15s, 42 assets, 249,468,388 B,
 `SHA256SUMS` `52c01c57…5678`, 41/41 OK, APT sync 505 checks OK attempt 1 in
@@ -135,7 +141,7 @@ checks, VM106 63/63 PASS); the historical
 * `eblocker-ui_<version>_all.deb`
 * `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
 * `eblocker-squid-common_7.8-1+eblocker4_all.deb`
-* `eblocker-coredns_0.9-13_amd64.deb` / `_arm64.deb`
+* `eblocker-coredns_0.9-14_amd64.deb` / `_arm64.deb`
 * `eblocker-network-tools_2.4.5_amd64.deb` / `_arm64.deb`
 * `eblocker-squid_7.8-1+eblocker4_amd64.deb` / `_arm64.deb`
 * Backports (Unbound `1.26.3-0+deb12u0.eblocker1`): `unbound`,
@@ -429,6 +435,43 @@ security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers
 8/8 + 8/8, shellcheck 0, config-reference 426 keys, markdown 313 links/0
 missing. Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.13/{prep,coredns-0913,release-apt,vm106-final,docs-final}/REPORT.md`.
+
+#### 4.7.0 preparation (current preparation; unpublished; published snapshot remains `v4.6.14`; no release workflow, tag, GitHub Release or APT sync in prep)
+
+The `release/4.7.0` preparation is based on `main` `ee5e71ae` and bumps the
+project version `4.6.14` → **`4.7.0`** (POMs root/parent/baseconfig/
+certificate-validator/icapserver/ui, UI `package.json`/`package-lock.json`,
+`eblocker-lists` dependency on `eblocker-icapserver:4.7.0`). It is a feature
+and hardening release: Tor strict mode (#92), Personal Firewall decision
+transparency (#97), Doctor/device analysis (#98/#99), Developer statistics
+hub and windowed DNS cache (#95/#96, CoreDNS `0.9-14` `strictrefuse`/
+`dns_cache_bins`), WireGuard phases 1–4 (#93/#107), updater overhaul (#80),
+diagnostics privacy (#102/#103), history archive/USB-verified factory reset
+(#109/#134), HTTPS exception suggestions and v7 backup (#101), plus the
+final hardening follow-ups (#205–#214) and Dependabot bumps (Maven Wrapper
+`3.4.1`, enforcer `3.8.0`, zxing `3.6.0`, vite `8.4.6`, vue-tsc `3.4.5`).
+DE/EN release notes/splash/message center target `4.7.0` (`v4.7.0`) with 3
+highlights and link `https://github.com/shedowe19/eblocker/releases/tag/v4.7.0`,
+Full Changelog `https://github.com/shedowe19/eblocker/compare/v4.6.14...v4.7.0`,
+history 4.6.14/.../4.6.1; UI tests/fixtures updated with negative assertions
+against stale 4.6.14 titles/links (suite **105 files / 1382 tests**).
+Current-version references updated in `.github/ISSUE_TEMPLATE/bug_report.yml`,
+`.github/workflows/release.yml`, `tests/ci/test-release-assets.sh` app fixture
+`4.7.0.20270102000000`, `tests/ci/test-quic-proxy-unit.sh` comment,
+`tools/vm/build-vm-image.sh` log text, workflow docs/scripts,
+`subprojects/README.md`, `eblocker-icapserver/readme.md`, README/SECURITY/
+artifacts/docs preparation updates. Prep checks: Maven 4682 icapserver tests
+(0 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0; UI
+Vitest 105 files / 1382 tests, vue-tsc + five SPAs; Go license-server and
+CoreDNS Go tests (6 packages); CI shell/helper suites incl.
+`test-dhcp-log-hardening` 33 PASS; config reference 457 keys; VM106
+follow-up live QA PASS with exact released 4.6.14 baseline restored. **No
+new 4.7.0 VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on
+site; no user image decision requested); no package/image build, release
+workflow, tag, GitHub Release or APT sync in preparation; the published
+snapshot remains `v4.6.14` (Release ID `505269868`, tag `v4.6.14` →
+`f033ec54`). Evidence: `/var/lib/eblocker-vm/evidence/4.7.0/prep/`,
+`/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
 
 #### 4.6.14 preparation (historical preparation; final 4.6.14 release above; 47 files, +989/−594)
 

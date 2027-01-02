@@ -26,7 +26,7 @@ name: Release packages
 # logs.
 #
 # Triggers:
-#   * push of a version tag v* (e.g. v4.6.14): builds and creates/updates the
+#   * push of a version tag v* (e.g. v4.7.0): builds and creates/updates the
 #     GitHub release for that tag
 #   * manual workflow_dispatch: builds all packages; if release_tag is set the
 #     release is created/updated, otherwise the workflow is a dry run: packages
