@@ -212,7 +212,8 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   external profile files, registration keystore password, admin password
   hash, VirusTotal API key, WireGuard server private key, server peer
   private/preshared keys, WireGuard provider profile private keys and peer
-  preshared keys); most other configuration data (users, devices, DNS,
+  preshared keys, HTTPS exception hosts/labels/device IDs/actor refs/
+  dismissal keys/audit snapshots); most other configuration data (users, devices, DNS,
   network and general settings) remains plaintext JSON in the archive
   (known limitation — treat every backup as sensitive). Older archives that
   store the VPN client configuration in plaintext remain readable.
@@ -281,23 +282,33 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   explicit reset still force full WireGuard teardown and wipe.
 * **HTTPS suggested exceptions (#101):** v7 backups include
   `eblocker-config/sslExceptions.json` (format marker
-  `shedowe-ssl-exceptions-backup-v1`, schema version 1, tolerant defaults for
-  missing markers/null lists) with exact exceptions, temporary exceptions
+  `shedowe-ssl-exceptions-backup-v1`, schema version 1; missing/zero schema and
+  null lists default tolerantly, future/negative schema versions are rejected)
+  with exact exceptions, temporary exceptions
   (`ALL_DEVICES`/`DEVICES`, `ACTIVE`/`EXPIRED`/`REVOKED`), suggestion
   dismissals and the last 50 audit entries (24 h undo expiry, undone state and
   undo `before` snapshots preserved). Hosts, labels, device IDs, actor refs,
   dismissal keys and audit snapshots are encrypted per value with the backup
   password (`@JsonEncrypt` + AES-256-GCM); only allowlisted metadata is stored
   and Squid ACL artifacts/secrets are never exported. Restore validates host/
-  IP/scope/device IDs, drops invalid/foreign or over-cap entries with warning
-  `SSL_EXCEPTIONS_PARTIALLY_IMPORTED` (caps: 20 active temp, 64 distinct hosts,
-  100 inactive temp, last 50 audit; duration clamped 1–60 min; expired ACTIVE
-  temporaries become `EXPIRED`; missing devices are filtered and a temp entry
-  with no valid device is dropped), replaces the stores atomically, regenerates
-  exact/temp ACL artifacts and triggers a Squid reload. `includeKeys=false`
-  warns `NO_PASSWORD_SSL_EXCEPTIONS_NOT_IMPORTED` and leaves existing
-  exceptions untouched. Older v7 archives without the entry leave existing
-  exceptions untouched without warning.
+  IP/scope/device IDs, timestamps against the restore clock (temp lifetime
+  max 60 min, undo window max 24 h, future/missing/overlong timestamps
+  clamped/expired), drops invalid/foreign or over-cap entries/fields with
+  warning `SSL_EXCEPTIONS_PARTIALLY_IMPORTED` (caps: 20 active temp, 64
+  distinct active hosts, 100 inactive temp, 50 audit, 1000 exact, 1000
+  dismissals, 256 device IDs per entry, bounded IDs/text; duration clamped
+  1–60 min; expired ACTIVE temporaries become `EXPIRED`; inactive entries
+  beyond 24 h/100 are pruned with warning on restore but omitted from fresh
+  exports). Missing existing device IDs in temp/audit entries are preserved
+  (live stores can retain them after device deletion; ACLs simply have no
+  address for the missing device); malformed device IDs are filtered with
+  warning and a DEVICES temp entry with no valid device is dropped. Restore
+  validates undo `before` snapshots strictly per key/type/id match, replaces
+  the stores atomically (save/artifact failures roll back all stores and ACLs),
+  regenerates exact/temp ACL artifacts and triggers a Squid reload.
+  `includeKeys=false` warns `NO_PASSWORD_SSL_EXCEPTIONS_NOT_IMPORTED` and leaves
+  existing exceptions untouched. Older v7 archives without the entry leave
+  existing exceptions untouched without warning.
 * **Completeness and license data:** the 13 modules include general network
   configuration (`network.json`, including `routerAdvertisementsEnabled` and
   `privacyExtensionsEnabled`; legacy archives without the latter preserve the
@@ -761,7 +772,7 @@ data. There is no undo.
   reset page and enter its password. `POST
   /api/adminconsole/factoryreset/verify` uploads/verifies the archive
   server-side (mandatory password, v7 authentication, decryption of all
-  stored certificates/private keys, exact 11-module completeness, digest
+  stored certificates/private keys, exact 13-module completeness, digest
   matching the last complete export and unchanged configuration
   fingerprint) and returns a short-lived one-time reset token. `POST
   /api/adminconsole/factoryreset` requires this token and re-checks that the
@@ -2820,7 +2831,7 @@ points:
 * **Factory reset rejected (HTTP 400):** the reset requires a current,
   complete export selected on the reset page and its password. `POST
   /api/adminconsole/factoryreset/verify` checks the archive (v7 keys,
-  certificate/private-key decryption, 11 modules, digest matching the last
+  certificate/private-key decryption, 13 modules, digest matching the last
   complete export, unchanged configuration fingerprint) and returns a
   short-lived one-time token; `POST /api/adminconsole/factoryreset` consumes
   it after re-checking the fingerprint, and `POST

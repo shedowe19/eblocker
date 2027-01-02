@@ -672,7 +672,7 @@ unless exported via backup/diagnostics.
   Redis hash `dns_cache_stats` and serves `GET /api/adminconsole/dns/cache/info`.
 * **Backup/restore/factory reset:** reset verification runs entirely locally
   on the uploaded `.eblcfg` (password, full v7 key and certificate/private-key
-  decryption, 11-module completeness, archive digest, configuration
+  decryption, 13-module completeness, archive digest, configuration
   fingerprint) and issues a short-lived one-time token; no license-server call
   and no license-server hint on the reset page. Backups now include network
   configuration with IPv6 `routerAdvertisementsEnabled`; registration exports

@@ -55,43 +55,32 @@ public class SslExceptionsBackupProvider extends BackupProvider {
         backup.setFormat(SslExceptionsBackup.BACKUP_FORMAT);
         backup.setSchemaVersion(SslExceptionsBackup.SCHEMA_VERSION);
         if (sslExceptionService != null) {
-            List<SslExactException> exactSource = sslExceptionService.getExactExceptionsForBackup();
+            SslExceptionService.BackupSnapshot snapshot = sslExceptionService.getBackupSnapshot();
             List<SslExceptionsBackup.ExactExceptionBackup> exact = new ArrayList<>();
-            if (exactSource != null) {
-                for (SslExactException exception : exactSource) {
-                    if (exception != null) {
-                        exact.add(toBackup(exception));
-                    }
+            for (SslExactException exception : snapshot.getExactExceptions()) {
+                if (exception != null) {
+                    exact.add(toBackup(exception));
                 }
             }
             backup.setExactExceptions(exact);
-            List<SslTempException> tempSource = sslExceptionService.getTempExceptionsForBackup();
             List<SslExceptionsBackup.TempExceptionBackup> temp = new ArrayList<>();
-            if (tempSource != null) {
-                for (SslTempException exception : tempSource) {
-                    if (exception != null) {
-                        temp.add(toBackup(exception));
-                    }
+            for (SslTempException exception : snapshot.getTempExceptions()) {
+                if (exception != null) {
+                    temp.add(toBackup(exception));
                 }
             }
             backup.setTempExceptions(temp);
-            List<SslSuggestionDismissal> dismissalSource = sslExceptionService.getDismissalsForBackup();
             List<SslExceptionsBackup.DismissalBackup> dismissals = new ArrayList<>();
-            if (dismissalSource != null) {
-                for (SslSuggestionDismissal dismissal : dismissalSource) {
-                    if (dismissal != null) {
-                        dismissals.add(toBackup(dismissal));
-                    }
+            for (SslSuggestionDismissal dismissal : snapshot.getDismissals()) {
+                if (dismissal != null) {
+                    dismissals.add(toBackup(dismissal));
                 }
             }
             backup.setDismissals(dismissals);
-            List<SslExceptionAuditEntry> auditSource = sslExceptionService.getAuditEntriesForBackup();
             List<SslExceptionsBackup.AuditEntryBackup> audit = new ArrayList<>();
-            if (auditSource != null) {
-                for (SslExceptionAuditEntry entry : auditSource) {
-                    if (entry != null) {
-                        audit.add(toBackup(entry));
-                    }
+            for (SslExceptionAuditEntry entry : snapshot.getAuditEntries()) {
+                if (entry != null) {
+                    audit.add(toBackup(entry));
                 }
             }
             backup.setAuditEntries(audit);
@@ -133,7 +122,7 @@ public class SslExceptionsBackupProvider extends BackupProvider {
             if (isCausedByCryptoException(e)) {
                 throw new DecryptionFailedException("Could not decrypt HTTPS exceptions backup");
             }
-            throw e;
+            throw new CorruptedBackupException("Malformed HTTPS exceptions backup entry");
         }
         if (backup == null) {
             throw new CorruptedBackupException("Deserialized HTTPS exceptions backup object is null");
@@ -163,8 +152,16 @@ public class SslExceptionsBackupProvider extends BackupProvider {
             throw new UnsupportedBackupFormatException("Unsupported HTTPS exceptions backup entry format");
         }
         Integer version = backup.getSchemaVersion();
-        if (version != null && version < 1) {
-            backup.setSchemaVersion(SslExceptionsBackup.SCHEMA_VERSION);
+        if (version != null) {
+            if (version < 0) {
+                throw new CorruptedBackupException("Invalid HTTPS exceptions backup schema version");
+            }
+            if (version > SslExceptionsBackup.SCHEMA_VERSION) {
+                throw new UnsupportedBackupFormatException("Unsupported HTTPS exceptions backup schema version");
+            }
+            if (version == 0) {
+                backup.setSchemaVersion(SslExceptionsBackup.SCHEMA_VERSION);
+            }
         }
     }
 

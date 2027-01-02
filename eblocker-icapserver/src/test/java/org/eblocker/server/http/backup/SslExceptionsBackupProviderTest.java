@@ -2,13 +2,16 @@ package org.eblocker.server.http.backup;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.eblocker.crypto.CryptoException;
 import org.eblocker.crypto.CryptoService;
+import org.eblocker.crypto.EncryptedData;
 import org.eblocker.server.common.TestClock;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.Ip4Address;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.backup.BackupWarning;
+import org.eblocker.server.common.exceptions.EblockerException;
 import org.eblocker.server.common.data.ssl.SslExceptionAuditEntry;
 import org.eblocker.server.common.data.ssl.SslExactException;
 import org.eblocker.server.common.data.ssl.SslSuggestionDismissal;
@@ -24,6 +27,7 @@ import org.eblocker.server.http.service.CentralDomainRuleService;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.SslExceptionService;
 import org.eblocker.server.http.web.exception.ConflictException;
+import org.eblocker.server.http.web.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -249,6 +253,8 @@ class SslExceptionsBackupProviderTest extends BackupProviderTestBase {
         Env staleTarget = newEnv("stale-target", BASE.plus(Duration.ofHours(25)));
         SslExceptionsBackupProvider staleProvider = new SslExceptionsBackupProvider(staleTarget.service, cryptoService);
         importBackup(archive, staleProvider);
+        assertTrue(staleProvider.getWarnings().contains(
+                new BackupWarning(BackupWarning.Id.SSL_EXCEPTIONS_PARTIALLY_IMPORTED)));
         assertTrue(staleTarget.service.getTempExceptionsForBackup().isEmpty());
         assertTrue(staleTarget.service.getOverview().getTempExceptions().isEmpty());
     }
@@ -264,24 +270,28 @@ class SslExceptionsBackupProviderTest extends BackupProviderTestBase {
         backup.setExactExceptions(List.of(invalidExact, validExact, duplicateExact, longLabel));
 
         List<SslExceptionsBackup.TempExceptionBackup> tempBackups = new ArrayList<>();
+        Instant clampCreated = BASE.minus(Duration.ofMinutes(1));
         SslExceptionsBackup.TempExceptionBackup clamp = tempDto("tmp-clamp", "clamp.example.com",
-                SslTempException.Scope.ALL_DEVICES, List.of(), BASE, BASE.plus(Duration.ofMinutes(999)),
-                SslTempException.State.ACTIVE);
+                SslTempException.Scope.ALL_DEVICES, List.of(), clampCreated,
+                clampCreated.plus(Duration.ofMinutes(999)), SslTempException.State.ACTIVE);
         tempBackups.add(clamp);
         for (int i = 0; i < 25; i++) {
+            Instant created = BASE.minus(Duration.ofSeconds(30)).plusSeconds(i);
             tempBackups.add(tempDto("tmp-cap-" + i, "cap-" + i + ".example.com",
                     SslTempException.Scope.ALL_DEVICES, List.of(),
-                    BASE.plusSeconds(i + 1), BASE.plusSeconds(i + 1).plus(Duration.ofMinutes(10)),
+                    created, created.plus(Duration.ofMinutes(10)),
                     SslTempException.State.ACTIVE));
         }
+        Instant dupCreated = BASE.minus(Duration.ofSeconds(1));
         tempBackups.add(tempDto("tmp-dup", "cap-0.example.com", SslTempException.Scope.ALL_DEVICES,
-                List.of(), BASE.plusSeconds(30), BASE.plusSeconds(30).plus(Duration.ofMinutes(10)),
+                List.of(), dupCreated, dupCreated.plus(Duration.ofMinutes(10)),
                 SslTempException.State.ACTIVE));
         tempBackups.add(tempDto("tmp-ip", "203.0.113.9", SslTempException.Scope.ALL_DEVICES, List.of(),
                 BASE, BASE.plus(Duration.ofMinutes(10)), SslTempException.State.ACTIVE));
-        tempBackups.add(tempDto("tmp-missing-device", "missing-device.example.com",
-                SslTempException.Scope.DEVICES, List.of("device:missing"),
-                BASE, BASE.plus(Duration.ofMinutes(10)), SslTempException.State.ACTIVE));
+        tempBackups.add(tempDto("tmp-invalid-device", "invalid-device.example.com",
+                SslTempException.Scope.DEVICES, List.of("", "   "),
+                BASE.minus(Duration.ofMinutes(2)), BASE.minus(Duration.ofMinutes(2)).plus(Duration.ofMinutes(10)),
+                SslTempException.State.ACTIVE));
         SslExceptionsBackup.TempExceptionBackup badScope = tempDto("tmp-bad-scope", "bad-scope.example.com",
                 SslTempException.Scope.ALL_DEVICES, List.of(), BASE, BASE.plus(Duration.ofMinutes(10)),
                 SslTempException.State.ACTIVE);
@@ -331,7 +341,7 @@ class SslExceptionsBackupProviderTest extends BackupProviderTestBase {
         assertTrue(active.stream().noneMatch(e -> "cap-24.example.com".equals(e.getHost())));
         assertTrue(temp.stream().noneMatch(e -> "bad-scope.example.com".equals(e.getHost())));
         assertTrue(temp.stream().noneMatch(e -> "bad-state.example.com".equals(e.getHost())));
-        assertTrue(temp.stream().noneMatch(e -> "missing-device.example.com".equals(e.getHost())));
+        assertTrue(temp.stream().noneMatch(e -> "invalid-device.example.com".equals(e.getHost())));
         assertTrue(temp.stream().noneMatch(e -> "203.0.113.9".equals(e.getHost())));
 
         List<SslSuggestionDismissal> dismissals = target.service.getDismissalsForBackup();
@@ -340,7 +350,7 @@ class SslExceptionsBackupProviderTest extends BackupProviderTestBase {
     }
 
     @Test
-    void restoreEnforcesInactiveRetentionAndHostCap() throws Exception {
+    void restoreEnforcesInactiveRetentionButNotHostCapOnInactiveEntries() throws Exception {
         Env target = newEnv("retention-target", BASE);
         SslExceptionsBackup retention = new SslExceptionsBackup();
         List<SslExceptionsBackup.TempExceptionBackup> manySameHost = new ArrayList<>();
@@ -360,23 +370,19 @@ class SslExceptionsBackupProviderTest extends BackupProviderTestBase {
                 "tmp-retain-104".equals(e.getId())));
 
         Env hostTarget = newEnv("host-target", BASE);
-        SslExceptionsBackup hostCap = new SslExceptionsBackup();
+        SslExceptionsBackup inactiveHosts = new SslExceptionsBackup();
         List<SslExceptionsBackup.TempExceptionBackup> manyHosts = new ArrayList<>();
         for (int i = 0; i < 70; i++) {
             manyHosts.add(inactiveDto("tmp-host-" + i, "host-" + i + ".example.com", BASE.minusSeconds(i)));
         }
-        hostCap.setTempExceptions(manyHosts);
-        byte[] hostArchive = archiveWith(hostCap, cryptoService);
+        inactiveHosts.setTempExceptions(manyHosts);
+        byte[] hostArchive = archiveWith(inactiveHosts, cryptoService);
         SslExceptionsBackupProvider hostImporter = new SslExceptionsBackupProvider(hostTarget.service, cryptoService);
         importBackup(hostArchive, hostImporter);
-        assertTrue(hostImporter.getWarnings().contains(
-                new BackupWarning(BackupWarning.Id.SSL_EXCEPTIONS_PARTIALLY_IMPORTED)));
+        assertTrue(hostImporter.getWarnings().isEmpty());
         List<SslTempException> hosts = hostTarget.service.getTempExceptionsForBackup();
-        assertEquals(SslExceptionService.MAX_TEMP_HOSTS, hosts.size());
-        assertEquals(SslExceptionService.MAX_TEMP_HOSTS,
-                hosts.stream().map(SslTempException::getHost).distinct().count());
-        assertTrue(hosts.stream().anyMatch(e -> "host-0.example.com".equals(e.getHost())));
-        assertTrue(hosts.stream().noneMatch(e -> "host-69.example.com".equals(e.getHost())));
+        assertEquals(70, hosts.size());
+        assertEquals(70, hosts.stream().map(SslTempException::getHost).distinct().count());
     }
 
     @Test
@@ -388,8 +394,9 @@ class SslExceptionsBackupProviderTest extends BackupProviderTestBase {
         List<SslExceptionsBackup.AuditEntryBackup> entries = new ArrayList<>();
         entries.add(auditDto(oldEntry));
         for (int i = 0; i < 49; i++) {
+            Instant created = BASE.minus(Duration.ofMinutes(2)).plusSeconds(i);
             entries.add(auditDto(auditEntity("audit-a-" + i, "EXACT_CREATE", "exact-a-" + i,
-                    "a" + i + ".example.com", BASE.plusSeconds(i), BASE.plusSeconds(i).plus(Duration.ofHours(24)))));
+                    "a" + i + ".example.com", created, created.plus(Duration.ofHours(24)))));
         }
         SslExceptionsBackup.AuditEntryBackup foreign = auditDto(auditEntity("audit-foreign", "FOREIGN_ACTION",
                 "x", "foreign.example.com", BASE, BASE.plus(Duration.ofHours(24))));
@@ -422,9 +429,9 @@ class SslExceptionsBackupProviderTest extends BackupProviderTestBase {
         List<SslExceptionsBackup.AuditEntryBackup> sixty = new ArrayList<>();
         sixty.add(auditDto(oldEntry));
         for (int i = 0; i < 60; i++) {
+            Instant created = BASE.minus(Duration.ofMinutes(2)).plusSeconds(i + 1);
             sixty.add(auditDto(auditEntity("audit-n-" + i, "EXACT_CREATE", "exact-n-" + i,
-                    "n" + i + ".example.com", BASE.plusSeconds(i + 1),
-                    BASE.plusSeconds(i + 1).plus(Duration.ofHours(24)))));
+                    "n" + i + ".example.com", created, created.plus(Duration.ofHours(24)))));
         }
         newer.setAuditEntries(sixty);
         SslExceptionsBackupProvider newerImporter = new SslExceptionsBackupProvider(newerTarget.service, cryptoService);
@@ -477,7 +484,15 @@ class SslExceptionsBackupProviderTest extends BackupProviderTestBase {
         Env target = newEnv("wrongpw-target", BASE);
         SslExceptionsBackupProvider wrong = new SslExceptionsBackupProvider(target.service,
                 createCryptoService("wrong-password"));
-        assertThrows(Exception.class, () -> importBackup(archive, wrong));
+        assertThrows(EblockerException.class, () -> importBackup(archive, wrong));
+        assertTrue(target.service.getExactExceptionsForBackup().isEmpty());
+        Mockito.verify(target.squidReloadingService, Mockito.never()).tellSquidToReloadConfig();
+
+        CryptoService failingCrypto = Mockito.mock(CryptoService.class);
+        Mockito.when(failingCrypto.decrypt(Mockito.any(EncryptedData.class)))
+                .thenThrow(new CryptoException("synthetic decryption failure"));
+        SslExceptionsBackupProvider cryptoFailure = new SslExceptionsBackupProvider(target.service, failingCrypto);
+        assertThrows(DecryptionFailedException.class, () -> importBackup(archive, cryptoFailure));
         assertTrue(target.service.getExactExceptionsForBackup().isEmpty());
         Mockito.verify(target.squidReloadingService, Mockito.never()).tellSquidToReloadConfig();
     }
@@ -541,6 +556,253 @@ class SslExceptionsBackupProviderTest extends BackupProviderTestBase {
         assertThrows(UnsupportedBackupFormatException.class, () -> verifyBackup(archive, importer));
         assertThrows(UnsupportedBackupFormatException.class, () -> importBackup(archive, importer));
         assertEquals(1, target.service.getExactExceptionsForBackup().size());
+    }
+
+    @Test
+    void futureTimestampsCannotExtendTempLifetimeOrUndoWindow() throws Exception {
+        Env target = newEnv("future-target", BASE);
+        SslExceptionsBackup backup = new SslExceptionsBackup();
+        SslExceptionsBackup.ExactExceptionBackup oldExact = exactDto("exact-old", "old-target.example.com", null);
+        oldExact.setCreatedAt(BASE.minus(Duration.ofHours(25)));
+        backup.setExactExceptions(List.of(oldExact));
+
+        List<SslExceptionsBackup.TempExceptionBackup> temps = new ArrayList<>();
+        Instant farFuture = BASE.plus(Duration.ofDays(365));
+        temps.add(tempDto("tmp-future", "future.example.com", SslTempException.Scope.ALL_DEVICES, List.of(),
+                farFuture, farFuture.plus(Duration.ofMinutes(60)), SslTempException.State.ACTIVE));
+        temps.add(tempDto("tmp-future-expiry", "future-expiry.example.com", SslTempException.Scope.ALL_DEVICES,
+                List.of(), null, farFuture, SslTempException.State.ACTIVE));
+        temps.add(tempDto("tmp-old-active", "old-active.example.com", SslTempException.Scope.ALL_DEVICES,
+                List.of(), BASE.minus(Duration.ofDays(2)), farFuture, SslTempException.State.ACTIVE));
+        SslExceptionsBackup.TempExceptionBackup revokedFuture = tempDto("tmp-revoked-future",
+                "revoked-future.example.com", SslTempException.Scope.ALL_DEVICES, List.of(),
+                BASE.minus(Duration.ofMinutes(10)), BASE.plus(Duration.ofMinutes(10)),
+                SslTempException.State.REVOKED);
+        revokedFuture.setRevokedAt(farFuture);
+        temps.add(revokedFuture);
+        backup.setTempExceptions(temps);
+
+        SslExceptionsBackup.AuditEntryBackup forgedAudit = new SslExceptionsBackup.AuditEntryBackup();
+        forgedAudit.setId("audit-old-forged");
+        forgedAudit.setAction(SslExceptionService.ACTION_EXACT_CREATE);
+        forgedAudit.setTargetId("exact-old");
+        forgedAudit.setHost("old-target.example.com");
+        forgedAudit.setCreatedAt(BASE.minus(Duration.ofHours(25)));
+        forgedAudit.setExpiresAt(farFuture);
+        backup.setAuditEntries(List.of(forgedAudit));
+
+        byte[] archive = archiveWith(backup, cryptoService);
+        SslExceptionsBackupProvider importer = new SslExceptionsBackupProvider(target.service, cryptoService);
+        importBackup(archive, importer);
+        assertTrue(importer.getWarnings().contains(
+                new BackupWarning(BackupWarning.Id.SSL_EXCEPTIONS_PARTIALLY_IMPORTED)));
+
+        List<SslTempException> temp = target.service.getTempExceptionsForBackup();
+        Map<String, SslTempException> byHost = temp.stream()
+                .collect(Collectors.toMap(SslTempException::getHost, e -> e));
+        assertFalse(byHost.containsKey("old-active.example.com"));
+        SslTempException future = byHost.get("future.example.com");
+        assertNotNull(future);
+        assertEquals(SslTempException.State.ACTIVE, future.getState());
+        assertFalse(future.getCreatedAt().isAfter(BASE));
+        assertFalse(future.getExpiresAt().isAfter(BASE.plus(Duration.ofMinutes(60))));
+        SslTempException futureExpiry = byHost.get("future-expiry.example.com");
+        assertNotNull(futureExpiry);
+        assertEquals(SslTempException.State.ACTIVE, futureExpiry.getState());
+        assertFalse(futureExpiry.getExpiresAt().isAfter(BASE.plus(Duration.ofMinutes(60))));
+        SslTempException revoked = byHost.get("revoked-future.example.com");
+        assertNotNull(revoked);
+        assertEquals(SslTempException.State.REVOKED, revoked.getState());
+        assertFalse(revoked.getRevokedAt().isAfter(BASE));
+
+        List<SslExceptionAuditEntry> audit = target.service.getAuditEntriesForBackup();
+        assertEquals(1, audit.size());
+        assertFalse(audit.get(0).getExpiresAt().isAfter(
+                audit.get(0).getCreatedAt().plus(SslExceptionService.UNDO_WINDOW)));
+        ConflictException undo = assertThrows(ConflictException.class,
+                () -> target.service.undo("audit-old-forged", "admin"));
+        assertEquals("UNDO_CONFLICT", undo.getMessage());
+        assertEquals(1, target.service.getExactExceptionsForBackup().size());
+    }
+
+    @Test
+    void freshLiveStatesRoundTripWithoutPartialWarning() throws Exception {
+        Env source = newEnv("valid-live-source", BASE);
+        for (int i = 0; i < 65; i++) {
+            SslTempExceptionRequest request = tempRequest("inactive-" + i + ".example.com");
+            request.setDurationMinutes(10);
+            SslTempExceptionResult created = source.service.createTemporary(request, "admin");
+            source.service.revokeTemporary(created.getException().getId(), "admin");
+        }
+        for (int i = 0; i < SslExceptionService.MAX_ACTIVE_TEMP; i++) {
+            SslTempExceptionRequest active = tempRequest("active-" + i + ".example.com");
+            active.setDurationMinutes(30);
+            source.service.createTemporary(active, "admin");
+        }
+        byte[] archive = exportBackup(new SslExceptionsBackupProvider(source.service, cryptoService));
+        Env target = newEnv("valid-live-target", BASE);
+        SslExceptionsBackupProvider verifier = new SslExceptionsBackupProvider(target.service, cryptoService);
+        verifyBackup(archive, verifier);
+        assertTrue(verifier.getWarnings().isEmpty());
+        SslExceptionsBackupProvider importer = new SslExceptionsBackupProvider(target.service, cryptoService);
+        importBackup(archive, importer);
+        assertTrue(importer.getWarnings().isEmpty());
+        List<SslTempException> restored = target.service.getTempExceptionsForBackup();
+        assertEquals(SslExceptionService.MAX_ACTIVE_TEMP + 65, restored.size());
+        assertEquals(SslExceptionService.MAX_ACTIVE_TEMP + 65,
+                restored.stream().map(SslTempException::getHost).distinct().count());
+
+        Env missingDeviceSource = newEnv("missing-device-source", BASE);
+        SslTempExceptionRequest deviceTemp = tempRequest("missing-device.example.com", "device:laptop");
+        missingDeviceSource.service.createTemporary(deviceTemp, "admin");
+        Mockito.when(missingDeviceSource.deviceService.getDeviceById("device:laptop")).thenReturn(null);
+        byte[] missingArchive = exportBackup(
+                new SslExceptionsBackupProvider(missingDeviceSource.service, cryptoService));
+        Env missingDeviceTarget = newEnv("missing-device-target", BASE);
+        SslExceptionsBackupProvider missingVerifier =
+                new SslExceptionsBackupProvider(missingDeviceTarget.service, cryptoService);
+        verifyBackup(missingArchive, missingVerifier);
+        assertTrue(missingVerifier.getWarnings().isEmpty());
+        SslExceptionsBackupProvider missingImporter =
+                new SslExceptionsBackupProvider(missingDeviceTarget.service, cryptoService);
+        importBackup(missingArchive, missingImporter);
+        assertTrue(missingImporter.getWarnings().isEmpty());
+        List<SslTempException> missingRestored = missingDeviceTarget.service.getTempExceptionsForBackup();
+        assertEquals(1, missingRestored.size());
+        assertEquals("missing-device.example.com", missingRestored.get(0).getHost());
+        assertEquals(List.of("device:laptop"), missingRestored.get(0).getDeviceIds());
+    }
+
+    @Test
+    void malformedBeforeScalarTypesAreDroppedWithWarningAndUndoNeverThrowsClassCast() throws Exception {
+        Env target = newEnv("before-target", BASE);
+        SslExceptionsBackup backup = new SslExceptionsBackup();
+        List<SslExceptionsBackup.AuditEntryBackup> entries = new ArrayList<>();
+
+        Map<String, Object> badId = new LinkedHashMap<>();
+        badId.put("id", 123);
+        badId.put("host", "bad-id.example.com");
+        badId.put("enabled", true);
+        entries.add(auditDtoWithBefore("audit-bad-id", "EXACT_DELETE", "exact-bad-id", "bad-id.example.com", badId));
+
+        Map<String, Object> longLabel = new LinkedHashMap<>();
+        longLabel.put("id", "exact-bad-label");
+        longLabel.put("host", "bad-label.example.com");
+        longLabel.put("enabled", true);
+        longLabel.put("label", "x".repeat(61));
+        entries.add(auditDtoWithBefore("audit-bad-label", "EXACT_DELETE", "exact-bad-label",
+                "bad-label.example.com", longLabel));
+
+        Map<String, Object> mismatchedId = new LinkedHashMap<>();
+        mismatchedId.put("id", "other-id");
+        mismatchedId.put("host", "bad-mismatch.example.com");
+        mismatchedId.put("enabled", true);
+        entries.add(auditDtoWithBefore("audit-bad-mismatch", "EXACT_DELETE", "exact-bad-mismatch",
+                "bad-mismatch.example.com", mismatchedId));
+
+        Map<String, Object> badDismissAt = new LinkedHashMap<>();
+        badDismissAt.put("key", "dismiss.example.com");
+        badDismissAt.put("dismissedAt", "not-a-timestamp");
+        SslExceptionsBackup.AuditEntryBackup dismiss = auditDtoWithBefore("audit-bad-dismiss", "UNDISMISS",
+                "dismiss.example.com", "dismiss.example.com", badDismissAt);
+        entries.add(dismiss);
+        backup.setAuditEntries(entries);
+
+        byte[] archive = archiveWith(backup, cryptoService);
+        SslExceptionsBackupProvider importer = new SslExceptionsBackupProvider(target.service, cryptoService);
+        importBackup(archive, importer);
+        assertTrue(importer.getWarnings().contains(
+                new BackupWarning(BackupWarning.Id.SSL_EXCEPTIONS_PARTIALLY_IMPORTED)));
+        assertTrue(target.service.getAuditEntriesForBackup().isEmpty());
+        assertThrows(NotFoundException.class, () -> target.service.undo("audit-bad-id", "admin"));
+        assertTrue(target.service.getExactExceptionsForBackup().isEmpty());
+    }
+
+    @Test
+    void boundedCollectionsAndTextLengthsAreEnforcedWithWarning() throws Exception {
+        Env target = newEnv("bounds-target", BASE);
+        SslExceptionsBackup backup = new SslExceptionsBackup();
+        List<SslExceptionsBackup.ExactExceptionBackup> exact = new ArrayList<>();
+        for (int i = 0; i < SslExceptionService.MAX_EXACT_EXCEPTIONS + 3; i++) {
+            exact.add(exactDto("exact-" + i, "exact" + i + ".example.com", null));
+        }
+        SslExceptionsBackup.ExactExceptionBackup longId = exactDto("x".repeat(SslExceptionService.MAX_ID_LENGTH + 1),
+                "long-id.example.com", null);
+        SslExceptionsBackup.ExactExceptionBackup longCreatedBy = exactDto("exact-creator", "creator.example.com", null);
+        longCreatedBy.setCreatedBy("c".repeat(SslExceptionService.MAX_TEXT_LENGTH + 1));
+        SslExceptionsBackup.ExactExceptionBackup longInput = exactDto("exact-label", "label.example.com",
+                "l".repeat(SslExceptionService.MAX_LABEL_LENGTH + 1));
+        exact.add(longId);
+        exact.add(longCreatedBy);
+        exact.add(longInput);
+        backup.setExactExceptions(exact);
+
+        List<SslExceptionsBackup.DismissalBackup> dismissals = new ArrayList<>();
+        for (int i = 0; i < SslExceptionService.MAX_DISMISSALS + 3; i++) {
+            SslExceptionsBackup.DismissalBackup dismissal = new SslExceptionsBackup.DismissalBackup();
+            dismissal.setKey("dismiss" + i + ".example.com");
+            dismissal.setDismissedAt(BASE);
+            dismissals.add(dismissal);
+        }
+        backup.setDismissals(dismissals);
+
+        SslExceptionsBackup.TempExceptionBackup longSource = tempDto("tmp-long-source", "source.example.com",
+                SslTempException.Scope.ALL_DEVICES, List.of(), BASE.minus(Duration.ofMinutes(1)),
+                BASE.plus(Duration.ofMinutes(5)), SslTempException.State.ACTIVE);
+        longSource.setSource("s".repeat(SslExceptionService.MAX_TEXT_LENGTH + 1));
+        SslExceptionsBackup.TempExceptionBackup filteredDevice = tempDto("tmp-filtered-device",
+                "filtered.example.com", SslTempException.Scope.DEVICES,
+                List.of("device:laptop", "d".repeat(SslExceptionService.MAX_ID_LENGTH + 1)),
+                BASE.minus(Duration.ofMinutes(1)), BASE.plus(Duration.ofMinutes(5)), SslTempException.State.ACTIVE);
+        backup.setTempExceptions(List.of(longSource, filteredDevice));
+
+        byte[] archive = archiveWith(backup, cryptoService);
+        SslExceptionsBackupProvider importer = new SslExceptionsBackupProvider(target.service, cryptoService);
+        importBackup(archive, importer);
+        assertTrue(importer.getWarnings().contains(
+                new BackupWarning(BackupWarning.Id.SSL_EXCEPTIONS_PARTIALLY_IMPORTED)));
+        assertEquals(SslExceptionService.MAX_EXACT_EXCEPTIONS, target.service.getExactExceptionsForBackup().size());
+        assertEquals(SslExceptionService.MAX_DISMISSALS, target.service.getDismissalsForBackup().size());
+        List<SslTempException> temp = target.service.getTempExceptionsForBackup();
+        assertEquals(1, temp.size());
+        assertEquals("filtered.example.com", temp.get(0).getHost());
+        assertEquals(List.of("device:laptop"), temp.get(0).getDeviceIds());
+    }
+
+    @Test
+    void unsupportedFutureOrInvalidSchemaVersionIsRejectedBeforeMutation() throws Exception {
+        Env target = newEnv("schema-target", BASE);
+        SslExactExceptionRequest keep = new SslExactExceptionRequest();
+        keep.setHost("keep.example.com");
+        target.service.createExact(keep, "admin");
+        SslExceptionsBackup future = new SslExceptionsBackup();
+        future.setSchemaVersion(SslExceptionsBackup.SCHEMA_VERSION + 1);
+        byte[] futureArchive = archiveWith(future, cryptoService);
+        SslExceptionsBackupProvider futureImporter = new SslExceptionsBackupProvider(target.service, cryptoService);
+        assertThrows(UnsupportedBackupFormatException.class, () -> verifyBackup(futureArchive, futureImporter));
+        assertThrows(UnsupportedBackupFormatException.class, () -> importBackup(futureArchive, futureImporter));
+
+        SslExceptionsBackup negative = new SslExceptionsBackup();
+        negative.setSchemaVersion(-1);
+        byte[] negativeArchive = archiveWith(negative, cryptoService);
+        SslExceptionsBackupProvider negativeImporter = new SslExceptionsBackupProvider(target.service, cryptoService);
+        assertThrows(CorruptedBackupException.class, () -> importBackup(negativeArchive, negativeImporter));
+        assertEquals(List.of("keep.example.com"),
+                target.service.getExactExceptionsForBackup().stream().map(SslExactException::getHost)
+                        .collect(Collectors.toList()));
+    }
+
+    private SslExceptionsBackup.AuditEntryBackup auditDtoWithBefore(String id, String action, String targetId,
+                                                                     String host, Map<String, Object> before) {
+        SslExceptionsBackup.AuditEntryBackup dto = new SslExceptionsBackup.AuditEntryBackup();
+        dto.setId(id);
+        dto.setAction(action);
+        dto.setTargetId(targetId);
+        dto.setHost(host);
+        dto.setCreatedAt(BASE.minus(Duration.ofMinutes(1)));
+        dto.setExpiresAt(BASE.plus(Duration.ofHours(23)));
+        dto.setBefore(before);
+        return dto;
     }
 
     private Env newEnv(String name, Instant start) throws IOException {

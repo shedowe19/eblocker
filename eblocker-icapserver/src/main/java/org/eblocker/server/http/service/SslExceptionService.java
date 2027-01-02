@@ -81,8 +81,14 @@ public class SslExceptionService {
     public static final int MAX_ACTIVE_TEMP = 20;
     public static final int MAX_TEMP_HOSTS = 64;
     public static final int MAX_INACTIVE_TEMP = 100;
+    public static final int MAX_EXACT_EXCEPTIONS = 1000;
+    public static final int MAX_DISMISSALS = 1000;
+    public static final int MAX_DEVICE_IDS = 256;
     public static final int MAX_AUDIT_ENTRIES = 50;
     public static final int MAX_LABEL_LENGTH = 60;
+    public static final int MAX_ID_LENGTH = 128;
+    public static final int MAX_TEXT_LENGTH = 200;
+    private static final int MAX_TARGET_ID_LENGTH = 300;
     public static final int DEFAULT_DURATION_MINUTES = 10;
     public static final int MIN_DURATION_MINUTES = 1;
     public static final int MAX_DURATION_MINUTES = 60;
@@ -291,6 +297,11 @@ public class SslExceptionService {
             if (newHost && distinctHosts >= MAX_TEMP_HOSTS) {
                 throw new ConflictException("TEMP_HOST_LIMIT");
             }
+            String source = request.getSource() == null || request.getSource().isBlank()
+                    ? "ADMINCONSOLE" : request.getSource().trim();
+            if (source.length() > MAX_TEXT_LENGTH) {
+                throw new BadRequestException("SOURCE_TOO_LONG");
+            }
             List<SslExceptionAuditEntry> audit = loadAuditLocked();
             StoreSnapshot before = snapshotStoresLocked();
             String auditId = nextId("audit", auditIds(audit));
@@ -302,9 +313,8 @@ public class SslExceptionService {
             exception.setCreatedAt(now);
             exception.setExpiresAt(now.plus(Duration.ofMinutes(duration)));
             exception.setState(SslTempException.State.ACTIVE);
-            exception.setSource(request.getSource() == null || request.getSource().isBlank()
-                    ? "ADMINCONSOLE" : request.getSource().trim());
-            exception.setCreatedBy(actorRef);
+            exception.setSource(source);
+            exception.setCreatedBy(boundText(actorRef));
             exception.setAuditId(auditId);
             audit.add(newAuditEntry(auditId, ACTION_TEMP_CREATE, exception.getId(), exception.getHost(),
                     exception.getDeviceIds(), actorRef, null, now));
@@ -362,6 +372,9 @@ public class SslExceptionService {
                     return new SslExactExceptionResult(existing.copy(), existing.getAuditId());
                 }
             }
+            if (exact.size() >= MAX_EXACT_EXCEPTIONS) {
+                throw new ConflictException("EXACT_EXCEPTION_LIMIT");
+            }
             List<SslExceptionAuditEntry> audit = loadAuditLocked();
             StoreSnapshot storesBefore = snapshotStoresLocked();
             String auditId = nextId("audit", auditIds(audit));
@@ -369,7 +382,7 @@ public class SslExceptionService {
             exception.setId(nextId("exact", idsWithAudit(exactIds(exact), audit)));
             exception.setHost(normalized.host());
             exception.setLabel(label);
-            exception.setCreatedBy(actorRef);
+            exception.setCreatedBy(boundText(actorRef));
             exception.setCreatedAt(clock.instant());
             exception.setEnabled(true);
             exception.setAuditId(auditId);
@@ -410,6 +423,9 @@ public class SslExceptionService {
         synchronized (lock) {
             List<SslSuggestionDismissal> dismissals = loadDismissalsLocked();
             SslSuggestionDismissal existing = findDismissal(dismissals, normalizedKey);
+            if (existing == null && dismissals.size() >= MAX_DISMISSALS) {
+                throw new ConflictException("DISMISSAL_LIMIT");
+            }
             Map<String, Object> before = existing == null ? null : snapshotDismissal(existing);
             Instant now = clock.instant();
             if (existing == null) {
@@ -778,9 +794,98 @@ public class SslExceptionService {
     }
 
     /**
+     * Consistent single-lock snapshot for v7 export. Stale inactive temp
+     * entries beyond the 24 h/100 retention window are omitted (as the normal
+     * retention sweep would remove them) and exact/dismissal/audit lists are
+     * bounded so a fresh valid export always validates without partial-import
+     * warnings on restore.
+     */
+    public BackupSnapshot getBackupSnapshot() {
+        synchronized (lock) {
+            Instant now = clock.instant();
+            List<SslExactException> exact = loadExactLocked();
+            if (exact.size() > MAX_EXACT_EXCEPTIONS) {
+                exact = new ArrayList<>(exact.subList(0, MAX_EXACT_EXCEPTIONS));
+            }
+            List<SslTempException> temp = loadTempLocked();
+            List<SslTempException> active = new ArrayList<>();
+            List<SslTempException> inactive = new ArrayList<>();
+            Instant cutoff = now.minus(UNDO_WINDOW);
+            for (SslTempException entry : temp) {
+                if (entry == null) {
+                    continue;
+                }
+                if (entry.getState() == SslTempException.State.ACTIVE) {
+                    active.add(entry);
+                } else {
+                    Instant stamp = inactiveTimestamp(entry);
+                    if (stamp != null && stamp.isBefore(cutoff)) {
+                        continue;
+                    }
+                    inactive.add(entry);
+                }
+            }
+            inactive.sort(Comparator
+                    .comparing(SslExceptionService::inactiveTimestamp, Comparator.nullsFirst(Comparator.naturalOrder()))
+                    .thenComparing(SslTempException::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
+                    .thenComparing(SslTempException::getId, Comparator.nullsFirst(String::compareTo)));
+            while (inactive.size() > MAX_INACTIVE_TEMP) {
+                inactive.remove(0);
+            }
+            List<SslTempException> exportedTemp = new ArrayList<>(active);
+            exportedTemp.addAll(inactive);
+            List<SslSuggestionDismissal> dismissals = loadDismissalsLocked();
+            if (dismissals.size() > MAX_DISMISSALS) {
+                dismissals = new ArrayList<>(dismissals.subList(0, MAX_DISMISSALS));
+            }
+            List<SslExceptionAuditEntry> audit = loadAuditLocked();
+            audit.sort(Comparator
+                    .comparing(SslExceptionAuditEntry::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(SslExceptionAuditEntry::getId, Comparator.nullsLast(String::compareTo)));
+            while (audit.size() > MAX_AUDIT_ENTRIES) {
+                audit.remove(0);
+            }
+            return new BackupSnapshot(exact, exportedTemp, dismissals, audit);
+        }
+    }
+
+    public static final class BackupSnapshot {
+        private final List<SslExactException> exactExceptions;
+        private final List<SslTempException> tempExceptions;
+        private final List<SslSuggestionDismissal> dismissals;
+        private final List<SslExceptionAuditEntry> auditEntries;
+
+        private BackupSnapshot(List<SslExactException> exactExceptions,
+                               List<SslTempException> tempExceptions,
+                               List<SslSuggestionDismissal> dismissals,
+                               List<SslExceptionAuditEntry> auditEntries) {
+            this.exactExceptions = exactExceptions == null ? new ArrayList<>() : exactExceptions;
+            this.tempExceptions = tempExceptions == null ? new ArrayList<>() : tempExceptions;
+            this.dismissals = dismissals == null ? new ArrayList<>() : dismissals;
+            this.auditEntries = auditEntries == null ? new ArrayList<>() : auditEntries;
+        }
+
+        public List<SslExactException> getExactExceptions() {
+            return exactExceptions;
+        }
+
+        public List<SslTempException> getTempExceptions() {
+            return tempExceptions;
+        }
+
+        public List<SslSuggestionDismissal> getDismissals() {
+            return dismissals;
+        }
+
+        public List<SslExceptionAuditEntry> getAuditEntries() {
+            return auditEntries;
+        }
+    }
+
+    /**
      * Validates and normalizes a restored backup snapshot without modifying
-     * the stores. Returns the number of invalid/over-cap entries that would be
-     * dropped or clamped on restore.
+     * the stores. Returns the number of invalid/over-cap/filtered entries that
+     * would be dropped on restore.
      */
     public int validateBackupRestore(List<SslExactException> exactExceptions,
                                      List<SslTempException> tempExceptions,
@@ -792,9 +897,10 @@ public class SslExceptionService {
     }
 
     /**
-     * Replaces the HTTPS exception stores with the validated and clamped
-     * backup snapshot, regenerates the Squid exact/temp ACL artifacts and
-     * triggers a reload. Returns the number of dropped/clamped entries.
+     * Replaces the HTTPS exception stores with the validated backup snapshot,
+     * regenerates the Squid exact/temp ACL artifacts and triggers a reload.
+     * All four store saves and artifact updates are rolled back together on
+     * failure. Returns the number of dropped/filtered entries.
      */
     public int restoreBackupState(List<SslExactException> exactExceptions,
                                   List<SslTempException> tempExceptions,
@@ -804,17 +910,23 @@ public class SslExceptionService {
             NormalizedBackupState normalized = normalizeBackupStateLocked(
                     exactExceptions, tempExceptions, dismissals, auditEntries);
             StoreSnapshot before = snapshotStoresLocked();
-            saveExactLocked(normalized.exact);
-            saveTempLocked(normalized.temp);
-            saveDismissalsLocked(normalized.dismissals);
-            saveAuditLocked(normalized.audit);
             try {
+                saveExactLocked(normalized.exact);
+                saveTempLocked(normalized.temp);
+                saveDismissalsLocked(normalized.dismissals);
+                saveAuditLocked(normalized.audit);
                 regenerateAclArtifactsLocked();
                 if (squidReloadingService != null) {
                     squidReloadingService.tellSquidToReloadConfig();
                 }
             } catch (RuntimeException e) {
-                restoreStoresLocked(before);
+                try {
+                    restoreStoresLocked(before);
+                } catch (RuntimeException restoreStoreError) {
+                    artifactRetryRequired = true;
+                    LOG.error("Could not restore SSL exception stores after backup rollback: {}",
+                            restoreStoreError.getMessage());
+                }
                 try {
                     regenerateAclArtifactsLocked();
                 } catch (RuntimeException restoreError) {
@@ -838,7 +950,10 @@ public class SslExceptionService {
         if (auditInput != null) {
             for (SslExceptionAuditEntry entry : auditInput) {
                 if (entry != null && entry.getTargetId() != null && !entry.getTargetId().trim().isEmpty()) {
-                    reservedIds.add(entry.getTargetId().trim());
+                    String targetId = entry.getTargetId().trim();
+                    if (targetId.length() <= MAX_TARGET_ID_LENGTH) {
+                        reservedIds.add(targetId);
+                    }
                 }
             }
         }
@@ -859,7 +974,7 @@ public class SslExceptionService {
                     if (label != null && label.length() > MAX_LABEL_LENGTH) {
                         throw new BadRequestException("LABEL_TOO_LONG");
                     }
-                    String id = trimToNull(raw.getId());
+                    String id = boundedNullable(raw.getId(), MAX_ID_LENGTH);
                     if (id == null) {
                         id = nextId("exact", reservedIds);
                     }
@@ -872,15 +987,34 @@ public class SslExceptionService {
                         result.dropped++;
                         continue;
                     }
+                    if (exact.size() >= MAX_EXACT_EXCEPTIONS) {
+                        exactIds.remove(id);
+                        result.dropped++;
+                        continue;
+                    }
+                    String createdBy = boundedNullable(raw.getCreatedBy(), MAX_TEXT_LENGTH);
+                    String auditId = boundedNullable(raw.getAuditId(), MAX_ID_LENGTH);
+                    boolean adjusted = false;
+                    Instant createdAt = raw.getCreatedAt();
+                    if (createdAt == null) {
+                        createdAt = now;
+                        adjusted = true;
+                    } else if (createdAt.isAfter(now)) {
+                        createdAt = now;
+                        adjusted = true;
+                    }
+                    if (adjusted) {
+                        result.dropped++;
+                    }
                     reservedIds.add(id);
                     SslExactException copy = new SslExactException();
                     copy.setId(id);
                     copy.setHost(normalized.host());
                     copy.setLabel(label);
-                    copy.setCreatedBy(raw.getCreatedBy());
-                    copy.setCreatedAt(raw.getCreatedAt() == null ? now : raw.getCreatedAt());
+                    copy.setCreatedBy(createdBy);
+                    copy.setCreatedAt(createdAt);
                     copy.setEnabled(raw.isEnabled());
-                    copy.setAuditId(raw.getAuditId());
+                    copy.setAuditId(auditId);
                     exact.add(copy);
                 } catch (RuntimeException e) {
                     result.dropped++;
@@ -905,23 +1039,24 @@ public class SslExceptionService {
                             ? SslTempException.Scope.ALL_DEVICES : raw.getScope();
                     SslTempException.State state = raw.getState() == null
                             ? SslTempException.State.ACTIVE : raw.getState();
-                    List<String> deviceIds = new ArrayList<>();
-                    if (scope == SslTempException.Scope.DEVICES) {
-                        LinkedHashSet<String> validDevices = new LinkedHashSet<>();
-                        for (String rawDeviceId : raw.getDeviceIds()) {
-                            String deviceId = trimToNull(rawDeviceId);
-                            if (deviceId == null || !deviceExists(deviceId)) {
-                                continue;
-                            }
-                            validDevices.add(deviceId);
+                    List<String> deviceIds;
+                    if (scope == SslTempException.Scope.ALL_DEVICES) {
+                        deviceIds = new ArrayList<>();
+                        if (!raw.getDeviceIds().isEmpty()) {
+                            result.dropped++;
                         }
-                        if (validDevices.isEmpty()) {
+                    } else {
+                        int[] invalidDevices = new int[1];
+                        deviceIds = normalizeDeviceIds(raw.getDeviceIds(), invalidDevices);
+                        if (invalidDevices[0] > 0) {
+                            result.dropped += invalidDevices[0];
+                        }
+                        if (deviceIds.isEmpty()) {
                             result.dropped++;
                             continue;
                         }
-                        deviceIds.addAll(validDevices);
                     }
-                    String id = trimToNull(raw.getId());
+                    String id = boundedNullable(raw.getId(), MAX_ID_LENGTH);
                     if (id == null) {
                         id = nextId("tmp", reservedIds);
                     }
@@ -929,38 +1064,65 @@ public class SslExceptionService {
                         result.dropped++;
                         continue;
                     }
-                    reservedIds.add(id);
+                    String source = boundedNullable(raw.getSource(), MAX_TEXT_LENGTH);
+                    String createdBy = boundedNullable(raw.getCreatedBy(), MAX_TEXT_LENGTH);
+                    String auditId = boundedNullable(raw.getAuditId(), MAX_ID_LENGTH);
+
+                    boolean adjusted = false;
                     Instant createdAt = raw.getCreatedAt();
                     Instant expiresAt = raw.getExpiresAt();
-                    if (createdAt == null && expiresAt == null) {
+                    Instant revokedAt = raw.getRevokedAt();
+                    if (createdAt == null) {
                         createdAt = now;
-                        expiresAt = now.plus(Duration.ofMinutes(DEFAULT_DURATION_MINUTES));
-                    } else if (createdAt == null) {
-                        createdAt = expiresAt.minus(Duration.ofMinutes(DEFAULT_DURATION_MINUTES));
-                    } else if (expiresAt == null) {
+                        adjusted = true;
+                    } else if (createdAt.isAfter(now)) {
+                        createdAt = now;
+                        adjusted = true;
+                    }
+                    if (expiresAt == null) {
                         expiresAt = createdAt.plus(Duration.ofMinutes(DEFAULT_DURATION_MINUTES));
+                        adjusted = true;
                     }
                     Duration duration = Duration.between(createdAt, expiresAt);
                     if (duration.compareTo(Duration.ofMinutes(MIN_DURATION_MINUTES)) < 0) {
                         expiresAt = createdAt.plus(Duration.ofMinutes(MIN_DURATION_MINUTES));
+                        adjusted = true;
                     } else if (duration.compareTo(Duration.ofMinutes(MAX_DURATION_MINUTES)) > 0) {
                         expiresAt = createdAt.plus(Duration.ofMinutes(MAX_DURATION_MINUTES));
+                        adjusted = true;
+                    }
+                    // ACTIVE: createdAt <= now, so expiresAt <= createdAt + 60 min <= now + 60 min.
+                    if (state == SslTempException.State.EXPIRED && expiresAt.isAfter(now)) {
+                        expiresAt = now;
+                        adjusted = true;
+                    }
+                    if (revokedAt != null && revokedAt.isAfter(now)) {
+                        revokedAt = now;
+                        adjusted = true;
+                    }
+                    if (state == SslTempException.State.REVOKED && revokedAt == null) {
+                        revokedAt = expiresAt.isBefore(now) ? expiresAt : now;
+                        adjusted = true;
+                    }
+                    if (adjusted) {
+                        result.dropped++;
                     }
                     if (state == SslTempException.State.ACTIVE && !expiresAt.isAfter(now)) {
                         state = SslTempException.State.EXPIRED;
                     }
+                    reservedIds.add(id);
                     SslTempException copy = new SslTempException();
                     copy.setId(id);
                     copy.setHost(normalized.host());
                     copy.setScope(scope);
-                    copy.setDeviceIds(deviceIds);
+                    copy.setDeviceIds(new ArrayList<>(deviceIds));
                     copy.setCreatedAt(createdAt);
                     copy.setExpiresAt(expiresAt);
                     copy.setState(state);
-                    copy.setSource(raw.getSource());
-                    copy.setCreatedBy(raw.getCreatedBy());
-                    copy.setRevokedAt(raw.getRevokedAt());
-                    copy.setAuditId(raw.getAuditId());
+                    copy.setSource(source);
+                    copy.setCreatedBy(createdBy);
+                    copy.setRevokedAt(revokedAt);
+                    copy.setAuditId(auditId);
                     if (state == SslTempException.State.ACTIVE) {
                         activeCandidates.add(copy);
                     } else {
@@ -978,7 +1140,7 @@ public class SslExceptionService {
                 .thenComparing(SslTempException::getId, Comparator.nullsLast(String::compareTo)));
         List<SslTempException> keptActive = new ArrayList<>();
         Set<String> activeKeys = new HashSet<>();
-        Set<String> usedHosts = new HashSet<>();
+        Set<String> activeHosts = new HashSet<>();
         for (SslTempException candidate : activeCandidates) {
             if (!activeKeys.add(tempDedupeKey(candidate))) {
                 result.dropped++;
@@ -988,11 +1150,11 @@ public class SslExceptionService {
                 result.dropped++;
                 continue;
             }
-            if (!usedHosts.contains(candidate.getHost()) && usedHosts.size() >= MAX_TEMP_HOSTS) {
+            if (!activeHosts.contains(candidate.getHost()) && activeHosts.size() >= MAX_TEMP_HOSTS) {
                 result.dropped++;
                 continue;
             }
-            usedHosts.add(candidate.getHost());
+            activeHosts.add(candidate.getHost());
             keptActive.add(candidate);
         }
 
@@ -1001,27 +1163,19 @@ public class SslExceptionService {
                 .thenComparing(SslTempException::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(SslTempException::getId, Comparator.nullsLast(String::compareTo)));
         Instant cutoff = now.minus(UNDO_WINDOW);
-        inactiveCandidates.removeIf(candidate -> {
+        List<SslTempException> retainedInactive = new ArrayList<>();
+        for (SslTempException candidate : inactiveCandidates) {
             Instant stamp = inactiveTimestamp(candidate);
-            return stamp != null && stamp.isBefore(cutoff);
-        });
-        while (inactiveCandidates.size() > MAX_INACTIVE_TEMP) {
-            inactiveCandidates.remove(0);
-            result.dropped++;
-        }
-        List<SslTempException> keptInactive = new ArrayList<>();
-        for (int i = inactiveCandidates.size() - 1; i >= 0; i--) {
-            SslTempException candidate = inactiveCandidates.get(i);
-            if (usedHosts.contains(candidate.getHost())) {
-                keptInactive.add(candidate);
-            } else if (usedHosts.size() < MAX_TEMP_HOSTS) {
-                usedHosts.add(candidate.getHost());
-                keptInactive.add(candidate);
-            } else {
+            if (stamp != null && stamp.isBefore(cutoff)) {
                 result.dropped++;
+            } else {
+                retainedInactive.add(candidate);
             }
         }
-        Collections.reverse(keptInactive);
+        while (retainedInactive.size() > MAX_INACTIVE_TEMP) {
+            retainedInactive.remove(0);
+            result.dropped++;
+        }
 
         Map<String, SslSuggestionDismissal> dismissalsByKey = new LinkedHashMap<>();
         if (dismissalInput != null) {
@@ -1032,10 +1186,33 @@ public class SslExceptionService {
                 }
                 try {
                     String key = normalizeSuggestionKey(raw.getKey());
-                    Instant dismissedAt = raw.getDismissedAt() == null ? now : raw.getDismissedAt();
+                    if (key.length() > MAX_TARGET_ID_LENGTH) {
+                        throw new BadRequestException("KEY_TOO_LONG");
+                    }
+                    boolean adjusted = false;
+                    Instant dismissedAt = raw.getDismissedAt();
+                    if (dismissedAt == null) {
+                        dismissedAt = now;
+                        adjusted = true;
+                    } else if (dismissedAt.isAfter(now)) {
+                        dismissedAt = now;
+                        adjusted = true;
+                    }
                     SslSuggestionDismissal existing = dismissalsByKey.get(key);
-                    if (existing == null || dismissedAt.isAfter(existing.getDismissedAt())) {
+                    if (existing == null) {
+                        if (dismissalsByKey.size() >= MAX_DISMISSALS) {
+                            result.dropped++;
+                            continue;
+                        }
                         dismissalsByKey.put(key, new SslSuggestionDismissal(key, dismissedAt));
+                        if (adjusted) {
+                            result.dropped++;
+                        }
+                    } else if (dismissedAt.isAfter(existing.getDismissedAt())) {
+                        dismissalsByKey.put(key, new SslSuggestionDismissal(key, dismissedAt));
+                        if (adjusted) {
+                            result.dropped++;
+                        }
                     } else if (!dismissedAt.equals(existing.getDismissedAt())) {
                         result.dropped++;
                     }
@@ -1061,12 +1238,12 @@ public class SslExceptionService {
                     result.dropped++;
                     continue;
                 }
-                String id = trimToNull(raw.getId());
+                String id = boundedNullable(raw.getId(), MAX_ID_LENGTH);
                 if (id == null || !auditIds.add(id)) {
                     result.dropped++;
                     continue;
                 }
-                String targetId = trimToNull(raw.getTargetId());
+                String targetId = boundedNullable(raw.getTargetId(), MAX_TARGET_ID_LENGTH);
                 if (targetId == null) {
                     auditIds.remove(id);
                     result.dropped++;
@@ -1076,11 +1253,18 @@ public class SslExceptionService {
                 if (dismissAction) {
                     try {
                         targetId = normalizeSuggestionKey(targetId);
+                        if (targetId.length() > MAX_TARGET_ID_LENGTH) {
+                            throw new BadRequestException("KEY_TOO_LONG");
+                        }
                     } catch (RuntimeException e) {
                         auditIds.remove(id);
                         result.dropped++;
                         continue;
                     }
+                } else if (targetId.length() > MAX_ID_LENGTH) {
+                    auditIds.remove(id);
+                    result.dropped++;
+                    continue;
                 }
                 boolean moduleKey = dismissAction && targetId.startsWith("module:");
                 String host = null;
@@ -1096,23 +1280,55 @@ public class SslExceptionService {
                     result.dropped++;
                     continue;
                 }
-                List<String> deviceIds = new ArrayList<>();
-                LinkedHashSet<String> seenDevices = new LinkedHashSet<>();
-                for (String rawDeviceId : raw.getDeviceIds()) {
-                    String deviceId = trimToNull(rawDeviceId);
-                    if (deviceId != null && deviceExists(deviceId) && seenDevices.add(deviceId)) {
-                        deviceIds.add(deviceId);
-                    }
+                String actorRef;
+                try {
+                    actorRef = boundedNullable(raw.getActorRef(), MAX_TEXT_LENGTH);
+                } catch (RuntimeException e) {
+                    auditIds.remove(id);
+                    result.dropped++;
+                    continue;
                 }
-                Map<String, Object> before = sanitizeAuditBefore(raw.getBefore());
+                int[] invalidDevices = new int[1];
+                List<String> deviceIds = normalizeDeviceIds(raw.getDeviceIds(), invalidDevices);
+                if (invalidDevices[0] > 0) {
+                    result.dropped += invalidDevices[0];
+                }
+                Map<String, Object> before = sanitizeAuditBefore(
+                        raw.getBefore(), action, targetId, host, now);
                 if (raw.getBefore() != null && before == null) {
                     auditIds.remove(id);
                     result.dropped++;
                     continue;
                 }
-                Instant createdAt = raw.getCreatedAt() == null ? now : raw.getCreatedAt();
-                Instant expiresAt = raw.getExpiresAt() == null
-                        ? createdAt.plus(UNDO_WINDOW) : raw.getExpiresAt();
+                boolean adjusted = false;
+                Instant createdAt = raw.getCreatedAt();
+                if (createdAt == null) {
+                    createdAt = now;
+                    adjusted = true;
+                } else if (createdAt.isAfter(now)) {
+                    createdAt = now;
+                    adjusted = true;
+                }
+                Instant maxUndoExpiry = createdAt.plus(UNDO_WINDOW);
+                Instant expiresAt = raw.getExpiresAt();
+                if (expiresAt == null) {
+                    expiresAt = maxUndoExpiry;
+                    adjusted = true;
+                } else if (expiresAt.isAfter(maxUndoExpiry)) {
+                    expiresAt = maxUndoExpiry;
+                    adjusted = true;
+                } else if (expiresAt.isBefore(createdAt)) {
+                    expiresAt = maxUndoExpiry;
+                    adjusted = true;
+                }
+                Instant undoneAt = raw.getUndoneAt();
+                if (undoneAt != null && undoneAt.isAfter(now)) {
+                    undoneAt = now;
+                    adjusted = true;
+                }
+                if (adjusted) {
+                    result.dropped++;
+                }
                 SslExceptionAuditEntry copy = new SslExceptionAuditEntry();
                 copy.setId(id);
                 copy.setAction(action);
@@ -1120,10 +1336,10 @@ public class SslExceptionService {
                 copy.setHost(host);
                 copy.setDeviceIds(deviceIds);
                 copy.setCreatedAt(createdAt);
-                copy.setActorRef(raw.getActorRef());
+                copy.setActorRef(actorRef);
                 copy.setBefore(before);
                 copy.setUndone(raw.isUndone());
-                copy.setUndoneAt(raw.getUndoneAt());
+                copy.setUndoneAt(undoneAt);
                 copy.setExpiresAt(expiresAt);
                 audit.add(copy);
             }
@@ -1138,21 +1354,29 @@ public class SslExceptionService {
 
         result.exact = exact;
         result.temp = new ArrayList<>(keptActive);
-        result.temp.addAll(keptInactive);
+        result.temp.addAll(retainedInactive);
         result.dismissals = dismissals;
         result.audit = audit;
         return result;
     }
 
-    private boolean deviceExists(String deviceId) {
-        if (deviceService == null) {
-            return true;
+    private List<String> normalizeDeviceIds(List<String> rawDeviceIds, int[] invalidCount) {
+        LinkedHashSet<String> normalized = new LinkedHashSet<>();
+        if (rawDeviceIds != null) {
+            for (String rawDeviceId : rawDeviceIds) {
+                if (normalized.size() >= MAX_DEVICE_IDS) {
+                    invalidCount[0]++;
+                    continue;
+                }
+                String deviceId = trimToNull(rawDeviceId);
+                if (deviceId == null || deviceId.length() > MAX_ID_LENGTH) {
+                    invalidCount[0]++;
+                    continue;
+                }
+                normalized.add(deviceId);
+            }
         }
-        try {
-            return deviceService.getDeviceById(deviceId) != null;
-        } catch (RuntimeException e) {
-            return false;
-        }
+        return new ArrayList<>(normalized);
     }
 
     private String tempDedupeKey(SslTempException exception) {
@@ -1163,89 +1387,223 @@ public class SslExceptionService {
                 + "|" + devices;
     }
 
-    private Map<String, Object> sanitizeAuditBefore(Map<String, Object> before) {
+    private Map<String, Object> sanitizeAuditBefore(Map<String, Object> before, String action,
+                                                     String targetId, String auditHost, Instant now) {
         if (before == null) {
             return null;
         }
         Map<String, Object> sanitized = new LinkedHashMap<>();
+        boolean hasId = false;
+        boolean hasHost = false;
+        boolean hasKey = false;
         for (Map.Entry<String, Object> entry : before.entrySet()) {
             String key = entry.getKey();
             if (key == null || !AUDIT_SNAPSHOT_KEYS.contains(key)) {
-                continue;
+                return null;
             }
             Object value = entry.getValue();
-            if ("host".equals(key)) {
-                if (!(value instanceof String)) {
-                    return null;
-                }
-                try {
-                    sanitized.put(key, SslExceptionHostValidator.normalize((String) value, true).host());
-                } catch (RuntimeException e) {
-                    return null;
-                }
-            } else if ("scope".equals(key)) {
-                if (value != null) {
-                    if (!(value instanceof String)) {
+            switch (key) {
+                case "host" -> {
+                    if (!(value instanceof String hostValue)) {
                         return null;
                     }
+                    boolean allowIp = ACTION_EXACT_DELETE.equals(action);
                     try {
-                        SslTempException.Scope.valueOf((String) value);
-                    } catch (IllegalArgumentException e) {
-                        return null;
-                    }
-                    sanitized.put(key, value);
-                }
-            } else if ("state".equals(key)) {
-                if (value != null) {
-                    if (!(value instanceof String)) {
-                        return null;
-                    }
-                    try {
-                        SslTempException.State.valueOf((String) value);
-                    } catch (IllegalArgumentException e) {
-                        return null;
-                    }
-                    sanitized.put(key, value);
-                }
-            } else if ("key".equals(key)) {
-                if (value != null) {
-                    if (!(value instanceof String)) {
-                        return null;
-                    }
-                    try {
-                        sanitized.put(key, normalizeSuggestionKey((String) value));
+                        sanitized.put(key, SslExceptionHostValidator.normalize(hostValue, allowIp).host());
                     } catch (RuntimeException e) {
                         return null;
                     }
+                    hasHost = true;
                 }
-            } else if ("deviceIds".equals(key)) {
-                if (value != null) {
-                    if (!(value instanceof List<?>)) {
+                case "id" -> {
+                    if (!(value instanceof String idValue)) {
                         return null;
                     }
-                    List<String> deviceIds = new ArrayList<>();
-                    for (Object deviceValue : (List<?>) value) {
-                        if (deviceValue == null) {
-                            continue;
-                        }
-                        if (!(deviceValue instanceof String)) {
+                    String idText = idValue.trim();
+                    if (idText.isEmpty() || idText.length() > MAX_ID_LENGTH) {
+                        return null;
+                    }
+                    sanitized.put(key, idText);
+                    hasId = true;
+                }
+                case "label" -> {
+                    if (value == null) {
+                        sanitized.put(key, null);
+                    } else if (value instanceof String labelValue) {
+                        String labelText = labelValue.trim();
+                        if (labelText.length() > MAX_LABEL_LENGTH) {
                             return null;
                         }
-                        String deviceId = trimToNull((String) deviceValue);
-                        if (deviceId != null && deviceExists(deviceId)) {
-                            deviceIds.add(deviceId);
+                        sanitized.put(key, labelText.isEmpty() ? null : labelText);
+                    } else {
+                        return null;
+                    }
+                }
+                case "createdBy", "auditId", "source" -> {
+                    int max = "auditId".equals(key) ? MAX_ID_LENGTH : MAX_TEXT_LENGTH;
+                    if (value == null) {
+                        sanitized.put(key, null);
+                    } else if (value instanceof String textValue) {
+                        String text = textValue.trim();
+                        if (text.length() > max) {
+                            return null;
+                        }
+                        sanitized.put(key, text.isEmpty() ? null : text);
+                    } else {
+                        return null;
+                    }
+                }
+                case "enabled" -> {
+                    if (!(value instanceof Boolean)) {
+                        return null;
+                    }
+                    sanitized.put(key, value);
+                }
+                case "scope" -> {
+                    if (!(value instanceof String scopeValue)) {
+                        return null;
+                    }
+                    try {
+                        SslTempException.Scope.valueOf(scopeValue);
+                    } catch (IllegalArgumentException e) {
+                        return null;
+                    }
+                    sanitized.put(key, scopeValue);
+                }
+                case "state" -> {
+                    if (!(value instanceof String stateValue)) {
+                        return null;
+                    }
+                    try {
+                        SslTempException.State.valueOf(stateValue);
+                    } catch (IllegalArgumentException e) {
+                        return null;
+                    }
+                    sanitized.put(key, stateValue);
+                }
+                case "key" -> {
+                    if (!(value instanceof String keyValue)) {
+                        return null;
+                    }
+                    try {
+                        String normalizedKey = normalizeSuggestionKey(keyValue);
+                        if (normalizedKey.length() > MAX_TARGET_ID_LENGTH) {
+                            return null;
+                        }
+                        sanitized.put(key, normalizedKey);
+                    } catch (RuntimeException e) {
+                        return null;
+                    }
+                    hasKey = true;
+                }
+                case "deviceIds" -> {
+                    if (!(value instanceof List<?> deviceList) || deviceList.size() > MAX_DEVICE_IDS) {
+                        return null;
+                    }
+                    LinkedHashSet<String> deviceIds = new LinkedHashSet<>();
+                    for (Object deviceValue : deviceList) {
+                        if (!(deviceValue instanceof String deviceText)) {
+                            return null;
+                        }
+                        String deviceId = deviceText.trim();
+                        if (deviceId.isEmpty() || deviceId.length() > MAX_ID_LENGTH) {
+                            return null;
+                        }
+                        deviceIds.add(deviceId);
+                    }
+                    sanitized.put(key, new ArrayList<>(deviceIds));
+                }
+                case "createdAt", "expiresAt", "revokedAt", "dismissedAt" -> {
+                    if (value == null) {
+                        sanitized.put(key, null);
+                        continue;
+                    }
+                    Instant instant;
+                    if (value instanceof Number number) {
+                        try {
+                            instant = Instant.ofEpochMilli(number.longValue());
+                        } catch (RuntimeException e) {
+                            return null;
+                        }
+                    } else if (value instanceof String text) {
+                        try {
+                            instant = Instant.parse(text.trim());
+                        } catch (RuntimeException e) {
+                            return null;
+                        }
+                    } else {
+                        return null;
+                    }
+                    if ("createdAt".equals(key) || "revokedAt".equals(key) || "dismissedAt".equals(key)) {
+                        if (instant.isAfter(now)) {
+                            return null;
+                        }
+                    } else if ("expiresAt".equals(key)) {
+                        if (instant.isAfter(now.plus(Duration.ofMinutes(MAX_DURATION_MINUTES)))) {
+                            return null;
                         }
                     }
-                    sanitized.put(key, deviceIds);
+                    sanitized.put(key, instant.toEpochMilli());
                 }
-            } else if (value == null || value instanceof String || value instanceof Number
-                    || value instanceof Boolean) {
-                sanitized.put(key, value);
-            } else {
-                return null;
+                default -> {
+                    return null;
+                }
             }
         }
+        boolean exactSnapshot = ACTION_EXACT_DELETE.equals(action);
+        boolean tempSnapshot = ACTION_TEMP_REVOKE.equals(action)
+                || ACTION_RECORDING_DISABLED.equals(action);
+        boolean dismissSnapshot = ACTION_DISMISS.equals(action) || ACTION_UNDISMISS.equals(action);
+        if (exactSnapshot) {
+            if (!hasId || !hasHost || !sanitized.containsKey("enabled")
+                    || !(sanitized.get("enabled") instanceof Boolean)) {
+                return null;
+            }
+            if (!Objects.equals(sanitized.get("id"), targetId)
+                    || !Objects.equals(sanitized.get("host"), auditHost)) {
+                return null;
+            }
+        } else if (tempSnapshot) {
+            if (!hasId || !hasHost
+                    || !Objects.equals(sanitized.get("id"), targetId)
+                    || !Objects.equals(sanitized.get("host"), auditHost)) {
+                return null;
+            }
+        } else if (dismissSnapshot) {
+            if (!hasKey || !Objects.equals(sanitized.get("key"), targetId)) {
+                return null;
+            }
+            if (sanitized.get("dismissedAt") == null) {
+                return null;
+            }
+        } else if ((ACTION_EXACT_CREATE.equals(action) || ACTION_TEMP_CREATE.equals(action))
+                && !before.isEmpty()) {
+            return null;
+        }
         return sanitized;
+    }
+
+    private String boundedNullable(String value, int maxLength) {
+        String trimmed = trimToNull(value);
+        if (trimmed == null) {
+            return null;
+        }
+        if (trimmed.length() > maxLength) {
+            throw new BadRequestException("FIELD_TOO_LONG");
+        }
+        return trimmed;
+    }
+
+    private static String boundText(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed.length() > MAX_TEXT_LENGTH
+                ? trimmed.substring(0, MAX_TEXT_LENGTH) : trimmed;
     }
 
     private static String trimToNull(String value) {
@@ -1349,18 +1707,26 @@ public class SslExceptionService {
         if (deviceIds.isEmpty()) {
             throw new BadRequestException("DEVICE_REQUIRED");
         }
-        LinkedHashSet<String> valid = new LinkedHashSet<>();
+        LinkedHashSet<String> unique = new LinkedHashSet<>();
         for (String raw : deviceIds) {
             if (raw == null || raw.trim().isEmpty()) {
                 throw new BadRequestException("INVALID_DEVICE");
             }
             String id = raw.trim();
+            if (id.length() > MAX_ID_LENGTH) {
+                throw new BadRequestException("INVALID_DEVICE");
+            }
+            unique.add(id);
+        }
+        if (unique.size() > MAX_DEVICE_IDS) {
+            throw new BadRequestException("TOO_MANY_DEVICES");
+        }
+        for (String id : unique) {
             if (deviceService == null || deviceService.getDeviceById(id) == null) {
                 throw new BadRequestException("DEVICE_NOT_FOUND");
             }
-            valid.add(id);
         }
-        return new ArrayList<>(valid);
+        return new ArrayList<>(unique);
     }
 
     private String normalizeLabel(String label) {
@@ -1786,7 +2152,8 @@ public class SslExceptionService {
         entry.setHost(host);
         entry.setDeviceIds(deviceIds == null ? new ArrayList<>() : new ArrayList<>(deviceIds));
         entry.setCreatedAt(now);
-        entry.setActorRef(actorRef == null || actorRef.isBlank() ? "adminconsole" : actorRef);
+        String boundedActor = boundText(actorRef);
+        entry.setActorRef(boundedActor == null ? "adminconsole" : boundedActor);
         entry.setBefore(before);
         entry.setUndone(false);
         entry.setExpiresAt(now.plus(UNDO_WINDOW));

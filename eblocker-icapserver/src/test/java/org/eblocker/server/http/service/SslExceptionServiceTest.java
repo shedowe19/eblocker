@@ -736,6 +736,45 @@ class SslExceptionServiceTest {
     }
 
     @Test
+    void restoreRollsBackAllStoresAndArtifactsWhenDataSourceSaveFails() throws Exception {
+        SslExactExceptionRequest exactRequest = new SslExactExceptionRequest();
+        exactRequest.setHost("existing-exact.example.com");
+        service.createExact(exactRequest, "admin");
+        service.createTemporary(tempRequest("existing-temp.example.com"), "admin");
+        service.dismissSuggestion("existing-dismiss.example.com", "admin");
+        int auditBefore = findAllAudit().size();
+        String hostArtifactBefore = Files.readString(exactHostPath);
+
+        SslExactException restoredExact = new SslExactException();
+        restoredExact.setId("exact-restored");
+        restoredExact.setHost("restored-save-failure.example.com");
+        restoredExact.setCreatedAt(clock.instant());
+        restoredExact.setEnabled(true);
+        List<SslExactException> restoredExactList = new ArrayList<>();
+        restoredExactList.add(restoredExact);
+        int[] saveCalls = {0};
+        Mockito.doAnswer(inv -> {
+            if (saveCalls[0]++ == 1) {
+                throw new RuntimeException("injected DataSource save failure");
+            }
+            Object entity = inv.getArgument(0);
+            store.put(entity.getClass(), entity);
+            return entity;
+        }).when(dataSource).save((Object) Mockito.any());
+        RuntimeException failure = assertThrows(RuntimeException.class,
+                () -> service.restoreBackupState(restoredExactList, List.of(), List.of(), List.of()));
+        assertEquals("injected DataSource save failure", failure.getMessage());
+        assertEquals(1, service.getExactExceptionsForBackup().size());
+        assertEquals("existing-exact.example.com", service.getExactExceptionsForBackup().get(0).getHost());
+        assertEquals(1, service.getTempExceptionsForBackup().size());
+        assertEquals("existing-temp.example.com", service.getTempExceptionsForBackup().get(0).getHost());
+        assertEquals(1, service.getDismissalsForBackup().size());
+        assertEquals("existing-dismiss.example.com", service.getDismissalsForBackup().get(0).getKey());
+        assertEquals(auditBefore, findAllAudit().size());
+        assertEquals(hostArtifactBefore, Files.readString(exactHostPath));
+    }
+
+    @Test
     void exactIdReuseDoesNotRemoveNewExceptionOnOldAuditUndo() {
         SslExactExceptionRequest firstRequest = new SslExactExceptionRequest();
         firstRequest.setHost("a.example.com");

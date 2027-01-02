@@ -141,6 +141,30 @@ class ConfigurationBackupServiceSslExceptionsTest {
     }
 
     @Test
+    void freshValidStateWithManyInactiveHostsAndMissingDevicePassesFactoryResetVerification() throws Exception {
+        for (int i = 0; i < 65; i++) {
+            SslTempExceptionRequest inactive = new SslTempExceptionRequest();
+            inactive.setHost("inactive-" + i + ".example.com");
+            inactive.setDurationMinutes(10);
+            String id = source.service.createTemporary(inactive, "admin").getException().getId();
+            source.service.revokeTemporary(id, "admin");
+        }
+        SslTempExceptionRequest deviceTemp = new SslTempExceptionRequest();
+        deviceTemp.setHost("device-temp.example.com");
+        deviceTemp.setDeviceIds(List.of("device:laptop"));
+        source.service.createTemporary(deviceTemp, "admin");
+        Mockito.when(source.deviceService.getDeviceById("device:laptop")).thenReturn(null);
+
+        ConfigurationBackupService service = new ConfigurationBackupService(dataSource(), factory(source, true));
+        byte[] archive = export(service);
+        assertEquals(13, entryNames(archive).size());
+        ConfigBackupImportResult verify = service.verifyConfiguration(new ByteArrayInputStream(archive), PASSWORD);
+        assertFalse(verify.hasWarnings());
+        assertNotNull(service.verifyConfigurationForFactoryReset(
+                new ByteArrayInputStream(archive), PASSWORD).getToken());
+    }
+
+    @Test
     void olderV7ArchiveWithoutSslExceptionsEntryLeavesExistingStateUntouched() throws Exception {
         ConfigurationBackupService legacyExporter = new ConfigurationBackupService(dataSource(), factory(source, false));
         byte[] archive = export(legacyExporter);
