@@ -5392,6 +5392,7 @@
                 "LOADING": "Resolving referenced filter list...",
                 "LOAD_ERROR": "The filter lists could not be loaded to resolve the referenced list.",
                 "MISSING": "The referenced filter list (#{id}) was not found.",
+                "INVALID": "The referenced filter list (#{id}) exists, but its type or category is not supported.",
                 "MATCHED": "Matched list: {name}",
                 "SEARCH_HINT": "Filter details open with search preselected: {term}",
                 "DIRECT_HINT": "This list is not shown in the overview tables. Open it directly in the filter details.",
@@ -5455,6 +5456,7 @@
                 "MISSING": "The referenced filter list (#{id}) was not found in this category.",
                 "CONTENT_MATCHES": "Matching entries in the list content:",
                 "NO_ENTRY_MATCH": "The captured entry \"{term}\" was not found in the list content shown (the list may be indexed or updated externally).",
+                "CONTENT_UNAVAILABLE": "Content matching is not available for this list because its content is not provided by the blocker list API.",
                 "LOAD_ERROR": "The filter lists could not be loaded to resolve the referenced list.",
                 "RETRY": "Retry"
             },

@@ -94,6 +94,7 @@ let rebootPollInterval: ReturnType<typeof setInterval> | undefined;
 let statusApplySeq = 0;
 let refreshRequestId = 0;
 let refreshInFlight = false;
+let pendingForcedRefresh = false;
 let numPolledForUpdateStatus = 0;
 let numPolledForStart = 0;
 
@@ -269,6 +270,9 @@ function stopRebootTimers(): void {
 
 async function refreshRebootStatus(force = false): Promise<void> {
     if (statusLoading.value) {
+        if (force) {
+            pendingForcedRefresh = true;
+        }
         return;
     }
     if (refreshInFlight && !force) {
@@ -363,6 +367,10 @@ function getUpdateStatus(): Promise<void> {
     }).finally(() => {
         if (seq === statusApplySeq) {
             statusLoading.value = false;
+            if (pendingForcedRefresh) {
+                pendingForcedRefresh = false;
+                void refreshRebootStatus(true);
+            }
         }
     });
 }
@@ -527,6 +535,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    pendingForcedRefresh = false;
     stopStatusScan();
     stopPollForUpdateStart();
     stopRebootTimers();
