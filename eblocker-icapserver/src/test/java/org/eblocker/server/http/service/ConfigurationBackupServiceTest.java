@@ -40,6 +40,7 @@ import org.eblocker.server.http.backup.OpenVpnClientBackupProvider;
 import org.eblocker.server.http.backup.OpenVpnServerBackupProvider;
 import org.eblocker.server.http.backup.PasswordRequiredException;
 import org.eblocker.server.http.backup.RegistrationBackupProvider;
+import org.eblocker.server.http.backup.SslExceptionsBackupProvider;
 import org.eblocker.server.http.backup.TorConfigBackupProvider;
 import org.eblocker.server.http.backup.UnsignedBackupRejectedException;
 import org.eblocker.server.http.backup.UnsupportedBackupVersionException;
@@ -86,6 +87,7 @@ public class ConfigurationBackupServiceTest {
     private DnsBackupProvider dnsBP;
     private NetworkBackupProvider networkBP;
     private WireGuardBackupProvider wireGuardBP;
+    private SslExceptionsBackupProvider sslExceptionsBP;
 
     private final List<CryptoService> providerCryptoCalls = new ArrayList<>();
 
@@ -110,6 +112,7 @@ public class ConfigurationBackupServiceTest {
         dnsBP = Mockito.mock(DnsBackupProvider.class);
         networkBP = Mockito.mock(NetworkBackupProvider.class);
         wireGuardBP = Mockito.mock(WireGuardBackupProvider.class);
+        sslExceptionsBP = Mockito.mock(SslExceptionsBackupProvider.class);
         providerCryptoCalls.clear();
 
         BackupProviderFactory providerFactory = new BackupProviderFactory() {
@@ -183,6 +186,12 @@ public class ConfigurationBackupServiceTest {
             public WireGuardBackupProvider createWireGuardBackupProvider(CryptoService cryptoService) {
                 providerCryptoCalls.add(cryptoService);
                 return wireGuardBP;
+            }
+
+            @Override
+            public SslExceptionsBackupProvider createSslExceptionsBackupProvider(CryptoService cryptoService) {
+                providerCryptoCalls.add(cryptoService);
+                return sslExceptionsBP;
             }
         };
         service = new ConfigurationBackupService(dataSource, providerFactory);

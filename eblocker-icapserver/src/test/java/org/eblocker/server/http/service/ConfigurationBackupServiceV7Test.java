@@ -57,6 +57,7 @@ import org.eblocker.server.http.backup.NetworkBackupProvider;
 import org.eblocker.server.http.backup.OpenVpnClientBackupProvider;
 import org.eblocker.server.http.backup.OpenVpnServerBackupProvider;
 import org.eblocker.server.http.backup.RegistrationBackupProvider;
+import org.eblocker.server.http.backup.SslExceptionsBackupProvider;
 import org.eblocker.server.http.backup.TorConfigBackupProvider;
 import org.eblocker.server.http.backup.UsersBackupProvider;
 import org.eblocker.server.http.backup.WireGuardBackupProvider;
@@ -201,6 +202,11 @@ class ConfigurationBackupServiceV7Test {
             @Override
             public WireGuardBackupProvider createWireGuardBackupProvider(CryptoService cryptoService) {
                 return Mockito.mock(WireGuardBackupProvider.class);
+            }
+
+            @Override
+            public SslExceptionsBackupProvider createSslExceptionsBackupProvider(CryptoService cryptoService) {
+                return Mockito.mock(SslExceptionsBackupProvider.class);
             }
         };
         service = new ConfigurationBackupService(serviceDataSource, factory);

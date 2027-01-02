@@ -11,6 +11,26 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **HTTPS exception stores in v7 configuration backups (#101 follow-up):**
+  v7 exports now include `eblocker-config/sslExceptions.json` (format
+  `shedowe-ssl-exceptions-backup-v1`, schema 1) covering exact exceptions,
+  temporary test exceptions, suggestion dismissals and the last 50 audit
+  entries (24 h undo expiry, undone state and `before` snapshots preserved).
+  Hosts, labels, device IDs, actor refs, dismissal keys and audit snapshots are
+  encrypted per value with the backup password (`@JsonEncrypt` + AES-256-GCM);
+  only allowlisted metadata is exported and Squid ACL artifacts/secrets are
+  never included. Restore validates hosts/IPs/scopes/device IDs, clamps
+  durations and caps (20 active temp, 64 distinct hosts, 100 inactive temp,
+  last 50 audit; expired ACTIVE entries marked `EXPIRED`, missing devices
+  filtered), replaces stores atomically, regenerates Squid exact/temp
+  artifacts and requests a reload; invalid/foreign/over-cap entries are
+  dropped with `SSL_EXCEPTIONS_PARTIALLY_IMPORTED`. `includeKeys=false` warns
+  `NO_PASSWORD_SSL_EXCEPTIONS_NOT_IMPORTED` and leaves existing exceptions
+  untouched; older v7 backups without the entry remain readable and leave
+  existing HTTPS exceptions untouched. Added provider and configuration-backup
+  roundtrip/cap/legacy/undo tests, updated backup docs; no configuration keys
+  added (reference remains 457).
+
 - **Personal firewall decision filter-list jump: custom/other list deep links (#97, VM106 QA follow-up):**
   `filterList` decision jumps resolve the non-negative `/api/blockers/`
   Blocker API list id (including id `0` for the first built-in blocker; ids

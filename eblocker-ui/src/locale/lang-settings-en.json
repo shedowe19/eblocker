@@ -453,6 +453,8 @@
                 "NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED": "OpenVPN client profiles and keys for anonymization cannot be restored.",
                 "NO_PASSWORD_WIREGUARD_NOT_IMPORTED": "WireGuard server configuration and keys cannot be restored.",
                 "NO_PASSWORD_WIREGUARD_PROVIDER_NOT_IMPORTED": "WireGuard provider profiles and keys cannot be restored.",
+                "NO_PASSWORD_SSL_EXCEPTIONS_NOT_IMPORTED": "HTTPS exceptions and their audit log cannot be restored because keys and secrets were skipped.",
+                "SSL_EXCEPTIONS_PARTIALLY_IMPORTED": "Some invalid or excessive HTTPS exception entries could not be restored.",
                 "NO_PASSWORD_REGISTRATION_NOT_IMPORTED": "License keys cannot be restored.",
                 "NO_PASSWORD_CONSOLE_PASSWORD_NOT_IMPORTED": "The administrator password cannot be restored because keys and secrets were skipped.",
                 "NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED": "The VirusTotal API key cannot be restored.",

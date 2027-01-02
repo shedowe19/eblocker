@@ -29,6 +29,7 @@ import org.eblocker.server.http.backup.NetworkBackupProvider;
 import org.eblocker.server.http.backup.OpenVpnClientBackupProvider;
 import org.eblocker.server.http.backup.OpenVpnServerBackupProvider;
 import org.eblocker.server.http.backup.RegistrationBackupProvider;
+import org.eblocker.server.http.backup.SslExceptionsBackupProvider;
 import org.eblocker.server.http.backup.TorConfigBackupProvider;
 import org.eblocker.server.http.backup.UsersBackupProvider;
 import org.eblocker.server.http.backup.WireGuardBackupProvider;
@@ -90,6 +91,9 @@ class ConfigurationBackupServiceWireGuardTest {
         legacyEntries.put(DnsBackupProvider.DNS_ENTRY, "{}".getBytes(StandardCharsets.UTF_8));
         legacyEntries.put(GeneralSettingsBackupProvider.GENERAL_ENTRY, "{}".getBytes(StandardCharsets.UTF_8));
         legacyEntries.put(NetworkBackupProvider.NETWORK_ENTRY, "{}".getBytes(StandardCharsets.UTF_8));
+        legacyEntries.put(SslExceptionsBackupProvider.SSL_EXCEPTIONS_ENTRY,
+                "{\"exactExceptions\":[],\"tempExceptions\":[],\"dismissals\":[],\"auditEntries\":[]}"
+                        .getBytes(StandardCharsets.UTF_8));
 
         dataSource = Mockito.mock(DataSource.class);
         Mockito.when(dataSource.getVersion()).thenReturn("42");
@@ -468,7 +472,30 @@ class ConfigurationBackupServiceWireGuardTest {
                 }
                 return new WireGuardBackupProvider(serverService, providerService, deviceService, cryptoService);
             }
+
+            @Override
+            public SslExceptionsBackupProvider createSslExceptionsBackupProvider(CryptoService cryptoService) {
+                if (!includeRealWireGuardProvider) {
+                    return mockOmitProvider(SslExceptionsBackupProvider.class);
+                }
+                return mockProvider(SslExceptionsBackupProvider.class, SslExceptionsBackupProvider.SSL_EXCEPTIONS_ENTRY);
+            }
         };
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T extends BackupProvider> T mockOmitProvider(Class<T> type) {
+        T provider = Mockito.mock(type);
+        try {
+            Mockito.doAnswer(invocation -> null).when(provider).exportConfiguration(Mockito.any(JarOutputStream.class));
+            Mockito.doAnswer(invocation -> null)
+                    .when(provider).verifyConfiguration(Mockito.any(JarInputStream.class), Mockito.anyInt());
+            Mockito.doAnswer(invocation -> null)
+                    .when(provider).importConfiguration(Mockito.any(JarInputStream.class), Mockito.anyInt());
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+        return provider;
     }
 
     @SuppressWarnings("unchecked")
@@ -489,11 +516,11 @@ class ConfigurationBackupServiceWireGuardTest {
                 return null;
             }).when(provider).exportConfiguration(Mockito.any(JarOutputStream.class));
             Mockito.doAnswer(invocation -> {
-                consumeExpectedEntry(invocation.getArgument(0), entryName);
+                consumeExpectedEntryIfPresent(invocation.getArgument(0), entryName);
                 return null;
             }).when(provider).verifyConfiguration(Mockito.any(JarInputStream.class), Mockito.anyInt());
             Mockito.doAnswer(invocation -> {
-                consumeExpectedEntry(invocation.getArgument(0), entryName);
+                consumeExpectedEntryIfPresent(invocation.getArgument(0), entryName);
                 return null;
             }).when(provider).importConfiguration(Mockito.any(JarInputStream.class), Mockito.anyInt());
         } catch (IOException e) {
@@ -502,8 +529,11 @@ class ConfigurationBackupServiceWireGuardTest {
         return provider;
     }
 
-    private void consumeExpectedEntry(JarInputStream input, String entryName) throws IOException {
+    private void consumeExpectedEntryIfPresent(JarInputStream input, String entryName) throws IOException {
         JarEntry entry = input.getNextJarEntry();
+        if (entry == null && SslExceptionsBackupProvider.SSL_EXCEPTIONS_ENTRY.equals(entryName)) {
+            return;
+        }
         if (entry == null || !entryName.equals(entry.getName())) {
             throw new CorruptedBackupException("Expected " + entryName + " but got "
                     + (entry == null ? "null" : entry.getName()));

@@ -705,6 +705,37 @@ class SslExceptionServiceTest {
     }
 
     @Test
+    void restoreRollsBackStoresAndArtifactsOnWriterFailure() throws Exception {
+        SslExactExceptionRequest existingRequest = new SslExactExceptionRequest();
+        existingRequest.setHost("existing.example.com");
+        service.createExact(existingRequest, "admin");
+        String beforeHostArtifact = Files.readString(exactHostPath);
+
+        SslExactException restored = new SslExactException();
+        restored.setId("exact-restored");
+        restored.setHost("restored.example.com");
+        restored.setCreatedAt(clock.instant());
+        restored.setEnabled(true);
+        List<SslExactException> restoredExact = new ArrayList<>();
+        restoredExact.add(restored);
+        service.setArtifactFileWriter((path, content) -> {
+            throw new java.io.IOException("injected restore artifact failure");
+        });
+        ServiceException failure = assertThrows(ServiceException.class,
+                () -> service.restoreBackupState(restoredExact, List.of(), List.of(), List.of()));
+        assertEquals(HttpResponseStatus.INTERNAL_SERVER_ERROR, failure.getHttpStatus());
+        assertEquals("SSL_EXCEPTION_ARTIFACT_FAILED", failure.getMessage());
+        assertEquals(1, service.getExactExceptionsForBackup().size());
+        assertEquals("existing.example.com", service.getExactExceptionsForBackup().get(0).getHost());
+        assertEquals(beforeHostArtifact, Files.readString(exactHostPath));
+
+        service.setArtifactFileWriter(null);
+        service.restoreBackupState(restoredExact, List.of(), List.of(), List.of());
+        assertEquals("restored.example.com", service.getExactExceptionsForBackup().get(0).getHost());
+        assertTrue(Files.readString(exactHostPath).contains("^restored\\.example\\.com$"));
+    }
+
+    @Test
     void exactIdReuseDoesNotRemoveNewExceptionOnOldAuditUndo() {
         SslExactExceptionRequest firstRequest = new SslExactExceptionRequest();
         firstRequest.setHost("a.example.com");

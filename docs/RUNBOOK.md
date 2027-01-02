@@ -175,9 +175,10 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   v6 archives remain readable) containing:
   HTTPS keys, app modules (trusted apps), users, blockers, Tor config,
   OpenVPN server and client profiles, registration (device/license data),
-  DNS settings, general settings (including product info), network config
-  and the developer WireGuard experiment server + provider state
-  (`eblocker-config/wireGuardState.json`).
+  DNS settings, general settings (including product info), network config,
+  the developer WireGuard experiment server + provider state
+  (`eblocker-config/wireGuardState.json`) and the HTTPS suggested-exception
+  stores/audit (`eblocker-config/sslExceptions.json`).
 * Export requires a non-empty backup password. v7 derives random-salt
   PBKDF2-HmacSHA256 auth/encryption keys (120,000 iterations, 32-byte salt,
   domain separated), authenticates manifest `Backup-Auth-*`/
@@ -243,7 +244,9 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   a dry-run pass before the restore teardown hook or any provider mutation,
   so a rejected archive can never partially delete or import devices, users,
   profiles or settings. Older v7 archives without `wireGuardState.json`
-  remain readable and simply trigger the WireGuard teardown/wipe.
+  remain readable and simply trigger the WireGuard teardown/wipe; older v7
+  archives without `sslExceptions.json` remain readable and leave the existing
+  HTTPS exception stores untouched.
 * **Developer WireGuard experiment (Phase 3c):** v7 backups include
   `eblocker-config/wireGuardState.json` with the server state (experiment
   mode `AUS`/`LITE`/`FULL`, endpoint, server private/public key, ULA `/64`,
@@ -276,7 +279,26 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   CryptoService fails closed with `EncryptionUnavailableException` and never
   writes plaintext keys. Factory reset, Developer Mode deactivation and
   explicit reset still force full WireGuard teardown and wipe.
-* **Completeness and license data:** the 12 modules include general network
+* **HTTPS suggested exceptions (#101):** v7 backups include
+  `eblocker-config/sslExceptions.json` (format marker
+  `shedowe-ssl-exceptions-backup-v1`, schema version 1, tolerant defaults for
+  missing markers/null lists) with exact exceptions, temporary exceptions
+  (`ALL_DEVICES`/`DEVICES`, `ACTIVE`/`EXPIRED`/`REVOKED`), suggestion
+  dismissals and the last 50 audit entries (24 h undo expiry, undone state and
+  undo `before` snapshots preserved). Hosts, labels, device IDs, actor refs,
+  dismissal keys and audit snapshots are encrypted per value with the backup
+  password (`@JsonEncrypt` + AES-256-GCM); only allowlisted metadata is stored
+  and Squid ACL artifacts/secrets are never exported. Restore validates host/
+  IP/scope/device IDs, drops invalid/foreign or over-cap entries with warning
+  `SSL_EXCEPTIONS_PARTIALLY_IMPORTED` (caps: 20 active temp, 64 distinct hosts,
+  100 inactive temp, last 50 audit; duration clamped 1–60 min; expired ACTIVE
+  temporaries become `EXPIRED`; missing devices are filtered and a temp entry
+  with no valid device is dropped), replaces the stores atomically, regenerates
+  exact/temp ACL artifacts and triggers a Squid reload. `includeKeys=false`
+  warns `NO_PASSWORD_SSL_EXCEPTIONS_NOT_IMPORTED` and leaves existing
+  exceptions untouched. Older v7 archives without the entry leave existing
+  exceptions untouched without warning.
+* **Completeness and license data:** the 13 modules include general network
   configuration (`network.json`, including `routerAdvertisementsEnabled` and
   `privacyExtensionsEnabled`; legacy archives without the latter preserve the
   target value, and an automatic backup without a gateway preserves the target
