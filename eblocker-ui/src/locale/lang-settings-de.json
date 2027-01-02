@@ -3026,6 +3026,7 @@
                 "STOP_SKIPPED_STOP_FAILED": "Stoppen fehlgeschlagen",
                 "NOTIFICATION_COMPLETED": "Lauf abgeschlossen: {tool}. Ergebnis im Doctor unter Aufzeichnungen.",
                 "NOTIFICATION_STARTED": "Lauf gestartet: {tool}. Endet um {time}.",
+                "NOTIFICATION_PREPARING": "Aufzeichnung wird vorbereitet: {tool}. Der Lauf startet automatisch und endet {time}.",
                 "NOTIFICATION_COMPLETED_BANNER": "Lauf abgeschlossen: {tool}",
                 "NOTIFICATION_COMPLETED_LINK": "Ergebnis ansehen"
             },
@@ -3258,7 +3259,7 @@
                     },
                     "NO_MEASUREMENT": "Keine Messung im Zeitraum",
                     "PRE_ROLL_NOTE": "Vorlauf-Puffer während der Vorbereitung: Ereignisse, die während der kurzen Vorbereitungsphase (Scharfschalten der Aufzeichnung, normalerweise Millisekunden) erfasst werden, werden bis zu {maxEvents} Ereignisse / {seconds} s gehalten und beim Start des Laufs zusammengeführt. Dies ist keine garantierte Erfassung über {seconds} Sekunden vor dem Start; nachträgliche Marker reichen bis zu {seconds} s zurück, aber nur über tatsächlich erfasste Ereignisse.",
-                    "PRE_ROLL_SUMMARY_NOTE": "Vorlauf-Puffer: {events} während der Vorbereitung erfasste Ereignisse wurden zusammengeführt, {dropped} Vorlauf-Ereignisse wurden verworfen (Limit {maxEvents} Ereignisse / {seconds} s). Deckt nur Ereignisse aus der kurzen Vorbereitungsphase ab — keine garantierte Erfassung über {seconds} Sekunden vor dem Start; nachträgliche Marker reichen nur über tatsächlich erfasste Ereignisse zurück.",
+                    "PRE_ROLL_SUMMARY_NOTE": "Vorlauf-Puffer: zusammengeführte Ereignisse aus der Vorbereitung: {events}; verworfene Vorlauf-Ereignisse: {dropped} (Limit {maxEvents} Ereignisse / {seconds} s). Deckt nur Ereignisse aus der kurzen Vorbereitungsphase ab — keine garantierte Erfassung über {seconds} Sekunden vor dem Start; nachträgliche Marker reichen nur über tatsächlich erfasste Ereignisse zurück.",
                     "PRE_ROLL_NOT_SUPPORTED": "Vorlauf-Erfassung wird für diesen Lauf nicht unterstützt.",
                     "LIST_REMOVED": "Liste nicht mehr vorhanden",
                     "RULE_REMOVED": "Regel nicht mehr in der Liste",
@@ -5391,6 +5392,7 @@
                 "LOADING": "Referenzierte Filterliste wird gesucht...",
                 "LOAD_ERROR": "Die Filterlisten konnten nicht geladen werden, um die referenzierte Liste aufzulösen.",
                 "MISSING": "Die referenzierte Filterliste (#{id}) wurde nicht gefunden.",
+                "INVALID": "Die referenzierte Filterliste (#{id}) existiert, aber ihr Typ oder ihre Kategorie wird nicht unterstützt.",
                 "MATCHED": "Gefundene Liste: {name}",
                 "SEARCH_HINT": "Filterdetails öffnen mit vorausgewählter Suche: {term}",
                 "DIRECT_HINT": "Diese Liste wird nicht in den Übersichtstabellen angezeigt. Öffne sie direkt in den Filterdetails.",
@@ -5454,6 +5456,7 @@
                 "MISSING": "Die referenzierte Filterliste (#{id}) wurde in dieser Kategorie nicht gefunden.",
                 "CONTENT_MATCHES": "Passende Einträge im Listeninhalt:",
                 "NO_ENTRY_MATCH": "Der erfasste Eintrag \"{term}\" wurde im angezeigten Listeninhalt nicht gefunden (die Liste kann indiziert oder extern aktualisiert sein).",
+                "CONTENT_UNAVAILABLE": "Der Inhaltsabgleich ist für diese Liste nicht verfügbar, weil ihr Inhalt von der Blocklisten-API nicht bereitgestellt wird.",
                 "LOAD_ERROR": "Die Filterlisten konnten nicht geladen werden, um die referenzierte Liste aufzulösen.",
                 "RETRY": "Erneut versuchen"
             },

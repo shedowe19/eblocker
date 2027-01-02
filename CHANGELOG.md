@@ -26,6 +26,35 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `eblocker-reboot.sh` clears an unconsumed `/run/eblocker-updater-reboot-now`
   marker on early/disabled-wait exits while preserving wait preemption.
   No configuration key changes (reference remains 457).
+- **UI polish: PF jump deep links, update actions and hash deep-link reload (#97/#186/#190/#134):**
+  FilterDetails Back preserves the jump query (including from static overview
+  rows with table data) and reports an existing list with malformed
+  type/category honestly instead of as missing; the eager load-time search
+  haystack warm-up is removed (lazy cached matching retained). When the
+  blockers API exposes no list content (built-in/URL-backed lists), the
+  content-match row shows a localized "content matching unavailable" note
+  instead of a misleading no-entry-match note. The reboot action ignores a
+  POST resolved after unmount (no refresh or 20 s confirmation timer is armed)
+  and UpdatePage queues a forced post-request status refresh that arrives
+  while a full status load is in flight without overwriting unsaved quiet
+  settings. Full-page reloads now keep valid hash deep links (filter
+  overview/details and decision handoff queries, including through login and
+  the one-time splash screen) instead of resetting to `#!/`. Updated
+  `docs/RUNBOOK.md` (non-negative `jump.listId` including 0) and
+  `docs/DEVELOPER_MODE.md`/`docs/RUNBOOK.md` config-reference key count
+  (457). No backend or configuration changes.
+- **UI polish: device analysis preparing state and Tor strict status retry (#175/#176 follow-ups):**
+  suppress the top-level dropped-events banner while a device analysis is
+  still preparing (pre-roll drops stay visible in the preparing progress
+  instead), use preparing-specific wording for the tool-card active note,
+  run-card progress and the start notification, rephrase the pre-roll
+  summary note to avoid pluralization errors at count 1, treat only an
+  explicit `preRollSupported: false` as unsupported across the tool card,
+  run card and summary panel, expose static preparing banners as
+  `role="note"` so only the sr-only live region announces the transition,
+  and keep the device strict Tor status neutral while a failing status retry
+  is in flight instead of briefly flickering to "Enabled". No backend or
+  configuration changes.
 - **Personal firewall decision filter-list jump: custom/other list deep links (#97, VM106 QA follow-up):**
   `filterList` decision jumps resolve the non-negative `/api/blockers/`
   Blocker API list id (including id `0` for the first built-in blocker; ids

@@ -121,9 +121,13 @@ function contentLines(entry: BlockerData): Array<{ text: string; lower: string }
     return lines;
 }
 
+function hasListContent(entry: BlockerData): boolean {
+    return typeof entry.content === 'string' && entry.content.trim().length > 0;
+}
+
 function contentMatches(entry: BlockerData): string[] {
     const term = (deepLink.term || '').trim().toLowerCase();
-    if (!term || typeof entry.content !== 'string' || entry.content.length === 0) {
+    if (!term || !hasListContent(entry)) {
         return [];
     }
     return contentLines(entry)
@@ -214,24 +218,33 @@ function editElementHidingRules(): void {
     ctx.dialogService.openElementHidingRules().catch(() => undefined);
 }
 
+function deepLinkBackQuery(): Record<string, string> | null {
+    if (!deepLink.active || deepLink.listId === '') {
+        return null;
+    }
+    return filterListJumpQuery({
+        listId: deepLink.listId,
+        q: deepLink.q,
+        highlight: deepLink.highlight,
+        type: blocker.type,
+        category: blocker.category
+    });
+}
+
 function goBack(): void {
     const param = ctx.router.current.value.params.param as Record<string, any> | undefined;
+    const jumpQuery = deepLinkBackQuery();
     if (param && typeof param.getTableData === 'function') {
-        ctx.router.goToState('filteroverview', { getTableData: param.getTableData });
+        const params: Record<string, unknown> = { getTableData: param.getTableData };
+        if (jumpQuery) {
+            params.query = jumpQuery;
+        }
+        ctx.router.goToState('filteroverview', params);
         return;
     }
-    if (deepLink.active) {
-        const jumpQuery = filterListJumpQuery({
-            listId: deepLink.listId,
-            q: deepLink.q,
-            highlight: deepLink.highlight,
-            type: blocker.type,
-            category: blocker.category
-        });
-        if (jumpQuery) {
-            ctx.router.goToState('filteroverview', { query: jumpQuery });
-            return;
-        }
+    if (jumpQuery) {
+        ctx.router.goToState('filteroverview', { query: jumpQuery });
+        return;
     }
     ctx.router.goToState('filteroverview', undefined);
 }
@@ -267,9 +280,6 @@ function updateDisplayData(entry: Record<string, any>, reload: boolean): void {
                 ? (name[lang] || name.en || '')
                 : String(name || '');
             return { ...item, localizedName, _checked: false };
-        });
-        data.forEach((entry) => {
-            entrySearchText(entry);
         });
         if (synthesizedNameFallback && deepLink.active) {
             const referenced = data.find((entry) => String(entry.id ?? '') === deepLink.listId);
@@ -605,6 +615,9 @@ onBeforeUnmount(() => {
                                         <li v-for="(line, index) in deepLinkContentMatches" :key="index"><code>{{ line }}</code></li>
                                     </ul>
                                 </template>
+                                <p v-else-if="!hasListContent(entry)" class="settings-muted" data-filter-content-unavailable>
+                                    {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.CONTENT_UNAVAILABLE') }}
+                                </p>
                                 <p v-else class="settings-muted" data-filter-no-content-match>
                                     {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.DEEPLINK.NO_ENTRY_MATCH', { term: deepLink.term }) }}
                                 </p>
