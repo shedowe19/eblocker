@@ -1,16 +1,21 @@
-# eBlocker VM Latest Build Verification (current VM image `4.6.4.20261224160745`; 4.6.14 final hotfix VM106 65/65 PASS with DEFECT-1 fixed; 4.6.13 final VM106 61/65 PASS with DEFECT-1 device export; historical 4.6.12 release VM106 63/63)
+# eBlocker VM Latest Build Verification (current VM image `4.6.4.20261224160745`; 4.7.0 preparation: no new image, VM106 follow-up live QA PASS with 4.6.14 baseline restored; 4.6.14 final hotfix VM106 65/65 PASS with DEFECT-1 fixed; 4.6.13 final VM106 61/65 PASS with DEFECT-1 device export; historical 4.6.12 release VM106 63/63)
 
-Date: 2026-12-31. The current/latest built **VM image remains the final
-release `v4.6.4` image `4.6.4.20261224160745`** (main checkout `5cbb403a`,
-tag `v4.6.4`). **No 4.6.14, 4.6.13, 4.6.12, 4.6.11, 4.6.10 or 4.6.9 VM image was built**
-(user decision "Keine neuen Images"/"Ja, 4.6.12 ohne neue Images
-(empfohlen)"/"Veröffentliche 4.6.14 als Hotfix ohne neue Images"); **no 4.6.8
-VM image was built** either (deferred on explicit user instruction "Bitte
-erstmal kein VM image build").
+Date: 2027-01-02 (4.7.0 release preparation on `release/4.7.0`, base main
+`ee5e71ae`, version bump `4.6.14` → `4.7.0`; published snapshot remains
+`v4.6.14`; **no new 4.7.0 VM/RPi images**; latest VM image remains 4.6.4,
+latest RPi image remains 4.6.8; VM106 follow-up live QA PASS with exact
+released 4.6.14 baseline restored). The current/latest built **VM image
+remains the final release `v4.6.4` image `4.6.4.20261224160745`** (main
+checkout `5cbb403a`, tag `v4.6.4`). **No 4.7.0, 4.6.14, 4.6.13, 4.6.12,
+4.6.11, 4.6.10 or 4.6.9 VM image was built** (4.6.14/4.6.13 user decisions
+"Keine neuen Images"/"Ja, 4.6.12 ohne neue Images (empfohlen)"/"Veröffentliche
+4.6.14 als Hotfix ohne neue Images"; no user image decision was requested for
+4.7.0); **no 4.6.8 VM image was built** either (deferred on explicit user
+instruction "Bitte erstmal kein VM image build").
 `/var/lib/eblocker-vm/images/SHA256SUMS` remains unchanged at 12 entries
 (VM 4.6.4 + retained 4.6.3 + 4.6.2 + 4.6.0), and no
-4.6.14/4.6.13/4.6.12/4.6.11/4.6.10/4.6.9/4.6.8 VM entries exist in product manifests or
-`artifacts/SHA256SUMS`. The final 4.6.14 hotfix release was verified live on
+4.7.0/4.6.14/4.6.13/4.6.12/4.6.11/4.6.10/4.6.9/4.6.8 VM entries exist in
+product manifests or `artifacts/SHA256SUMS`. The final 4.6.14 hotfix release was verified live on
 VM106 **65/65 PASS (0 FAIL)** with the published packages, including the live
 DEFECT-1 export fix proof (`/var/lib/eblocker-vm/evidence/4.6.14/vm106-final/REPORT.md`);
 the 4.6.13 release was verified live on VM106 **61/65 PASS, 4 FAIL = DEFECT-1
@@ -20,6 +25,18 @@ device export** (fixed in 4.6.14;
 (`/var/lib/eblocker-vm/evidence/4.6.12/vm106-final/REPORT.md`). There is no
 4.6.14/4.6.13/4.6.12 VM fresh-overlay verification and no Pi verification
 (Pi off/not on site).
+
+## 4.7.0 release preparation (unpublished; no 4.7.0 VM image built; current VM image remains 4.6.4; published snapshot remains `v4.6.14`)
+
+| Item | 4.7.0 preparation status |
+| --- | --- |
+| Release | Not released; `release/4.7.0` prep on base main `ee5e71ae`, version bump `4.6.14` → `4.7.0` (2027-01-02). Published snapshot remains `v4.6.14` (tag `v4.6.14` → `f033ec54`, Release ID `505269868`, 42 assets, VM106 65/65 PASS). No tag, GitHub Release, package/image build or APT sync in preparation. |
+| Packages / APT | No 4.7.0 packages or APT sync in preparation; published packages remain 4.6.14 (`4.6.14.20261231111111`, lists `3.1.0~daily+20261231111233`, CoreDNS `0.9-13`). Next release would ship CoreDNS `0.9-14` (`strictrefuse`, `dns_cache_bins`), config reference 457 keys. |
+| Contents (prep) | Tor strict mode (#92), Personal Firewall decision transparency (#97), Doctor/device analysis (#98/#99), statistics hub/windowed DNS cache (#95/#96), WireGuard phases 1–4 (#93/#107), updater overhaul (#80), diagnostics privacy (#102/#103), history archive/USB-verified factory reset (#109/#134), HTTPS exceptions/v7 backup (#101), hardening follow-ups #205–#214 (root-only updater/DHCP logs, root-safe diagnostics read/publish C-1 fix), Dependabot bumps. DE/EN notes 3 highlights link `v4.7.0`, Full Changelog `v4.6.14...v4.7.0`. |
+| Prep checks | Maven 4682 icapserver tests (0 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0; UI Vitest 105 files / 1382 tests, typecheck + five SPAs; Go license-server and CoreDNS Go tests (6 packages); CI shell/helper suites incl. `test-dhcp-log-hardening` 33 PASS; config reference 457 keys. |
+| VM106 live | Follow-up live QA **PASS** with a dev build from main `4cf3d483`, then exact released 4.6.14 baseline restored (417 packages SHA-256 `c6f62daa…d32e`, CoreDNS `0.9-13`, 0 failed units, baseline counts 16/18/8/19/14/7; non-blocking notes N1–N3 documented). Evidence `/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`. |
+| Pi / images / context | No Pi verification (Pi off/not on site); **no new 4.7.0 VM/RPi image built**; latest VM image remains `4.6.4.20261224160745`, latest RPi image remains `4.6.8.20261225021754`; `images/SHA256SUMS` 12/12, `rpi/SHA256SUMS` 7/7, `artifacts/SHA256SUMS` 4 lines and context `SHA256SUMS` 4/4 unchanged. |
+| Evidence | `/var/lib/eblocker-vm/evidence/4.7.0/prep/`, `/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md` |
 
 ## 4.6.14 hotfix release verification (published snapshot; no 4.6.14 VM image built; current VM image remains 4.6.4)
 

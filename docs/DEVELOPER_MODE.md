@@ -55,6 +55,22 @@ FAIL** with exact rollback to 4.6.11. Evidence:
 No new 4.6.12 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi
 off/not on site).
 
+The **4.7.0 release preparation** (`release/4.7.0`, base main `ee5e71ae`,
+version bump `4.6.14` → `4.7.0`, 2027-01-02; published snapshot remains
+`v4.6.14` until release) adds the Developer Mode features described in this
+document: Tor strict mode toggle and Doctor Tor view/probes, Doctor tool
+workspace and temporary device analysis, Developer statistics hub, WireGuard
+server/provider/authorization, diagnostics privacy profiles and v7 backup of
+SSL exceptions/WireGuard state. **No new 4.7.0 VM/RPi images** (latest VM
+4.6.4, latest RPi 4.6.8; Pi off/not on site); no tag, GitHub Release or APT
+sync in preparation; configuration reference 457 keys (no new key in the
+final hardening follow-ups). Prep checks: Maven 4682 icapserver tests (0
+failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0; UI
+Vitest 105 files / 1382 tests; VM106 follow-up live QA PASS with exact
+released 4.6.14 baseline restored. Evidence:
+`/var/lib/eblocker-vm/evidence/4.7.0/prep/`,
+`/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
+
 ## Components
 
 | Component | Location | Purpose |
@@ -153,7 +169,7 @@ and tokens are never logged.
 `POST /license/api/v1/developer/activate` with JSON:
 
 ```json
-{"key":"ABCD2345","deviceId":"<device-id>","deviceName":"eblocker-vm","appVersion":"4.6.14.20261231000000"}
+{"key":"ABCD2345","deviceId":"<device-id>","deviceName":"eblocker-vm","appVersion":"4.7.0.20270102000000"}
 ```
 
 Success returns `200 {"token":"eb1.<base64url(payload)>.<base64url(sig)>"}`.

@@ -2,20 +2,22 @@
 
 ## Supported versions
 
-The current release line in this repository is **4.6.x** (published release
-`v4.6.14`, Release ID `505269868`, tag `v4.6.14` → merge `f033ec54`; hotfix
-for the 4.6.13 device-export regression (DEFECT-1) on top of all 4.6.13
-contents — CalimerO76 backlog fixes, backup/restore/factory-reset security,
-central domain rules, UI features, CoreDNS `0.9-13` with `cachestats`, and
-the 4.6.12 boot-time Developer-Mode guard plus 4.6.11 Developer Mode/license
-service; JDK 21 build toolchain, Java 17 runtime bytecode, Node 24 and the
-modernized Vue 3/Jetty 12 codebase; 4.6.13 released as `v4.6.13`, Release ID
-`505189937`, tag `v4.6.13` → merge `1b4644b5`).
+The current release line in this repository is **4.7.x** (release preparation
+for **4.7.0**, version bump `4.6.14` → `4.7.0`; at preparation time the
+published snapshot remains `v4.6.14`, Release ID `505269868`, tag `v4.6.14` →
+merge `f033ec54`; hotfix for the 4.6.13 device-export regression (DEFECT-1)
+on top of all 4.6.13 contents — CalimerO76 backlog fixes,
+backup/restore/factory-reset security, central domain rules, UI features,
+CoreDNS `0.9-13` with `cachestats`, and the 4.6.12 boot-time Developer-Mode
+guard plus 4.6.11 Developer Mode/license service; JDK 21 build toolchain,
+Java 17 runtime bytecode, Node 24 and the modernized Vue 3/Jetty 12
+codebase; 4.6.13 released as `v4.6.13`, Release ID `505189937`, tag
+`v4.6.13` → merge `1b4644b5`).
 
 | Version | Supported |
 | --- | --- |
-| 4.6.x (current release line / modernization branch) | Yes — security fixes are prepared here |
-| <= 4.5.x | No (provided as-is; upgrade to a current image) |
+| 4.7.x (current release line / modernization branch) | Yes — security fixes are prepared here (4.7.0 preparation; published snapshot remains `v4.6.14`) |
+| <= 4.6.x | No (provided as-is; upgrade to a current image) |
 
 Appliance images/packages are assembled from multiple repositories
 (`eblocker-squid`, `eblocker-coredns`, `eblocker-network-tools`,
@@ -65,6 +67,39 @@ findings summary (fixed, partially fixed, remaining) and
 Implemented on the modernization branch (verify test/CI/on-device results
 before relying on a release):
 
+* **4.7.0 release preparation (in preparation; 2027-01-02; version bump
+  `4.6.14` → `4.7.0`; published snapshot remains `v4.6.14` until release; no
+  new 4.7.0 VM/RPi images — latest VM 4.6.4, latest RPi 4.6.8, Pi off/not on
+  site):** security-relevant changes: per-device fail-closed Tor strict mode
+  incl. IPv4/IPv6, QUIC and outage states (CoreDNS `0.9-14` `strictrefuse`)
+  with strict probe-helper hardening and honest restore verification;
+  root-only updater and DHCP logs (`/var/log/eblocker-updater`,
+  `/var/log/eblocker-dhcp`, `0700 root:root`) with TOCTOU-safe helpers
+  (`updater-log-run`, `eblocker-dhcp-log`) and race-safe postinst migrations;
+  root-safe diagnostics read/publish (C-1 fix: strict argv/output-dir
+  validation, `log-read-safe` no-follow reads, `publish-tree` without
+  recursive chown, 16/64 MiB log caps); WireGuard Phase 4 device/user
+  authorization and peer binding with fail-closed reconciliation plus v7
+  backup encryption of all WireGuard private/preshared keys; SSL exception v7
+  backup/restore with per-value AES-256-GCM encryption, atomic rollback and
+  oversized audit-ID partial import; OpenVPN client configuration encryption
+  in v7 backups; backup format detection and dry-run validation before
+  mutation; diagnostics anonymization (SHORT/SUPPORT redaction engine,
+  SecretGuard, preview/one-time download, independent verification scanner,
+  DEFECT-01..05 fixes); history archive and USB-verified factory reset with
+  root helpers (no-follow handles, caps, proof pinning); updater restart
+  bundling/reboot gate/drain and lock/marker hardening; bounded event
+  persistence drain; Dependabot bumps (Maven Wrapper `3.4.1`, enforcer
+  `3.8.0`, zxing `3.6.0`, vite `8.4.6`, vue-tsc `3.4.5`). Prep checks:
+  Maven 4682 icapserver tests (0 failures/errors, 7 skipped) + 86
+  certificate-validator + baseconfig 0; UI Vitest 105 files / 1382 tests,
+  typecheck + SPA builds; Go license-server and CoreDNS Go tests (6
+  packages); CI shell/helper suites incl. `test-dhcp-log-hardening` 33 PASS;
+  VM106 follow-up live QA PASS with exact released 4.6.14 baseline restored;
+  config reference 457 keys (no new configuration key in the final hardening
+  follow-ups); no tag/GitHub Release/APT sync in preparation. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.7.0/prep/`,
+  `/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
 * **4.6.14 hotfix: device export over the real HTTP server (PR #78, commit
   `0878e9ee`, merge `3da3eaf6`; released as `v4.6.14` — Release ID
   `505269868`, tag object `55d1fb47…` → merge `f033ec54`, workflow

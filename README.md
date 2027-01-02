@@ -12,7 +12,7 @@ UI at the root plus the former sibling projects under
 **Links:** [Releases](https://github.com/shedowe19/eblocker/releases) · [Documentation](docs/README.md) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE.md)
 
-Current release: **4.6.14** ([release notes](CHANGELOG.md), [GitHub Release](https://github.com/shedowe19/eblocker/releases/tag/v4.6.14)).
+Current release: **4.7.0** ([release notes](CHANGELOG.md), [GitHub Release](https://github.com/shedowe19/eblocker/releases/tag/v4.7.0)) — release preparation (2027-01-02); the published snapshot remains `v4.6.14` until release.
 
 ## For users
 
@@ -279,10 +279,19 @@ backup/restore) are in [docs/RUNBOOK.md](docs/RUNBOOK.md). Common local issues:
 
 ### Releases, CI and operations
 
-- **Current release:** 4.6.14 (hotfix for the 4.6.13 device-export regression;
-  released 2026-12-31, 42 assets, no new images) — see [CHANGELOG.md](CHANGELOG.md)
-  and [GitHub Releases](https://github.com/shedowe19/eblocker/releases/tag/v4.6.14);
+- **Current release:** 4.7.0 (release preparation, 2027-01-02; feature and
+  hardening release — Tor strict mode, Personal Firewall decision
+  transparency, Doctor/device analysis, statistics hub/windowed DNS cache,
+  WireGuard server/provider, updater overhaul, diagnostics privacy, history
+  archive/USB-verified reset, HTTPS exceptions/v7 backup; version bump
+  `4.6.14` → `4.7.0`; published snapshot remains `v4.6.14` until release;
+  **no new 4.7.0 VM/RPi images** — latest VM 4.6.4, latest RPi 4.6.8) — see
+  [CHANGELOG.md](CHANGELOG.md) and
+  [GitHub Releases](https://github.com/shedowe19/eblocker/releases/tag/v4.7.0);
   history and verification records: [docs/](docs/README.md), [evidence/](evidence).
+- **Previous release:** 4.6.14 (hotfix for the 4.6.13 device-export regression;
+  released 2026-12-31, Release ID `505269868`, 42 assets, no new images) —
+  [GitHub Release](https://github.com/shedowe19/eblocker/releases/tag/v4.6.14).
 - **CI:** `.github/workflows/verify.yml` runs Go/C/UI/backend tests, CI helper
   scripts and `mvn -B -ntp verify` on pull requests and `main`; release,
   lists, CodeQL, dependency-review and OSV workflows are in

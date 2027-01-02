@@ -47,7 +47,7 @@ for Redis.
 
 | Module | Artifact / package | Role | Evidence |
 | --- | --- | --- | --- |
-| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.14` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.7.0` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
 | `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
 | `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
 | `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
@@ -306,6 +306,40 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   `750bec2c`, commit `3548c364`; now part of the 4.6.12 release below). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
+#### 4.7.0 release preparation: Tor strict mode, PF decisions, Doctor/statistics, WireGuard, updater and privacy hardening (base main `ee5e71ae`; unpublished)
+
+* **Scope:** version bump `4.6.14` → **`4.7.0`** on `release/4.7.0` (base main
+  `ee5e71ae`; published snapshot remains `v4.6.14`). Major architecture
+  additions: per-device fail-closed Tor strict mode (`TOR-STRICT` IPv4/IPv6
+  chains, synchronous CoreDNS `strictrefuse` DNS view via `0.9-14`, Squid ACL
+  sync, atomic `tor-strict.state` consumed by QUIC proxy/TLS forwarder,
+  health state machine, `eblocker-tor-probe` helper with holder netns and
+  `ebtorp0` ingress rules, loopback-only `HTTPTunnelPort 127.0.0.1:12347`);
+  Personal Firewall decision recorder/metadata schema (`pf:decisions:*`) with
+  TLS/QUIC connection context from local forwarder sinks and rule-jump
+  handoff; Doctor diagnostic-tool runs and temporary `DEVICE_ANALYSIS`
+  (preparing pre-roll ring, timeline, temporary exception, comparison);
+  read-only Developer statistics endpoints plus CoreDNS `0.9-14` windowed
+  `dns_cache_bins`; WireGuard server (`wg0` Lite/Full IPv4/Full IPv6+DNS
+  push), outgoing provider (`wg1`, dual-stack, DNS modes, kill switch,
+  profile switching), device/user authorization, and v7 backup/restore of
+  server/provider state; updater download/install separation, restart
+  bundling, reboot gate/drain; diagnostics SHORT/SUPPORT/DETAIL profiles with
+  redaction/anonymization and verification scanner; history archive under
+  `/var/lib/eblocker-history` and USB-verified factory reset; HTTPS
+  exceptions suggestions and v7 backup; root-only updater/DHCP logs and
+  root-safe diagnostics read/publish. Configuration reference 457 keys (no
+  new key in final follow-ups #205–#214).
+* **Verification:** Maven 4682 icapserver tests (0 failures/errors, 7
+  skipped) + 86 certificate-validator + baseconfig 0; UI Vitest 105 files /
+  1382 tests, typecheck + five SPAs; Go license-server and CoreDNS Go tests
+  (6 packages); CI shell/helper suites incl. `test-dhcp-log-hardening` 33
+  PASS; VM106 follow-up live QA PASS with exact released 4.6.14 baseline
+  restored; **no new 4.7.0 VM/RPi images** (latest VM 4.6.4, latest RPi
+  4.6.8; Pi off/not on site); no tag, GitHub Release or APT sync in
+  preparation. Evidence: `/var/lib/eblocker-vm/evidence/4.7.0/prep/`,
+  `/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
+
 #### 4.6.14 final hotfix release: device export (PR #78, merge `3da3eaf6`; tag `v4.6.14` → `f033ec54`)
 
 * **Root cause (4.6.13 DEFECT-1):** `Request.parseQueryString()` copied every
@@ -411,7 +445,7 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   (Debian changelog, CI version fixtures, RPi expected version) to ship the
   `strictrefuse` view (strict Tor outage REFUSED without forward, local
   names/zones intact) and windowed `dns_cache_bins` (1-minute bins, 5 s
-  flush) used by 4.6.14 strict Tor and cache statistics; `eblocker-coredns`
+  flush) used by 4.7.0 strict Tor and cache statistics; `eblocker-coredns`
   0.9-13 does not contain these binaries. Historical 0.9-13 release note:
   `eblocker-coredns` was bumped from `0.9-12` to
   `0.9-13` (Debian changelog, CI version fixtures, RPi expected version; PR
@@ -1456,6 +1490,17 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
+* Local runs (4.7.0 release preparation, 2027-01-02; base main `ee5e71ae`;
+  version bump `4.6.14` → `4.7.0`; published snapshot remains `v4.6.14`; no
+  new 4.7.0 VM/RPi images, latest VM 4.6.4, latest RPi 4.6.8): backend
+  **4682 icapserver tests** (0 failures/errors, 7 skipped) + 86
+  certificate-validator + baseconfig 0, UI **105 files / 1382 tests**,
+  typecheck + five SPAs, Go license-server and CoreDNS Go tests (6 packages),
+  CI shell/helper suites incl. `test-dhcp-log-hardening` 33 PASS, config
+  reference 457 keys, VM106 follow-up live QA PASS with exact released 4.6.14
+  baseline restored. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.7.0/prep/`,
+  `/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
 * Local runs (4.6.14 final hotfix release, published snapshot; tag `v4.6.14`
   object `55d1fb47…` → merge `f033ec54`, Release ID `505269868`, 42 assets,
   249,449,142 B, `SHA256SUMS` `cd181d67…ea1b`, `Release packages` run

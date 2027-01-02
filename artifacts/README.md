@@ -1,5 +1,26 @@
 # Release image artifacts
 
+**4.7.0 release preparation (unreleased; published snapshot remains 4.6.14; no image/artifact changes):**
+eBlockerOS **4.7.0** preparation on `release/4.7.0` (base main `ee5e71ae`,
+version bump `4.6.14` → `4.7.0`, 2027-01-02) is a feature and hardening
+release (Tor strict mode, Personal Firewall decision transparency, Doctor and
+device analysis, statistics hub and windowed DNS cache, WireGuard
+server/provider, updater overhaul, diagnostics privacy, history
+archive/USB-verified reset, HTTPS exceptions and v7 backup, CoreDNS
+`0.9-14`). **No new 4.7.0 VM/RPi images** (latest VM image remains 4.6.4,
+latest RPi image remains 4.6.8; Pi off/not on site; manifests/context and
+`artifacts/SHA256SUMS` unchanged; no user image decision was requested). At
+preparation time the published snapshot remains **`v4.6.14`** (Release ID
+`505269868`, 42 assets, VM106 65/65 PASS); no package/image build, tag,
+GitHub Release or APT sync was performed in preparation. Prep checks: Maven
+4682 icapserver tests (0 failures/errors, 7 skipped) + 86
+certificate-validator + baseconfig 0; UI Vitest 105 files / 1382 tests,
+typecheck + SPA builds; Go license-server and CoreDNS Go tests (6 packages);
+CI shell/helper suites incl. `test-dhcp-log-hardening` 33 PASS; config
+reference 457 keys; VM106 follow-up live QA PASS with exact released 4.6.14
+baseline restored. Evidence: `/var/lib/eblocker-vm/evidence/4.7.0/prep/`,
+`/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
+
 **4.6.14 final hotfix release (published snapshot; no new images, no artifact changes):**
 eBlockerOS **4.6.14** (hotfix for the 4.6.13 device-export regression
 DEFECT-1; annotated tag `v4.6.14` object `55d1fb47…` → merge commit

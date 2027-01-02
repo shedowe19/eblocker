@@ -156,7 +156,9 @@ registration (`registration.cloud.enabled=true`).
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
   version (published snapshot: final 4.6.14 hotfix build
-  `4.6.14.20261231111111` and APT snapshot `v4.6.14`; previous 4.6.13 build
+  `4.6.14.20261231111111` and APT snapshot `v4.6.14`; 4.7.0 release
+  preparation builds no packages in prep and published snapshot remains
+  `v4.6.14`; previous 4.6.13 build
   `4.6.13.20261231095159` and APT snapshot `v4.6.13`; historical 4.6.12
   build `4.6.12.20261231064930`; previous 4.6.11 build
   `4.6.11.20261231043649`; previous 4.6.10 build
@@ -629,6 +631,40 @@ unless exported via backup/diagnostics.
   follow-ups: key/state backup encrypted root-only under
   `/var/lib/eblocker-license/`. Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+
+### 4.7.0 release preparation: local-only sinks, diagnostics privacy and WireGuard/backup encryption **[verified in code, prep]**
+
+* **No new external egress:** the 4.7.0 features add only local data flows.
+  Tor strict mode and Tor-Doktor read the local Tor control port/cookie and
+  local Tor GeoIP files (`/usr/share/tor/geoip*`), use the loopback-only Tor
+  `HTTPTunnelPort 127.0.0.1:12347` for the `tor_transport` probe, and probe
+  only eBlocker-owned endpoints or allowlisted targets through the
+  device-bound root helper. Device-analysis/TLS/QUIC event sinks use a local
+  `icapd:icapd` 0600 Unix socket (`/run/eblocker-icap/device-events.sock`)
+  and a 0600 registration file, with metadata-only events (no URL paths,
+  headers, cookies, bodies, TLS contents or stored client IPs). Personal
+  Firewall decisions are metadata-only in local Redis (`pf:decisions:*`).
+* **Data minimisation and privacy:** diagnostics reports now support
+  `SHORT` (aggregate only), `SUPPORT` (pseudonymized tokens, curated logs)
+  and `DETAIL` (raw, SecretGuard-protected) profiles with preview-before-
+  download, one-time job-gated download and post-redaction verification;
+  WireGuard server/provider private/preshared keys and SSL exception values
+  are encrypted in v7 backups (AES-256-GCM); OpenVPN client configuration is
+  encrypted in v7 backups; device history is archived locally under
+  `/var/lib/eblocker-history` with USB-verified reset
+  (`/var/lib/eblocker-restored` for imported history) and no automatic
+  deletion; root-only logs live under `/var/log/eblocker-updater` and
+  `/var/log/eblocker-dhcp`.
+* **Preparation status:** version bump `4.6.14` → `4.7.0` (base main
+  `ee5e71ae`), CoreDNS `0.9-14`, config reference 457 keys; **no new 4.7.0
+  VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site);
+  no package/image build, tag, GitHub Release or APT sync in prep; published
+  snapshot remains `v4.6.14`. Prep checks: Maven 4682 icapserver tests (0
+  failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0; UI
+  Vitest 105 files / 1382 tests; CoreDNS Go tests 6 packages; VM106
+  follow-up live QA PASS with exact released 4.6.14 baseline restored.
+  Evidence: `/var/lib/eblocker-vm/evidence/4.7.0/prep/`,
+  `/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
 
 ### 4.6.14 final hotfix release: device export over real HTTP (PR #78, merge `3da3eaf6`; tag `v4.6.14` → `f033ec54`) **[verified in code and live]**
 

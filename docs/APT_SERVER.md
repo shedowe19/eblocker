@@ -196,6 +196,27 @@ Previous snapshots (`v4.6.11`, `v4.6.10`, `v4.6.9`, `v4.6.8`,
 `v4.6.0`, `v4.5.2`) are superseded and documented in the historical
 release-sync sections below.
 
+**4.7.0 preparation (current preparation; no package build and no APT sync in prep; published snapshot remains `v4.6.14`):**
+project version `4.7.0` on `release/4.7.0` based on `main` `ee5e71ae`
+(version bump `4.6.14` → `4.7.0`; Tor strict mode, Personal Firewall
+decision transparency, Doctor/device analysis, statistics hub/windowed DNS
+cache, WireGuard phases 1–4, updater overhaul, diagnostics privacy, history
+archive/USB-verified factory reset, HTTPS exceptions/v7 backup, root-only
+updater/DHCP logs, root-safe diagnostics read/publish, Dependabot bumps;
+CoreDNS package `0.9-14` with `strictrefuse`/`dns_cache_bins`). **No
+package/image build and no APT sync were performed in prep**; the published
+snapshot remains `v4.6.14` (state `tag=v4.6.14`, 42 assets, 41 packages, 505
+checks OK); after a future release the sync must publish the four app
+packages, lists and CoreDNS `0.9-14`. Prep checks: Maven 4682 icapserver
+tests (0 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig
+0; UI Vitest 105 files / 1382 tests, typecheck + SPA builds; Go
+license-server and CoreDNS Go tests (6 packages); CI shell/helper suites
+incl. `test-dhcp-log-hardening` 33 PASS; config reference 457 keys; VM106
+follow-up live QA PASS with exact released 4.6.14 baseline restored; **no
+new 4.7.0 VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on
+site). Evidence: `/var/lib/eblocker-vm/evidence/4.7.0/prep/`,
+`/var/lib/eblocker-vm/evidence/qa-followups-final-vm106/REPORT.md`.
+
 **4.6.14 preparation (historical preparation; final 4.6.14 hotfix release above; no APT sync in prep):**
 project version `4.6.14` on `release/4.6.14` based on `origin/main` `3da3eaf6`
 (PR #78 device export hotfix, commit `0878e9ee`, merge `3da3eaf6`; all 4.6.13
@@ -261,7 +282,8 @@ filenames now agree, and installed package versions are build-qualified.
 
 The repository tooling supports amd64, arm64 and `Architecture: all` packages in
 the same pool and indexes so an arm64 (Raspberry Pi Bookworm) client and an amd64
-client can use the same repository. The current 4.6.14 snapshot has **41 unique
+client can use the same repository. The current published 4.6.14 snapshot
+(unchanged by 4.7.0 preparation) has **41 unique
 `.deb` files** in the pool and **24 stanzas per architecture index** (7
 `Architecture: all` + 17 arch-specific; `eblocker-baseconfig`,
 `eblocker-certificate-validator`, `eblocker-icapserver`, `eblocker-ui`,
