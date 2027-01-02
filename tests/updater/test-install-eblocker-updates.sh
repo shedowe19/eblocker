@@ -270,6 +270,8 @@ grep -Fq 'truncate_updater_logs' "$TARGET" \
     || fail "install script does not truncate updater logs once at startup"
 grep -Fq 'truncate_updater_logs()' "$COMMON" \
     || fail "updater common library lacks startup log truncation helper"
+grep -Fxq 'UMask=0077' "$SERVICE" \
+    || fail "eblocker-updater.service lacks UMask=0077"
 grep -Fq 'UMask=0077' "$REBOOT_SERVICE" \
     || fail "eblocker-reboot.service lacks UMask=0077"
 grep -Fq 'TimeoutStartSec=90000s' "$REBOOT_SERVICE" \

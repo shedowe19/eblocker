@@ -68,7 +68,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for evidence and source paths.
 | `/var/log/eblocker/eblocker-system.log` | Main backend log (log4j2), `STATUS`/application messages. | RollingFile, 1 MB, max 5 (`icapserver-log4j2.xml`). |
 | `/var/log/eblocker/eblocker-audit.log` | `FILTER_LOG` audit entries (blocking events). | RollingFile, 1 MB, max 5. |
 | `/var/log/eblocker/icapserver-optimize.log` | `OPTIMIZE` logger (processor timing when enabled). | RollingFile, 1 MB, max 5. |
-| `/var/log/eblocker/install-eblocker-updates.log` / `.errors.log` | stdout/stderr of updater service (latest run; preserved after service stop). | systemd `StandardOutput=append:` / `StandardError=append:` (so `ExecStopPost` on stop does not truncate them); `install-eblocker-updates.sh` truncates both once at startup, keeping each log bounded to one run. |
+| `/var/log/eblocker/install-eblocker-updates.log` / `.errors.log` | stdout/stderr of updater service (latest run; preserved after service stop). | systemd `StandardOutput=append:` / `StandardError=append:` (so `ExecStopPost` on stop does not truncate them); unit `UMask=0077` keeps newly created logs root-only; `install-eblocker-updates.sh` truncates both once at startup, keeping each log bounded to one run, and skips symlinked, non-regular or foreign-owned log paths fail-safe. |
 | `/var/log/eblocker/recover-eblocker-updates.log` / `.errors.log` | Update recovery run. | Truncated per recovery run. |
 | `/var/log/eblocker/lastreceived_dhcp_ip.log` | Last DHCP BOUND event on eth0. | Written by dhclient hook `updateIP`. |
 | `/var/log/certvalidator/certificate-validator.log` | Certificate validator log. | RollingFile, 1 MB, max 5. |
@@ -596,7 +596,8 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   request, logs `Update: reboot pending: reason=...`, writes the latest
   deadline (`now + EBLOCKER_QUIET_UPDATE_MAX_WAIT`), waits for a quiet window
   using the same `/proc/net/dev` heuristic (manual pending or the separate
-  `/run/eblocker-updater-reboot-now` preemption marker proceeds immediately),
+  `/run/eblocker-updater-reboot-now` preemption marker proceeds immediately;
+  the marker is cleared on early/disabled-wait exits so it cannot remain stale),
   drains connections (Squid graceful stop, then QUIC/TLS stop after Squid),
   sets `drainState=rebooting`, calls `sync`, then `systemctl reboot`. Before
   drain and before reboot (and after wait) the gate defers/fails closed if a

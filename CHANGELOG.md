@@ -11,6 +11,21 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Follow-up hardening: bounded event persistence drain, safe updater log truncation, jump id invariant and reboot preemption marker cleanup (#184/#187/#191/#193):**
+  `DeviceEventRecorder` now limits one active persistence request to a bounded
+  number of append batches and reschedules remaining unpersisted events through
+  the normal active-persistence queue, so sustained event streams cannot hold
+  the worker/write lock and starve final snapshots, markers or removal; new
+  tests cover multi-byte UTF-8 byte caps, single events above the byte cap,
+  mid-drain append failure retry/order and sustained-arrival fairness.
+  `truncate_updater_logs` skips symlinked, non-regular and foreign-owned log
+  paths fail-safe (normal logs still truncate per run), `eblocker-updater.service`
+  sets `UMask=0077`, and packaged helper/logging/unit tests assert the
+  behavior. `BlockerService` resolves `MALWARE_URL` only to the built-in
+  Blocker API id exposed by `getBlockers()` (no dangling definition ids), and
+  `eblocker-reboot.sh` clears an unconsumed `/run/eblocker-updater-reboot-now`
+  marker on early/disabled-wait exits while preserving wait preemption.
+  No configuration key changes (reference remains 457).
 - **UI: render TLS/QUIC connection context rows in PF decisions (#97):**
   `firewallDecisions.ts` strictly maps optional `items[].kind` (`connection`
   only; malformed items are dropped safely) and `DecisionBreakdownPanel`
@@ -22,10 +37,13 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   central-list handoff actions. A context note (shown for connection rows or
   TLS/QUIC layer selection) explains they are context only and not counted in
   decision/target/partial totals; coverage layers display
-  `measured`/`no_data`/`not_instrumented` honestly. Summary counts and legacy
-  aggregate labels stay unchanged. Tests cover DTO mapping, table/cards,
-  pagination, coverage labels, DE/EN and Statistics/Device integration; docs
-  updated. No backend or configuration changes (reference stays 457 keys).
+  `measured`/`no_data`/`not_instrumented` honestly. Connection chips/badges and
+  context notes wrap at word boundaries (no mid-word breaks in the 1280 table)
+  and use semantic light/dark soft status tokens with adequate contrast in
+  both themes. Summary counts and legacy aggregate labels stay unchanged.
+  Tests cover DTO mapping, table/cards, pagination, coverage labels, DE/EN and
+  Statistics/Device integration; docs updated. No backend or configuration
+  changes (reference stays 457 keys).
 - **Tor strict mode: fail-closed apply when resolver normalization fails in OUTAGE/UNKNOWN (#173 follow-up):**
   `TorStrictModeService` now applies the fail-closed firewall snapshot
   (OUTAGE/UNKNOWN drop rules), DNS blocked REFUSED view and Go state file
@@ -100,7 +118,6 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   and keep the device strict Tor status neutral while a failing status retry
   is in flight instead of briefly flickering to "Enabled". No backend or
   configuration changes.
-
 - **Personal firewall decision filter-list jump: custom/other list deep links (#97, VM106 QA follow-up):**
   `filterList` decision jumps resolve the non-negative `/api/blockers/`
   Blocker API list id (including id `0` for the first built-in blocker; ids

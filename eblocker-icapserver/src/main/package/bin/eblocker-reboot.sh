@@ -185,6 +185,7 @@ main() {
     echo "Update: reboot pending: reason=$merged latest-after=${max_wait}s"
 
     if updater_active_runtime; then
+        rm -f "$reboot_now_marker"
         echo "Update: reboot gate: updater active, deferring reboot"
         update_reboot_pending_state "pending" "$scheduled"
         clear_drain_state
@@ -192,6 +193,7 @@ main() {
     fi
 
     if [[ "$QUIET_UPDATE_ENABLED" != 1 ]]; then
+        rm -f "$reboot_now_marker"
         echo "Update: quiet-network deferral disabled"
     elif [[ "$automatic" == 1 ]]; then
         wait_for_quiet_network "$QUIET_UPDATE_MAX_WAIT" "$QUIET_UPDATE_WINDOW" "$QUIET_UPDATE_INTERVAL" "$QUIET_UPDATE_THRESHOLD_BYTES" "automatic reboot" "$reboot_now_marker" || \
@@ -203,8 +205,12 @@ main() {
         rm -f "$reboot_now_marker"
         echo "Update: manual update, skipping reboot quiet-network deferral"
     fi
+    # The reboot-now marker only preempts the quiet wait above; clear any
+    # unconsumed marker so early exits/disabled waits do not leave it stale.
+    rm -f "$reboot_now_marker"
 
     if updater_active_runtime; then
+        rm -f "$reboot_now_marker"
         echo "Update: reboot gate: updater active, deferring reboot"
         update_reboot_pending_state "pending" "$scheduled"
         clear_drain_state
@@ -242,6 +248,7 @@ main() {
     fi
 
     if updater_active_runtime; then
+        rm -f "$reboot_now_marker"
         echo "Update: reboot gate: updater active, aborting reboot and restoring frontends"
         restore_frontends
         update_reboot_pending_state "pending" "$scheduled"
@@ -263,6 +270,7 @@ main() {
         return 0
     fi
     echo "Update: reboot command failed; keeping reboot pending"
+    rm -f "$reboot_now_marker"
     restore_frontends
     update_reboot_pending_state "pending" "$scheduled"
     clear_drain_state

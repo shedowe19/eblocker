@@ -176,12 +176,15 @@ public class BlockerService {
      * Resolves the Blocker API id exposed by {@link #getBlockers()} for an
      * underlying filter-list reference: {@code Type.DOMAIN} + domain filter
      * metadata id, {@code Type.PATTERN} + {@code FilterStoreConfiguration} id,
-     * or the built-in malware/content filter references.
+     * {@code Type.CONTENT} definitions/built-in, or the built-in
+     * {@code Type.MALWARE_URL} filter reference.
      *
-     * <p>ExternalDefinition-backed lists resolve to the definition id; built-in
-     * lists resolve to the process-local {@link BlockerIdTypeIdCache} pseudo id
-     * exactly as {@link #getBlockers()} assigns it. Unknown or unexposed lists
-     * return {@code null}.</p>
+     * <p>ExternalDefinition-backed domain, pattern and content lists resolve to
+     * the definition id; built-in lists resolve to the process-local
+     * {@link BlockerIdTypeIdCache} pseudo id exactly as {@link #getBlockers()}
+     * assigns it. {@code MALWARE_URL} only exposes the built-in reference, so
+     * stray malware definitions never produce a dangling Blocker API id. Unknown
+     * or unexposed lists return {@code null}.</p>
      */
     public Integer resolveBlockerId(TypeId typeId) {
         return resolveBlockerId(typeId, getDefinitionsByTypeId());
@@ -238,6 +241,7 @@ public class BlockerService {
                 }
                 return patternBlockerService.isBlockerMappable(referenceId) ? idCache.getId(typeId) : null;
             case MALWARE_URL:
+                return referenceId == 0 ? idCache.getId(typeId) : null;
             case CONTENT:
                 ExternalDefinition definition = definitionsByTypeId.get(typeId);
                 if (definition != null) {

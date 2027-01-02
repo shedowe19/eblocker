@@ -52,6 +52,55 @@ if grep -r -I -F -e "$root" -e '/worktrees/' -e '/pom.xml' "$bin" >/dev/null 2>&
 fi
 pass "packaged updater helpers are byte-identical syntax-clean files without build-host paths"
 
+unit="$temp/extract/lib/systemd/system/eblocker-updater.service"
+[[ -f "$unit" ]] || fail "missing packaged eblocker-updater.service"
+grep -Fxq 'UMask=0077' "$unit" \
+    || fail "packaged eblocker-updater.service lacks UMask=0077"
+pass "packaged updater unit sets root-only UMask=0077"
+
+# Packaged truncate_updater_logs behavior: normal logs are truncated, symlink
+# targets stay untouched, FIFOs are skipped without blocking/aborting.
+mkdir -p "$temp/logs"
+printf 'old stdout\n' > "$temp/logs/install-eblocker-updates.log"
+printf 'old stderr\n' > "$temp/logs/install-eblocker-updates.errors.log"
+env EBLOCKER_UPDATER_LOG_DIR="$temp/logs" bash -c '
+    set -euo pipefail
+    source "$1"
+    truncate_updater_logs
+' -- "$bin/updater-common.sh" || fail "packaged truncate_updater_logs failed on normal logs"
+[[ ! -s "$temp/logs/install-eblocker-updates.log" && ! -s "$temp/logs/install-eblocker-updates.errors.log" ]] \
+    || fail "packaged truncate_updater_logs did not truncate normal logs"
+victim="$temp/logs-victim"
+printf 'keep packaged victim\n' > "$victim"
+victim_before=$(sha256sum "$victim" | cut -d' ' -f1)
+printf 'old stdout\n' > "$temp/logs/install-eblocker-updates.log"
+rm -f "$temp/logs/install-eblocker-updates.errors.log"
+ln -s "$victim" "$temp/logs/install-eblocker-updates.errors.log"
+env EBLOCKER_UPDATER_LOG_DIR="$temp/logs" bash -c '
+    set -euo pipefail
+    source "$1"
+    truncate_updater_logs
+' -- "$bin/updater-common.sh" || fail "packaged truncate_updater_logs aborted on symlink"
+[[ ! -s "$temp/logs/install-eblocker-updates.log" ]] \
+    || fail "packaged truncate_updater_logs skipped normal log next to symlink"
+[[ -L "$temp/logs/install-eblocker-updates.errors.log" ]] \
+    || fail "packaged truncate_updater_logs replaced symlink"
+[[ "$(sha256sum "$victim" | cut -d' ' -f1)" == "$victim_before" ]] \
+    || fail "packaged truncate_updater_logs truncated symlink target"
+rm -f "$temp/logs/install-eblocker-updates.errors.log"
+mkfifo "$temp/logs/install-eblocker-updates.errors.log"
+printf 'old stdout\n' > "$temp/logs/install-eblocker-updates.log"
+timeout 10 env EBLOCKER_UPDATER_LOG_DIR="$temp/logs" bash -c '
+    set -euo pipefail
+    source "$1"
+    truncate_updater_logs
+' -- "$bin/updater-common.sh" || fail "packaged truncate_updater_logs blocked/aborted on FIFO"
+[[ ! -s "$temp/logs/install-eblocker-updates.log" ]] \
+    || fail "packaged truncate_updater_logs skipped normal log next to FIFO"
+[[ -p "$temp/logs/install-eblocker-updates.errors.log" ]] \
+    || fail "packaged truncate_updater_logs replaced FIFO"
+pass "packaged log truncation is symlink-safe, regular-file guarded and fail-safe"
+
 # State writer/coalescing/drain behavior from the extracted packaged library.
 mkdir -p "$temp/state"
 # shellcheck disable=SC2016
