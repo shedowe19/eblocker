@@ -719,6 +719,74 @@ class SslExceptionsBackupProviderTest extends BackupProviderTestBase {
     }
 
     @Test
+    void oversizedAuditIdAndTargetIdAreDroppedWithWarningOnVerifyAndImport() throws Exception {
+        Env target = newEnv("audit-bounds-target", BASE);
+        SslExactExceptionRequest existing = new SslExactExceptionRequest();
+        existing.setHost("existing.example.com");
+        target.service.createExact(existing, "admin");
+        String stateBeforeVerify = stateSignature(target.service);
+
+        Instant created = BASE.minus(Duration.ofMinutes(5));
+        Instant expires = created.plus(Duration.ofHours(24));
+        SslExceptionsBackup backup = new SslExceptionsBackup();
+        backup.setExactExceptions(List.of(exactDto("exact-valid", "valid.example.com", null)));
+        List<SslExceptionsBackup.AuditEntryBackup> entries = new ArrayList<>();
+        entries.add(auditDto(auditEntity("audit-valid-before", "EXACT_CREATE", "exact-valid-before",
+                "before.example.com", created, expires)));
+        entries.add(auditDto(auditEntity("i".repeat(SslExceptionService.MAX_ID_LENGTH + 1),
+                "EXACT_CREATE", "exact-overlong-id", "overlong-id.example.com", created, expires)));
+        entries.add(auditDto(auditEntity("audit-overlong-target", "EXACT_CREATE", "t".repeat(301),
+                "overlong-target.example.com", created, expires)));
+        SslExceptionAuditEntry longActor = auditEntity("audit-long-actor", "EXACT_CREATE",
+                "exact-long-actor", "long-actor.example.com", created, expires);
+        longActor.setActorRef("a".repeat(SslExceptionService.MAX_TEXT_LENGTH + 1));
+        entries.add(auditDto(longActor));
+        entries.add(auditDto(auditEntity("audit-strict-target", "EXACT_CREATE",
+                "x".repeat(SslExceptionService.MAX_ID_LENGTH + 1), "strict-target.example.com", created, expires)));
+        entries.add(auditDto(auditEntity("audit-overlong-target", "EXACT_CREATE",
+                "exact-replacement", "replacement.example.com", created, expires)));
+        entries.add(auditDto(auditEntity("b".repeat(SslExceptionService.MAX_ID_LENGTH), "EXACT_CREATE",
+                "e".repeat(SslExceptionService.MAX_ID_LENGTH), "boundary.example.com", created, expires)));
+        entries.add(auditDto(auditEntity("audit-valid-after", "EXACT_CREATE", "exact-valid-after",
+                "after.example.com", created, expires)));
+        backup.setAuditEntries(entries);
+        byte[] archive = archiveWith(backup, cryptoService);
+
+        SslExceptionsBackupProvider verifier = new SslExceptionsBackupProvider(target.service, cryptoService);
+        verifyBackup(archive, verifier);
+        assertTrue(verifier.getWarnings().contains(
+                new BackupWarning(BackupWarning.Id.SSL_EXCEPTIONS_PARTIALLY_IMPORTED)));
+        assertEquals(stateBeforeVerify, stateSignature(target.service));
+
+        SslExceptionsBackupProvider importer = new SslExceptionsBackupProvider(target.service, cryptoService);
+        importBackup(archive, importer);
+        assertTrue(importer.getWarnings().contains(
+                new BackupWarning(BackupWarning.Id.SSL_EXCEPTIONS_PARTIALLY_IMPORTED)));
+        List<SslExactException> exact = target.service.getExactExceptionsForBackup();
+        assertEquals(1, exact.size());
+        assertEquals("valid.example.com", exact.get(0).getHost());
+        List<SslExceptionAuditEntry> audit = target.service.getAuditEntriesForBackup();
+        assertEquals(4, audit.size());
+        List<String> ids = audit.stream().map(SslExceptionAuditEntry::getId).collect(Collectors.toList());
+        assertTrue(ids.contains("audit-valid-before"));
+        assertTrue(ids.contains("audit-overlong-target"));
+        assertTrue(ids.contains("audit-valid-after"));
+        assertTrue(ids.contains("b".repeat(SslExceptionService.MAX_ID_LENGTH)));
+        assertTrue(ids.stream().noneMatch(id -> id.length() > SslExceptionService.MAX_ID_LENGTH));
+        assertTrue(audit.stream().allMatch(e -> e.getTargetId().length() <= 300));
+        SslExceptionAuditEntry replacement = audit.stream()
+                .filter(e -> "audit-overlong-target".equals(e.getId())).findFirst().orElseThrow();
+        assertEquals("exact-replacement", replacement.getTargetId());
+        assertEquals("replacement.example.com", replacement.getHost());
+        assertTrue(audit.stream().noneMatch(e -> "overlong-id.example.com".equals(e.getHost())));
+        assertTrue(audit.stream().noneMatch(e -> "overlong-target.example.com".equals(e.getHost())));
+        assertTrue(audit.stream().noneMatch(e -> "long-actor.example.com".equals(e.getHost())));
+        assertTrue(audit.stream().noneMatch(e -> "strict-target.example.com".equals(e.getHost())));
+        assertTrue(audit.stream().noneMatch(e -> e.getActorRef() != null
+                && e.getActorRef().length() > SslExceptionService.MAX_TEXT_LENGTH));
+    }
+
+    @Test
     void boundedCollectionsAndTextLengthsAreEnforcedWithWarning() throws Exception {
         Env target = newEnv("bounds-target", BASE);
         SslExceptionsBackup backup = new SslExceptionsBackup();

@@ -6,7 +6,10 @@ import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.Ip4Address;
 import org.eblocker.server.common.data.IpAddress;
+import org.eblocker.server.common.data.backup.BackupWarning;
 import org.eblocker.server.common.data.backup.ConfigBackupImportResult;
+import org.eblocker.server.common.data.ssl.SslExceptionAuditEntity;
+import org.eblocker.server.common.data.ssl.SslExceptionAuditEntry;
 import org.eblocker.server.common.data.ssl.SslExactException;
 import org.eblocker.server.common.ssl.SslService;
 import org.eblocker.server.common.squid.SquidReloadingService;
@@ -41,6 +44,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -165,6 +169,104 @@ class ConfigurationBackupServiceSslExceptionsTest {
     }
 
     @Test
+    void oversizedAuditIdAndTargetIdAreDroppedWithoutThrowingThroughService() {
+        SslExactExceptionRequest existing = new SslExactExceptionRequest();
+        existing.setHost("existing.example.com");
+        target.service.createExact(existing, "admin");
+        int auditBeforeVerify = target.service.getAuditEntriesForBackup().size();
+
+        List<SslExceptionAuditEntry> auditInput = new ArrayList<>();
+        auditInput.add(auditEntry("audit-valid-before", "EXACT_CREATE", "exact-valid-before",
+                "before.example.com"));
+        auditInput.add(auditEntry("i".repeat(SslExceptionService.MAX_ID_LENGTH + 1), "EXACT_CREATE",
+                "exact-overlong-id", "overlong-id.example.com"));
+        auditInput.add(auditEntry("audit-overlong-target", "EXACT_CREATE", "t".repeat(301),
+                "overlong-target.example.com"));
+        auditInput.add(auditEntry("audit-strict-target", "EXACT_CREATE",
+                "x".repeat(SslExceptionService.MAX_ID_LENGTH + 1), "strict-target.example.com"));
+        SslExceptionAuditEntry longActor = auditEntry("audit-long-actor", "EXACT_CREATE",
+                "exact-long-actor", "long-actor.example.com");
+        longActor.setActorRef("a".repeat(SslExceptionService.MAX_TEXT_LENGTH + 1));
+        auditInput.add(longActor);
+        auditInput.add(auditEntry("audit-valid-after", "EXACT_CREATE", "exact-valid-after",
+                "after.example.com"));
+
+        int droppedOnVerify = target.service.validateBackupRestore(List.of(), List.of(), List.of(), auditInput);
+        assertEquals(4, droppedOnVerify);
+        assertEquals(auditBeforeVerify, target.service.getAuditEntriesForBackup().size());
+        assertEquals(List.of("existing.example.com"), target.service.getExactExceptionsForBackup().stream()
+                .map(SslExactException::getHost).collect(java.util.stream.Collectors.toList()));
+
+        SslExactException restored = new SslExactException();
+        restored.setId("exact-valid");
+        restored.setHost("valid.example.com");
+        restored.setCreatedAt(BASE);
+        restored.setEnabled(true);
+        int droppedOnRestore = target.service.restoreBackupState(
+                List.of(restored), List.of(), List.of(), auditInput);
+        assertEquals(4, droppedOnRestore);
+        assertEquals(List.of("valid.example.com"), target.service.getExactExceptionsForBackup().stream()
+                .map(SslExactException::getHost).collect(java.util.stream.Collectors.toList()));
+        List<SslExceptionAuditEntry> restoredAudit = target.service.getAuditEntriesForBackup();
+        assertEquals(2, restoredAudit.size());
+        assertTrue(restoredAudit.stream().anyMatch(e -> "audit-valid-before".equals(e.getId())));
+        assertTrue(restoredAudit.stream().anyMatch(e -> "audit-valid-after".equals(e.getId())));
+    }
+
+    @Test
+    void v7VerifyAndImportDropOversizedAuditIdsWithPartialWarning() throws Exception {
+        SslExactExceptionRequest valid = new SslExactExceptionRequest();
+        valid.setHost("valid.example.com");
+        source.service.createExact(valid, "admin");
+        SslExceptionAuditEntity auditEntity =
+                (SslExceptionAuditEntity) source.store.get(SslExceptionAuditEntity.class);
+        List<SslExceptionAuditEntry> entries = new ArrayList<>(auditEntity.getEntries());
+        entries.add(auditEntry("i".repeat(SslExceptionService.MAX_ID_LENGTH + 1), "EXACT_CREATE",
+                "exact-overlong-id", "overlong-id.example.com"));
+        entries.add(auditEntry("audit-overlong-target", "EXACT_CREATE", "t".repeat(301),
+                "overlong-target.example.com"));
+        entries.add(auditEntry("audit-strict-target", "EXACT_CREATE",
+                "x".repeat(SslExceptionService.MAX_ID_LENGTH + 1), "strict-target.example.com"));
+        SslExceptionAuditEntry longActor = auditEntry("audit-long-actor", "EXACT_CREATE",
+                "exact-long-actor", "long-actor.example.com");
+        longActor.setActorRef("a".repeat(SslExceptionService.MAX_TEXT_LENGTH + 1));
+        entries.add(longActor);
+        entries.add(auditEntry("audit-valid-after", "EXACT_CREATE", "exact-valid-after",
+                "after.example.com"));
+        auditEntity.setEntries(entries);
+        ConfigurationBackupService exporter = new ConfigurationBackupService(dataSource(), factory(source, true));
+        byte[] archive = export(exporter);
+
+        SslExactExceptionRequest old = new SslExactExceptionRequest();
+        old.setHost("old.example.com");
+        target.service.createExact(old, "admin");
+        int targetAuditBefore = target.service.getAuditEntriesForBackup().size();
+
+        ConfigurationBackupService verifier = new ConfigurationBackupService(dataSource(), factory(target, true));
+        ConfigBackupImportResult verify = verifier.verifyConfiguration(new ByteArrayInputStream(archive), PASSWORD);
+        assertTrue(verify.hasWarnings());
+        assertTrue(verify.getWarnings().stream()
+                .anyMatch(w -> w.getId() == BackupWarning.Id.SSL_EXCEPTIONS_PARTIALLY_IMPORTED));
+        assertEquals(List.of("old.example.com"), target.service.getExactExceptionsForBackup().stream()
+                .map(SslExactException::getHost).collect(java.util.stream.Collectors.toList()));
+        assertEquals(targetAuditBefore, target.service.getAuditEntriesForBackup().size());
+
+        ConfigurationBackupService importer = new ConfigurationBackupService(dataSource(), factory(target, true));
+        ConfigBackupImportResult imported = importer.importConfiguration(new ByteArrayInputStream(archive), PASSWORD);
+        assertTrue(imported.hasWarnings());
+        assertTrue(imported.getWarnings().stream()
+                .anyMatch(w -> w.getId() == BackupWarning.Id.SSL_EXCEPTIONS_PARTIALLY_IMPORTED));
+        assertEquals(List.of("valid.example.com"), target.service.getExactExceptionsForBackup().stream()
+                .map(SslExactException::getHost).collect(java.util.stream.Collectors.toList()));
+        List<SslExceptionAuditEntry> restoredAudit = target.service.getAuditEntriesForBackup();
+        assertEquals(2, restoredAudit.size());
+        assertTrue(restoredAudit.stream().anyMatch(e -> "valid.example.com".equals(e.getHost())));
+        assertTrue(restoredAudit.stream().anyMatch(e -> "after.example.com".equals(e.getHost())));
+        assertTrue(restoredAudit.stream().noneMatch(e -> e.getId().length() > SslExceptionService.MAX_ID_LENGTH));
+        assertTrue(restoredAudit.stream().allMatch(e -> e.getTargetId().length() <= SslExceptionService.MAX_ID_LENGTH));
+    }
+
+    @Test
     void olderV7ArchiveWithoutSslExceptionsEntryLeavesExistingStateUntouched() throws Exception {
         ConfigurationBackupService legacyExporter = new ConfigurationBackupService(dataSource(), factory(source, false));
         byte[] archive = export(legacyExporter);
@@ -184,6 +286,19 @@ class ConfigurationBackupServiceSslExceptionsTest {
                 target.service.getExactExceptionsForBackup().stream().map(SslExactException::getHost)
                         .collect(java.util.stream.Collectors.toList()));
         Mockito.verify(target.squidReloadingService, Mockito.never()).tellSquidToReloadConfig();
+    }
+
+    private SslExceptionAuditEntry auditEntry(String id, String action, String targetId, String host) {
+        SslExceptionAuditEntry entry = new SslExceptionAuditEntry();
+        entry.setId(id);
+        entry.setAction(action);
+        entry.setTargetId(targetId);
+        entry.setHost(host);
+        entry.setDeviceIds(new ArrayList<>());
+        entry.setCreatedAt(BASE);
+        entry.setActorRef("admin");
+        entry.setExpiresAt(BASE.plus(Duration.ofHours(24)));
+        return entry;
     }
 
     private DataSource dataSource() {

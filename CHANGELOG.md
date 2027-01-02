@@ -11,6 +11,13 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **HTTPS exception v7 backup: drop oversized audit IDs with partial-import warning (#206):**
+  audit entries with `id` > 128 or `targetId` > 300 characters are now
+  dropped per entry (releasing any already-registered duplicate ID) and
+  counted toward `SSL_EXCEPTIONS_PARTIALLY_IMPORTED` during verify and
+  restore instead of aborting with HTTP 400; valid neighboring entries and
+  strict validation of all other fields are unchanged. No configuration keys
+  added (reference remains 457).
 - **PF decisions: wire `FilterDecisionRecorder` subsystem init for device-delete/reset purge (#200 QA F1):**
   annotate `FilterDecisionRecorder` as
   `@SubSystemService(EVENT_LISTENER, initPriority=5, allowUninitializedCalls=true)`
