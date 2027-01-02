@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -71,6 +72,14 @@ public class DomainRequestRecorder {
     private final long binLengthInSeconds;
     private final AtomicBoolean listenerRegistered = new AtomicBoolean();
     private volatile DeviceService deviceService;
+
+    // Per-device purge generation: incremented under the recorder monitor on
+    // delete/reset/developer purge so in-flight and queued pre-purge writes
+    // cannot recreate data after the purge. Reads are lock-free for the
+    // request-path enqueue capture; ordering against purge is still enforced
+    // by the recorder monitor. Retained across purge/re-add like
+    // FilterDecisionRecorder's DeviceState purgeGeneration.
+    private final ConcurrentHashMap<String, Long> purgeGenerations = new ConcurrentHashMap<>();
 
     // Mapping: deviceId => RecordedDomainBin
     private Map<String, RecordedDomainBin> currentBins;
@@ -120,10 +129,30 @@ public class DomainRequestRecorder {
     }
 
     public void recordRequest(String deviceId, String domain, boolean blocked, boolean patternRequest) {
-        if (!isDeviceRecordable(deviceId)) {
+        if (deviceId == null) {
             return;
         }
+        recordRequest(deviceId, domain, blocked, patternRequest, getPurgeGeneration(deviceId));
+    }
+
+    /**
+     * Records a request only if the device is still recordable and its purge
+     * generation still matches {@code expectedGeneration}. The generation is
+     * captured before the {@link DeviceService} lookup so a delete/reset purge
+     * that completes while the writer is between the guard and the monitor
+     * invalidates the write; queued callers can pass the generation captured
+     * at enqueue time to drop pre-purge entries even after a same-MAC re-add.
+     */
+    public void recordRequest(String deviceId, String domain, boolean blocked, boolean patternRequest,
+                              long expectedGeneration) {
+        if (deviceId == null || !isDeviceRecordable(deviceId)) {
+            return;
+        }
+        String key = generationKey(deviceId);
         synchronized (this) {
+            if (purgeGenerations.getOrDefault(key, 0L) != expectedGeneration) {
+                return;
+            }
             Instant now = clock.instant();
 
             RecordedDomainBin bin = currentBins.computeIfAbsent(deviceId, k -> loadOrCreateBin(k, now));
@@ -137,6 +166,26 @@ public class DomainRequestRecorder {
                 currentBins.put(deviceId, bin);
             }
             bin.update(domain, blocked, patternRequest);
+        }
+    }
+
+    public long getPurgeGeneration(String deviceId) {
+        String key = generationKey(deviceId);
+        return key == null ? 0L : purgeGenerations.getOrDefault(key, 0L);
+    }
+
+    private static String generationKey(String deviceId) {
+        if (deviceId == null) {
+            return null;
+        }
+        String canonical = canonicalDeviceId(deviceId);
+        return canonical != null ? canonical : deviceId;
+    }
+
+    private void invalidateWritesLocked(String deviceId) {
+        String key = generationKey(deviceId);
+        if (key != null) {
+            purgeGenerations.merge(key, 1L, Long::sum);
         }
     }
 
@@ -190,10 +239,12 @@ public class DomainRequestRecorder {
             return;
         }
         synchronized (this) {
+            invalidateWritesLocked(deviceId);
             try {
                 dataSource.removeBins(deviceId);
             } catch (RuntimeException e) {
-                LOG.warn("Could not purge recorded domains for {}: {}", deviceId, e.getClass().getSimpleName());
+                LOG.warn("Could not purge recorded domains for {}: {}; stale legacy keys may remain until TTL",
+                        deviceId, e.getClass().getSimpleName());
             } finally {
                 currentBins.remove(deviceId);
                 if (rawDeviceId != null) {
@@ -366,6 +417,7 @@ public class DomainRequestRecorder {
         if (deviceId == null || !deviceId.matches("device:[a-fA-F0-9]{12}")) {
             throw new IllegalArgumentException("Invalid device id");
         }
+        invalidateWritesLocked(deviceId);
         dataSource.removeBins(deviceId);
         currentBins.remove(deviceId);
     }

@@ -1980,8 +1980,11 @@ the unchanged legacy `dns_cache_stats` hash:
   listener (`@SubSystemService(EVENT_LISTENER, initPriority=6)`, idempotent
   `@SubSystemInit init()`, fail-open; validated canonical `device:<mac>` id,
   other devices/non-device keys untouched), so re-adding the same MAC starts
-  with a clean legacy aggregate; the dashboard view reset (#109) remains
-  non-destructive.
+  with a clean legacy aggregate; per-device purge generations reject in-flight
+  and queued pre-purge writes (`DomainRecordingService` captures the generation
+  at enqueue), while post-purge requests record normally; purge failures are
+  accepted fail-open residual with an explicit warning until TTL. The dashboard
+  view reset (#109) remains non-destructive.
 * **HTTPS windowed failure series:** the HTTPS response populates the
   envelope `series` with `https.failures` (unit `count`, effective bucket
   grid/`resolutionSeconds` ≤240 points clipped to the window and comparison

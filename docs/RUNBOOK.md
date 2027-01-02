@@ -2960,6 +2960,10 @@ points:
   other devices and non-device keys stay untouched, purges are idempotent and
   fail-open, and a deleted/re-added device with the same MAC starts with a
   clean legacy aggregate (device reset purges too, matching `pf:decisions`).
+  A per-device purge generation rejects in-flight/queued pre-purge writes
+  (queue entries capture the generation at enqueue; post-purge requests still
+  record). Purge failures log an explicit "stale legacy keys may remain until
+  TTL" warning and do not block delete/reset (accepted fail-open residual).
 * **“Partially blocked”:** means the domain is not blocked as a whole. Example: 10 DNS
   queries and 8 pattern decisions (3 blocked, 5 allowed). DNS queries and pattern
   decisions are never added together; the last DNS status is shown separately and

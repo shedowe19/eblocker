@@ -35,12 +35,19 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -451,6 +458,138 @@ public class DomainRequestRecorderTest extends EmbeddedRedisTestBase {
 
         verify(failing).removeBins(deviceId1);
         Assertions.assertTrue(isolated.getRecordedDomainBins(deviceId1).isEmpty());
+    }
+
+    @Test
+    public void staleWritePassingGuardBeforeDeletePurgeCannotReappearAfterPurge() throws Exception {
+        DeviceService deviceService = mock(DeviceService.class);
+        Device device1 = device(deviceId1, true, true);
+        AtomicBoolean blockGuard = new AtomicBoolean(false);
+        CountDownLatch guardEntered = new CountDownLatch(1);
+        CountDownLatch releaseGuard = new CountDownLatch(1);
+        when(deviceService.getDeviceById(deviceId1)).thenAnswer(invocation -> {
+            if (blockGuard.get()) {
+                guardEntered.countDown();
+                if (!releaseGuard.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("guard was not released");
+                }
+            }
+            return device1;
+        });
+        DeviceService.DeviceChangeListener listener = registerListener(deviceService, recorder);
+
+        recorder.recordRequest(deviceId1, "before-delete.example", true, false);
+        recorder.saveCurrent();
+        try (Jedis jedis = jedisPool.getResource()) {
+            Assertions.assertFalse(JedisUtils.scanKeys(jedis, "recorded_domains:" + deviceId1 + ":*").isEmpty());
+        }
+
+        blockGuard.set(true);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> staleWrite = executor.submit(() ->
+                    recorder.recordRequest(deviceId1, "stale-during-delete.example", true, false));
+            Assertions.assertTrue(guardEntered.await(5, TimeUnit.SECONDS));
+            // Purge completes while the writer is paused between guard and monitor.
+            listener.onDelete(device1);
+            releaseGuard.countDown();
+            staleWrite.get(5, TimeUnit.SECONDS);
+        } finally {
+            releaseGuard.countDown();
+            executor.shutdownNow();
+        }
+
+        Assertions.assertTrue(recorder.getRecordedDomainRequests(deviceId1).isEmpty());
+        Assertions.assertTrue(recorder.getRecordedDomainBins(deviceId1).isEmpty());
+        try (Jedis jedis = jedisPool.getResource()) {
+            Assertions.assertTrue(JedisUtils.scanKeys(jedis, "recorded_domains:" + deviceId1 + ":*").isEmpty());
+        }
+
+        when(deviceService.getDeviceById(deviceId1)).thenReturn(device(deviceId1, true, true));
+        recorder.recordRequest(deviceId1, "fresh-after-race.example", false, false);
+        recorder.saveCurrent();
+        Assertions.assertEquals(Set.of("fresh-after-race.example"),
+                recorder.getRecordedDomainRequests(deviceId1).keySet());
+    }
+
+    @Test
+    public void queuedOldGenerationWriteAfterResetIsDroppedAndNewGenerationRecords() {
+        DeviceService deviceService = mock(DeviceService.class);
+        Device device1 = device(deviceId1, true, true);
+        when(deviceService.getDeviceById(deviceId1)).thenReturn(device1);
+        DeviceService.DeviceChangeListener listener = registerListener(deviceService, recorder);
+
+        long oldGeneration = recorder.getPurgeGeneration(deviceId1);
+        Assertions.assertEquals(0L, oldGeneration);
+        recorder.recordRequest(deviceId1, "pre-reset.example", true, false);
+        recorder.saveCurrent();
+
+        listener.onReset(device(deviceId1, true, false));
+        long newGeneration = recorder.getPurgeGeneration(deviceId1);
+        Assertions.assertEquals(oldGeneration + 1, newGeneration);
+
+        when(deviceService.getDeviceById(deviceId1)).thenReturn(device(deviceId1, true, true));
+        recorder.recordRequest(deviceId1, "stale-old-epoch.example", true, false, oldGeneration);
+        recorder.saveCurrent();
+        Assertions.assertTrue(recorder.getRecordedDomainRequests(deviceId1).isEmpty());
+        try (Jedis jedis = jedisPool.getResource()) {
+            Assertions.assertTrue(JedisUtils.scanKeys(jedis, "recorded_domains:" + deviceId1 + ":*").isEmpty());
+        }
+
+        recorder.recordRequest(deviceId1, "post-reset.example", false, false, newGeneration);
+        recorder.saveCurrent();
+        Assertions.assertEquals(Set.of("post-reset.example"),
+                recorder.getRecordedDomainRequests(deviceId1).keySet());
+        try (Jedis jedis = jedisPool.getResource()) {
+            Assertions.assertFalse(JedisUtils.scanKeys(jedis, "recorded_domains:" + deviceId1 + ":*").isEmpty());
+        }
+    }
+
+    @Test
+    public void staleGenerationDoesNotWriteCurrentBinsOrPersist() {
+        DomainRecordingDataSource mockSource = mock(DomainRecordingDataSource.class);
+        when(mockSource.getBins(deviceId1)).thenReturn(Set.of());
+        when(mockSource.getExpiration(any())).thenReturn(Instant.MAX);
+        DomainRequestRecorder isolated = new DomainRequestRecorder(binLength, mockSource, clock);
+        DeviceService deviceService = mock(DeviceService.class);
+        Device device1 = device(deviceId1, true, true);
+        when(deviceService.getDeviceById(deviceId1)).thenReturn(device1);
+        DeviceService.DeviceChangeListener listener = registerListener(deviceService, isolated);
+        long staleGeneration = isolated.getPurgeGeneration(deviceId1);
+        isolated.recordRequest(deviceId1, "pre-purge.example", true, false);
+        listener.onDelete(device1);
+
+        clock.setInstant(clock.instant().plusSeconds(binLength + 1));
+        isolated.recordRequest(deviceId1, "stale.example", true, false, staleGeneration);
+
+        Assertions.assertTrue(isolated.getRecordedDomainBins(deviceId1).isEmpty());
+        verify(mockSource, never()).save(any(), any());
+        verify(mockSource, never()).archiveExpired(any(), any());
+
+        isolated.recordRequest(deviceId1, "fresh.example", false, false,
+                isolated.getPurgeGeneration(deviceId1));
+        Assertions.assertEquals(Set.of("fresh.example"),
+                isolated.getRecordedDomainRequests(deviceId1).keySet());
+        verify(mockSource, never()).save(any(), any());
+    }
+
+    @Test
+    public void purgeGenerationIncrementsPerDeviceAndPurgePath() {
+        DeviceService deviceService = mock(DeviceService.class);
+        DeviceService.DeviceChangeListener listener = registerListener(deviceService, recorder);
+        long generationA = recorder.getPurgeGeneration(deviceId1);
+        long generationB = recorder.getPurgeGeneration(deviceId2);
+
+        listener.onDelete(device(deviceId1, true, true));
+        Assertions.assertEquals(generationA + 1, recorder.getPurgeGeneration(deviceId1));
+        Assertions.assertEquals(generationB, recorder.getPurgeGeneration(deviceId2));
+
+        listener.onReset(device(deviceId1, true, false));
+        Assertions.assertEquals(generationA + 2, recorder.getPurgeGeneration(deviceId1));
+
+        recorder.purgeHistory(deviceId1);
+        Assertions.assertEquals(generationA + 3, recorder.getPurgeGeneration(deviceId1));
+        Assertions.assertEquals(generationB, recorder.getPurgeGeneration(deviceId2));
     }
 
     private static Device device(String id, boolean enabled, boolean recording) {
