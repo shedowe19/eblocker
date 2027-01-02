@@ -1177,7 +1177,8 @@ latest in-memory ring ≤200 events).
 | `pf:decisions:index` | Set of device ids with decision data (entries are not individually pruned on expiry/TTL) | refreshed with writes; expires after retention | same as list |
 
 * **Rule jumps / target normalization:** `filterList` jumps carry
-  `jump.listId` as the Blocker API id exposed by `/api/blockers/` (resolved at
+  `jump.listId` as the non-negative Blocker API id exposed by `/api/blockers/`
+  (`0` is valid; built-in pseudo ids start at 0; resolved at
   read time: ExternalDefinition-backed lists use the definition id, built-in
   domain/pattern/malware/content lists use the process-local
   `BlockerIdTypeIdCache` pseudo id; unknown/unexposed lists omit the jump).
@@ -1246,7 +1247,7 @@ latest in-memory ring ≤200 events).
 The #98 Doctor tool runs reuse the P0/P0.5 `/api/adminconsole/diagnostic-tools/*`
 API and Redis keys (`analysis:run:{id}` metadata, `analysis:audit`); P2 adds
 no Redis keys and no configuration keys (`docs/configuration-reference.md`
-remains at 449 keys). Results (command output ≤64 KiB, system snapshot,
+remains at 457 keys). Results (command output ≤64 KiB, system snapshot,
 diagnosis list, report job ids/links, recording metadata, PF/SSL state) are
 stored as `result` inside the existing run metadata under the run TTL and
 are admin data for the retention window; audit entries stay content-free
@@ -1764,7 +1765,7 @@ separately.
 The read-only statistics hub endpoints
 `/api/adminconsole/developer/statistics/{overview,devices,dns,firewall,https,vpn-tor,system}`
 (present in `docs/DEVELOPER_MODE.md`) add no Redis keys and no configuration
-keys (`docs/configuration-reference.md` remains at 449 keys). They reuse
+keys (`docs/configuration-reference.md` remains at 457 keys). They reuse
 existing services and require admin-console JWT plus active Developer Mode.
 
 * **Caching:** responses are cached in-process for 10 s per endpoint and
