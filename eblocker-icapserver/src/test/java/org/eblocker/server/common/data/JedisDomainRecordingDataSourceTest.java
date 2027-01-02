@@ -88,6 +88,48 @@ public class JedisDomainRecordingDataSourceTest extends EmbeddedRedisTestBase {
     }
 
     @Test
+    public void removeBinsPurgesAllHourBinsOnlyForThatDeviceAndIsIdempotent() {
+        String otherDevice = "device:fedcba987654";
+        Instant t0 = Instant.now();
+        RecordedDomainBin binA1 = new RecordedDomainBin(t0, t0.plusSeconds(3600));
+        binA1.update("a1.example", true, false);
+        RecordedDomainBin binA2 = new RecordedDomainBin(t0.plusSeconds(3600), t0.plusSeconds(7200));
+        binA2.update("a2.example", false, false);
+        RecordedDomainBin binB = new RecordedDomainBin(t0, t0.plusSeconds(3600));
+        binB.update("b.example", false, false);
+        dataSource.save(deviceId, binA1);
+        dataSource.save(deviceId, binA2);
+        dataSource.save(otherDevice, binB);
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.set("recorded_domains:keep:1", "keep");
+            jedis.set("recorded_domains:device:012345abcdee:1", "neighbor");
+            jedis.set("pf:decisions:" + deviceId, "keep");
+        }
+        assertEquals(2, dataSource.getBins(deviceId).size());
+
+        dataSource.removeBins(deviceId);
+        dataSource.removeBins(deviceId);
+
+        assertTrue(dataSource.getBins(deviceId).isEmpty());
+        assertEquals(1, dataSource.getBins(otherDevice).size());
+        try (Jedis jedis = jedisPool.getResource()) {
+            assertTrue(JedisUtils.scanKeys(jedis, "recorded_domains:" + deviceId + ":*").isEmpty());
+            assertEquals(1, JedisUtils.scanKeys(jedis, "recorded_domains:" + otherDevice + ":*").size());
+            assertEquals("keep", jedis.get("recorded_domains:keep:1"));
+            assertEquals("neighbor", jedis.get("recorded_domains:device:012345abcdee:1"));
+            assertEquals("keep", jedis.get("pf:decisions:" + deviceId));
+        }
+    }
+
+    @Test
+    public void removeBinsRejectsMalformedOrWildcardDeviceIds() {
+        assertThrows(IllegalArgumentException.class, () -> dataSource.removeBins(null));
+        assertThrows(IllegalArgumentException.class, () -> dataSource.removeBins("device:*"));
+        assertThrows(IllegalArgumentException.class, () -> dataSource.removeBins("device:012345abcde"));
+        assertThrows(IllegalArgumentException.class, () -> dataSource.removeBins("recorded_domains:*"));
+    }
+
+    @Test
     public void saveFailurePropagatesWithoutSeparateExpireCall() {
         Jedis jedis = Mockito.mock(Jedis.class);
         JedisPool pool = Mockito.mock(JedisPool.class);

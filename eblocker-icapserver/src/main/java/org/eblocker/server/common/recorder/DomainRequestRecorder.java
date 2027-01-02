@@ -19,7 +19,12 @@ package org.eblocker.server.common.recorder;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
+import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.DomainRecordingDataSource;
+import org.eblocker.server.common.data.systemstatus.SubSystem;
+import org.eblocker.server.common.startup.SubSystemInit;
+import org.eblocker.server.common.startup.SubSystemService;
+import org.eblocker.server.http.service.DeviceService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,20 +37,40 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
  * Records requested domains in bins of a certain duration (e.g. one hour).
  * Bins expire after a configured time (e.g. one day).
+ *
+ * <p>Device deletion and device reset purge the device's legacy
+ * {@code recorded_domains:device:<mac>:*} bins (Redis, archive and
+ * in-memory current bin) through the {@link DeviceService} listener
+ * registered by {@link #init()}. This mirrors the personal-firewall
+ * decision recorder cleanup: reset recreates the same device id with
+ * default settings, so keeping pre-reset domains would leak old history
+ * into the reset device. The dashboard view reset ({@link #resetRecording})
+ * remains a non-destructive view operation (#109).</p>
  */
 @Singleton
+@SubSystemService(value = SubSystem.EVENT_LISTENER, initPriority = 6, allowUninitializedCalls = true)
 public class DomainRequestRecorder {
     private static final Logger LOG = LoggerFactory.getLogger(DomainRequestRecorder.class);
+    private static final Pattern DEVICE_ID_PATTERN =
+            Pattern.compile("^(?:device:)?([0-9a-f]{12})$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HARDWARE_ADDRESS_PATTERN =
+            Pattern.compile("^(?:device:)?([0-9a-f]{2}(?::[0-9a-f]{2}){5})$", Pattern.CASE_INSENSITIVE);
     private final DomainRecordingDataSource dataSource;
     private final Clock clock;
     private final long binLengthInSeconds;
+    private final AtomicBoolean listenerRegistered = new AtomicBoolean();
+    private volatile DeviceService deviceService;
 
     // Mapping: deviceId => RecordedDomainBin
     private Map<String, RecordedDomainBin> currentBins;
@@ -60,20 +85,122 @@ public class DomainRequestRecorder {
         this.binLengthInSeconds = binLengthInSeconds;
     }
 
-    public synchronized void recordRequest(String deviceId, String domain, boolean blocked, boolean patternRequest) {
-        Instant now = clock.instant();
+    @Inject(optional = true)
+    public void setDeviceService(DeviceService deviceService) {
+        this.deviceService = deviceService;
+    }
 
-        RecordedDomainBin bin = currentBins.computeIfAbsent(deviceId, k -> loadOrCreateBin(k, now));
-        if (!bin.isWritable(now)) {
-            if (isExpired(bin)) {
-                dataSource.archiveExpired(deviceId, bin);
-            } else {
-                dataSource.save(deviceId, bin);
-            }
-            bin = createBin(now);
-            currentBins.put(deviceId, bin);
+    @SubSystemInit
+    public void init() {
+        DeviceService service = deviceService;
+        if (service == null || !listenerRegistered.compareAndSet(false, true)) {
+            return;
         }
-        bin.update(domain, blocked, patternRequest);
+        try {
+            service.addListener(new DeviceService.DeviceChangeListener() {
+                @Override
+                public void onChange(Device device) {
+                    // nothing to do
+                }
+
+                @Override
+                public void onDelete(Device device) {
+                    purgeDevice(device);
+                }
+
+                @Override
+                public void onReset(Device device) {
+                    purgeDevice(device);
+                }
+            });
+        } catch (RuntimeException e) {
+            listenerRegistered.set(false);
+            throw e;
+        }
+    }
+
+    public void recordRequest(String deviceId, String domain, boolean blocked, boolean patternRequest) {
+        if (!isDeviceRecordable(deviceId)) {
+            return;
+        }
+        synchronized (this) {
+            Instant now = clock.instant();
+
+            RecordedDomainBin bin = currentBins.computeIfAbsent(deviceId, k -> loadOrCreateBin(k, now));
+            if (!bin.isWritable(now)) {
+                if (isExpired(bin)) {
+                    dataSource.archiveExpired(deviceId, bin);
+                } else {
+                    dataSource.save(deviceId, bin);
+                }
+                bin = createBin(now);
+                currentBins.put(deviceId, bin);
+            }
+            bin.update(domain, blocked, patternRequest);
+        }
+    }
+
+    private boolean isDeviceRecordable(String deviceId) {
+        DeviceService service = deviceService;
+        if (service == null) {
+            return true;
+        }
+        try {
+            Device device = service.getDeviceById(deviceId);
+            return device != null && device.isEnabled() && device.isDomainRecordingEnabled();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    static String canonicalDeviceId(Device device) {
+        if (device == null) {
+            return null;
+        }
+        String canonical = canonicalDeviceId(device.getId());
+        if (canonical != null) {
+            return canonical;
+        }
+        return canonicalDeviceId(device.getHardwareAddress());
+    }
+
+    static String canonicalDeviceId(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        Matcher matcher = DEVICE_ID_PATTERN.matcher(trimmed);
+        if (matcher.matches()) {
+            return Device.ID_PREFIX + matcher.group(1).toLowerCase(Locale.ROOT);
+        }
+        matcher = HARDWARE_ADDRESS_PATTERN.matcher(trimmed);
+        if (matcher.matches()) {
+            return Device.ID_PREFIX + matcher.group(1).replace(":", "").toLowerCase(Locale.ROOT);
+        }
+        return null;
+    }
+
+    private void purgeDevice(Device device) {
+        if (device == null) {
+            return;
+        }
+        String rawDeviceId = device.getId();
+        String deviceId = canonicalDeviceId(device);
+        if (deviceId == null) {
+            return;
+        }
+        synchronized (this) {
+            try {
+                dataSource.removeBins(deviceId);
+            } catch (RuntimeException e) {
+                LOG.warn("Could not purge recorded domains for {}: {}", deviceId, e.getClass().getSimpleName());
+            } finally {
+                currentBins.remove(deviceId);
+                if (rawDeviceId != null) {
+                    currentBins.remove(rawDeviceId);
+                }
+            }
+        }
     }
 
     private RecordedDomainBin loadOrCreateBin(String deviceId, Instant now) {

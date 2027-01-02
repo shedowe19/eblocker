@@ -2952,7 +2952,14 @@ points:
   clears the device's dashboard view and keeps recorded history/counters (#109);
   deleting recorded history is not wired to HTTP and is reserved for an
   admin-authorized follow-up. Domain data still comes from
-  `DomainRequestRecorder` bins.
+  `DomainRequestRecorder` bins. Device deletion and device reset purge that
+  device's legacy `recorded_domains:device:<mac>:*` Redis hour bins (plus its
+  archived firewall bins and in-memory current bin) through the
+  `DeviceService` delete/reset listener wired by
+  `@SubSystemService(EVENT_LISTENER, initPriority=6)` `@SubSystemInit init()`;
+  other devices and non-device keys stay untouched, purges are idempotent and
+  fail-open, and a deleted/re-added device with the same MAC starts with a
+  clean legacy aggregate (device reset purges too, matching `pf:decisions`).
 * **“Partially blocked”:** means the domain is not blocked as a whole. Example: 10 DNS
   queries and 8 pattern decisions (3 blocked, 5 allowed). DNS queries and pattern
   decisions are never added together; the last DNS status is shown separately and

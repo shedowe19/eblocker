@@ -11,6 +11,21 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Statistics: purge legacy `recorded_domains` on device delete/reset (#205 QA N1):**
+  annotate `DomainRequestRecorder` as
+  `@SubSystemService(EVENT_LISTENER, initPriority=6, allowUninitializedCalls=true)`
+  so the production subsystem scanner runs its idempotent `@SubSystemInit init()`
+  after `DeviceService`/`FilterDecisionRecorder` and before
+  `DeviceEventSinkServer`, registering a delete/reset listener that validates and
+  normalizes `device:<mac>`/hardware-address ids and purges all legacy
+  `recorded_domains:device:<mac>:*` hour bins (Redis SCAN/pipeline DEL, history
+  archive and in-memory current bin) without touching other devices or
+  non-device keys; failures are logged fail-open and stale post-purge writes are
+  rejected. Device reset purges legacy history too (reset recreates the same id
+  with defaults; matches `pf:decisions` #204 semantics; dashboard view reset
+  #109 stays view-only). Added real-Redis listener/mapping/startup tests and
+  explicit `EblockerModule` binding test; no config/API/UI changes (reference
+  stays 457).
 - **PF decisions: wire `FilterDecisionRecorder` subsystem init for device-delete/reset purge (#200 QA F1):**
   annotate `FilterDecisionRecorder` as
   `@SubSystemService(EVENT_LISTENER, initPriority=5, allowUninitializedCalls=true)`
