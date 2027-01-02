@@ -58,6 +58,10 @@ done
 perl -c "$bin/updater-log-run" || fail "packaged updater-log-run fails perl -c"
 cmp -s "$source_bin/updater-log-run" "$bin/updater-log-run" \
     || fail "packaged updater-log-run differs from source (Maven filtering or stale package?)"
+[[ -f "$bin/log-read-safe" ]] || fail "missing packaged /opt/eblocker-icap/bin/log-read-safe"
+perl -c "$bin/log-read-safe" || fail "packaged log-read-safe fails perl -c"
+cmp -s "$source_bin/log-read-safe" "$bin/log-read-safe" \
+    || fail "packaged log-read-safe differs from source (Maven filtering or stale package?)"
 grep -Fq "tmp=\"\$file.tmp.\$\$\"" "$bin/updater-common.sh" \
     || fail "packaged updater-common.sh lost literal shell variable expression"
 if grep -r -I -F -e "$root" -e '/worktrees/' -e '/pom.xml' "$bin" >/dev/null 2>&1; then
@@ -219,6 +223,33 @@ timeout 5 "$bin/updater-log-run" append "$temp/logs/hard.log" "$temp/logs/hard.e
     || fail "packaged updater-log-run modified hardlink target"
 pass "packaged updater-log-run safely opens append/truncate logs and refuses symlink/FIFO/hardlink paths"
 
+# Packaged log-read-safe reads/greps/copies only validated regular logs.
+printf 'SECRET-PACKAGED-VICTIM\n' > "$temp/log-read-victim"
+ln -s "$temp/log-read-victim" "$temp/log-read-symlink"
+if timeout 5 "$bin/log-read-safe" read "$temp/log-read-symlink" root > "$temp/log-read-symlink.out" 2>/dev/null; then
+    fail "packaged log-read-safe accepted symlink"
+fi
+[[ ! -s "$temp/log-read-symlink.out" ]] || fail "packaged log-read-safe leaked symlink target"
+printf 'safe line\n' > "$temp/log-read-regular"
+"$bin/log-read-safe" read "$temp/log-read-regular" root > "$temp/log-read-regular.out" \
+    || fail "packaged log-read-safe failed legit file"
+grep -Fxq 'safe line' "$temp/log-read-regular.out" || fail "packaged log-read-safe wrong output"
+mkdir -p "$temp/log-read-grep"
+printf '2027 [ERROR] OutOfMemoryError packaged\n' > "$temp/log-read-grep/eblocker-system.log"
+ln -s "$temp/log-read-victim" "$temp/log-read-grep/eblocker-system.log.evil"
+"$bin/log-read-safe" grep "$temp/log-read-grep" eblocker-system.log 'OutOfMemoryError' \
+    > "$temp/log-read-grep.out" 2>/dev/null || fail "packaged log-read-safe grep failed"
+grep -Fxq '2027 [ERROR] OutOfMemoryError packaged' "$temp/log-read-grep.out" \
+    || fail "packaged log-read-safe grep missed match"
+if grep -Fq 'SECRET-PACKAGED-VICTIM' "$temp/log-read-grep.out"; then
+    fail "packaged log-read-safe grep followed symlink"
+fi
+echo "safe copy" > "$temp/log-read-src"
+"$bin/log-read-safe" copy "$temp/log-read-src" root "$temp/log-read-dest" \
+    || fail "packaged log-read-safe copy failed"
+grep -Fxq 'safe copy' "$temp/log-read-dest" || fail "packaged log-read-safe copy wrong content"
+pass "packaged log-read-safe safely reads/greps/copies and rejects symlink targets"
+
 # State writer/coalescing/drain behavior from the extracted packaged library.
 mkdir -p "$temp/state"
 # shellcheck disable=SC2016
@@ -301,5 +332,62 @@ if [[ -f "$temp/control/postinst" ]]; then
         || fail "packaged icapserver postinst differs from source"
 fi
 pass "packaged icapserver control postinst matches source"
+
+# Packaged baseconfig DHCP hardening: helper, canonical hook, tmpfiles, 0700 dir.
+base_deb=${2:-}
+if [[ -z "$base_deb" ]]; then
+    base_deb=$(find "$root/eblocker-baseconfig/target" -maxdepth 1 -name 'eblocker-baseconfig_*_all.deb' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2- || true)
+fi
+[[ -n "$base_deb" && -f "$base_deb" ]] || {
+    echo "FAIL: missing built eblocker-baseconfig deb (run Maven package/verify first)" >&2
+    exit 1
+}
+base_temp="$temp/baseconfig"
+mkdir -p "$base_temp/extract"
+dpkg-deb -x "$base_deb" "$base_temp/extract"
+base_contents=$(dpkg-deb -c "$base_deb")
+grep -qE '^drwx------ root/root .* \./var/log/eblocker-dhcp/$' <<< "$base_contents" \
+    || fail "packaged /var/log/eblocker-dhcp is not 0700 root:root"
+grep -qE '^-rwxr-xr-x root/root .* \./opt/eblocker-baseconfig/bin/eblocker-dhcp-log$' <<< "$base_contents" \
+    || fail "packaged eblocker-dhcp-log is not 0755 root:root"
+grep -qE '^-rw-r--r-- root/root .* \./opt/eblocker-baseconfig/share/updateIP$' <<< "$base_contents" \
+    || fail "packaged canonical updateIP share is not 0644 root:root"
+grep -qE '^-rw-r--r-- root/root .* \./lib/tmpfiles\.d/eblocker-dhcp\.conf$' <<< "$base_contents" \
+    || fail "packaged eblocker-dhcp tmpfiles drop-in is not 0644 root:root"
+base_helper="$base_temp/extract/opt/eblocker-baseconfig/bin/eblocker-dhcp-log"
+base_share="$base_temp/extract/opt/eblocker-baseconfig/share/updateIP"
+base_hook="$base_temp/extract/etc/dhcp/dhclient-exit-hooks.d/updateIP"
+base_tmpfiles="$base_temp/extract/lib/tmpfiles.d/eblocker-dhcp.conf"
+[[ -f "$base_helper" && -f "$base_share" && -f "$base_hook" && -f "$base_tmpfiles" ]] \
+    || fail "packaged baseconfig files missing after extraction"
+perl -c "$base_helper" || fail "packaged eblocker-dhcp-log fails perl -c"
+cmp -s "$root/eblocker-baseconfig/src/main/package/bin/eblocker-dhcp-log" "$base_helper" \
+    || fail "packaged eblocker-dhcp-log differs from source"
+cmp -s "$base_hook" "$base_share" \
+    || fail "packaged /etc updateIP differs from canonical share updateIP"
+cmp -s "$root/eblocker-baseconfig/src/main/setup/etc/dhcp/dhclient-exit-hooks.d/updateIP" "$base_hook" \
+    || fail "packaged updateIP hook differs from source (Maven filtering or stale package?)"
+grep -Fq '/opt/eblocker-baseconfig/bin/eblocker-dhcp-log' "$base_hook" \
+    || fail "packaged updateIP does not invoke the safe helper"
+if grep -Fq '/var/log/eblocker/lastreceived_dhcp_ip.log' "$base_hook"; then
+    fail "packaged updateIP still uses the legacy icapd-owned DHCP log path"
+fi
+grep -Eq '^d /var/log/eblocker-dhcp 0700 root root -$' "$base_tmpfiles" \
+    || fail "packaged tmpfiles drop-in lacks root-only DHCP log directory"
+dpkg-deb -e "$base_deb" "$base_temp/control"
+if [[ -f "$base_temp/control/postinst" ]]; then
+    cmp -s "$root/eblocker-baseconfig/src/deb/control/postinst" "$base_temp/control/postinst" \
+        || fail "packaged baseconfig postinst differs from source"
+fi
+grep -Eq '^\.?/?etc/dhcp/dhclient-exit-hooks\.d/updateIP$' "$base_temp/control/conffiles" \
+    || fail "updateIP missing from baseconfig conffiles"
+mkdir -p "$base_temp/logs" && chmod 700 "$base_temp/logs"
+"$base_helper" write "$base_temp/logs" "At packaged test" "192.0.2.99" \
+    || fail "packaged eblocker-dhcp-log failed legit write"
+grep -Fxq '192.0.2.99' "$base_temp/logs/lastreceived_dhcp_ip.log" \
+    || fail "packaged eblocker-dhcp-log wrote wrong content"
+[[ "$(stat -c '%a %u' "$base_temp/logs/lastreceived_dhcp_ip.log")" == "600 0" ]] \
+    || fail "packaged eblocker-dhcp-log wrote wrong mode/owner"
+pass "packaged baseconfig ships safe DHCP helper/hook, tmpfiles and 0700 log dir"
 
 printf 'all packaged helper tests passed\n'

@@ -100,7 +100,196 @@ stage_restart() {
 }
 # END updater restart staging helpers
 
+# BEGIN dhcp log directory migration
+# The dhclient exit hook's DHCP log moves from icapd-owned /var/log/eblocker
+# to a root-only 0700 directory. Migrate only regular single-link root-owned
+# files and revalidate each moved entry inside the root-only directory before
+# chmod/chown; reject/remove raced symlinks/directories without following links.
+dhcp_log_file_migratable() {
+    file=$1
+    [ ! -L "$file" ] && [ -f "$file" ] || return 1
+    owner=$(stat -c %u "$file" 2>/dev/null || echo bad)
+    links=$(stat -c %h "$file" 2>/dev/null || echo bad)
+    [ "$owner" = "0" ] && [ "$links" = "1" ] || return 1
+    return 0
+}
+
+remove_unsafe_dhcp_target() {
+    target=$1
+    if [ -L "$target" ] || [ -f "$target" ] || [ -p "$target" ] || [ -S "$target" ] || \
+        { [ -e "$target" ] && [ ! -d "$target" ]; }; then
+        rm -f -- "$target" 2>/dev/null || true
+    elif [ -d "$target" ]; then
+        rm -rf --one-file-system -- "$target" 2>/dev/null || true
+    fi
+}
+
+migrate_dhcp_logs() {
+    olddir=$1
+    dir=$2
+    oldname=lastreceived_dhcp_ip.log
+    if [ -L "$dir" ] || { [ -e "$dir" ] && [ ! -d "$dir" ]; }; then
+        rm -f "$dir" 2>/dev/null || true
+    fi
+    install -d -m 0700 -o root -g root "$dir" 2>/dev/null || true
+    if [ ! -d "$dir" ] || [ -L "$dir" ]; then
+        return 0
+    fi
+    chown root:root "$dir" 2>/dev/null || true
+    chmod 0700 "$dir" 2>/dev/null || true
+    legacy="$olddir/$oldname"
+    target="$dir/$oldname"
+    if [ -L "$legacy" ] || [ -e "$legacy" ]; then
+        if dhcp_log_file_migratable "$legacy"; then
+            if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+                if mv -fT -- "$legacy" "$target" 2>/dev/null; then
+                    if dhcp_log_file_migratable "$target"; then
+                        chown -h root:root -- "$target" 2>/dev/null || true
+                        chmod 0600 -- "$target" 2>/dev/null || true
+                    else
+                        remove_unsafe_dhcp_target "$target"
+                    fi
+                fi
+            elif dhcp_log_file_migratable "$target"; then
+                rm -f -- "$legacy" 2>/dev/null || true
+            else
+                remove_unsafe_dhcp_target "$target"
+                if mv -fT -- "$legacy" "$target" 2>/dev/null; then
+                    if dhcp_log_file_migratable "$target"; then
+                        chown -h root:root -- "$target" 2>/dev/null || true
+                        chmod 0600 -- "$target" 2>/dev/null || true
+                    else
+                        remove_unsafe_dhcp_target "$target"
+                    fi
+                fi
+            fi
+        fi
+    fi
+    if [ -L "$target" ] || { [ -e "$target" ] && ! [ -f "$target" ]; }; then
+        remove_unsafe_dhcp_target "$target"
+    elif [ -f "$target" ] && ! dhcp_log_file_migratable "$target"; then
+        remove_unsafe_dhcp_target "$target"
+    fi
+}
+# END dhcp log directory migration
+
+# BEGIN dhcp hook conffile migration
+# updateIP is a dpkg conffile. The legacy stock hook wrote the DHCP log into
+# icapd-owned /var/log/eblocker; --force-confold can keep that old stock file
+# when it is treated as locally modified. Replace only the exact known legacy
+# stock content with the packaged hardened hook (atomic temp + rename and a
+# backup); preserve locally modified hooks and keep the new stock available at
+# the canonical path and .dpkg-dist for manual merge.
+dhcp_hook_known_legacy_sha256=ba44ff9675fc499d08eba84108ff81967e757aa841066447cc36d34caf4b6308
+
+dhcp_hook_file_migratable() {
+    file=$1
+    [ ! -L "$file" ] && [ -f "$file" ] || return 1
+    owner=$(stat -c %u "$file" 2>/dev/null || echo bad)
+    links=$(stat -c %h "$file" 2>/dev/null || echo bad)
+    [ "$owner" = "0" ] && [ "$links" = "1" ] || return 1
+    return 0
+}
+
+dhcp_hook_sha256() {
+    file=$1
+    [ -f "$file" ] && [ ! -L "$file" ] || return 1
+    sha256sum -- "$file" 2>/dev/null | awk '{print $1}'
+}
+
+remove_stale_dhcp_hook_dpkg_dist() {
+    hook=$1
+    expected_sha=$2
+    dist="${hook}.dpkg-dist"
+    if [ -f "$dist" ] && [ ! -L "$dist" ]; then
+        dist_sha=$(dhcp_hook_sha256 "$dist" 2>/dev/null || true)
+        if [ -n "$dist_sha" ] && [ "$dist_sha" = "$expected_sha" ]; then
+            rm -f -- "$dist" 2>/dev/null || true
+        fi
+    fi
+}
+
+migrate_dhcp_hook() {
+    hook=$1
+    new_source=$2
+    backup=$3
+    if [ ! -e "$hook" ] && [ ! -L "$hook" ]; then
+        return 0
+    fi
+    if ! dhcp_hook_file_migratable "$hook"; then
+        echo "WARNING: eblocker-baseconfig: $hook is not a regular single-link root-owned file; leaving it unchanged." >&2
+        return 0
+    fi
+    if ! dhcp_hook_file_migratable "$new_source"; then
+        echo "WARNING: eblocker-baseconfig: packaged DHCP hook $new_source is missing or unsafe; cannot migrate $hook." >&2
+        return 0
+    fi
+    current_sha=$(dhcp_hook_sha256 "$hook" 2>/dev/null || true)
+    new_sha=$(dhcp_hook_sha256 "$new_source" 2>/dev/null || true)
+    if [ -z "$current_sha" ] || [ -z "$new_sha" ]; then
+        echo "WARNING: eblocker-baseconfig: cannot checksum DHCP hook $hook; leaving it unchanged." >&2
+        return 0
+    fi
+    if [ "$current_sha" = "$new_sha" ]; then
+        remove_stale_dhcp_hook_dpkg_dist "$hook" "$new_sha"
+        return 0
+    fi
+    if [ "$current_sha" != "$dhcp_hook_known_legacy_sha256" ]; then
+        echo "WARNING: eblocker-baseconfig: $hook was locally modified; preserving it. Hardened stock hook is available at $new_source and ${hook}.dpkg-dist for manual merge." >&2
+        return 0
+    fi
+    hook_dir=$(dirname "$hook")
+    backup_dir=$(dirname "$backup")
+    if [ ! -d "$backup_dir" ]; then
+        mkdir -p -- "$backup_dir" 2>/dev/null || true
+    fi
+    if [ -d "$backup_dir" ] && [ ! -L "$backup_dir" ]; then
+        old_umask=$(umask)
+        umask 077
+        backup_tmp="${backup}.tmp.$$"
+        if cp -- "$hook" "$backup_tmp" 2>/dev/null; then
+            chmod 0600 -- "$backup_tmp" 2>/dev/null || true
+            chown root:root -- "$backup_tmp" 2>/dev/null || true
+            mv -fT -- "$backup_tmp" "$backup" 2>/dev/null || rm -f -- "$backup_tmp" 2>/dev/null || true
+        else
+            rm -f -- "$backup_tmp" 2>/dev/null || true
+        fi
+        umask "$old_umask"
+    fi
+    new_tmp=$(mktemp "$hook_dir/.updateIP.XXXXXX" 2>/dev/null || true)
+    if [ -z "$new_tmp" ]; then
+        echo "WARNING: eblocker-baseconfig: cannot create temporary DHCP hook in $hook_dir; leaving $hook unchanged." >&2
+        return 0
+    fi
+    if ! cp -- "$new_source" "$new_tmp" 2>/dev/null; then
+        rm -f -- "$new_tmp" 2>/dev/null || true
+        echo "WARNING: eblocker-baseconfig: cannot copy hardened DHCP hook; leaving $hook unchanged." >&2
+        return 0
+    fi
+    chmod 0644 -- "$new_tmp" 2>/dev/null || true
+    chown root:root -- "$new_tmp" 2>/dev/null || true
+    tmp_sha=$(dhcp_hook_sha256 "$new_tmp" 2>/dev/null || true)
+    if [ "$tmp_sha" != "$new_sha" ]; then
+        rm -f -- "$new_tmp" 2>/dev/null || true
+        echo "WARNING: eblocker-baseconfig: hardened DHCP hook copy failed checksum validation; leaving $hook unchanged." >&2
+        return 0
+    fi
+    if mv -fT -- "$new_tmp" "$hook" 2>/dev/null; then
+        remove_stale_dhcp_hook_dpkg_dist "$hook" "$new_sha"
+        echo "eblocker-baseconfig: migrated stock legacy DHCP hook $hook to the hardened version."
+    else
+        rm -f -- "$new_tmp" 2>/dev/null || true
+        echo "WARNING: eblocker-baseconfig: cannot replace $hook with the hardened DHCP hook." >&2
+    fi
+}
+# END dhcp hook conffile migration
+
 if [ "$1" = configure ] ; then
+
+    migrate_dhcp_logs /var/log/eblocker /var/log/eblocker-dhcp
+    migrate_dhcp_hook /etc/dhcp/dhclient-exit-hooks.d/updateIP \
+        /opt/eblocker-baseconfig/share/updateIP \
+        /etc/dhcp/updateIP.legacy-stock.bak
 
     # Apply persistent kernel hardening (systemd-sysctl applies it at boot).
     if command -v sysctl >/dev/null 2>&1 && [ -f /etc/sysctl.d/90-eblocker-hardening.conf ]; then

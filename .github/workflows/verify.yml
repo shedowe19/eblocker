@@ -147,6 +147,7 @@ jobs:
           bash tests/updater/test-quiet-network.sh
           bash tests/updater/test-restart-bundling.sh
           sudo bash tests/updater/test-updater-logging.sh
+          sudo bash tests/updater/test-dhcp-log-hardening.sh
 
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the
@@ -215,6 +216,7 @@ jobs:
             lib/systemd/system/eblocker-reboot.service \
             opt/eblocker-icap/bin/updater-common.sh \
             opt/eblocker-icap/bin/updater-log-run \
+            opt/eblocker-icap/bin/log-read-safe \
             opt/eblocker-icap/bin/updater-restart-services.sh \
             opt/eblocker-icap/bin/eblocker-reboot.sh \
             var/log/eblocker-updater/ \
@@ -243,12 +245,29 @@ jobs:
             || { echo "::error::/etc/default/eblocker-updater must be 0644 root:root in ${deb}"; exit 1; }
           grep -qE '^drwx------ root/root .* \./var/log/eblocker-updater/$' <<< "$contents" \
             || { echo "::error::/var/log/eblocker-updater must be 0700 root:root in ${deb}"; exit 1; }
-          for helper in updater-common.sh updater-log-run updater-restart-services.sh eblocker-reboot.sh; do
+          for helper in updater-common.sh updater-log-run log-read-safe updater-restart-services.sh eblocker-reboot.sh; do
             grep -qE "^-rwxr-xr-x root/root .* \./opt/eblocker-icap/bin/${helper}$" <<< "$contents" \
               || { echo "::error::/opt/eblocker-icap/bin/${helper} must be 0755 root:root in ${deb}"; exit 1; }
           done
+          baseconfig_deb="$(ls -t eblocker-baseconfig/target/eblocker-baseconfig_*_all.deb | head -1)"
+          baseconfig_contents="$(dpkg-deb -c "$baseconfig_deb")"
+          grep -qE '^drwx------ root/root .* \./var/log/eblocker-dhcp/$' <<< "$baseconfig_contents" \
+            || { echo "::error::/var/log/eblocker-dhcp must be 0700 root:root in ${baseconfig_deb}"; exit 1; }
+          for path in \
+            opt/eblocker-baseconfig/bin/eblocker-dhcp-log \
+            opt/eblocker-baseconfig/share/updateIP \
+            lib/tmpfiles.d/eblocker-dhcp.conf; do
+            grep -qE " \\./${path}$" <<< "$baseconfig_contents" \
+              || { echo "::error::missing /${path} in ${baseconfig_deb}"; exit 1; }
+          done
+          grep -qE '^-rwxr-xr-x root/root .* \./opt/eblocker-baseconfig/bin/eblocker-dhcp-log$' <<< "$baseconfig_contents" \
+            || { echo "::error::/opt/eblocker-baseconfig/bin/eblocker-dhcp-log must be 0755 root:root in ${baseconfig_deb}"; exit 1; }
           control_dir="$(mktemp -d)"
-          trap 'rm -rf "$control_dir"' EXIT
+          baseconfig_control="$(mktemp -d)"
+          trap 'rm -rf "$control_dir" "$baseconfig_control"' EXIT
+          dpkg-deb -e "$baseconfig_deb" "$baseconfig_control"
+          grep -Eq '^\.?/?etc/dhcp/dhclient-exit-hooks\.d/updateIP$' "$baseconfig_control/conffiles" \
+            || { echo "::error::/etc/dhcp/dhclient-exit-hooks.d/updateIP missing from conffiles in ${baseconfig_deb}"; cat "$baseconfig_control/conffiles" || true; exit 1; }
           dpkg-deb -e "$deb" "$control_dir"
           grep -Eq '^\.?/?etc/default/eblocker-updater$' "$control_dir/conffiles" \
             || { echo "::error::/etc/default/eblocker-updater missing from conffiles in ${deb}"; cat "$control_dir/conffiles" || true; exit 1; }

@@ -26,6 +26,15 @@ OUT_DIR=$1
 AUTHZ_HEADER='Authorization: Bearer '$2
 CLIENT_IP=$3
 
+SAFE_LOG="${EBLOCKER_LOG_READ_HELPER:-/opt/eblocker-icap/bin/log-read-safe}"
+DHCP_LOG_DIR="${EBLOCKER_DHCP_LOG_DIR:-/var/log/eblocker-dhcp}"
+SYSTEM_LOG_DIR="${EBLOCKER_SYSTEM_LOG_DIR:-/var/log/eblocker}"
+
+read_dhcp_log() {
+    "$SAFE_LOG" read "$DHCP_LOG_DIR/lastreceived_dhcp_ip.log" root 2>/dev/null || \
+        "$SAFE_LOG" read "$SYSTEM_LOG_DIR/lastreceived_dhcp_ip.log" root 2>/dev/null
+}
+
 FILE=$OUT_DIR/eblocker-status.log
 
 ### write header
@@ -69,7 +78,7 @@ FILE=$OUT_DIR/eblocker-status.log
     IP=$(ifconfig eth0)
     NETWORK_CONFIG=$(curl -s -X GET --header "$AUTHZ_HEADER" localhost:3000/api/adminconsole/network)
     NETWORK_CONFIG_IP6=$(curl -s -X GET --header "$AUTHZ_HEADER" localhost:3000/api/adminconsole/network/ip6)
-    DHCP_IP=$(cat /var/log/eblocker/lastreceived_dhcp_ip.log)
+    DHCP_IP=$(read_dhcp_log)
     GATEWAY=$(redis-cli get gateway)
     DNS_SERVER=$(cat /etc/resolv.conf)
 
@@ -85,7 +94,7 @@ FILE=$OUT_DIR/eblocker-status.log
     ip -6 route show >> $FILE
     echo $SEP >> $FILE
     echo "Last DHCP event:" >> $FILE
-    cat /var/log/eblocker/lastreceived_dhcp_ip.log >> $FILE
+    read_dhcp_log >> $FILE
     echo $SEP >> $FILE
     echo "Gateway: $GATEWAY" >> $FILE
     echo $SEP >> $FILE
@@ -121,7 +130,7 @@ FILE=$OUT_DIR/eblocker-status.log
     echo $SEP >> $FILE
 
     TLS_ENABLED=$(redis-cli get ssl_enabled)
-    ROOT_CA_NOT_VALID_AFTER=$(openssl x509 -in /opt/eblocker-icap/keys/ssl/eblocker.cert -text | grep 'Not')
+    ROOT_CA_NOT_VALID_AFTER=$("$SAFE_LOG" read /opt/eblocker-icap/keys/ssl/eblocker.cert icapd 2>/dev/null | openssl x509 -text | grep 'Not')
 
     echo "TLS support enabled: $TLS_ENABLED" >> $FILE
     echo $SEP >> $FILE
@@ -214,8 +223,9 @@ FILE=$OUT_DIR/eblocker-status.log
     journalctl -u icapserver -u squid --since '7 days ago' --no-pager -o short-iso 2>/dev/null \
         | grep -Ei 'OutOfMemoryError|Java heap space|Could not reserve enough space|Invalid regular expression|regex.*(error|invalid)|shared.memory|shmget|connection refused|failed to update|Cannot update current filter' \
         | tail -n 1000 > "$OUT_DIR/known-filter-failures.log" || true
-    zgrep -hEi 'OutOfMemoryError|Java heap space|Invalid regular expression|regex.*(error|invalid)|failed to update|Cannot update current filter' \
-        /var/log/eblocker/eblocker-system.log* 2>/dev/null | tail -n 1000 > "$OUT_DIR/known-application-failures.log" || true
+    "$SAFE_LOG" grep "$SYSTEM_LOG_DIR" eblocker-system.log \
+        'OutOfMemoryError|Java heap space|Invalid regular expression|regex.*(error|invalid)|failed to update|Cannot update current filter' \
+        2>/dev/null | tail -n 1000 > "$OUT_DIR/known-application-failures.log" || true
 
 ### TLS forwarder status ###
     echo $SEP >> $FILE
@@ -247,14 +257,20 @@ FILE=$OUT_DIR/eblocker-status.log
         mkdir $SYSSTATINTERMED
     fi
     SYSSTATSRC=/var/log/sysstat
-    cp $SYSSTATSRC/sa?? $SYSSTATINTERMED/ -n > /dev/null 2>&1
+    for sa_file in "$SYSSTATSRC"/sa??; do
+        [ -e "$sa_file" ] || [ -L "$sa_file" ] || continue
+        "$SAFE_LOG" copy "$sa_file" root "$SYSSTATINTERMED/$(basename -- "$sa_file")" 2>/dev/null || true
+    done
 
     APTGETLOG=/var/log/apt
     APTGETLOGINTERMED=$OUT_DIR/apt
     if [ ! -d "$APTGETLOGINTERMED" ]; then
         mkdir $APTGETLOGINTERMED
     fi
-    cp $APTGETLOG/{term,history}.log* $APTGETLOGINTERMED/ > /dev/null 2>&1
+    for apt_file in "$APTGETLOG"/term.log* "$APTGETLOG"/history.log*; do
+        [ -e "$apt_file" ] || [ -L "$apt_file" ] || continue
+        "$SAFE_LOG" copy "$apt_file" root "$APTGETLOGINTERMED/$(basename -- "$apt_file")" 2>/dev/null || true
+    done
 
 ### Has anybody logged in?
     last -10 > $OUT_DIR/last.txt
@@ -262,17 +278,11 @@ FILE=$OUT_DIR/eblocker-status.log
 ### Copy some log files to make them readable by user icapd ###
     UPDATER_LOG_DIR="${EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker-updater}"
     for log_name in install-eblocker-updates.log install-eblocker-updates.errors.log recover-eblocker-updates.log recover-eblocker-updates.errors.log; do
-        log_path="$UPDATER_LOG_DIR/$log_name"
-        if [ -f "$log_path" ] && [ ! -L "$log_path" ]; then
-            log_owner=$(stat -c %u "$log_path" 2>/dev/null || echo bad)
-            log_links=$(stat -c %h "$log_path" 2>/dev/null || echo bad)
-            if [ "$log_owner" = "$(id -u)" ] && [ "$log_links" = "1" ]; then
-                cp "$log_path" "$OUT_DIR/" > /dev/null 2>&1
-            fi
-        fi
+        "$SAFE_LOG" copy "$UPDATER_LOG_DIR/$log_name" "$(id -u)" "$OUT_DIR/$log_name" 2>/dev/null || true
     done
-    cp /var/log/openvpn.log $OUT_DIR/ > /dev/null 2>&1
-    cp /var/log/certvalidator/certificate-validator.log $OUT_DIR/ > /dev/null 2>&1
-    cp /var/lib/dhcp/dhcpd.leases $OUT_DIR/ > /dev/null 2>&1
+    "$SAFE_LOG" copy /var/log/openvpn.log root "$OUT_DIR/openvpn.log" 2>/dev/null || true
+    "$SAFE_LOG" copy /var/log/certvalidator/certificate-validator.log certvalidatord \
+        "$OUT_DIR/certificate-validator.log" 2>/dev/null || true
+    "$SAFE_LOG" copy /var/lib/dhcp/dhcpd.leases root "$OUT_DIR/dhcpd.leases" 2>/dev/null || true
 
     chown --recursive icapd $OUT_DIR/*

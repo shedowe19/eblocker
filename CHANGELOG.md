@@ -11,6 +11,37 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **DHCP log: root-only write path and safe diagnostics reads (#213):**
+  the dhclient exit hook `updateIP` no longer shell-redirects
+  `/var/log/eblocker/lastreceived_dhcp_ip.log` into icapd-owned
+  `/var/log/eblocker`; it writes through the new `eblocker-dhcp-log` helper
+  (`O_NOFOLLOW|O_NONBLOCK`, `fstat` on the opened descriptor validating
+  regular/single-link/root-owned, fd-based truncate/write, no path re-open)
+  into the packaged root-only `0700 root:root` `/var/log/eblocker-dhcp`
+  directory (jdeb directory entry, `/lib/tmpfiles.d/eblocker-dhcp.conf`,
+  baseconfig postinst ensure, safe missing-dir creation). `eblocker-baseconfig`
+  postinst migrates legacy root-owned regular DHCP logs race-safely
+  (post-move revalidation inside the root-only dir, rejects symlinks/FIFOs/
+  hardlinks/foreign entries without following) and reliably upgrades existing
+  installations whose old stock `updateIP` conffile was kept by
+  `--force-confold`: exact known legacy stock content is replaced atomically
+  with the packaged hardened hook and backed up to
+  `/etc/dhcp/updateIP.legacy-stock.bak`, while locally modified conffiles are
+  preserved with a warning and the hardened stock stays available at
+  `/opt/eblocker-baseconfig/share/updateIP`/`.dpkg-dist`. `diagnostics-report`
+  now reads the DHCP log (new path with validated legacy fallback),
+  `/var/log/eblocker/eblocker-system.log*` (written by `icapd` log4j2 in its
+  still-writable `0750` log dir), updater/system/certvalidator/openvpn/DHCP/
+  sysstat/apt logs and the TLS certificate through the new `log-read-safe`
+  helper (`O_NOFOLLOW` + `fstat` regular/single-link/owner validation,
+  fd-based read/copy, root-only temp copies for `zgrep`), rejecting planted
+  symlinks/FIFOs/hardlinks without losing normal diagnostics output or
+  redaction semantics; `developer_logs` now copies the `icapd`-owned system
+  log through the same helper before tailing it. Added adversarial
+  symlink/FIFO/TOCTOU/race tests,
+  legacy log and conffile migration tests (stock upgrade, backup, modified
+  conffile preservation), diagnostics functional checks, packaged deb checks,
+  docs updates; no configuration key is added (reference remains 457).
 - **Updater: close stat-then-open TOCTOU for root-written logs (#207):**
   all root-written updater/reboot/recovery logs now live in the packaged
   root-only `0700 root:root` `/var/log/eblocker-updater` directory (systemd
