@@ -501,7 +501,7 @@ const deviceAnalysisPreRoll = computed<{ supported: boolean; key: string; params
         return null;
     }
     const r = result.value;
-    const supported = r.preRollSupported === true;
+    const supported = r.preRollSupported !== false;
     const seconds = typeof r.preRollSeconds === 'number' && r.preRollSeconds > 0 ? r.preRollSeconds : 120;
     const maxEvents = typeof r.preRollMaxEvents === 'number' && r.preRollMaxEvents > 0 ? r.preRollMaxEvents : 500;
     const events = typeof r.preRollEventCount === 'number' ? r.preRollEventCount : 0;
@@ -605,7 +605,7 @@ const resultVisible = computed(() => {
             </div>
         </header>
 
-        <p v-if="isPreparing" class="settings-info-text doctor-run-preparing" role="status" data-run-preparing>
+        <p v-if="isPreparing" class="settings-info-text doctor-run-preparing" role="note" data-run-preparing>
             {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.PREPARING_BANNER') }}
         </p>
 
@@ -619,7 +619,13 @@ const resultVisible = computed(() => {
             <span v-if="props.run.endsAt" class="doctor-run-ends-text">
                 {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.ENDS_AT', { time: endsAtTime }) }}
             </span>
-            <span v-if="props.run.progress" class="doctor-run-progress" data-run-progress>
+            <span v-if="props.run.progress && isPreparing" class="doctor-run-progress" data-run-progress>
+                {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.WORKSPACE.PREPARING_PROGRESS', {
+                    events: props.run.progress.events || 0,
+                    dropped: props.run.progress.dropped || 0
+                }) }}
+            </span>
+            <span v-else-if="props.run.progress" class="doctor-run-progress" data-run-progress>
                 {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.PROGRESS') }}:
                 {{ i18n.t('ADMINCONSOLE.DIAGNOSTICS.RUNS.PROGRESS_EVENTS', { events: props.run.progress.events || 0 }) }}
                 <template v-if="(props.run.progress.dropped || 0) > 0">
