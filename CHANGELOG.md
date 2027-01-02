@@ -36,6 +36,51 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   context and unchanged #99 run events; HTTPS-exception provenance remains
   unobserved because Squid splices before ICAP. P4.2 docs/config-reference
   comments updated (key count stays 457); no new config keys.
+- **Tor strict mode: fail-closed apply when resolver normalization fails in OUTAGE/UNKNOWN (#173 follow-up):**
+  `TorStrictModeService` now applies the fail-closed firewall snapshot
+  (OUTAGE/UNKNOWN drop rules), DNS blocked REFUSED view and Go state file
+  even when resolver normalization/verification fails (e.g. externally
+  changed resolver plus Redis/write failure), instead of aborting before
+  `updateFirewall()` and leaving stale ACTIVE rules. `enforced` stays false
+  (`enforcement_pending` for `resolver_not_tor`, `enforcement_failed` for
+  write failures), retries continue (failed applies no longer skip because
+  an old applied signature matches) and recovery to ACTIVE still requires
+  normalization and verification before `enforced=true`. Added active→outage
+  resolver write/verification failure and recovery tests; updated RUNBOOK/
+  DEVELOPER_MODE strict-mode wording. No config/API changes (reference stays
+  457).
+- **Updater: reject/defer recovery while reboot gate is pending/active (#189 L-2 follow-up):**
+  `POST /api/adminconsole/updates/status {"recovering":true}` returns HTTP
+  409 `adminconsole.updates.error.recoveryBlockedByPendingReboot` when a
+  reboot is pending or the gate is waiting/draining/restarting/rebooting;
+  recovery remains available without a pending gate.
+  `recover-eblocker-updates.sh` independently fails closed before `dpkg`
+  when the pending state/flag exists, `eblocker-reboot.service` is active,
+  the reboot gate lock is held or another updater is live, and with no gate
+  pending it routes the safety reboot through the gated manual
+  (`automatic=0`) `eblocker-reboot.sh` drain/reboot path instead of a direct
+  `systemctl reboot`. Added controller/HTTP and shell tests (including drain
+  order and blocked pending/active cases); updated RUNBOOK/DEVELOPER_MODE.
+- **Docs: Tor transport probe wording, loopback HTTPTunnelPort and config-key count:**
+  corrected `torTcpEgressProbe` descriptions to the local loopback-only
+  HTTPTunnelPort CONNECT probe (`127.0.0.1:12347`, unauthenticated local Tor
+  listener, no external ICAP client, no payload, honest blocked/failed
+  limits; TransPort 12346 resets direct CONNECT), documented the
+  loopback-only caveat in README/DATA_FLOW/GLOSSARY/RUNBOOK/DEVELOPER_MODE,
+  and updated stale configuration-reference counts from 449 to 457 keys.
+- **History/USB cleanup hardening (#134 QA/review follow-ups):**
+  prepare/check/commit now remove stale encrypted `.cfg` files from
+  aborted/retried preparations and interrupted `.partial` files for strict,
+  bounded regular non-symlink history names only (ignoring symlinks/dirs,
+  keeping the active proof `.cfg` until the verified commit, which now deletes
+  the proof only after archive read-back). `selectArchive` and stale-file scans
+  are capped at 200,000 USB entries. Failed restore validation/projection
+  discards the newly restored root-only staging under
+  `/var/lib/eblocker-restored` via verified no-follow handles before returning
+  409 `history_failed`. `history_usb finalize` touches `finalized` on early
+  failure exits only inside the `eblocker-history-reset.service` cgroup so the
+  reset lock holder cannot stay blocked, and `stopped_check` accepting
+  `inactive`/`failed` (SIGTERM exit 143) is documented as intentional.
 - **UI polish: PF jump deep links, update actions and hash deep-link reload (#97/#186/#190/#134):**
   FilterDetails Back preserves the jump query (including from static overview
   rows with table data) and reports an existing list with malformed

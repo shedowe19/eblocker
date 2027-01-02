@@ -111,6 +111,22 @@ grep -Fxq 'state=idle' "$temp/restart/drain" \
     || fail "packaged updater-restart-services.sh did not reset drain state"
 pass "packaged controlled restart helper executes"
 
+# Packaged recovery helper fails closed before dpkg while a reboot gate is pending.
+mkdir -p "$temp/recovery"
+printf 'pending=1\nreason=libc6\nrequestedAt=900\nautomatic=1\nstate=waiting\nscheduledAt=1000\n' \
+    > "$temp/recovery/pending"
+if env EBLOCKER_UPDATER_REBOOT_PENDING_FILE="$temp/recovery/pending" \
+    EBLOCKER_REBOOT_FLAG="$temp/recovery/flag" \
+    EBLOCKER_UPDATER_REBOOT_LOCK="$temp/recovery/lock" \
+    EBLOCKER_UPDATE_RUNNING_MARKER="$temp/recovery/running" \
+    bash "$bin/recover-eblocker-updates.sh" > "$temp/recovery/log" 2>&1; then
+    fail "packaged recovery ran while reboot pending"
+fi
+grep -Fq 'Reboot gate pending or active; refusing update recovery' "$temp/recovery/log" \
+    || fail "packaged recovery pending-gate refusal missing"
+[[ ! -e "$temp/recovery/running" ]] || fail "packaged blocked recovery wrote running marker"
+pass "packaged recovery helper refuses while reboot gate is pending"
+
 # Control postinst (if extracted) is byte-identical for icapserver.
 dpkg-deb -e "$deb" "$temp/control"
 if [[ -f "$temp/control/postinst" ]]; then

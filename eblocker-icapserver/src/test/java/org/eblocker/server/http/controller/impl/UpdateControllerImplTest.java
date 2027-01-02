@@ -13,6 +13,7 @@ import org.eblocker.server.http.service.RegistrationService;
 import org.eblocker.server.http.service.SystemStatusService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
+import org.eblocker.server.http.web.exception.ConflictException;
 import org.eblocker.server.http.web.serialization.JsonHttpSerializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import org.mockito.Mockito;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class UpdateControllerImplTest {
@@ -143,6 +145,58 @@ public class UpdateControllerImplTest {
 
         assertTrue(result.isUpdating());
         Mockito.verify(systemUpdater, Mockito.never()).requestImmediateUpdate();
+        Mockito.verify(systemUpdater, Mockito.never()).startUpdate();
+    }
+
+    @Test
+    public void setUpdatingStatusRejectsRecoveryWhileRebootPending() throws Exception {
+        UpdatingStatus body = new UpdatingStatus();
+        body.setRecovering(true);
+        UpdatingStatus current = new UpdatingStatus();
+        current.setRebootPending(true);
+        current.setDrainState("waiting");
+        Mockito.when(request.getBodyAs(UpdatingStatus.class)).thenReturn(body);
+        Mockito.when(systemUpdater.getUpdateStatus()).thenReturn(State.IDLING);
+        Mockito.when(systemUpdater.getUpdatingStatus()).thenReturn(current);
+
+        ConflictException conflict = assertThrows(ConflictException.class,
+                () -> controller.setUpdatingStatus(request, response));
+
+        assertEquals(UpdateControllerImpl.ERROR_RECOVERY_BLOCKED_BY_PENDING_REBOOT, conflict.getMessage());
+        Mockito.verify(systemUpdater, Mockito.never()).startUpdateRecovery();
+        Mockito.verify(blockerUpdateScheduler, Mockito.never()).triggerUpdateAsync();
+    }
+
+    @Test
+    public void setUpdatingStatusRejectsRecoveryWhileRebootGateDraining() throws Exception {
+        UpdatingStatus body = new UpdatingStatus();
+        body.setRecovering(true);
+        UpdatingStatus current = new UpdatingStatus();
+        current.setRebootPending(false);
+        current.setDrainState("draining");
+        Mockito.when(request.getBodyAs(UpdatingStatus.class)).thenReturn(body);
+        Mockito.when(systemUpdater.getUpdateStatus()).thenReturn(State.IDLING);
+        Mockito.when(systemUpdater.getUpdatingStatus()).thenReturn(current);
+
+        ConflictException conflict = assertThrows(ConflictException.class,
+                () -> controller.setUpdatingStatus(request, response));
+
+        assertEquals(UpdateControllerImpl.ERROR_RECOVERY_BLOCKED_BY_PENDING_REBOOT, conflict.getMessage());
+        Mockito.verify(systemUpdater, Mockito.never()).startUpdateRecovery();
+    }
+
+    @Test
+    public void setUpdatingStatusStartsRecoveryWhenNoRebootGateIsPending() throws Exception {
+        UpdatingStatus body = new UpdatingStatus();
+        body.setRecovering(true);
+        Mockito.when(request.getBodyAs(UpdatingStatus.class)).thenReturn(body);
+        Mockito.when(systemUpdater.getUpdateStatus()).thenReturn(State.IDLING);
+        Mockito.when(systemUpdater.getUpdatingStatus()).thenReturn(new UpdatingStatus());
+
+        UpdatingStatus result = controller.setUpdatingStatus(request, response);
+
+        assertTrue(result.isRecovering());
+        Mockito.verify(systemUpdater).startUpdateRecovery();
         Mockito.verify(systemUpdater, Mockito.never()).startUpdate();
     }
 

@@ -22,7 +22,10 @@ Current release: **4.6.14** ([release notes](CHANGELOG.md), [GitHub Release](htt
   with per-device and per-profile settings.
 - **Parental controls** with filter lists, search-engine filtering and per-profile rules.
 - **HTTPS inspection** using the eBlocker CA certificate.
-- **Anonymization** via Tor or OpenVPN-based VPN profiles.
+- **Anonymization** via Tor or OpenVPN-based VPN profiles. Tor listens on a
+  loopback-only, unauthenticated local `HTTPTunnelPort` (`127.0.0.1:12347`,
+  like Tor's other local listeners) used only by the local `TOR_PROBE`
+  `tor_transport` diagnostics; it is not reachable from the LAN/WAN.
 - **eBlocker Mobile** (OpenVPN server) for remote access to the home network.
 - **DNS firewall** including local DNS zones with per-zone forwarding.
 - **Web admin console and dashboard** for setup, devices, blockers, updates,
