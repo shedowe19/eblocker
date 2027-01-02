@@ -153,6 +153,12 @@ class TorStrictModeServiceTest {
                 stateFile, pool, new ObjectMapper(), clock, pollSeconds, stablePolls, scheduler);
     }
 
+    private TorStatusService statusFor(TorStrictModeService target) {
+        return new TorStatusService(control, Mockito.mock(org.eblocker.server.common.network.TorController.class),
+                null, deviceService, dnsServer, Mockito.mock(TorDisturbanceRing.class), new TorProbeHistory(),
+                clock, 3L, 9053, target);
+    }
+
     private void setHealthy(boolean healthy) {
         if (healthy) {
             Mockito.doReturn(Optional.of(new TorBootstrapPhase(
@@ -398,19 +404,24 @@ class TorStrictModeServiceTest {
     }
 
     @Test
-    void resolverVerificationFailureStaysPendingWithoutEnforced() {
+    void resolverVerificationFailureStaysPendingWithoutEnforced() throws Exception {
         Mockito.doNothing().when(dnsServer).useTorResolver(Mockito.any(Device.class));
         when(dnsServer.getAssignedResolver(anyString())).thenReturn(null);
         TorStrictModeService pending = newService(2, 3);
         pending.reconcileAll("restore");
+        assertEquals(TorPathState.UNKNOWN, pending.getState());
         assertFalse(pending.isApplyFailed());
         assertFalse(pending.isEnforcedFor("device:112233445566"));
         assertFalse(pending.isEnforced());
         assertEquals("resolver_not_tor", pending.getLastApplyFailureReason());
-        Mockito.verify(networkStateMachine, Mockito.never()).updateFirewall();
-        TorStatusService status = new TorStatusService(control, Mockito.mock(org.eblocker.server.common.network.TorController.class),
-                null, deviceService, dnsServer, Mockito.mock(TorDisturbanceRing.class), new TorProbeHistory(),
-                clock, 3L, 9053, pending);
+        // UNKNOWN is fail-closed even when the resolver cannot be normalized:
+        // outage/unknown firewall rules and DNS blocked view/state file go in.
+        Mockito.verify(networkStateMachine).updateFirewall();
+        assertTrue(lastBlockedIps.contains("192.168.1.50"));
+        assertTrue(lastBlockedIps.contains("2a00:1111::50"));
+        JsonNode unknownState = new ObjectMapper().readTree(Files.readString(stateFile.getPath()));
+        assertEquals("unknown", unknownState.get("torState").asText());
+        TorStatusService status = statusFor(pending);
         assertEquals("enforcement_pending", status.getStatus("device:112233445566").strictMode.reason);
         assertFalse(status.getStatus("device:112233445566").strictMode.enforced);
 
@@ -418,6 +429,126 @@ class TorStrictModeServiceTest {
         pending.reconcileAll("retry");
         assertTrue(pending.isEnforcedFor("device:112233445566"));
         assertEquals(null, pending.getLastApplyFailureReason());
+    }
+
+    @Test
+    void activeToOutageWithResolverVerificationFailureAppliesFailClosedLayersWithoutEnforced() throws Exception {
+        service.evaluateNow();
+        assertEquals(TorPathState.ACTIVE, service.getState());
+        assertTrue(service.isEnforcedFor("device:112233445566"));
+        assertTrue(lastBlockedIps.isEmpty());
+
+        assignedResolvers.put(strictDevice.getId(), "custom");
+        Mockito.doNothing().when(dnsServer).useTorResolver(Mockito.any(Device.class));
+        List<TorPathState> firewallStates = new ArrayList<>();
+        Mockito.doAnswer(invocation -> {
+            firewallStates.add(service.getState());
+            return null;
+        }).when(networkStateMachine).updateFirewall();
+
+        setHealthy(false);
+        service.evaluateNow();
+
+        assertEquals(TorPathState.OUTAGE, service.getState());
+        assertEquals(List.of(TorPathState.OUTAGE), firewallStates,
+                "outage firewall snapshot must be applied despite resolver failure");
+        assertFalse(service.isApplied());
+        assertFalse(service.isEnforced());
+        assertFalse(service.isEnforcedFor("device:112233445566"));
+        assertFalse(service.isApplyFailed());
+        assertEquals("resolver_not_tor", service.getLastApplyFailureReason());
+        assertTrue(lastBlockedIps.contains("192.168.1.50"));
+        assertTrue(lastBlockedIps.contains("2a00:1111::50"));
+        JsonNode stateJson = new ObjectMapper().readTree(Files.readString(stateFile.getPath()));
+        assertEquals("outage", stateJson.get("torState").asText());
+        TorStatusService status = statusFor(service);
+        assertEquals("outage", status.getStatus("device:112233445566").strictMode.state);
+        assertEquals("enforcement_pending", status.getStatus("device:112233445566").strictMode.reason);
+        assertFalse(status.getStatus("device:112233445566").strictMode.enforced);
+        Mockito.verify(scheduler).schedule(Mockito.any(Runnable.class), eq(1000L), eq(TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    void activeToOutageWithResolverWriteFailureAppliesFailClosedLayersAndReportsFailed() throws Exception {
+        service.evaluateNow();
+        assertEquals(TorPathState.ACTIVE, service.getState());
+        assertTrue(service.isEnforcedFor("device:112233445566"));
+
+        assignedResolvers.put(strictDevice.getId(), "custom");
+        Mockito.doThrow(new IllegalStateException("redis write failed"))
+                .when(dnsServer).useTorResolver(Mockito.any(Device.class));
+        List<TorPathState> firewallStates = new ArrayList<>();
+        Mockito.doAnswer(invocation -> {
+            firewallStates.add(service.getState());
+            return null;
+        }).when(networkStateMachine).updateFirewall();
+
+        setHealthy(false);
+        service.evaluateNow();
+
+        assertEquals(TorPathState.OUTAGE, service.getState());
+        assertEquals(List.of(TorPathState.OUTAGE), firewallStates,
+                "outage firewall snapshot must be applied despite resolver write failure");
+        assertFalse(service.isApplied());
+        assertFalse(service.isEnforced());
+        assertFalse(service.isEnforcedFor("device:112233445566"));
+        assertTrue(service.isApplyFailed());
+        assertEquals("apply_failed", service.getLastApplyFailureReason());
+        assertTrue(lastBlockedIps.contains("192.168.1.50"));
+        assertTrue(lastBlockedIps.contains("2a00:1111::50"));
+        JsonNode stateJson = new ObjectMapper().readTree(Files.readString(stateFile.getPath()));
+        assertEquals("outage", stateJson.get("torState").asText());
+        TorStatusService status = statusFor(service);
+        assertEquals("outage", status.getStatus("device:112233445566").strictMode.state);
+        assertEquals("enforcement_failed", status.getStatus("device:112233445566").strictMode.reason);
+        assertFalse(status.getStatus("device:112233445566").strictMode.enforced);
+        Mockito.verify(scheduler).schedule(Mockito.any(Runnable.class), eq(1000L), eq(TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    void recoveryFromOutageRequiresResolverNormalizationAndVerification() throws Exception {
+        service.evaluateNow();
+        assertEquals(TorPathState.ACTIVE, service.getState());
+        assertTrue(service.isEnforcedFor("device:112233445566"));
+
+        assignedResolvers.put(strictDevice.getId(), "custom");
+        Mockito.doNothing().when(dnsServer).useTorResolver(Mockito.any(Device.class));
+        setHealthy(false);
+        service.evaluateNow();
+        assertEquals(TorPathState.OUTAGE, service.getState());
+        assertFalse(service.isEnforcedFor("device:112233445566"));
+
+        List<TorPathState> firewallStates = new ArrayList<>();
+        Mockito.doAnswer(invocation -> {
+            firewallStates.add(service.getState());
+            return null;
+        }).when(networkStateMachine).updateFirewall();
+
+        setHealthy(true);
+        service.evaluateNow();
+        service.evaluateNow();
+        assertEquals(TorPathState.OUTAGE, service.getState());
+        service.evaluateNow();
+        assertEquals(TorPathState.ACTIVE, service.getState());
+        assertFalse(service.isApplied());
+        assertFalse(service.isEnforced());
+        assertFalse(service.isEnforcedFor("device:112233445566"));
+        assertEquals("resolver_not_tor", service.getLastApplyFailureReason());
+        assertFalse(firewallStates.contains(TorPathState.ACTIVE),
+                "ACTIVE rules must not be applied before resolver verification");
+        JsonNode stateJson = new ObjectMapper().readTree(Files.readString(stateFile.getPath()));
+        assertEquals("outage", stateJson.get("torState").asText());
+
+        assignedResolvers.put(strictDevice.getId(), "tor");
+        service.evaluateNow();
+        assertEquals(TorPathState.ACTIVE, service.getState());
+        assertTrue(service.isApplied());
+        assertTrue(service.isEnforcedFor("device:112233445566"));
+        assertEquals(null, service.getLastApplyFailureReason());
+        assertEquals(TorPathState.ACTIVE, firewallStates.get(firewallStates.size() - 1));
+        assertTrue(lastBlockedIps.isEmpty());
+        JsonNode activeState = new ObjectMapper().readTree(Files.readString(stateFile.getPath()));
+        assertEquals("active", activeState.get("torState").asText());
     }
 
     @Test
