@@ -74,6 +74,14 @@ public class DeviceEventRecorder {
      */
     public static final int MAX_PERSIST_BATCH_EVENTS = 200;
     public static final long MAX_PERSIST_BATCH_BYTES = 128L * 1024;
+    /**
+     * Maximum bounded append commands one active run persistence request may
+     * execute before yielding the worker/write lock. Remaining unpersisted
+     * events are rescheduled through the normal active-persistence request so
+     * queued final snapshots, markers and shutdown cannot be starved by a
+     * sustained event stream.
+     */
+    public static final int MAX_PERSIST_BATCHES_PER_REQUEST = 4;
     public static final int DEFAULT_PRE_ROLL_MAX_EVENTS = 500;
     public static final long DEFAULT_PRE_ROLL_SECONDS = 120L;
     public static final long MAX_PRE_ROLL_SECONDS = 600L;
@@ -1444,7 +1452,8 @@ public class DeviceEventRecorder {
     private void processActivePersistRequest(PersistRequest request) {
         String runId = request.runId;
         boolean firstBatch = true;
-        while (true) {
+        int batches = 0;
+        while (batches < MAX_PERSIST_BATCHES_PER_REQUEST) {
             List<String> batch = new ArrayList<>();
             long batchBytes = 0;
             long batchMaxSeq = 0;
@@ -1494,7 +1503,26 @@ public class DeviceEventRecorder {
                     buffer.persistedSeq = Math.max(buffer.persistedSeq, batchMaxSeq);
                 }
             }
+            batches++;
         }
+        synchronized (lock) {
+            if (request.epoch != epoch) {
+                return;
+            }
+            RunBuffer buffer = activeRuns.get(runId);
+            if (buffer != null && hasUnpersistedEventsLocked(buffer)) {
+                scheduleActivePersistLocked(buffer);
+            }
+        }
+    }
+
+    private boolean hasUnpersistedEventsLocked(RunBuffer buffer) {
+        for (StoredEvent stored : buffer.events) {
+            if (stored.event.getSeq() > buffer.persistedSeq) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void runWorker() {

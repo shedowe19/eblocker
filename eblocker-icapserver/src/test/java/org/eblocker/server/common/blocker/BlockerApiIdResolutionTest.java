@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
@@ -28,6 +29,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -59,8 +61,15 @@ class BlockerApiIdResolutionTest {
         ExternalDefinition orphanPattern = new ExternalDefinition(1005, "orphan-pattern", "desc",
                 Category.ADS, Type.PATTERN, 206, Format.EASYLIST, null, UpdateInterval.NEVER,
                 UpdateStatus.READY, null, "/tmp/orphan-pattern", true, "blacklist");
+        ExternalDefinition unexposedMalware = new ExternalDefinition(1006, "unexposed-malware", "desc",
+                Category.MALWARE, Type.MALWARE_URL, 300, Format.EASYLIST, null, UpdateInterval.NEVER,
+                UpdateStatus.READY, null, "/tmp/unexposed-malware", true, "blacklist");
+        ExternalDefinition shadowingMalware = new ExternalDefinition(1007, "shadowing-malware", "desc",
+                Category.MALWARE, Type.MALWARE_URL, 0, Format.EASYLIST, null, UpdateInterval.NEVER,
+                UpdateStatus.READY, null, "/tmp/shadowing-malware", true, "blacklist");
         List<ExternalDefinition> definitions = Arrays.asList(pendingDomain, definitionDomain,
-                definitionPattern, definitionContent, orphanDomain, orphanPattern);
+                definitionPattern, definitionContent, orphanDomain, orphanPattern,
+                unexposedMalware, shadowingMalware);
 
         DataSource dataSource = mock(DataSource.class);
         when(dataSource.getAll(ExternalDefinition.class)).thenReturn(definitions);
@@ -152,12 +161,29 @@ class BlockerApiIdResolutionTest {
 
         assertEquals(blockersByName.get("Malware").getId(),
                 blockerService.resolveBlockerId(new TypeId(Type.MALWARE_URL, 0)));
+        assertTrue(blockersById.containsKey(blockerService.resolveBlockerId(new TypeId(Type.MALWARE_URL, 0))),
+                "built-in malware id must be exposed by getBlockers()");
         assertEquals(blockersByName.get("uBlock Filters").getId(),
                 blockerService.resolveBlockerId(new TypeId(Type.CONTENT, 0)));
 
+        assertNull(blockerService.resolveBlockerId(new TypeId(Type.MALWARE_URL, 300)),
+                "MALWARE_URL ExternalDefinitions are not exposed by getBlockers()");
         Function<TypeId, Integer> lookup = blockerService.blockerIdLookup();
         assertEquals(builtinPattern.getId(), lookup.apply(new TypeId(Type.PATTERN, 201)));
         assertEquals(Integer.valueOf(1002), lookup.apply(new TypeId(Type.PATTERN, 200)));
+        assertNull(lookup.apply(new TypeId(Type.MALWARE_URL, 300)));
+
+        List<Integer> exposedIds = new ArrayList<>(blockersById.keySet());
+        for (TypeId typeId : Arrays.asList(
+                new TypeId(Type.DOMAIN, 100), new TypeId(Type.DOMAIN, 101),
+                new TypeId(Type.DOMAIN, 102), new TypeId(Type.PATTERN, 200),
+                new TypeId(Type.PATTERN, 201), new TypeId(Type.PATTERN, 202),
+                new TypeId(Type.CONTENT, 1003), new TypeId(Type.CONTENT, 0),
+                new TypeId(Type.MALWARE_URL, 0))) {
+            Integer resolved = blockerService.resolveBlockerId(typeId);
+            assertNotNull(resolved, "expected resolved id for " + typeId);
+            assertTrue(exposedIds.contains(resolved), "resolved id " + resolved + " missing from getBlockers()");
+        }
     }
 
     @Test

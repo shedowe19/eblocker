@@ -483,6 +483,34 @@ run_reboot_case disabled NET_MODE=busy EBLOCKER_QUIET_UPDATE=0 EBLOCKER_QUIET_UP
 grep -Fq 'Update: quiet-network deferral disabled' reboot-disabled.log \
     || fail "disabled quiet deferral not logged for reboot"
 
+# Stale reboot-now marker is cleared when the gate exits early/disabled wait.
+write_pending 1 libc6
+: > reboot-now-marker
+if run_reboot_case disabled-updater-active NET_MODE=busy EBLOCKER_QUIET_UPDATE=0 FAKE_ACTIVE_UNITS="eblocker-updater.service" EBLOCKER_QUIET_UPDATE_WINDOW=30 EBLOCKER_QUIET_UPDATE_MAX_WAIT=900 EBLOCKER_QUIET_UPDATE_INTERVAL=5; then
+    fail "reboot gate did not defer during disabled wait while updater active"
+fi
+grep -Fq 'reboot gate: updater active, deferring reboot' reboot-disabled-updater-active.log \
+    || fail "disabled-wait updater-active deferral log missing"
+[[ ! -e reboot-now-marker ]] || fail "disabled-wait deferral left stale reboot-now marker"
+
+write_pending 1 libc6
+: > reboot-now-marker
+if run_reboot_case prewait-updater-active NET_MODE=idle FAKE_ACTIVE_UNITS="eblocker-updater.service" EBLOCKER_QUIET_UPDATE_WINDOW=30 EBLOCKER_QUIET_UPDATE_MAX_WAIT=900 EBLOCKER_QUIET_UPDATE_INTERVAL=5; then
+    fail "reboot gate did not defer before wait while updater active"
+fi
+grep -Fq 'reboot gate: updater active, deferring reboot' reboot-prewait-updater-active.log \
+    || fail "pre-wait updater-active deferral log missing"
+[[ ! -e reboot-now-marker ]] || fail "pre-wait deferral left stale reboot-now marker"
+
+write_pending 1 libc6
+: > reboot-now-marker
+if run_reboot_case disabled-fail NET_MODE=idle EBLOCKER_QUIET_UPDATE=0 FAKE_REBOOT_RC=1 FAKE_EPOCH=1000 EBLOCKER_QUIET_UPDATE_WINDOW=30 EBLOCKER_QUIET_UPDATE_MAX_WAIT=900 EBLOCKER_QUIET_UPDATE_INTERVAL=5; then
+    fail "expected disabled-wait reboot command failure"
+fi
+grep -Fq 'reboot command failed; keeping reboot pending' reboot-disabled-fail.log \
+    || fail "disabled-wait reboot failure log missing"
+[[ ! -e reboot-now-marker ]] || fail "disabled-wait reboot failure left stale reboot-now marker"
+
 write_pending 1 libc6
 touch reboot-required
 if run_reboot_case fails NET_MODE=idle FAKE_REBOOT_RC=1 FAKE_EPOCH=1000 EBLOCKER_QUIET_UPDATE_WINDOW=5 EBLOCKER_QUIET_UPDATE_MAX_WAIT=20 EBLOCKER_QUIET_UPDATE_INTERVAL=5 FAKE_ACTIVE_UNITS="squid.service eblocker-tls-forwarder eblocker-quic-proxy"; then
