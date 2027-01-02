@@ -124,14 +124,48 @@ func newLocalZoneTestCorefile(t *testing.T, dir string, config DnsServerConfig, 
 	return []byte(content)
 }
 
-func startCoreDNSContents(t *testing.T, contents []byte) (*caddy.Instance, string, int) {
+// freeTestPorts reserves distinct ports that are free for both TCP and UDP on
+// all interfaces, then releases them for CoreDNS to bind. CoreDNS listens on
+// both protocols, so probing only UDP (or only loopback) races with concurrent
+// test packages and other processes. Because the probe sockets are closed
+// before CoreDNS binds, callers must use startCoreDNSWithRetry to handle a
+// concurrent grab of a port.
+func freeTestPorts(t *testing.T, count int) []int {
 	t.Helper()
-	caddy.Quiet = true
-	dnsserver.Quiet = true
-	instance, err := caddy.Start(&testCorefileInput{contents: contents})
-	if err != nil {
-		t.Fatalf("could not start CoreDNS: %v\n%s", err, contents)
+	type reservation struct {
+		packet   net.PacketConn
+		listener net.Listener
 	}
+	reservations := make([]reservation, 0, count)
+	ports := make([]int, 0, count)
+	defer func() {
+		for _, r := range reservations {
+			_ = r.listener.Close()
+			_ = r.packet.Close()
+		}
+	}()
+	for attempts := 0; len(ports) < count; attempts++ {
+		if attempts >= 1000 {
+			t.Fatalf("could not reserve %d free TCP/UDP ports", count)
+		}
+		packet, err := net.ListenPacket("udp", ":0")
+		if err != nil {
+			t.Fatalf("could not reserve free UDP port: %v", err)
+		}
+		port := packet.LocalAddr().(*net.UDPAddr).Port
+		listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+		if err != nil {
+			_ = packet.Close()
+			continue
+		}
+		reservations = append(reservations, reservation{packet: packet, listener: listener})
+		ports = append(ports, port)
+	}
+	return ports
+}
+
+func describeStartedCoreDNS(t *testing.T, instance *caddy.Instance) (string, int) {
+	t.Helper()
 	servers := instance.Servers()
 	if len(servers) == 0 || servers[0].LocalAddr() == nil {
 		_ = instance.Stop()
@@ -140,16 +174,53 @@ func startCoreDNSContents(t *testing.T, contents []byte) (*caddy.Instance, strin
 	addr := servers[0].LocalAddr().String()
 	_, portString, err := net.SplitHostPort(addr)
 	if err != nil {
+		_ = instance.Stop()
 		t.Fatalf("unexpected listener address %q: %v", addr, err)
 	}
 	port, err := strconv.Atoi(portString)
 	if err != nil {
+		_ = instance.Stop()
 		t.Fatalf("unexpected listener port %q: %v", portString, err)
 	}
 	t.Cleanup(func() {
 		_ = instance.Stop()
 	})
-	return instance, net.JoinHostPort("127.0.0.1", portString), port
+	return net.JoinHostPort("127.0.0.1", portString), port
+}
+
+func startCoreDNSWithRetry(t *testing.T, portCount int, build func(ports []int) []byte) (*caddy.Instance, string, int) {
+	t.Helper()
+	caddy.Quiet = true
+	dnsserver.Quiet = true
+	const maxAttempts = 20
+	var lastErr error
+	var lastContents []byte
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		ports := freeTestPorts(t, portCount)
+		contents := build(ports)
+		instance, err := caddy.Start(&testCorefileInput{contents: contents})
+		if err == nil {
+			server, port := describeStartedCoreDNS(t, instance)
+			return instance, server, port
+		}
+		lastErr = err
+		lastContents = contents
+		if instance != nil {
+			_ = instance.Stop()
+		}
+		if !strings.Contains(err.Error(), "address already in use") {
+			t.Fatalf("could not start CoreDNS: %v\n%s", err, contents)
+		}
+	}
+	t.Fatalf("could not start CoreDNS after %d attempts due to port collisions: %v\n%s", maxAttempts, lastErr, lastContents)
+	return nil, "", 0
+}
+
+func startLocalZoneTestCoreDNS(t *testing.T, dir string, config DnsServerConfig, hostsContent, filterAddr string) (*caddy.Instance, string, int) {
+	t.Helper()
+	return startCoreDNSWithRetry(t, 1, func(ports []int) []byte {
+		return newLocalZoneTestCorefile(t, dir, config, hostsContent, ports[0], filterAddr)
+	})
 }
 
 func queryDNS(t *testing.T, server, name string, qtype uint16, tcp bool, edns bool) *dns.Msg {
@@ -258,9 +329,7 @@ func TestLocalZoneIntegrationRoutesOnlyLocalNamesAndPreservesAnswers(t *testing.
 		}},
 	}
 	dir := t.TempDir()
-	portNumber := freeUDPPort(t)
-	contents := newLocalZoneTestCorefile(t, dir, config, generateHostsFile(config.LocalDnsRecords), portNumber, "")
-	_, server, _ := startCoreDNSContents(t, contents)
+	_, server, _ := startLocalZoneTestCoreDNS(t, dir, config, generateHostsFile(config.LocalDnsRecords), "")
 
 	// Local zone A/AAAA answers come from local resolver; AD bit is cleared.
 	resp := queryDNS(t, server, "device.fritz.box.", dns.TypeA, false, true)
@@ -373,8 +442,7 @@ func TestLocalZoneTimeoutSERVFAILWithoutLeakAndServerStaysOperational(t *testing
 		}},
 	}
 	dir := t.TempDir()
-	contents := newLocalZoneTestCorefile(t, dir, config, "", freeUDPPort(t), "")
-	_, server, _ := startCoreDNSContents(t, contents)
+	_, server, _ := startLocalZoneTestCoreDNS(t, dir, config, "", "")
 
 	start := time.Now()
 	resp := queryDNS(t, server, "dead.fritz.box.", dns.TypeA, false, true)
@@ -453,8 +521,7 @@ func TestLocalZoneIPv6UpstreamAndLargeTCPFallback(t *testing.T) {
 		},
 	}
 	dir := t.TempDir()
-	contents := newLocalZoneTestCorefile(t, dir, config, "", freeUDPPort(t), "")
-	_, server, _ := startCoreDNSContents(t, contents)
+	_, server, _ := startLocalZoneTestCoreDNS(t, dir, config, "", "")
 
 	resp := queryDNS(t, server, "host.v6.example.", dns.TypeA, false, true)
 	if resp.Rcode != dns.RcodeSuccess || len(resp.Answer) != 1 || resp.Answer[0].(*dns.A).A.String() != "192.168.50.5" {
@@ -515,9 +582,7 @@ func TestCacheInvalidationOnRuleChangeTargetChangeAndDeactivation(t *testing.T) 
 		},
 	}
 	dir := t.TempDir()
-	port := freeUDPPort(t)
-	contents := newLocalZoneTestCorefile(t, dir, base, "", port, "")
-	instance, server, _ := startCoreDNSContents(t, contents)
+	instance, server, port := startLocalZoneTestCoreDNS(t, dir, base, "", "")
 
 	// Before activation: external NXDOMAIN is cached.
 	resp := queryDNS(t, server, "device.fritz.box.", dns.TypeA, false, true)
@@ -620,9 +685,7 @@ func TestProfileViewsTorDenyAndFilteredView(t *testing.T) {
 		}},
 	}
 	dir := t.TempDir()
-	port := freeUDPPort(t)
-	contents := newLocalZoneTestCorefile(t, dir, base, "", port, "")
-	instance, server, _ := startCoreDNSContents(t, contents)
+	instance, server, port := startLocalZoneTestCoreDNS(t, dir, base, "", "")
 
 	// Default: Tor profile is not allowed -> REFUSED, no upstream contact at all.
 	resp := queryDNS(t, server, "device.fritz.box.", dns.TypeA, false, true)
@@ -712,9 +775,7 @@ func TestProfileViewsTorDenyAndFilteredView(t *testing.T) {
 		},
 	}
 	_ = instance.Stop()
-	filterPort := freeUDPPort(t)
-	filteredContents := newLocalZoneTestCorefile(t, dir, filteredConfig, "", filterPort, filterAddr)
-	_, filteredServer, _ := startCoreDNSContents(t, filteredContents)
+	_, filteredServer, _ := startLocalZoneTestCoreDNS(t, dir, filteredConfig, "", filterAddr)
 
 	beforeLocal := local.udpCount.Load()
 	resp = queryDNS(t, filteredServer, "device.fritz.box.", dns.TypeA, false, true)
