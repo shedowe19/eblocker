@@ -71,7 +71,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for evidence and source paths.
 | `/var/log/eblocker-updater/install-eblocker-updates.log` / `.errors.log` | stdout/stderr of updater service (latest run; preserved after service stop). | Root-only `0700 root:root` directory (packaged, ensured by postinst, `LogsDirectory=eblocker-updater` + `LogsDirectoryMode=0700`) so `icapd` cannot plant symlinks/FIFOs; postinst migrates legacy regular single-link root-owned logs from `/var/log/eblocker` without following links. systemd `StandardOutput=append:` / `StandardError=append:` and unit `UMask=0077` keep logs root-only; `install-eblocker-updates.sh` truncates both once at startup via `O_NOFOLLOW`/`fstat` validation (regular, single-link, owned, non-blocking) keeping each log bounded to one run and refusing symlinks, FIFOs, hardlinks, directories and foreign-owned paths fail-safe. |
 | `/var/log/eblocker-updater/recover-eblocker-updates.log` / `.errors.log` | Update recovery run. | Root-only directory; `updates-recovery-start` uses `updater-log-run` (`O_NOFOLLOW`, regular/owner/link checks) with append/truncate semantics per recovery run. |
 | `/var/log/eblocker-updater/eblocker-reboot.log` / `.errors.log` | Reboot gate output. | Root-only directory; systemd `StandardOutput=append:` / `StandardError=append:` and `UMask=0077`. |
-| `/var/log/eblocker-dhcp/lastreceived_dhcp_ip.log` | Last DHCP BOUND event on eth0. | Written by dhclient hook `updateIP` through `/opt/eblocker-baseconfig/bin/eblocker-dhcp-log` (`O_NOFOLLOW`/`fstat`, regular single-link root-owned, no shell redirect) in the packaged root-only `0700 root:root` `/var/log/eblocker-dhcp` directory (jdeb directory entry, `/lib/tmpfiles.d/eblocker-dhcp.conf`, baseconfig postinst ensure; helper safely creates a missing dir). Legacy `/var/log/eblocker/lastreceived_dhcp_ip.log` is migrated race-safely by postinst; the old stock `updateIP` conffile is replaced atomically with a backup at `/etc/dhcp/updateIP.legacy-stock.bak`, while locally modified conffiles are preserved with a warning (hardened stock remains at `/opt/eblocker-baseconfig/share/updateIP` and `updateIP.dpkg-dist` for manual merge). |
+| `/var/log/eblocker-dhcp/lastreceived_dhcp_ip.log` | Last DHCP BOUND event on eth0. | Written by dhclient hook `updateIP` through `/opt/eblocker-baseconfig/bin/eblocker-dhcp-log` (`O_NOFOLLOW`/`fstat`, regular single-link root-owned, no shell redirect) in the packaged root-only `0700 root:root` `/var/log/eblocker-dhcp` directory (jdeb directory entry, `/lib/tmpfiles.d/eblocker-dhcp.conf`, baseconfig postinst ensure; helper safely creates a missing dir). Legacy `/var/log/eblocker/lastreceived_dhcp_ip.log` is migrated race-safely by postinst; the old stock `updateIP` conffile is replaced atomically with a backup at `/etc/dhcp/updateIP.legacy-stock.bak`, while locally modified conffiles are preserved with a warning (hardened stock remains at `/opt/eblocker-baseconfig/share/updateIP` and `updateIP.dpkg-dist` for manual merge). **Locally modified hooks remain on the old insecure shell-redirect path `/var/log/eblocker/lastreceived_dhcp_ip.log` until merged** (tracked residual R-1). |
 | `/var/log/certvalidator/certificate-validator.log` | Certificate validator log. | RollingFile, 1 MB, max 5. |
 | `/var/log/squid/cache.log` | Squid cache/error log; also source of SSL error detection. | Distribution logrotate (hourly rotation configured by eblocker-baseconfig postinst). |
 | `/var/log/openvpn.log`, `/var/log/openvpn-status.log` | OpenVPN server/client log and status. | Configured in `openvpn-server.conf`; packaged logrotate. |
@@ -1091,11 +1091,25 @@ manifest/CRC mismatch fails the job.
   logs/certificate) go through `/opt/eblocker-icap/bin/log-read-safe`, which
   opens with `O_NOFOLLOW|O_NONBLOCK`, validates regular/single-link/owner via
   `fstat` on the descriptor and reads/copies by fd (system log glob is copied
-  to a root-only temp dir and matched with `zgrep`); section names, DHCP event
-  output and redaction are unchanged. `/var/log/eblocker/eblocker-system.log*`
-  is written by `icapd` (log4j2) in the icapd-owned `0750` directory, so the
-  directory ownership stays with `icapd` and diagnostics enforces the safe
-  read path instead.
+  to a root-only temp dir and matched with `zgrep`; copies are capped at
+  16 MiB per file and 64 MiB total, oversized logs are skipped with a warning);
+  section names, DHCP event output and redaction are unchanged.
+  `/var/log/eblocker/eblocker-system.log*` is written by `icapd` (log4j2) in
+  the icapd-owned `0750` directory, so the directory ownership stays with
+  `icapd` and diagnostics enforces the safe read path instead.
+* **Root-safe diagnostics output:** `diagnostics-report` requires exactly 3
+  argv elements and validates the caller output directory as a canonical,
+  real, non-symlink `diag-raw-*` mode-`0700` directory under
+  `/opt/eblocker-icap/tmp` owned by root or `icapd` (arbitrary/traversal/
+  symlink/foreign paths and extra/control-char args are rejected before any
+  write). All collector output is written into a private root-only
+  `mktemp -d` staging directory and then published into the validated output
+  directory via `/opt/eblocker-icap/bin/log-read-safe publish-tree`
+  (dir-fd/`O_NOFOLLOW`/`O_EXCL`, refuses existing/symlink entries, creates
+  subdirs only when absent, and chowns only newly created files/dirs); the
+  previous `chown --recursive icapd $OUT_DIR/*` was removed.
+  `EBLOCKER_DIAG_OUT_BASE` exists only as a test override and is unreachable
+  through `script_wrapper` (empty environment).
 * Added by the Java service: `eblocker-system.log`, `events.log` (event
   history), `netty-pool.txt` (Netty allocator stats),
   `custom-list-diagnostics.tsv`.

@@ -235,7 +235,7 @@ migrate_dhcp_hook() {
         return 0
     fi
     if [ "$current_sha" != "$dhcp_hook_known_legacy_sha256" ]; then
-        echo "WARNING: eblocker-baseconfig: $hook was locally modified; preserving it. Hardened stock hook is available at $new_source and ${hook}.dpkg-dist for manual merge." >&2
+        echo "WARNING: eblocker-baseconfig: $hook was locally modified; preserving it. It still uses the legacy insecure root shell redirection to /var/log/eblocker/lastreceived_dhcp_ip.log until merged. Hardened stock hook is available at $new_source and ${hook}.dpkg-dist for manual merge (use /opt/eblocker-baseconfig/bin/eblocker-dhcp-log and /var/log/eblocker-dhcp)." >&2
         return 0
     fi
     hook_dir=$(dirname "$hook")

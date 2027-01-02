@@ -95,7 +95,22 @@ fi
 if grep -Eq 'cp[[:space:]]+/var/log/(openvpn\.log|certvalidator/|sysstat)|cp[[:space:]]+/var/lib/dhcp/dhcpd\.leases' "$diag"; then
     fail "diagnostics-report still copies logs directly"
 fi
-pass "diagnostics-report routes DHCP/system/other root log reads through the safe helper"
+for needle in \
+    'if [ "$#" -ne 3 ]; then' \
+    'validate_output_dir()' \
+    'refusing unsafe output directory' \
+    'mktemp -d /run/eblocker-diagnostics.XXXXXX' \
+    'STAGE_DIR=$(mktemp -d' \
+    '"$SAFE_LOG" publish-tree "$STAGE_DIR" "$DEST_DIR" "$DEST_OWNER_UID"'; do
+    grep -Fq -- "$needle" "$diag" || fail "diagnostics-report missing root-safe output wiring: $needle"
+done
+if grep -Fq 'chown --recursive' "$diag"; then
+    fail "diagnostics-report still contains recursive chown over caller OUT_DIR"
+fi
+if grep -Fq 'OUT_DIR' "$diag"; then
+    fail "diagnostics-report still uses unvalidated caller OUT_DIR"
+fi
+pass "diagnostics-report routes root log reads through helper and stages/publishes output safely"
 
 grep -Fq '# BEGIN dhcp log directory migration' "$base_postinst" \
     || fail "baseconfig postinst lacks DHCP log migration block"
@@ -642,6 +657,10 @@ sh -c '. "$1"; migrate_dhcp_hook "$2" "$3" "$4"' -- \
 [[ -f "${modified}.dpkg-dist" ]] || fail "postinst removed new-stock .dpkg-dist for modified updateIP"
 grep -Fq 'locally modified' "$mod_err" || fail "postinst did not warn about modified updateIP"
 grep -Fq "$new_hook" "$mod_err" || fail "postinst warning lacks canonical hardened hook path"
+grep -Fq '/var/log/eblocker/lastreceived_dhcp_ip.log' "$mod_err" \
+    || fail "postinst warning does not mention legacy insecure log path"
+grep -Fq '/var/log/eblocker-dhcp' "$mod_err" \
+    || fail "postinst warning does not mention hardened log path"
 pass "postinst preserves locally modified updateIP and warns with hardened hook location"
 
 symlink_dir="$temp/symlink-hooks"
@@ -771,6 +790,26 @@ timeout 10 "$safe_log" grep "$gdir" eblocker-system.log 'OutOfMemoryError' > "$g
 [[ ! -s "$grep_out2" ]] || fail "grep helper read unsafe files when no safe files exist"
 pass "log-read-safe grep reads only regular single-link owned files (plain and gzip)"
 
+
+# R-2: oversized logs are skipped instead of copied unboundedly.
+find "$gdir" -maxdepth 1 -name 'eblocker-system.log*' -type f -delete 2>/dev/null || true
+truncate -s 17000000 "$gdir/eblocker-system.log.huge"
+oversize_out="$temp/grep-oversize.out"
+timeout 10 "$safe_log" grep "$gdir" eblocker-system.log 'OutOfMemoryError' \
+    > "$oversize_out" 2> "$temp/grep-oversize.err" \
+    || fail "grep helper failed on oversized log"
+[[ ! -s "$oversize_out" ]] || fail "grep helper copied oversized log"
+grep -Fq 'oversized' "$temp/grep-oversize.err" \
+    || fail "grep helper did not report oversized log skip"
+rm -f "$gdir/eblocker-system.log.huge"
+printf 'OutOfMemoryError small after huge\n' > "$gdir/eblocker-system.log"
+timeout 10 "$safe_log" grep "$gdir" eblocker-system.log 'OutOfMemoryError' \
+    > "$oversize_out" 2>/dev/null || fail "grep helper failed after oversized skip"
+grep -Fxq 'OutOfMemoryError small after huge' "$oversize_out" \
+    || fail "grep helper did not resume normal files after oversized skip"
+rm -f "$gdir/eblocker-system.log"
+pass "log-read-safe grep skips oversized logs (16 MiB/file, 64 MiB total cap)"
+
 # grep race: swap a safe file with a symlink to a victim while grepping.
 race_gdir="$temp/grep-race"
 mkdir -m 700 "$race_gdir"
@@ -841,15 +880,91 @@ fi
 [[ ! -e "$cdir/missing-src.log" ]] || fail "copy helper created destination for missing source"
 pass "log-read-safe copy validates source/destination and does not follow links"
 
+
+# publish-tree helper: copies only validated regular files/dirs, no overwrite/follow, chowns created entries.
+pub_stage="$temp/pub-stage"
+pub_base="$temp/pub-base"
+mkdir -m 700 "$pub_stage" "$pub_base"
+mkdir -m 700 "$pub_stage/sysstat"
+printf 'status payload\n' > "$pub_stage/eblocker-status.log"
+printf 'sa payload\n' > "$pub_stage/sysstat/sa01"
+chmod 600 "$pub_stage/eblocker-status.log" "$pub_stage/sysstat/sa01"
+pub_ok="$pub_base/diag-raw-ok"
+mkdir -m 700 "$pub_ok"
+"$safe_log" publish-tree "$pub_stage" "$pub_ok" 0 \
+    || fail "publish-tree failed on legitimate stage/destination"
+grep -Fxq 'status payload' "$pub_ok/eblocker-status.log" || fail "publish-tree missing status file"
+grep -Fxq 'sa payload' "$pub_ok/sysstat/sa01" || fail "publish-tree missing nested file"
+[[ "$(stat -c '%a %u %g' "$pub_ok/eblocker-status.log")" == "600 0 0" ]] \
+    || fail "publish-tree file mode/owner wrong"
+[[ "$(stat -c '%a %u %g' "$pub_ok/sysstat")" == "700 0 0" ]] \
+    || fail "publish-tree dir mode/owner wrong"
+
+pub_victim="$temp/pub-victim"
+mkdir -p "$pub_victim/victim-sub"
+printf 'PUBLISH-VICTIM\n' > "$pub_victim/original"
+printf 'PUBLISH-DIR-VICTIM\n' > "$pub_victim/victim-sub/original"
+pub_victim_sha=$(sha256sum "$pub_victim/original" "$pub_victim/victim-sub/original")
+rm -f "$pub_stage/eblocker-status.log"
+ln -s "$pub_victim/original" "$pub_stage/eblocker-status.log"
+mkfifo "$pub_stage/fifo"
+ln -s "$pub_victim/victim-sub" "$pub_stage/linkdir"
+pub_evil="$pub_base/diag-raw-evil"
+mkdir -m 700 "$pub_evil"
+ln -s "$pub_victim/original" "$pub_evil/eblocker-status.log"
+ln -s "$pub_victim/victim-sub" "$pub_evil/sysstat"
+"$safe_log" publish-tree "$pub_stage" "$pub_evil" 0 2>/dev/null \
+    || fail "publish-tree failed safely on pre-planted dest entries"
+[[ "$(sha256sum "$pub_victim/original" "$pub_victim/victim-sub/original")" == "$pub_victim_sha" ]] \
+    || fail "publish-tree modified pre-planted symlink victim"
+[[ ! -e "$pub_evil/eblocker-status.log" || -L "$pub_evil/eblocker-status.log" ]] \
+    || fail "publish-tree replaced symlink destination"
+[[ -L "$pub_evil/sysstat" ]] || fail "publish-tree replaced symlinked destination dir"
+[[ ! -e "$pub_victim/victim-sub/eblocker-status.log" ]] \
+    || fail "publish-tree wrote through symlinked destination dir"
+
+# existing regular destination entries are refused without overwrite.
+pub_existing="$pub_base/diag-raw-existing"
+mkdir -m 700 "$pub_existing"
+printf 'KEEP-EXISTING\n' > "$pub_existing/eblocker-status.log"
+"$safe_log" publish-tree "$pub_stage" "$pub_existing" 0 2>/dev/null \
+    || fail "publish-tree failed on existing destination"
+grep -Fxq 'KEEP-EXISTING' "$pub_existing/eblocker-status.log" \
+    || fail "publish-tree overwrote existing regular destination"
+
+# unsafe stage/dest owner/mode/name are rejected.
+pub_badstage="$temp/pub-badstage"
+mkdir -m 755 "$pub_badstage"
+if "$safe_log" publish-tree "$pub_badstage" "$pub_ok" 0 2>/dev/null; then
+    fail "publish-tree accepted insecure stage dir"
+fi
+pub_badmode="$pub_base/diag-raw-badmode"
+mkdir -m 755 "$pub_badmode"
+if "$safe_log" publish-tree "$pub_stage" "$pub_badmode" 0 2>/dev/null; then
+    fail "publish-tree accepted mode-0755 destination"
+fi
+pub_foreign="$pub_base/diag-raw-foreign"
+mkdir -m 700 "$pub_foreign"
+chown 65534:65534 "$pub_foreign"
+if "$safe_log" publish-tree "$pub_stage" "$pub_foreign" 65534 2>/dev/null; then
+    fail "publish-tree accepted foreign owner"
+fi
+if "$safe_log" publish-tree "$pub_stage" "$pub_base/not-diag-raw" 0 2>/dev/null; then
+    fail "publish-tree accepted unexpected destination name"
+fi
+pass "log-read-safe publish-tree copies validated files/dirs safely and chowns only created entries"
+
 # --- 6. Diagnostics-report functional behavior -----------------------------
 diag_root="$temp/diag"
 diag_dhcp="$diag_root/dhcp"
 diag_sys="$diag_root/system"
 diag_upd="$diag_root/updater"
 diag_fakebin="$temp/diag-fakebin"
-diag_out1="$temp/diag-out1"
-mkdir -p "$diag_dhcp" "$diag_sys" "$diag_upd" "$diag_fakebin" "$diag_out1"
-chmod 700 "$diag_dhcp" "$diag_upd"
+diag_base="$temp/diag-base"
+diag_out1="$diag_base/diag-raw-out1"
+mkdir -p "$diag_dhcp" "$diag_sys" "$diag_upd" "$diag_fakebin" "$diag_base" "$diag_out1"
+chmod 700 "$diag_dhcp" "$diag_upd" "$diag_base" "$diag_out1"
+chown_called="$temp/diag-chown-called"
 
 cat > "$diag_fakebin/redis-cli" <<'EOF'
 #!/bin/bash
@@ -908,8 +1023,9 @@ cat > "$diag_fakebin/last" <<'EOF'
 echo 'stub last'
 exit 0
 EOF
-cat > "$diag_fakebin/chown" <<'EOF'
+cat > "$diag_fakebin/chown" <<EOF
 #!/bin/bash
+printf '%s\n' "\$*" >> "$chown_called"
 exit 0
 EOF
 cat > "$diag_fakebin/openssl" <<'EOF'
@@ -941,6 +1057,7 @@ PATH="$diag_fakebin:$PATH" \
     EBLOCKER_DHCP_LOG_DIR="$diag_dhcp" \
     EBLOCKER_SYSTEM_LOG_DIR="$diag_sys" \
     EBLOCKER_UPDATER_LOG_DIR="$diag_upd" \
+    EBLOCKER_DIAG_OUT_BASE="$diag_base" \
     TMPDIR="$temp" \
     bash "$diag" "$diag_out1" test-system-token 127.0.0.1 \
     > "$temp/diag1.stdout" 2> "$temp/diag1.stderr" \
@@ -974,21 +1091,22 @@ grep -Fxq 'eBlocker_Update_Error: diag updater line' "$diag_out1/install-eblocke
 pass "diagnostics-report preserves DHCP/system-log output and skips unsafe symlink sources"
 
 # Legacy DHCP fallback when new log is absent, then reject symlinked legacy/new.
-diag_out2="$temp/diag-out2"
-mkdir -p "$diag_out2"
+diag_out2="$diag_base/diag-raw-out2"
+mkdir -m 700 "$diag_out2"
 rm -f "$diag_dhcp/lastreceived_dhcp_ip.log"
 PATH="$diag_fakebin:$PATH" \
     EBLOCKER_LOG_READ_HELPER="$safe_log" \
     EBLOCKER_DHCP_LOG_DIR="$diag_dhcp" \
     EBLOCKER_SYSTEM_LOG_DIR="$diag_sys" \
     EBLOCKER_UPDATER_LOG_DIR="$diag_upd" \
+    EBLOCKER_DIAG_OUT_BASE="$diag_base" \
     TMPDIR="$temp" \
     bash "$diag" "$diag_out2" test-system-token 127.0.0.1 \
     > /dev/null 2>&1 || fail "diagnostics-report fallback run failed"
 grep -Fq '198.51.100.9' "$diag_out2/eblocker-status.log" \
     || fail "diagnostics did not fall back to validated legacy DHCP log"
-diag_out3="$temp/diag-out3"
-mkdir -p "$diag_out3"
+diag_out3="$diag_base/diag-raw-out3"
+mkdir -m 700 "$diag_out3"
 rm -f "$diag_sys/lastreceived_dhcp_ip.log"
 ln -s "$diag_secret" "$diag_sys/lastreceived_dhcp_ip.log"
 ln -s "$diag_secret" "$diag_dhcp/lastreceived_dhcp_ip.log"
@@ -997,6 +1115,7 @@ PATH="$diag_fakebin:$PATH" \
     EBLOCKER_DHCP_LOG_DIR="$diag_dhcp" \
     EBLOCKER_SYSTEM_LOG_DIR="$diag_sys" \
     EBLOCKER_UPDATER_LOG_DIR="$diag_upd" \
+    EBLOCKER_DIAG_OUT_BASE="$diag_base" \
     TMPDIR="$temp" \
     bash "$diag" "$diag_out3" test-system-token 127.0.0.1 \
     > /dev/null 2>&1 || fail "diagnostics-report symlink run failed"
@@ -1004,5 +1123,125 @@ if grep -Fq 'DIAG-SECRET' "$diag_out3/eblocker-status.log"; then
     fail "diagnostics followed symlinked DHCP log"
 fi
 pass "diagnostics-report reads validated legacy DHCP fallback and rejects symlink attacks"
+
+# --- 6b. C-1 regression: root-safe output dir, staging and publish ---------
+[[ ! -e "$chown_called" ]] || fail "diagnostics-report invoked shell chown: $(cat "$chown_called")"
+[[ "$(stat -c '%a %u' "$diag_out1/eblocker-status.log")" == "600 0" ]] \
+    || fail "published diagnostics status has wrong mode/owner"
+stage_before=$(find /run -maxdepth 1 -name 'eblocker-diagnostics.*' 2>/dev/null | sort)
+# Symlinked output file in an otherwise valid diag-raw dir must not be followed.
+diag_symlink_out="$diag_base/diag-raw-symlinkfile"
+mkdir -m 700 "$diag_symlink_out"
+symlink_victim="$temp/diag-symlink-victim"
+printf 'ORIGINAL-VICTIM-CONTENT\n' > "$symlink_victim"
+chmod 640 "$symlink_victim"
+symlink_victim_meta=$(stat -c '%a %u %g %h' "$symlink_victim")
+symlink_victim_sha=$(sha256sum "$symlink_victim" | cut -d' ' -f1)
+ln -s "$symlink_victim" "$diag_symlink_out/eblocker-status.log"
+mkdir -m 700 "$diag_symlink_out/sysstat"
+mkdir -m 755 "$temp/diag-symlink-subvictim"
+ln -s "$temp/diag-symlink-subvictim" "$diag_symlink_out/apt"
+PATH="$diag_fakebin:$PATH" \
+    EBLOCKER_LOG_READ_HELPER="$safe_log" \
+    EBLOCKER_DHCP_LOG_DIR="$diag_dhcp" \
+    EBLOCKER_SYSTEM_LOG_DIR="$diag_sys" \
+    EBLOCKER_UPDATER_LOG_DIR="$diag_upd" \
+    EBLOCKER_DIAG_OUT_BASE="$diag_base" \
+    TMPDIR="$temp" \
+    bash "$diag" "$diag_symlink_out" test-system-token 127.0.0.1 \
+    > "$temp/diag-symlink.stdout" 2> "$temp/diag-symlink.stderr" \
+    || fail "diagnostics-report failed on valid out dir with planted symlink entries"
+[[ "$(sha256sum "$symlink_victim" | cut -d' ' -f1)" == "$symlink_victim_sha" ]] \
+    || fail "diagnostics-report overwrote symlinked output file victim"
+[[ "$(stat -c '%a %u %g %h' "$symlink_victim")" == "$symlink_victim_meta" ]] \
+    || fail "diagnostics-report changed symlinked output victim metadata"
+[[ -L "$diag_symlink_out/eblocker-status.log" ]] \
+    || fail "diagnostics-report replaced planted output symlink"
+[[ -z "$(ls -A "$temp/diag-symlink-subvictim")" ]] \
+    || fail "diagnostics-report wrote through symlinked apt output dir"
+[[ -f "$diag_symlink_out/network-packet-info.log" ]] \
+    || fail "diagnostics-report did not publish safe sibling outputs"
+[[ ! -e "$chown_called" ]] || fail "diagnostics-report shell-chowned on symlink output case"
+pass "diagnostics-report stages root-only and skips planted output symlinks/subdirs (no overwrite)"
+
+# Arbitrary/malicious OUT_DIR (victim tree) must be rejected before any write/chown.
+victim_tree="$temp/diag-victim-tree"
+mkdir -p "$victim_tree/sub"
+chmod 755 "$victim_tree"
+printf 'KEEP-TREE\n' > "$victim_tree/sub/important"
+chmod 640 "$victim_tree/sub/important"
+tree_victim_meta=$(stat -c '%a %u %g' "$victim_tree" "$victim_tree/sub/important" | tr '\n' ' ')
+tree_victim_sha=$(sha256sum "$victim_tree/sub/important" | cut -d' ' -f1)
+run_diag_expect_reject() {
+    local label=$1 out_arg=$2
+    shift 2
+    if PATH="$diag_fakebin:$PATH" \
+        EBLOCKER_LOG_READ_HELPER="$safe_log" \
+        EBLOCKER_DHCP_LOG_DIR="$diag_dhcp" \
+        EBLOCKER_SYSTEM_LOG_DIR="$diag_sys" \
+        EBLOCKER_UPDATER_LOG_DIR="$diag_upd" \
+        EBLOCKER_DIAG_OUT_BASE="$diag_base" \
+        TMPDIR="$temp" \
+        timeout 20 bash "$diag" "$out_arg" test-system-token 127.0.0.1 "$@" \
+        > "$temp/reject.out" 2> "$temp/reject.err"; then
+        fail "diagnostics-report accepted unsafe output case: $label"
+    fi
+}
+run_diag_expect_reject "arbitrary victim tree" "$victim_tree"
+run_diag_expect_reject "outside base diag-raw name" "$temp/diag-raw-outside"
+run_diag_expect_reject "traversal path" "$diag_base/../diag-victim-tree"
+run_diag_expect_reject "wrong basename prefix" "$diag_base/out"
+run_diag_expect_reject "symlinked OUT_DIR" "$diag_base/diag-raw-link"
+ln -s "$victim_tree" "$diag_base/diag-raw-link"
+run_diag_expect_reject "symlinked OUT_DIR" "$diag_base/diag-raw-link"
+rm -f "$diag_base/diag-raw-link"
+mkdir -m 755 "$diag_base/diag-raw-mode755"
+run_diag_expect_reject "mode 0755 OUT_DIR" "$diag_base/diag-raw-mode755"
+rmdir "$diag_base/diag-raw-mode755"
+mkdir -m 700 "$diag_base/diag-raw-foreign"
+chown 65534:65534 "$diag_base/diag-raw-foreign"
+run_diag_expect_reject "foreign-owned OUT_DIR" "$diag_base/diag-raw-foreign"
+rm -rf "$diag_base/diag-raw-foreign"
+mkdir -m 700 "$diag_base/diag-raw-extra"
+run_diag_expect_reject "extra argv" "$diag_base/diag-raw-extra" extra
+if PATH="$diag_fakebin:$PATH" EBLOCKER_DIAG_OUT_BASE="$diag_base" \
+    EBLOCKER_LOG_READ_HELPER="$safe_log" timeout 20 bash "$diag" "$diag_base/diag-raw-extra" test-system-token \
+    >/dev/null 2>&1; then
+    fail "diagnostics-report accepted missing argv"
+fi
+if PATH="$diag_fakebin:$PATH" EBLOCKER_DIAG_OUT_BASE="$diag_base" \
+    EBLOCKER_LOG_READ_HELPER="$safe_log" timeout 20 bash "$diag" >/dev/null 2>&1; then
+    fail "diagnostics-report accepted zero argv"
+fi
+run_diag_expect_reject "option-like OUT_DIR" "-out"
+run_diag_expect_reject "newline OUT_DIR" "$diag_base/diag-raw-extra
+x"
+[[ "$(stat -c '%a %u %g' "$victim_tree" "$victim_tree/sub/important" | tr '\n' ' ')" == "$tree_victim_meta" ]] \
+    || fail "diagnostics-report rejected-path probe changed victim tree metadata"
+[[ "$(sha256sum "$victim_tree/sub/important" | cut -d' ' -f1)" == "$tree_victim_sha" ]] \
+    || fail "diagnostics-report rejected-path probe changed victim content"
+[[ "$(find "$victim_tree" -mindepth 1 | wc -l)" -eq 2 ]] \
+    || fail "diagnostics-report wrote into rejected victim tree"
+[[ ! -e "$chown_called" ]] || fail "diagnostics-report shell-chowned arbitrary OUT_DIR target"
+# Existing destination files are not overwritten by publish either.
+diag_keep_out="$diag_base/diag-raw-existing"
+mkdir -m 700 "$diag_keep_out"
+printf 'KEEP-STATUS\n' > "$diag_keep_out/eblocker-status.log"
+PATH="$diag_fakebin:$PATH" \
+    EBLOCKER_LOG_READ_HELPER="$safe_log" \
+    EBLOCKER_DHCP_LOG_DIR="$diag_dhcp" \
+    EBLOCKER_SYSTEM_LOG_DIR="$diag_sys" \
+    EBLOCKER_UPDATER_LOG_DIR="$diag_upd" \
+    EBLOCKER_DIAG_OUT_BASE="$diag_base" \
+    TMPDIR="$temp" \
+    bash "$diag" "$diag_keep_out" test-system-token 127.0.0.1 > /dev/null 2>&1 \
+    || fail "diagnostics-report failed on existing valid output"
+grep -Fxq 'KEEP-STATUS' "$diag_keep_out/eblocker-status.log" \
+    || fail "diagnostics-report overwrote existing output file"
+stage_after=$(find /run -maxdepth 1 -name 'eblocker-diagnostics.*' 2>/dev/null | sort)
+[[ "$stage_before" == "$stage_after" ]] \
+    || fail "diagnostics-report left private staging dir behind: $stage_after"
+pass "diagnostics-report rejects arbitrary/symlinked/foreign OUT_DIR without writes or chown"
+pass "diagnostics-report preserves existing destination entries and cleans private staging dir"
 
 printf 'all DHCP log hardening tests passed\n'

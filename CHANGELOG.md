@@ -37,8 +37,18 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   fd-based read/copy, root-only temp copies for `zgrep`), rejecting planted
   symlinks/FIFOs/hardlinks without losing normal diagnostics output or
   redaction semantics; `developer_logs` now copies the `icapd`-owned system
-  log through the same helper before tailing it. Added adversarial
-  symlink/FIFO/TOCTOU/race tests,
+  log through the same helper before tailing it. `diagnostics-report` also
+  validates its argv/output directory strictly (`diag-raw-*` 0700 dir under
+  `/opt/eblocker-icap/tmp`, canonical path/owner/mode; arbitrary/symlinked/
+  traversal/foreign paths and extra args rejected) and stages all root output
+  in a private root-only `mktemp -d`, then publishes via new
+  `log-read-safe publish-tree` using dir-fd `O_NOFOLLOW`/`O_EXCL`, refusing to
+  overwrite existing entries and chowning only newly created files/dirs (the
+  blanket recursive `chown` is removed); system-log copies are capped at
+  16 MiB/file and 64 MiB total (oversized logs skipped with warning), and the
+  locally-modified `updateIP` conffile warning explicitly notes the remaining
+  legacy insecure path until merged. Added adversarial
+  symlink/FIFO/TOCTOU/race tests, output-dir/publish/chown regression tests,
   legacy log and conffile migration tests (stock upgrade, backup, modified
   conffile preservation), diagnostics functional checks, packaged deb checks,
   docs updates; no configuration key is added (reference remains 457).

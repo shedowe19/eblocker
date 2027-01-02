@@ -4,10 +4,14 @@ use warnings;
 use Fcntl qw(:DEFAULT :mode O_DIRECTORY);
 use File::Temp qw(tempdir);
 
+my $MAX_GREP_FILE_BYTES = 16 * 1024 * 1024;
+my $MAX_GREP_TOTAL_BYTES = 64 * 1024 * 1024;
+
 sub usage {
     print STDERR "Usage: $0 read <path> <owner>\n";
     print STDERR "       $0 copy <src> <owner> <dest>\n";
     print STDERR "       $0 grep <dir> <prefix> <regex>\n";
+    print STDERR "       $0 publish-tree <stage-dir> <dest-dir> <owner>\n";
     exit 2;
 }
 
@@ -45,20 +49,135 @@ sub open_regular {
 }
 
 sub stream_fh {
-    my ($in, $out) = @_;
+    my ($in, $out, $limit) = @_;
     my $buf;
+    my $total = 0;
     while (1) {
         my $n = sysread($in, $buf, 65536);
-        return 0 unless defined $n;
+        return -1 unless defined $n;
         last if $n == 0;
+        if (defined $limit && $total + $n > $limit) {
+            return -1;
+        }
         my $offset = 0;
         while ($offset < $n) {
             my $written = syswrite($out, $buf, $n - $offset, $offset);
-            return 0 unless defined $written && $written > 0;
+            return -1 unless defined $written && $written > 0;
             $offset += $written;
         }
+        $total += $n;
     }
-    return 1;
+    return $total;
+}
+
+sub publish_dir {
+    my ($src_fd, $dst_fd, $dst_uid, $depth) = @_;
+    return 0 if $depth > 4;
+    my $src_proc = '/proc/self/fd/' . fileno($src_fd);
+    my $dst_proc = '/proc/self/fd/' . fileno($dst_fd);
+    my $dh;
+    if (!opendir($dh, $src_proc)) {
+        warn "log-read-safe: cannot list publish stage: $!\n";
+        return 0;
+    }
+    my @names = grep {
+        $_ ne '.' && $_ ne '..' && /^[A-Za-z0-9._-]+$/
+    } readdir($dh);
+    closedir($dh);
+    @names = sort { $a cmp $b } @names;
+    my $published = 0;
+    for my $name (@names) {
+        my $src_path = $src_proc . '/' . $name;
+        my $dst_path = $dst_proc . '/' . $name;
+        my $src_fh;
+        if (!sysopen($src_fh, $src_path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY)) {
+            warn "log-read-safe: skipping unsafe publish entry $name: $!\n";
+            next;
+        }
+        my @sst = stat($src_fh);
+        if (!@sst) {
+            warn "log-read-safe: cannot stat publish entry $name: $!\n";
+            close($src_fh);
+            next;
+        }
+        my $type = $sst[2] & S_IFMT;
+        if ($type == S_IFREG) {
+            if ($sst[4] != 0 || $sst[3] != 1) {
+                warn "log-read-safe: skipping unsafe publish file $name (owner/links)\n";
+                close($src_fh);
+                next;
+            }
+            my $dst_fh;
+            my $flags = O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
+            if (!sysopen($dst_fh, $dst_path, $flags, 0600)) {
+                warn "log-read-safe: refusing to overwrite/create publish entry $name: $!\n";
+                close($src_fh);
+                next;
+            }
+            my @dst = stat($dst_fh);
+            if (!@dst || (($dst[2] & S_IFMT) != S_IFREG) || $dst[4] != 0 || $dst[3] != 1) {
+                warn "log-read-safe: refusing unsafe publish destination $name\n";
+                close($dst_fh);
+                close($src_fh);
+                next;
+            }
+            my $copied = stream_fh($src_fh, $dst_fh);
+            close($src_fh);
+            if ($copied >= 0) {
+                chmod(0600, $dst_fh);
+                if (!chown($dst_uid, -1, '/proc/self/fd/' . fileno($dst_fh))) {
+                    warn "log-read-safe: cannot change publish owner for $name: $!\n";
+                    $copied = -1;
+                }
+            }
+            if (!close($dst_fh)) {
+                $copied = -1;
+            }
+            if ($copied < 0) {
+                unlink($dst_path);
+            } else {
+                $published++;
+            }
+            next;
+        }
+        if ($type == S_IFDIR) {
+            if ($sst[4] != 0) {
+                warn "log-read-safe: skipping unsafe publish directory $name\n";
+                close($src_fh);
+                next;
+            }
+            if (!mkdir($dst_path, 0700)) {
+                warn "log-read-safe: refusing to create/overwrite publish directory $name: $!\n";
+                close($src_fh);
+                next;
+            }
+            my $dst_dfd;
+            if (!sysopen($dst_dfd, $dst_path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY)) {
+                warn "log-read-safe: cannot open publish directory $name: $!\n";
+                close($src_fh);
+                next;
+            }
+            my @dst = stat($dst_dfd);
+            if (!@dst || (($dst[2] & S_IFMT) != S_IFDIR) || $dst[4] != 0) {
+                warn "log-read-safe: refusing unsafe publish directory $name\n";
+                close($dst_dfd);
+                close($src_fh);
+                next;
+            }
+            $published += publish_dir($src_fh, $dst_dfd, $dst_uid, $depth + 1);
+            chmod(0700, $dst_dfd);
+            if (!chown($dst_uid, -1, '/proc/self/fd/' . fileno($dst_dfd))) {
+                warn "log-read-safe: cannot change publish owner for $name: $!\n";
+            }
+            close($dst_dfd);
+            close($src_fh);
+            $published++;
+            next;
+        }
+        warn "log-read-safe: skipping non-regular publish entry $name\n";
+        close($src_fh);
+    }
+    return $published;
 }
 
 sub find_exe {
@@ -83,9 +202,9 @@ if ($cmd eq 'read') {
     fail("unknown owner $owner") unless defined $uid;
     my $fh = open_regular($path, $uid, 'file');
     exit 1 unless defined $fh;
-    my $ok = stream_fh($fh, \*STDOUT);
+    my $copied = stream_fh($fh, \*STDOUT);
     close($fh);
-    exit($ok ? 0 : 1);
+    exit($copied >= 0 ? 0 : 1);
 }
 
 if ($cmd eq 'copy') {
@@ -147,10 +266,12 @@ if ($cmd eq 'copy') {
         close($in);
         exit 1;
     }
-    my $ok = stream_fh($in, $out);
+    my $copied = stream_fh($in, $out);
     close($in);
-    close($out) or $ok = 0;
-    exit($ok ? 0 : 1);
+    if (!close($out)) {
+        $copied = -1;
+    }
+    exit($copied >= 0 ? 0 : 1);
 }
 
 if ($cmd eq 'grep') {
@@ -191,6 +312,7 @@ if ($cmd eq 'grep') {
     my $tmpdir = tempdir('eblocker-log-read-XXXXXX', TMPDIR => 1, CLEANUP => 1);
     my @copies;
     my $index = 0;
+    my $total_bytes = 0;
     for my $name (@names) {
         my $path = $list_dir . '/' . $name;
         my $fh;
@@ -205,6 +327,11 @@ if ($cmd eq 'grep') {
             close($fh);
             next;
         }
+        if ($st[7] > $MAX_GREP_FILE_BYTES || $total_bytes + $st[7] > $MAX_GREP_TOTAL_BYTES) {
+            warn "log-read-safe: skipping oversized log $name (size $st[7], limit $MAX_GREP_FILE_BYTES/file $MAX_GREP_TOTAL_BYTES/total)\n";
+            close($fh);
+            next;
+        }
         my $dest = $tmpdir . '/log' . $index++;
         my $out;
         if (!sysopen($out, $dest, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600)) {
@@ -212,14 +339,19 @@ if ($cmd eq 'grep') {
             close($fh);
             next;
         }
-        my $ok = stream_fh($fh, $out);
+        my $copied = stream_fh($fh, $out, $MAX_GREP_FILE_BYTES);
         close($fh);
-        close($out) or $ok = 0;
-        if (!$ok) {
-            warn "log-read-safe: cannot copy $name\n";
+        if ($copied < 0 || !close($out)) {
+            warn "log-read-safe: cannot copy $name (oversized or I/O error)\n";
             unlink($dest);
             next;
         }
+        if ($total_bytes + $copied > $MAX_GREP_TOTAL_BYTES) {
+            warn "log-read-safe: skipping log $name (total copy limit)\n";
+            unlink($dest);
+            next;
+        }
+        $total_bytes += $copied;
         push @copies, $dest;
     }
     close($dfd);
@@ -230,6 +362,47 @@ if ($cmd eq 'grep') {
         my $rc = system($zgrep, '-hEi', $pattern, @copies);
         fail("cannot execute zgrep") if $rc == -1;
     }
+    exit 0;
+}
+
+if ($cmd eq 'publish-tree') {
+    usage() unless @ARGV == 3;
+    my ($stage, $dest, $owner) = @ARGV;
+    my $uid = resolve_uid($owner);
+    fail("unknown owner $owner") unless defined $uid;
+    my @icapd = getpwnam('icapd');
+    if ($uid != 0 && (!@icapd || $uid != $icapd[2])) {
+        fail("refusing publish owner $owner");
+    }
+    fail("invalid destination path $dest") unless $dest =~ m{/diag-raw-[A-Za-z0-9._-]+$};
+    my $dir_flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
+    my $sfd;
+    if (!sysopen($sfd, $stage, $dir_flags)) {
+        warn "log-read-safe: cannot open publish stage $stage: $!\n";
+        exit 1;
+    }
+    my @sst = stat($sfd);
+    if (!@sst || (($sst[2] & S_IFMT) != S_IFDIR) || $sst[4] != 0 || (($sst[2] & 0777) & 077) != 0) {
+        warn "log-read-safe: refusing publish stage $stage (type/owner/permissions)\n";
+        close($sfd);
+        exit 1;
+    }
+    my $dfd;
+    if (!sysopen($dfd, $dest, $dir_flags)) {
+        warn "log-read-safe: cannot open publish destination $dest: $!\n";
+        close($sfd);
+        exit 1;
+    }
+    my @dst = stat($dfd);
+    if (!@dst || (($dst[2] & S_IFMT) != S_IFDIR) || $dst[4] != $uid || ($dst[2] & 0777) != 0700) {
+        warn "log-read-safe: refusing publish destination $dest (type/owner/mode)\n";
+        close($dfd);
+        close($sfd);
+        exit 1;
+    }
+    publish_dir($sfd, $dfd, $uid, 0);
+    close($sfd);
+    close($dfd);
     exit 0;
 }
 

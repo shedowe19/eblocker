@@ -53,8 +53,10 @@ convenience:
   covers the root-only `/var/log/eblocker-dhcp` writer hook/helper, baseconfig
   postinst legacy log and stock old `updateIP` conffile migration (including
   modified-conffile preservation), `log-read-safe` adversarial
-  symlink/FIFO/hardlink/owner/race cases, and diagnostics DHCP/system-log
-  functional output; `test-packaged-helpers.sh` extracts the built
+  symlink/FIFO/hardlink/owner/race cases, diagnostics DHCP/system-log
+  functional output plus root-safe output-dir/staging/publish regression
+  probes (symlinked OUT_DIR/output file/subdir, malicious victim tree,
+  extra/odd argv, no shell chown) and grep size caps; `test-packaged-helpers.sh` extracts the built
   eblocker-icapserver and eblocker-baseconfig debs and verifies packaged
   helpers/hooks/dirs are byte-identical to source (guards against Maven
   filtering corruption), contain no build-host paths, pass syntax checks and

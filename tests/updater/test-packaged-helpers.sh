@@ -248,7 +248,15 @@ echo "safe copy" > "$temp/log-read-src"
 "$bin/log-read-safe" copy "$temp/log-read-src" root "$temp/log-read-dest" \
     || fail "packaged log-read-safe copy failed"
 grep -Fxq 'safe copy' "$temp/log-read-dest" || fail "packaged log-read-safe copy wrong content"
-pass "packaged log-read-safe safely reads/greps/copies and rejects symlink targets"
+mkdir -p "$temp/pub-stage" "$temp/pub-base"
+chmod 700 "$temp/pub-stage" "$temp/pub-base"
+printf 'published packaged\n' > "$temp/pub-stage/eblocker-status.log"
+mkdir -m 700 "$temp/pub-base/diag-raw-pkg"
+"$bin/log-read-safe" publish-tree "$temp/pub-stage" "$temp/pub-base/diag-raw-pkg" 0 \
+    || fail "packaged log-read-safe publish-tree failed"
+grep -Fxq 'published packaged' "$temp/pub-base/diag-raw-pkg/eblocker-status.log" \
+    || fail "packaged log-read-safe publish-tree wrong content"
+pass "packaged log-read-safe safely reads/greps/copies/publishes and rejects symlink targets"
 
 # State writer/coalescing/drain behavior from the extracted packaged library.
 mkdir -p "$temp/state"
@@ -324,6 +332,20 @@ grep -Fq 'Reboot gate pending or active; refusing update recovery' "$temp/recove
     || fail "packaged recovery pending-gate refusal missing"
 [[ ! -e "$temp/recovery/running" ]] || fail "packaged blocked recovery wrote running marker"
 pass "packaged recovery helper refuses while reboot gate is pending"
+
+# Packaged diagnostics script is byte-identical to source and uses safe staged publish.
+if [[ -f "$temp/extract/opt/eblocker-icap/scripts/diagnostics-report" ]]; then
+    cmp -s "$root/eblocker-icapserver/src/main/package/scripts/diagnostics-report" \
+        "$temp/extract/opt/eblocker-icap/scripts/diagnostics-report" \
+        || fail "packaged diagnostics-report differs from source"
+fi
+grep -Fq '"$SAFE_LOG" publish-tree "$STAGE_DIR" "$DEST_DIR" "$DEST_OWNER_UID"' \
+    "$temp/extract/opt/eblocker-icap/scripts/diagnostics-report" \
+    || fail "packaged diagnostics-report lacks safe staged publish"
+if grep -Fq 'chown --recursive' "$temp/extract/opt/eblocker-icap/scripts/diagnostics-report"; then
+    fail "packaged diagnostics-report still contains recursive chown"
+fi
+pass "packaged diagnostics-report matches source and publishes via safe staging"
 
 # Control postinst (if extracted) is byte-identical for icapserver.
 dpkg-deb -e "$deb" "$temp/control"

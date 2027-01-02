@@ -33,7 +33,7 @@ runtime paths:
 | `/var/cache/eblocker-icap/` | Domain filter caches and MapDB statistics (`stats.db`). |
 | `/var/log/eblocker/` | `eblocker-system.log`, `eblocker-audit.log`, `icapserver-optimize.log` (written by `icapd`). |
 | `/var/log/eblocker-updater/` | Root-written updater/reboot/recovery logs (`install-eblocker-updates*.log`, `eblocker-reboot*.log`, `recover-eblocker-updates*.log`); root-only `0700 root:root`, opened with `O_NOFOLLOW`/safe helper checks. |
-| `/var/log/eblocker-dhcp/` | Root-written DHCP client last-address log (`lastreceived_dhcp_ip.log`) from the `eblocker-baseconfig` `updateIP` hook via `eblocker-dhcp-log`; root-only `0700 root:root`, read by diagnostics through `log-read-safe`. |
+| `/var/log/eblocker-dhcp/` | Root-written DHCP client last-address log (`lastreceived_dhcp_ip.log`) from the `eblocker-baseconfig` `updateIP` hook via `eblocker-dhcp-log`; root-only `0700 root:root`, read by diagnostics through `log-read-safe`. A locally modified `updateIP` conffile is preserved with a warning and stays on the legacy insecure path until manually merged. |
 | `/lib/systemd/system/` | `icapserver.service`, `eblocker-tls-forwarder.service`, `eblocker-quic-proxy.service`, `eblocker-updater.service`, `eblocker-reboot.service`, `eblocker-reset.service`, `eblocker-network-config-import.service`, `eblocker-usb-mount.service`, `eblocker-usb-detect@.service`. |
 
 The service runs as user `icapd` via `/opt/eblocker-icap/bin/eblocker-icapserver.sh`
