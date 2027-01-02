@@ -288,47 +288,84 @@ public class SingleFileFilter implements DomainFilter<String> {
         initStorageFileFromStreamWriteDomains(domainStreamSupplier.get());
     }
 
-    private void initStorageFileFromStreamCountDomains(Stream<String> domains) {
-        this.size = (int) domains.count();
+    private void initStorageFileFromStreamCountDomains(Stream<String> domains) throws IOException {
+        long count = domains.count();
+        if (count > Integer.MAX_VALUE) {
+            throw new IOException("filter exceeds maximum supported domain count of " + Integer.MAX_VALUE);
+        }
+        this.size = (int) count;
         this.buckets = new int[Math.max(size / 256, 1)];
     }
 
-    private void initStorageFileFromStreamCalculateBucketOffsets(Stream<String> domains) {
+    private void initStorageFileFromStreamCalculateBucketOffsets(Stream<String> domains) throws IOException {
         // calculate size of each bucket
         int[] bucketsLength = new int[buckets.length];
-        domains.forEach(domain -> bucketsLength[domainBucketFn.apply(domain)] += domain.getBytes(charset).length + 1);
+        try {
+            domains.forEach(domain -> {
+                int bucket = domainBucketFn.apply(domain);
+                int domainLength = Math.addExact(domain.getBytes(charset).length, 1);
+                bucketsLength[bucket] = Math.addExact(bucketsLength[bucket], domainLength);
+            });
 
-        // calculate offsets (based on zero)
-        for (int i = 1; i < buckets.length; ++i) {
-            buckets[i] = buckets[i - 1] + bucketsLength[i - 1];
+            // calculate offsets (based on zero)
+            int offset = 0;
+            for (int i = 0; i < buckets.length; ++i) {
+                buckets[i] = offset;
+                offset = Math.addExact(offset, bucketsLength[i]);
+            }
+        } catch (ArithmeticException e) {
+            throw new IOException("filter exceeds maximum supported storage offset of " + Integer.MAX_VALUE + " bytes", e);
         }
     }
 
     private void initStorageFileFromStreamWriteDomains(Stream<String> domains) throws IOException {
         try (SeekableByteChannel channel = Files.newByteChannel(storagePath, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
             ByteBuffer headerBuffer = createHeader();
-            for (int i = 0; i < buckets.length; ++i) {
-                buckets[i] += headerBuffer.limit();
-                headerBuffer.putInt(buckets[i]);
+            int headerSize = headerBuffer.limit();
+            try {
+                for (int i = 0; i < buckets.length; ++i) {
+                    buckets[i] = Math.addExact(buckets[i], headerSize);
+                    headerBuffer.putInt(buckets[i]);
+                }
+            } catch (ArithmeticException e) {
+                throw new IOException("filter exceeds maximum supported storage offset of " + Integer.MAX_VALUE + " bytes", e);
             }
             headerBuffer.flip();
-            channel.write(headerBuffer);
+            while (headerBuffer.hasRemaining()) {
+                channel.write(headerBuffer);
+            }
 
+            // Reused for domains up to 1023 bytes, grown to the exact required size for longer ones.
             ByteBuffer domainBuffer = ByteBuffer.allocate(1024);
             int[] bucketsWriteIndices = new int[buckets.length];
             Iterator<String> it = domains.iterator(); // Stream api not used here to avoid wrapping und un-wrapping of IOExceptions.
-            while (it.hasNext()) {
-                String domain = it.next();
-                domainBuffer.clear();
-                domainBuffer.put(domain.getBytes(charset));
-                domainBuffer.put((byte) '\n');
-                domainBuffer.flip();
+            try {
+                while (it.hasNext()) {
+                    String domain = it.next();
+                    byte[] domainBytes = domain.getBytes(charset);
+                    long requiredCapacity = (long) domainBytes.length + 1; // include trailing newline
+                    if (requiredCapacity > domainBuffer.capacity()) {
+                        if (requiredCapacity > Integer.MAX_VALUE) {
+                            throw new IOException("domain exceeds maximum supported length of " + (Integer.MAX_VALUE - 1) + " bytes");
+                        }
+                        domainBuffer = ByteBuffer.allocate((int) requiredCapacity);
+                    }
+                    domainBuffer.clear();
+                    domainBuffer.put(domainBytes);
+                    domainBuffer.put((byte) '\n');
+                    domainBuffer.flip();
 
-                int bucket = domainBucketFn.apply(domain);
-                int offset = buckets[bucket] + bucketsWriteIndices[bucket];
-                channel.position(offset);
-                channel.write(domainBuffer);
-                bucketsWriteIndices[bucket] += domainBuffer.limit();
+                    int bucket = domainBucketFn.apply(domain);
+                    int offset = Math.addExact(buckets[bucket], bucketsWriteIndices[bucket]);
+                    Math.addExact(offset, domainBuffer.limit()); // ensure end offset fits into the 32-bit bucket offsets
+                    channel.position(offset);
+                    while (domainBuffer.hasRemaining()) {
+                        channel.write(domainBuffer);
+                    }
+                    bucketsWriteIndices[bucket] = Math.addExact(bucketsWriteIndices[bucket], domainBuffer.limit());
+                }
+            } catch (ArithmeticException e) {
+                throw new IOException("filter exceeds maximum supported storage offset of " + Integer.MAX_VALUE + " bytes", e);
             }
         }
         fileSize = Files.size(storagePath);
