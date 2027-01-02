@@ -6759,8 +6759,8 @@ pre.settings-eula-text {
     text-decoration: underline;
     cursor: pointer;
     text-align: left;
-    overflow-wrap: break-word;
-    word-break: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .pf-decisions-target-button:focus-visible,
