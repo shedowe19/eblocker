@@ -11,6 +11,7 @@ import {
     timelineFixture,
     settingsContextKey
 } from './device-analysis-test-helpers';
+import { formatDiagnosticTime } from '../settings/services/diagnosticTools';
 import { setLocation, settle } from './helpers';
 
 let wrapper: VueWrapper | undefined;
@@ -301,8 +302,10 @@ describe('Doctor DEVICE_ANALYSIS start card and run flow', () => {
         const prerollNote = runCard.get('[data-run-device-analysis-preroll]');
         expect(prerollNote.attributes('data-run-device-analysis-preroll')).toBe('supported');
         expect(prerollNote.text()).toContain('Pre-roll buffer');
-        expect(prerollNote.text()).toContain('4 events captured while preparing');
-        expect(prerollNote.text()).toContain('1 pre-roll events were dropped');
+        expect(prerollNote.text()).toContain('merged events captured while preparing: 4');
+        expect(prerollNote.text()).toContain('dropped pre-roll events: 1');
+        expect(prerollNote.text()).not.toContain('1 pre-roll events');
+        expect(prerollNote.text()).not.toContain('1 events');
         expect(prerollNote.text()).toContain('500');
         expect(prerollNote.text()).toContain('not a guaranteed 120-second pre-start capture');
         expect(runCard.text()).not.toContain('Pre-roll not available');
@@ -312,6 +315,115 @@ describe('Doctor DEVICE_ANALYSIS start card and run flow', () => {
         await flush(60);
         expect(root.find('[data-device-analysis-workspace]').exists()).toBe(true);
     });
+
+    it('renders a state-aware preparing suffix in the tool card active note for PENDING runs', async () => {
+        const harness = createAnalysisHarness();
+        harness.state.activeRuns = [{
+            id: ANALYSIS_RUN_ID,
+            tool: 'DEVICE_ANALYSIS',
+            state: 'PENDING',
+            deviceId: 'device:1',
+            createdAt: '2027-01-01T09:57:00Z',
+            startedAt: null,
+            endsAt: '2027-01-01T10:07:00Z',
+            finishedAt: null,
+            maxDuration: 1800,
+            progress: { events: 1, dropped: 0 },
+            context: null,
+            origin: null,
+            expiresAt: null,
+            error: null,
+            result: null,
+            toolNameKey: 'adminconsole.diagnostics.tools.deviceAnalysis.name',
+            resultType: 'EVENT_TIMELINE',
+            endSupported: true,
+            cancelSupported: true,
+            abortSupported: false,
+            runsUntilDisabled: false,
+            resultAvailable: false,
+            exception: null
+        }];
+        mountDoctor({ query: '?view=tools&tool=DEVICE_ANALYSIS&deviceId=device:1', harness });
+        await flush(40);
+        const card = wrapper!.get('[data-tool-card="DEVICE_ANALYSIS"]');
+        const note = card.get('[data-tool-active-note]');
+        const noteText = note.text().replace(/\s+/g, ' ');
+        expect(noteText).toContain('Active: Preparing');
+        expect(noteText).toContain('Ends ' + formatDiagnosticTime('2027-01-01T10:07:00Z', 'en'));
+        expect(noteText).not.toContain('Recording running');
+        expect(card.find('[data-tool-open-analysis="' + ANALYSIS_RUN_ID + '"]').exists()).toBe(true);
+    });
+
+    it('treats a missing preRollSupported descriptor flag as supported and only explicit false as unsupported', async () => {
+        const missing = createAnalysisHarness();
+        missing.state.tools = [deviceAnalysisDescriptor({ preRollSupported: undefined })];
+        mountDoctor({ query: '?view=tools&tool=DEVICE_ANALYSIS&deviceId=device:1', harness: missing });
+        await flush(40);
+        let note = wrapper!.get('[data-tool-card="DEVICE_ANALYSIS"] [data-device-analysis-preroll]');
+        expect(note.attributes('data-device-analysis-preroll')).toBe('supported');
+        expect(note.text()).toContain('Pre-roll buffer while preparing');
+        wrapper!.unmount();
+        wrapper = undefined;
+
+        const unsupported = createAnalysisHarness();
+        unsupported.state.tools = [deviceAnalysisDescriptor({ preRollSupported: false })];
+        mountDoctor({ query: '?view=tools&tool=DEVICE_ANALYSIS&deviceId=device:1', harness: unsupported });
+        await flush(40);
+        note = wrapper!.get('[data-tool-card="DEVICE_ANALYSIS"] [data-device-analysis-preroll]');
+        expect(note.attributes('data-device-analysis-preroll')).toBe('unsupported');
+        expect(note.text()).toBe('Pre-roll capture is not supported for this run.');
+    });
+
+    it('treats a missing preRollSupported result flag as supported and only explicit false as unsupported in the run card', async () => {
+        for (const explicit of [undefined, false] as const) {
+            const harness = createAnalysisHarness();
+            const result: Record<string, any> = {
+                kind: 'deviceAnalysis', eventCount: 12, dropped: 2, markerCount: 1,
+                preRollReason: null, preRollSeconds: 120, preRollMaxEvents: 500,
+                preRollEventCount: 4, preRollDropped: 1, exceptionActive: false
+            };
+            if (explicit !== undefined) {
+                result.preRollSupported = explicit;
+            }
+            harness.state.recentRuns = [{
+                id: ANALYSIS_RUN_ID,
+                tool: 'DEVICE_ANALYSIS',
+                state: 'COMPLETED',
+                deviceId: 'device:1',
+                startedAt: '2027-01-01T09:55:00Z',
+                endsAt: '2027-01-01T10:05:00Z',
+                finishedAt: '2027-01-01T10:00:00Z',
+                expiresAt: '2027-01-01T11:00:00Z',
+                maxDuration: 1800,
+                progress: { events: 12, dropped: 2 },
+                result,
+                resultAvailable: true,
+                toolNameKey: 'adminconsole.diagnostics.tools.deviceAnalysis.name',
+                resultType: 'EVENT_TIMELINE',
+                endSupported: true,
+                cancelSupported: true,
+                abortSupported: false,
+                runsUntilDisabled: false,
+                exception: null
+            }];
+            mountDoctor({ query: '?view=runs', harness });
+            await flush(40);
+            const root = wrapper!;
+            await root.get('[data-recent-toggle="' + ANALYSIS_RUN_ID + '"]').trigger('click');
+            await flush(20);
+            const note = root.get('[data-run-id="' + ANALYSIS_RUN_ID + '"] [data-run-device-analysis-preroll]');
+            if (explicit === undefined) {
+                expect(note.attributes('data-run-device-analysis-preroll')).toBe('supported');
+                expect(note.text()).toContain('Pre-roll buffer');
+                expect(note.text()).toContain('merged events captured while preparing: 4');
+            } else {
+                expect(note.attributes('data-run-device-analysis-preroll')).toBe('unsupported');
+                expect(note.text()).toBe('Pre-roll capture is not supported for this run.');
+            }
+            wrapper!.unmount();
+            wrapper = undefined;
+        }
+    });
 });
 
 describe('Doctor DEVICE_ANALYSIS preparing phase (PENDING)', () => {
@@ -319,7 +431,7 @@ describe('Doctor DEVICE_ANALYSIS preparing phase (PENDING)', () => {
         const summary = summaryFixture({
             state: 'PENDING',
             eventCount: 0,
-            dropped: 0,
+            dropped: 1,
             markers: [],
             referenceMarkerId: null,
             referenceMarker: null,
@@ -329,7 +441,7 @@ describe('Doctor DEVICE_ANALYSIS preparing phase (PENDING)', () => {
             noMeasurement: true,
             noMeasurementKey: 'adminconsole.diagnostics.deviceAnalysis.noMeasurement',
             preRollEventCount: 0,
-            preRollDropped: 0
+            preRollDropped: 1
         });
         return timelineFixture({
             state: 'PENDING',
@@ -339,7 +451,7 @@ describe('Doctor DEVICE_ANALYSIS preparing phase (PENDING)', () => {
             progress: { events: 2, dropped: 1 },
             markers: [],
             referenceMarkerId: null,
-            dropped: 0,
+            dropped: 1,
             timeline: [],
             groups: [],
             summary
@@ -364,7 +476,7 @@ describe('Doctor DEVICE_ANALYSIS preparing phase (PENDING)', () => {
         const workspace = root.get('[data-device-analysis-workspace]');
         expect(workspace.get('[data-analysis-state]').text()).toBe('Preparing');
         const preparing = workspace.get('[data-analysis-preparing]');
-        expect(preparing.attributes('role')).toBe('status');
+        expect(preparing.attributes('role')).toBe('note');
         expect(preparing.text()).toContain('Preparing capture');
         expect(preparing.text()).toContain('End or cancel is available now');
         expect(workspace.get('[data-analysis-countdown]').text()).toBe('Remaining 10:00');
@@ -375,17 +487,34 @@ describe('Doctor DEVICE_ANALYSIS preparing phase (PENDING)', () => {
         expect(workspace.find('[data-analysis-started]').exists()).toBe(false);
         expect(workspace.find('[data-analysis-no-measurement]').exists()).toBe(false);
         expect(workspace.find('[data-summary-no-measurement]').exists()).toBe(false);
+        expect(workspace.get('[data-summary-preparing]').attributes('role')).toBe('note');
         expect(workspace.get('[data-summary-preparing]').text()).toContain('summary is populated once the run is running');
+        // Backend reports summary.dropped == preRollDropped while PENDING: the
+        // top-level "event limit reached" banner must stay gated during preparing.
+        expect(workspace.find('[data-analysis-dropped-banner]').exists()).toBe(false);
+        expect(workspace.text()).not.toContain('event limit was reached');
         expect(workspace.get('[data-timeline-empty]').text()).toContain('Capture is being prepared');
         expect(workspace.find('[data-missing-sources]').exists()).toBe(false);
         expect(workspace.find('[data-analysis-load-error]').exists()).toBe(false);
         expect(workspace.get('[data-analysis-live]').text()).toContain('Device analysis is being prepared');
+        expect(workspace.findAll('[role="status"]')).toHaveLength(1);
+        expect(workspace.findAll('[role="status"]')[0].attributes('data-analysis-live')).toBeDefined();
         expect(root.text()).not.toContain('ADMINCONSOLE.');
-
         const startedRun = harness.state.activeRuns[0];
         expect(startedRun.state).toBe('PENDING');
         expect(startedRun.startedAt).toBeNull();
         expect(typeof startedRun.createdAt).toBe('string');
+        expect(harness.ctx.notifications.info).toHaveBeenCalledWith(
+            'ADMINCONSOLE.DIAGNOSTICS.RUNS.NOTIFICATION_PREPARING',
+            expect.objectContaining({
+                tool: 'Temporary device analysis',
+                time: formatDiagnosticTime(startedRun.endsAt, 'en')
+            })
+        );
+        expect(harness.ctx.notifications.info).not.toHaveBeenCalledWith(
+            'ADMINCONSOLE.DIAGNOSTICS.RUNS.NOTIFICATION_STARTED',
+            expect.anything()
+        );
 
         // Backend transitions to RUNNING: the 2 s poll picks it up seamlessly.
         current = timelineFixture({
@@ -398,6 +527,7 @@ describe('Doctor DEVICE_ANALYSIS preparing phase (PENDING)', () => {
         expect(workspace.find('[data-analysis-preparing]').exists()).toBe(false);
         expect(workspace.find('[data-summary-preparing]').exists()).toBe(false);
         expect(workspace.find('[data-timeline-list]').exists()).toBe(true);
+        expect(workspace.get('[data-analysis-dropped-banner]').text()).toContain('2 events were dropped');
         expect(workspace.get('[data-analysis-live]').text()).toContain('Preparing finished');
         expect(workspace.find('[data-analysis-load-error]').exists()).toBe(false);
     });
@@ -414,7 +544,7 @@ describe('Doctor DEVICE_ANALYSIS preparing phase (PENDING)', () => {
             endsAt: '2027-01-01T10:07:00Z',
             finishedAt: null,
             maxDuration: 1800,
-            progress: { events: 3, dropped: 0 },
+            progress: { events: 3, dropped: 1 },
             context: null,
             origin: null,
             expiresAt: null,
@@ -435,11 +565,13 @@ describe('Doctor DEVICE_ANALYSIS preparing phase (PENDING)', () => {
         const card = root.get('[data-run-id="' + ANALYSIS_RUN_ID + '"]');
         expect(card.attributes('data-run-state')).toBe('PENDING');
         expect(card.get('[data-run-state-badge]').text()).toBe('Preparing');
+        expect(card.get('[data-run-preparing]').attributes('role')).toBe('note');
         expect(card.get('[data-run-preparing]').text()).toContain('Preparing capture');
         expect(card.get('[data-run-created]').text()).toContain('Requested');
         expect(card.find('[data-run-started]').exists()).toBe(false);
         expect(card.get('[data-run-countdown]').text()).toBe('Remaining 09:00');
-        expect(card.get('[data-run-progress]').text()).toContain('3 events');
+        expect(card.get('[data-run-progress]').text()).toContain('Buffered while preparing: 3 events, 1 dropped');
+        expect(card.get('[data-run-progress]').text()).not.toContain('Progress:');
         expect(card.get('[data-run-end]').attributes('disabled')).toBeUndefined();
         expect(card.get('[data-run-cancel]').attributes('disabled')).toBeUndefined();
         expect(root.get('[data-doctor-active-text]').text()).toContain('Preparing · ends');
@@ -491,8 +623,8 @@ describe('Doctor DEVICE_ANALYSIS preparing phase (PENDING)', () => {
         expect(fields).toContain('0');
         expect(fields).toContain('2');
         expect(card.get('[data-run-device-analysis-preroll]').attributes('data-run-device-analysis-preroll')).toBe('supported');
-        expect(card.get('[data-run-device-analysis-preroll]').text()).toContain('0 events captured while preparing');
-        expect(card.get('[data-run-device-analysis-preroll]').text()).toContain('2 pre-roll events were dropped');
+        expect(card.get('[data-run-device-analysis-preroll]').text()).toContain('merged events captured while preparing: 0');
+        expect(card.get('[data-run-device-analysis-preroll]').text()).toContain('dropped pre-roll events: 2');
         expect(card.find('[data-run-end]').exists()).toBe(false);
     });
 });
