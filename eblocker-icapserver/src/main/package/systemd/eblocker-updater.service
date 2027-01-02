@@ -4,6 +4,7 @@ OnSuccess=eblocker-reboot.service
 
 [Service]
 Type=simple
+UMask=0077
 EnvironmentFile=-/etc/default/eblocker-updater
 # Maintainer scripts check this env var and /run/eblocker-updater-running to
 # stage service restarts instead of restarting services during package unpack.
