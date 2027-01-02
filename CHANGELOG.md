@@ -11,7 +11,6 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-<<<<<<< HEAD
 - **UI polish: PF jump deep links, update actions and hash deep-link reload (#97/#186/#190/#134):**
   FilterDetails Back preserves the jump query (including from static overview
   rows with table data) and reports an existing list with malformed
@@ -29,7 +28,6 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `docs/RUNBOOK.md` (non-negative `jump.listId` including 0) and
   `docs/DEVELOPER_MODE.md`/`docs/RUNBOOK.md` config-reference key count
   (457). No backend or configuration changes.
-=======
 - **UI polish: device analysis preparing state and Tor strict status retry (#175/#176 follow-ups):**
   suppress the top-level dropped-events banner while a device analysis is
   still preparing (pre-roll drops stay visible in the preparing progress
@@ -42,7 +40,6 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   and keep the device strict Tor status neutral while a failing status retry
   is in flight instead of briefly flickering to "Enabled". No backend or
   configuration changes.
->>>>>>> origin/main
 
 - **Personal firewall decision filter-list jump: custom/other list deep links (#97, VM106 QA follow-up):**
   `filterList` decision jumps resolve the non-negative `/api/blockers/`
