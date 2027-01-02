@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -23,10 +24,13 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -788,6 +792,227 @@ class DeviceEventRecorderTest {
             appendedEvents += batch.size();
         }
         assertEquals(total, appendedEvents);
+    }
+
+    @Test
+    void activePersistenceBoundsBatchesByUtf8BytesWithMultiByteEvents() throws Exception {
+        DiagnosticRunStore spyStore = org.mockito.Mockito.spy(store);
+        List<List<String>> appendedBatches = new CopyOnWriteArrayList<>();
+        doAnswer(inv -> {
+            appendedBatches.add(new ArrayList<>(inv.getArgument(1)));
+            return inv.callRealMethod();
+        }).when(spyStore).appendEvents(anyString(), any(), anyInt(), any());
+        recorder.shutdown();
+        executor.shutdownNow();
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "device-event-recorder-utf8-batch-test");
+            t.setDaemon(true);
+            return t;
+        });
+        recorder = new DeviceEventRecorder(spyStore, mapper, clock, executor, 5000, 2097152L, 500, 120L);
+        String multiByteDevice = "d" + "测".repeat(25000);
+        DiagnosticRun run = run("run-00000000000000000000000040", multiByteDevice,
+                DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        for (int i = 0; i < 3; i++) {
+            recorder.recordDnsQuery(multiByteDevice, "utf8-" + i + ".example", "A", "test");
+        }
+        assertTrue(recorder.flush());
+
+        List<String> raw = spyStore.listEventJson(run.getId());
+        assertEquals(3, raw.size());
+        for (int i = 0; i < raw.size(); i++) {
+            assertEquals(i + 1L, seqOf(raw.get(i)));
+            String json = raw.get(i);
+            int utf8Bytes = json.getBytes(StandardCharsets.UTF_8).length;
+            assertTrue(utf8Bytes > json.length(), "event JSON should contain multi-byte UTF-8");
+            assertTrue(utf8Bytes > DeviceEventRecorder.MAX_PERSIST_BATCH_BYTES / 2,
+                    "each event should exceed half the byte cap: " + utf8Bytes);
+            assertTrue((long) utf8Bytes * 2 > DeviceEventRecorder.MAX_PERSIST_BATCH_BYTES,
+                    "two events should exceed the byte cap: " + utf8Bytes);
+        }
+        assertEquals(3, appendedBatches.size(),
+                "each ~75 KiB UTF-8 event must be persisted in its own byte-capped batch");
+        for (List<String> batch : appendedBatches) {
+            assertEquals(1, batch.size());
+            long bytes = batch.get(0).getBytes(StandardCharsets.UTF_8).length;
+            assertTrue(bytes <= DeviceEventRecorder.MAX_PERSIST_BATCH_BYTES,
+                    "batch bytes " + bytes);
+        }
+    }
+
+    @Test
+    void activePersistencePersistsSingleOversizedEventAloneAndContinues() throws Exception {
+        DiagnosticRunStore spyStore = org.mockito.Mockito.spy(store);
+        List<List<String>> appendedBatches = new CopyOnWriteArrayList<>();
+        doAnswer(inv -> {
+            appendedBatches.add(new ArrayList<>(inv.getArgument(1)));
+            return inv.callRealMethod();
+        }).when(spyStore).appendEvents(anyString(), any(), anyInt(), any());
+        recorder.shutdown();
+        executor.shutdownNow();
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "device-event-recorder-oversized-batch-test");
+            t.setDaemon(true);
+            return t;
+        });
+        recorder = new DeviceEventRecorder(spyStore, mapper, clock, executor, 5000, 2097152L, 500, 120L);
+        String hugeDevice = "x".repeat(140 * 1024);
+        DiagnosticRun run = run("run-00000000000000000000000041", hugeDevice,
+                DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        recorder.recordDnsQuery(hugeDevice, "oversized-1.example", "A", "test");
+        assertTrue(recorder.flush());
+        recorder.recordDnsQuery(hugeDevice, "oversized-2.example", "A", "test");
+        assertTrue(recorder.flush());
+
+        List<String> raw = spyStore.listEventJson(run.getId());
+        assertEquals(2, raw.size());
+        assertEquals(1L, seqOf(raw.get(0)));
+        assertEquals(2L, seqOf(raw.get(1)));
+        assertEquals(2, appendedBatches.size());
+        for (List<String> batch : appendedBatches) {
+            assertEquals(1, batch.size(), "an event above the byte cap must be appended alone");
+            long bytes = batch.get(0).getBytes(StandardCharsets.UTF_8).length;
+            assertTrue(bytes > DeviceEventRecorder.MAX_PERSIST_BATCH_BYTES,
+                    "oversized event should exceed the byte cap: " + bytes);
+        }
+    }
+
+    @Test
+    void activePersistenceRetriesAfterMidDrainAppendFailureInOrder() throws Exception {
+        DiagnosticRunStore spyStore = org.mockito.Mockito.spy(store);
+        List<List<String>> appendAttempts = new CopyOnWriteArrayList<>();
+        AtomicInteger appendCalls = new AtomicInteger();
+        CountDownLatch firstAppendEntered = new CountDownLatch(1);
+        CountDownLatch releaseFirstAppend = new CountDownLatch(1);
+        doAnswer(inv -> {
+            int call = appendCalls.incrementAndGet();
+            appendAttempts.add(new ArrayList<>(inv.getArgument(1)));
+            if (call == 1) {
+                firstAppendEntered.countDown();
+                if (!releaseFirstAppend.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("first append not released");
+                }
+            } else if (call == 2) {
+                throw new RuntimeException("mid-drain append failure");
+            }
+            return inv.callRealMethod();
+        }).when(spyStore).appendEvents(anyString(), any(), anyInt(), any());
+        recorder.shutdown();
+        executor.shutdownNow();
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "device-event-recorder-retry-test");
+            t.setDaemon(true);
+            return t;
+        });
+        recorder = new DeviceEventRecorder(spyStore, mapper, clock, executor, 5000, 2097152L, 500, 120L);
+        DiagnosticRun run = run("run-00000000000000000000000042", "device-1",
+                DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(run);
+        recorder.recordDnsQuery("device-1", "bootstrap-retry.example", "A", "test");
+        assertTrue(firstAppendEntered.await(5, TimeUnit.SECONDS));
+        int burst = DeviceEventRecorder.MAX_PERSIST_BATCH_EVENTS + 50;
+        for (int i = 0; i < burst; i++) {
+            recorder.recordDnsQuery("device-1", "retry-" + i + ".example", "A", "test");
+        }
+        releaseFirstAppend.countDown();
+        assertTrue(recorder.flush());
+
+        int total = burst + 1;
+        List<String> raw = spyStore.listEventJson(run.getId());
+        assertEquals(total, raw.size());
+        List<Long> seqs = raw.stream().map(this::seqOf).collect(Collectors.toList());
+        for (int i = 0; i < seqs.size(); i++) {
+            assertEquals(i + 1L, seqs.get(i));
+        }
+        assertTrue(appendAttempts.size() >= 4, "attempts=" + appendAttempts.size());
+        assertEquals(1, appendAttempts.get(0).size());
+        assertEquals(1L, seqOf(appendAttempts.get(0).get(0)));
+        assertEquals(seqOf(appendAttempts.get(1).get(0)), 2L);
+        assertEquals(seqOf(appendAttempts.get(2).get(0)), 2L,
+                "the failed batch must be retried from the last persisted seq");
+    }
+
+    @Test
+    void sustainedArrivalStreamDoesNotStarveFinalSnapshotOrExceedBatchCap() throws Exception {
+        DiagnosticRunStore mockStore = mock(DiagnosticRunStore.class);
+        String runAId = "run-00000000000000000000000043";
+        String runBId = "run-00000000000000000000000044";
+        String deviceA = "device-a";
+        AtomicInteger aAppends = new AtomicInteger();
+        AtomicInteger bSnapshotAtAppendCount = new AtomicInteger(-1);
+        List<String> appendedA = new CopyOnWriteArrayList<>();
+        List<String> persistedB = new CopyOnWriteArrayList<>();
+        CountDownLatch firstAppendEntered = new CountDownLatch(1);
+        CountDownLatch releaseFirstAppend = new CountDownLatch(1);
+        AtomicBoolean firstAppend = new AtomicBoolean(true);
+        int injectCalls = 10;
+        doAnswer(inv -> {
+            String runId = inv.getArgument(0);
+            if (!runAId.equals(runId)) {
+                return null;
+            }
+            appendedA.addAll(new ArrayList<>(inv.getArgument(1)));
+            int call = aAppends.incrementAndGet();
+            if (firstAppend.compareAndSet(true, false)) {
+                firstAppendEntered.countDown();
+                if (!releaseFirstAppend.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("first append not released");
+                }
+            }
+            if (call <= injectCalls) {
+                for (int i = 0; i < DeviceEventRecorder.MAX_PERSIST_BATCH_EVENTS; i++) {
+                    recorder.recordDnsQuery(deviceA, "sustain-" + call + "-" + i + ".example", "A", "test");
+                }
+            }
+            return null;
+        }).when(mockStore).appendEvents(anyString(), any(), anyInt(), any());
+        doAnswer(inv -> {
+            if (runBId.equals(inv.getArgument(0))) {
+                persistedB.clear();
+                persistedB.addAll(new ArrayList<>(inv.getArgument(1)));
+                bSnapshotAtAppendCount.set(aAppends.get());
+            }
+            return null;
+        }).when(mockStore).replaceEvents(anyString(), any(), any());
+        recorder.shutdown();
+        executor.shutdownNow();
+        executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "device-event-recorder-fairness-test");
+            t.setDaemon(true);
+            return t;
+        });
+        recorder = new DeviceEventRecorder(mockStore, mapper, clock, executor, 5000, 2097152L, 500, 120L);
+        DiagnosticRun runA = run(runAId, deviceA, DiagnosticRunState.RUNNING, clock.instant());
+        DiagnosticRun runB = run(runBId, "device-b", DiagnosticRunState.RUNNING, clock.instant());
+        recorder.onRunStarted(runA);
+        recorder.recordDnsQuery(deviceA, "bootstrap-fairness.example", "A", "test");
+        assertTrue(firstAppendEntered.await(5, TimeUnit.SECONDS));
+        int initialBacklog = 650;
+        for (int i = 0; i < initialBacklog; i++) {
+            recorder.recordDnsQuery(deviceA, "backlog-" + i + ".example", "A", "test");
+        }
+        recorder.onRunStarted(runB);
+        recorder.recordDnsQuery("device-b", "b1.example", "A", "test");
+        recorder.recordDnsQuery("device-b", "b2.example", "A", "test");
+        recorder.onRunFinished(runB);
+        releaseFirstAppend.countDown();
+        assertTrue(recorder.flush(20_000L));
+
+        assertTrue(bSnapshotAtAppendCount.get() >= 0, "run B final snapshot did not run");
+        assertTrue(bSnapshotAtAppendCount.get() <= 2 * DeviceEventRecorder.MAX_PERSIST_BATCHES_PER_REQUEST,
+                "sustained arrivals starved the queued final snapshot: appendCount="
+                        + bSnapshotAtAppendCount.get());
+        int expectedA = 1 + initialBacklog + injectCalls * DeviceEventRecorder.MAX_PERSIST_BATCH_EVENTS;
+        assertEquals(expectedA, appendedA.size());
+        List<Long> seqsA = appendedA.stream().map(this::seqOf).collect(Collectors.toList());
+        for (int i = 0; i < seqsA.size(); i++) {
+            assertEquals(i + 1L, seqsA.get(i));
+        }
+        assertEquals(2, persistedB.size());
+        assertEquals(1L, seqOf(persistedB.get(0)));
+        assertEquals(2L, seqOf(persistedB.get(1)));
     }
 
     @Test

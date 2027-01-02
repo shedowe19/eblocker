@@ -49,7 +49,9 @@ stop_post=$(sed -n 's/^ExecStopPost=//p' "$service")
     || fail "eblocker-updater.service lost ExecStopPost marker cleanup"
 grep -Fq 'Environment=EBLOCKER_UPDATER_RUNNING=1' "$service" \
     || fail "eblocker-updater.service lost EBLOCKER_UPDATER_RUNNING=1"
-pass "unit uses append: logs and keeps ExecStopPost marker cleanup"
+grep -Fxq 'UMask=0077' "$service" \
+    || fail "eblocker-updater.service lacks UMask=0077 for root-only updater logs"
+pass "unit uses append: logs, keeps ExecStopPost marker cleanup and sets UMask=0077"
 
 grep -Fq 'truncate_updater_logs()' "$common" \
     || fail "updater-common.sh lacks truncate_updater_logs helper"
@@ -191,5 +193,67 @@ env EBLOCKER_UPDATER_LOG_DIR="$temp/missing-dir" bash -c '
     truncate_updater_logs
 ' -- "$common" || fail "truncate_updater_logs failed on missing log directory"
 pass "startup truncation bounds logs to the current run and clears stale errors"
+
+# --- 4. Symlink-safe / regular-file / owner-guarded truncation ------------
+sec_logs="$temp/secure-logs"
+mkdir -p "$sec_logs"
+victim="$temp/victim.txt"
+printf 'do not truncate this victim\n' > "$victim"
+victim_before=$(sha256sum "$victim" | cut -d' ' -f1)
+printf 'stale stdout\n' > "$sec_logs/install-eblocker-updates.log"
+ln -s "$victim" "$sec_logs/install-eblocker-updates.errors.log"
+env EBLOCKER_UPDATER_LOG_DIR="$sec_logs" bash -c '
+    set -euo pipefail
+    source "$1"
+    truncate_updater_logs
+' -- "$common" || fail "truncate_updater_logs aborted on symlinked log"
+[[ ! -s "$sec_logs/install-eblocker-updates.log" ]] \
+    || fail "normal log was not truncated next to a symlinked log"
+[[ -L "$sec_logs/install-eblocker-updates.errors.log" ]] \
+    || fail "symlink log was replaced instead of skipped"
+[[ "$(sha256sum "$victim" | cut -d' ' -f1)" == "$victim_before" ]] \
+    || fail "symlink target was truncated by truncate_updater_logs"
+pass "truncation skips symlinked logs and leaves the target untouched"
+
+rm -f "$sec_logs/install-eblocker-updates.errors.log"
+mkfifo "$sec_logs/install-eblocker-updates.errors.log"
+printf 'stale stdout\n' > "$sec_logs/install-eblocker-updates.log"
+timeout 10 env EBLOCKER_UPDATER_LOG_DIR="$sec_logs" bash -c '
+    set -euo pipefail
+    source "$1"
+    truncate_updater_logs
+' -- "$common" || fail "truncate_updater_logs blocked or aborted on FIFO log path"
+[[ ! -s "$sec_logs/install-eblocker-updates.log" ]] \
+    || fail "normal log was not truncated next to a FIFO log"
+[[ -p "$sec_logs/install-eblocker-updates.errors.log" ]] \
+    || fail "FIFO log path was replaced instead of skipped"
+rm -f "$sec_logs/install-eblocker-updates.errors.log"
+mkdir "$sec_logs/install-eblocker-updates.errors.log"
+printf 'stale stdout\n' > "$sec_logs/install-eblocker-updates.log"
+env EBLOCKER_UPDATER_LOG_DIR="$sec_logs" bash -c '
+    set -euo pipefail
+    source "$1"
+    truncate_updater_logs
+' -- "$common" || fail "truncate_updater_logs aborted on non-regular log path"
+[[ ! -s "$sec_logs/install-eblocker-updates.log" ]] \
+    || fail "normal log was not truncated next to a directory log path"
+[[ -d "$sec_logs/install-eblocker-updates.errors.log" ]] \
+    || fail "directory log path was removed instead of skipped"
+rmdir "$sec_logs/install-eblocker-updates.errors.log"
+if [[ "$(id -u)" == 0 ]]; then
+    printf 'foreign-owned log\n' > "$sec_logs/install-eblocker-updates.errors.log"
+    chown 65534:65534 "$sec_logs/install-eblocker-updates.errors.log"
+    printf 'stale stdout\n' > "$sec_logs/install-eblocker-updates.log"
+    env EBLOCKER_UPDATER_LOG_DIR="$sec_logs" bash -c '
+        set -euo pipefail
+        source "$1"
+        truncate_updater_logs
+    ' -- "$common" || fail "truncate_updater_logs aborted on foreign-owned log"
+    [[ ! -s "$sec_logs/install-eblocker-updates.log" ]] \
+        || fail "normal log was not truncated next to a foreign-owned log"
+    grep -Fq 'foreign-owned log' "$sec_logs/install-eblocker-updates.errors.log" \
+        || fail "foreign-owned log was truncated instead of skipped"
+fi
+pass "truncation skips non-regular paths and foreign-owned logs fail-safe"
 
 printf 'all updater logging tests passed\n'
