@@ -48,18 +48,18 @@ Notes:
 * The old `.mvn/maven.config` files that pointed to excluded `settings.xml`
   files were removed from the subprojects. Maven settings are optional
   (`EBLOCKER_MAVEN_SETTINGS`, gitignored local `settings.xml`, or none).
-* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.6.14`
+* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.7.0`
   (built from this repository) instead of the historical `3.1.0` artifact.
   The lists sources were adapted for the current dependencies (JAXB
   dependencies, SLF4J 2 / Log4j 2.26.1, `commons-lang3`, public
   `HostnameFilter`/`HashingFilter` constructors) and write atomic temp files
   next to their target to avoid cross-device rename failures.
 * `workflows/eblocker/build-eblocker-packages.sh` runs the root `install`
-  phase, so `eblocker-icapserver:4.6.14` is available to the lists builder.
+  phase, so `eblocker-icapserver:4.7.0` is available to the lists builder.
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
-  compatibility; `eblocker-coredns` 0.9-13 is a static Go binary (Go >= 1.27.5,
+  compatibility; `eblocker-coredns` 0.9-14 is a static Go binary (Go >= 1.27.5,
   runtime dependencies `unbound`, `unbound-anchor` and `dns-root-data`) and is
   cross-built for `amd64` and `arm64` on the host. The release workflow builds
   amd64 network-tools/squid natively on `ubuntu-latest` and arm64
@@ -116,7 +116,10 @@ published release set is `v4.6.14` (Release ID `505269868`, tag `v4.6.14`
 object `55d1fb47…` → merge `f033ec54`, workflow `52953828081` success
 12m06s, 42 assets = 41 `.deb` + `SHA256SUMS`, 249,449,142 B, `SHA256SUMS`
 `cd181d67…ea1b`, 41/41 OK, APT sync 505 checks OK attempt 1 in 19 s, VM106
-live 65/65 PASS, DEFECT-1 fixed live). The historical 4.6.13 release set is
+live 65/65 PASS, DEFECT-1 fixed live). The 4.7.0 release preparation moves
+the release asset set to CoreDNS `0.9-14` (`strictrefuse` and windowed cache
+bins) with project version `4.7.0`; no 4.7.0 assets are built in preparation.
+The historical 4.6.13 release set is
 `v4.6.13` (Release ID `505189937`, tag `v4.6.13` object `d7849c74…` → merge
 `1b4644b5`, workflow `52942846949` success 12m15s, 42 assets, 249,468,388 B,
 `SHA256SUMS` `52c01c57…5678`, 41/41 OK, APT sync 505 checks OK attempt 1 in
@@ -138,7 +141,7 @@ checks, VM106 63/63 PASS); the historical
 * `eblocker-ui_<version>_all.deb`
 * `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
 * `eblocker-squid-common_7.8-1+eblocker4_all.deb`
-* `eblocker-coredns_0.9-13_amd64.deb` / `_arm64.deb`
+* `eblocker-coredns_0.9-14_amd64.deb` / `_arm64.deb`
 * `eblocker-network-tools_2.4.5_amd64.deb` / `_arm64.deb`
 * `eblocker-squid_7.8-1+eblocker4_amd64.deb` / `_arm64.deb`
 * Backports (Unbound `1.26.3-0+deb12u0.eblocker1`): `unbound`,

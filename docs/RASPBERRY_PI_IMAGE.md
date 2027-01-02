@@ -929,8 +929,9 @@ builds included `4.5.1.20261223032248`, `4.5.0.20261222192856`,
 was `4.1.2.20261221033032`). If `EBLOCKER_EXPECTED_VERSION` is empty, the script
 selects the newest coherent set and fails if the four versions differ; set
 `EBLOCKER_EXPECTED_VERSION` to pin an exact release (for example the latest
-published image build `4.6.8.20261225021754`; a future 4.6.14 image build
-would use `4.6.14.<timestamp>`, the 4.6.14/4.6.13/4.6.12/4.6.11/4.6.10/4.6.9/4.6.7
+published image build `4.6.8.20261225021754`; a future 4.7.0 image build
+would use `4.7.0.<timestamp>` (no 4.7.0 image is built in release preparation),
+the 4.6.14/4.6.13/4.6.12/4.6.11/4.6.10/4.6.9/4.6.7
 package release baselines are `4.6.14.20261231111111`/
 `4.6.13.20261231095159`/`4.6.12.20261231064930`/`4.6.11.20261231043649`/
 `4.6.10.20261230164612`/`4.6.9.20261230072516`/`4.6.7.20261225003923`, and no
@@ -941,7 +942,7 @@ package release baselines are `4.6.14.20261231111111`/
 
 | Package | Default expected version |
 | --- | --- |
-| `eblocker-coredns` | `0.9-13` |
+| `eblocker-coredns` | `0.9-14` |
 | `eblocker-network-tools` | `2.4.5` |
 | `eblocker-squid` | `7.8-1+eblocker4` |
 
@@ -970,7 +971,7 @@ installed but disabled, while root-SSH mode additionally enables root password
 login. Their versions and architectures are verified before and after
 finalization.
 
-`eblocker-coredns` 0.9-13 declares runtime dependencies on `unbound`,
+`eblocker-coredns` 0.9-14 declares runtime dependencies on `unbound`,
 `unbound-anchor` and `dns-root-data`. With the backport local repository,
 the exact backport packages above are installed even with
 `--no-install-recommends`; `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`
@@ -1060,7 +1061,7 @@ reference.
 | `EBLOCKER_RPI_BACKPORTS_DEB_DIR` | `$ARM64_DEB_DIR:$ALL_DEB_DIRS` | Backport `.deb` directory or colon-separated list (Unbound, Tor, OpenSSH) |
 | `EBLOCKER_RPI_ROOT_EXTRA_MB` | `4096` | Extra root partition size in MiB (> 0) |
 | `EBLOCKER_EXPECTED_VERSION` | empty (auto) | Pin the four application packages to an exact version |
-| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-13` | Expected arm64 CoreDNS version |
+| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-14` | Expected arm64 CoreDNS version |
 | `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION` | `2.4.5` | Expected arm64 network-tools version |
 | `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.8-1+eblocker4` | Expected arm64 Squid version |
 | `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.8-1+eblocker4` | Expected `eblocker-squid-common` version |

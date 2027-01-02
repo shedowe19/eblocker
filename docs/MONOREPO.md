@@ -1353,7 +1353,7 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ```sh
 # 1) build app packages (installs subprojects dependencies + root reactor,
-#    including eblocker-icapserver 4.6.14; publishes to local APT by default)
+#    including eblocker-icapserver 4.7.0; publishes to local APT by default)
 workflows/eblocker/build-eblocker-packages.sh
 
 # 2) build lists package (manual/local; the GitHub workflow does this daily)
@@ -1374,22 +1374,22 @@ sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker tools/apt-server/install-github-syn
 
 # 6) build the VM image (requires root, KVM, running eblocker-apt-server)
 #    note: build-vm-image.sh derives its version guard from the project
-#    version (^4\.6\.14\.[0-9]{14}$); NO 4.6.14 VM image is built (user decision;
-#    current VM image remains 4.6.4, see docs/VM_IMAGE.md).
-#    If ever rebuilt, use the real 4.6.14 build version (e.g. 4.6.14.20261231111111), and after the build
+#    version (^4\.7\.0\.[0-9]{14}$); NO 4.7.0 VM image is built in release prep
+#    (latest VM image remains 4.6.4, see docs/VM_IMAGE.md).
+#    If ever rebuilt, use the real 4.7.0 build version (e.g. 4.7.0.20270102000000), and after the build
 #    restore retained SHA256SUMS lines + append the new lines (script writes
 #    only the new lines).
-EBLOCKER_EXPECTED_VERSION=4.6.14.20261231111111 TMPDIR=/var/lib/eblocker-vm/tmp \
+EBLOCKER_EXPECTED_VERSION=4.7.0.20270102000000 TMPDIR=/var/lib/eblocker-vm/tmp \
   EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.log \
   tools/vm/build-vm-image.sh
 
 # 7) build the Raspberry Pi ARM64 image (requires root, qemu-aarch64 binfmt,
 #    arm64-native packages and the multiarch APT index; see docs/RASPBERRY_PI_IMAGE.md)
 sudo tools/rpi/build-rpi-image.sh --check
-# No new 4.6.14 RPi image is built (latest RPi image remains 4.6.8); for a
-# future image use the real 4.6.14 build version, e.g.:
-sudo EBLOCKER_EXPECTED_VERSION=4.6.14.20261231111111 \
-  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.6.14/rpi-image-final/rpi \
+# No new 4.7.0 RPi image is built in release prep (latest RPi image remains 4.6.8);
+# for a future image use the real 4.7.0 build version, e.g.:
+sudo EBLOCKER_EXPECTED_VERSION=4.7.0.20270102000000 \
+  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.7.0/rpi-image-final/rpi \
   tools/rpi/build-rpi-image.sh
 
 # 8) Proxmox deployment/test scripts
