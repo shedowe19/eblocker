@@ -158,6 +158,20 @@ case "$1" in
         if [ "$unit" = "eblocker-updater.service" ] && [ -n "${FAKE_UPDATER_ACTIVE_MARKER:-}" ] && [ -e "$FAKE_UPDATER_ACTIVE_MARKER" ]; then
             exit 0
         fi
+        if [ "$unit" = "eblocker-updater.service" ] && [ -n "${FAKE_UPDATER_ACTIVE_ON_CALL:-}" ] && [ -n "${FAKE_UPDATER_ACTIVE_CALL_FILE:-}" ]; then
+            call_count=0
+            if [ -f "$FAKE_UPDATER_ACTIVE_CALL_FILE" ]; then
+                call_count=$(cat "$FAKE_UPDATER_ACTIVE_CALL_FILE")
+            fi
+            call_count=$((call_count + 1))
+            printf '%s\n' "$call_count" > "$FAKE_UPDATER_ACTIVE_CALL_FILE"
+            if [ "$call_count" -ge "$FAKE_UPDATER_ACTIVE_ON_CALL" ]; then
+                if [ -n "${FAKE_UPDATER_ACTIVE_TOUCH_FILE:-}" ]; then
+                    : > "$FAKE_UPDATER_ACTIVE_TOUCH_FILE"
+                fi
+                exit 0
+            fi
+        fi
         case " ${FAKE_ACTIVE_UNITS:-} " in
             *" $unit "*) exit 0 ;;
             *) exit 1 ;;
@@ -400,7 +414,7 @@ EOF
 chmod +x run-reboot
 
 reset_reboot_state() {
-    rm -f reboot-pending reboot-required reboot-required.pkgs drain-state systemctl.log now-marker reboot-now-marker running-marker automatic-marker reboot.lock updater-active-marker recovery-marker
+    rm -f reboot-pending reboot-required reboot-required.pkgs drain-state systemctl.log now-marker reboot-now-marker running-marker automatic-marker reboot.lock updater-active-marker updater-active-calls recovery-marker
 }
 
 run_reboot_case() {
@@ -420,6 +434,7 @@ run_reboot_case() {
         EBLOCKER_UPDATE_SETTINGS_FILE="$PWD/no-settings" \
         EBLOCKER_UPDATE_DRAIN_SECONDS=2 \
         FAKE_SYSTEMCTL_LOG="$PWD/systemctl.log" \
+        FAKE_UPDATER_ACTIVE_CALL_FILE="$PWD/updater-active-calls" \
         "$@" bash run-reboot "$reboot_script" > "reboot-$name.log" 2>&1
 }
 
@@ -483,15 +498,63 @@ run_reboot_case disabled NET_MODE=busy EBLOCKER_QUIET_UPDATE=0 EBLOCKER_QUIET_UP
 grep -Fq 'Update: quiet-network deferral disabled' reboot-disabled.log \
     || fail "disabled quiet deferral not logged for reboot"
 
-# Stale reboot-now marker is cleared when the gate exits early/disabled wait.
+# Disabled-wait branch with updater becoming active after the pre-wait check:
+# call 1 (pre-wait) sees the updater inactive, the disabled-wait branch runs,
+# and call 2 (post-wait) sees it active and defers. The disabled branch's own
+# marker rm is subsumed by the unconditional rm before the post-wait check in
+# the same flow (no exit in between), so the stale marker assertion below
+# checks cleanup while the branch itself is asserted via log and state.
 write_pending 1 libc6
 : > reboot-now-marker
-if run_reboot_case disabled-updater-active NET_MODE=busy EBLOCKER_QUIET_UPDATE=0 FAKE_ACTIVE_UNITS="eblocker-updater.service" EBLOCKER_QUIET_UPDATE_WINDOW=30 EBLOCKER_QUIET_UPDATE_MAX_WAIT=900 EBLOCKER_QUIET_UPDATE_INTERVAL=5; then
-    fail "reboot gate did not defer during disabled wait while updater active"
+if run_reboot_case disabled-updater-active NET_MODE=busy EBLOCKER_QUIET_UPDATE=0 FAKE_UPDATER_ACTIVE_ON_CALL=2 EBLOCKER_QUIET_UPDATE_WINDOW=30 EBLOCKER_QUIET_UPDATE_MAX_WAIT=900 EBLOCKER_QUIET_UPDATE_INTERVAL=5; then
+    fail "reboot gate did not defer at post-wait after disabled wait while updater active"
 fi
+grep -Fq 'Update: quiet-network deferral disabled' reboot-disabled-updater-active.log \
+    || fail "disabled-wait branch was not reached before updater became active"
 grep -Fq 'reboot gate: updater active, deferring reboot' reboot-disabled-updater-active.log \
-    || fail "disabled-wait updater-active deferral log missing"
+    || fail "post-wait updater-active deferral log missing after disabled wait"
+if grep -Fq 'waiting for quiet network' reboot-disabled-updater-active.log; then
+    fail "disabled-wait case entered quiet-network wait"
+fi
+if grep -Fq 'Update: draining connections before reboot' reboot-disabled-updater-active.log; then
+    fail "disabled-wait updater-active case entered drain"
+fi
+grep -Fxq 'state=pending' reboot-pending \
+    || fail "disabled-wait post-wait deferral state wrong"
+grep -Fxq 'automatic=1' reboot-pending \
+    || fail "disabled-wait post-wait deferral automatic flag lost"
+grep -Fxq 'scheduledAt=1900' reboot-pending \
+    || fail "disabled-wait post-wait deferral schedule wrong"
+grep -Fxq 'state=idle' drain-state \
+    || fail "disabled-wait post-wait deferral left drain state active"
 [[ ! -e reboot-now-marker ]] || fail "disabled-wait deferral left stale reboot-now marker"
+if grep -qE '^(stop|start|try-restart|reboot)' systemctl.log; then
+    fail "disabled-wait post-wait deferral touched services"
+fi
+
+# Post-wait deferral marker cleanup: the unconditional rm before the post-wait
+# check clears pre-existing markers, so create reboot-now-marker concurrently
+# at the post-wait active check itself; only the post-wait deferral rm can
+# clear it.
+write_pending 0 libc6
+: > reboot-now-marker
+if run_reboot_case postwait-updater-active NET_MODE=idle FAKE_UPDATER_ACTIVE_ON_CALL=2 FAKE_UPDATER_ACTIVE_TOUCH_FILE="$PWD/reboot-now-marker"; then
+    fail "reboot gate did not defer at post-wait check"
+fi
+grep -Fq 'manual update, skipping reboot quiet-network deferral' reboot-postwait-updater-active.log \
+    || fail "manual deferral skip log missing before post-wait check"
+grep -Fq 'reboot gate: updater active, deferring reboot' reboot-postwait-updater-active.log \
+    || fail "post-wait updater-active deferral log missing"
+if grep -Fq 'Update: draining connections before reboot' reboot-postwait-updater-active.log; then
+    fail "post-wait updater-active case entered drain"
+fi
+[[ ! -e reboot-now-marker ]] || fail "post-wait deferral left concurrently created reboot-now marker"
+grep -Fxq 'state=pending' reboot-pending || fail "post-wait deferral state wrong"
+grep -Fxq 'automatic=0' reboot-pending || fail "post-wait deferral automatic flag lost"
+grep -Fxq 'state=idle' drain-state || fail "post-wait deferral left drain state active"
+if grep -qE '^(stop|start|try-restart|reboot)' systemctl.log; then
+    fail "post-wait updater-active case touched services"
+fi
 
 write_pending 1 libc6
 : > reboot-now-marker
@@ -608,12 +671,15 @@ if grep -qE '^(stop|start|try-restart|reboot)' systemctl.log; then
     fail "updater-active gate touched services"
 fi
 
+# Updater active during drain abort/rollback: the touch file is the reboot-now
+# marker, created during drain (after the unconditional rm) and also making the
+# fake updater active, so the abort path must clear this concurrent marker.
 write_pending 0 libc6
 touch reboot-required
 if run_reboot_case abort-after-drain NET_MODE=idle EBLOCKER_QUIET_UPDATE=0 \
     FAKE_ACTIVE_UNITS="squid.service eblocker-tls-forwarder eblocker-quic-proxy" \
-    FAKE_STOP_TOUCH_FILE="$PWD/updater-active-marker" \
-    FAKE_UPDATER_ACTIVE_MARKER="$PWD/updater-active-marker"; then
+    FAKE_STOP_TOUCH_FILE="$PWD/reboot-now-marker" \
+    FAKE_UPDATER_ACTIVE_MARKER="$PWD/reboot-now-marker"; then
     fail "reboot gate did not abort when updater became active during drain"
 fi
 grep -Fq 'aborting reboot and restoring frontends' reboot-abort-after-drain.log \
@@ -624,6 +690,7 @@ expected=$'stop squid.service\nstop eblocker-quic-proxy\nstop eblocker-tls-forwa
 $actions"
 [[ -e reboot-pending && -e reboot-required ]] || fail "abort-after-drain cleared flags"
 if grep -qx 'reboot' systemctl.log; then fail "abort-after-drain still ran reboot"; fi
+[[ ! -e reboot-now-marker ]] || fail "abort-after-drain left concurrently created reboot-now marker"
 
 # F2: updates-start/automatic coordinators and separate reboot-now marker
 start_script="$root/eblocker-icapserver/src/main/package/scripts/updates-start"
