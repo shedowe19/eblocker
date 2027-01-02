@@ -11,6 +11,34 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **HTTPS exception stores in v7 configuration backups (#101 follow-up):**
+  v7 exports now include `eblocker-config/sslExceptions.json` (format
+  `shedowe-ssl-exceptions-backup-v1`, schema 1; missing/zero schema and null
+  lists default tolerantly, future/negative schema rejected) covering exact
+  exceptions, temporary test exceptions, suggestion dismissals and the last 50
+  audit entries (24 h undo expiry, undone state and `before` snapshots
+  preserved). Hosts, labels, device IDs, actor refs, dismissal keys and audit
+  snapshots are encrypted per value with the backup password (`@JsonEncrypt` +
+  AES-256-GCM); only allowlisted metadata is exported and Squid ACL
+  artifacts/secrets are never included. Restore validates hosts/IPs/scopes/
+  device IDs and undo `before` snapshots strictly, bounds timestamps against
+  trusted restore time (temporary lifetime max 60 min, audit undo window max
+  24 h, future/missing/overlong timestamps clamped/expired), clamps durations
+  and caps (20 active temp, 64 distinct active hosts, 100 inactive temp, 50
+  audit, 1000 exact, 1000 dismissals, 256 device IDs, bounded IDs/text;
+  expired ACTIVE entries marked `EXPIRED`; missing existing device IDs
+  preserved like live stores; malformed device IDs filtered with warning),
+  replaces all stores atomically (save/artifact failure rolls back stores and
+  ACLs), regenerates Squid exact/temp artifacts and requests a reload;
+  invalid/foreign/over-cap/filtered/pruned entries are reported with
+  `SSL_EXCEPTIONS_PARTIALLY_IMPORTED`, while fresh valid exports read one
+  consistent snapshot without stale inactive entries and verify cleanly
+  (including factory-reset verification). `includeKeys=false` warns
+  `NO_PASSWORD_SSL_EXCEPTIONS_NOT_IMPORTED` and leaves existing exceptions
+  untouched; older v7 backups without the entry remain readable and leave
+  existing HTTPS exceptions untouched. Added provider and configuration-backup
+  roundtrip/cap/legacy/undo/timestamp-PoC/atomic-save regression tests, updated
+  backup docs; no configuration keys added (reference remains 457).
 - **PF decisions: TLS/QUIC connection context, allow provenance and P4.2 sink/docs alignment (#97):**
   P4.2 local sink events from `eblocker-tls-forwarder` (`TLS_HANDSHAKE`) and
   `eblocker-quic-proxy` (`QUIC` and inner `TLS_HANDSHAKE`) now feed

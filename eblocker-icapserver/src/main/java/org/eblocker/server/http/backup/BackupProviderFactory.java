@@ -35,4 +35,5 @@ public interface BackupProviderFactory {
     DnsBackupProvider createDnsBackupProvider();
     NetworkBackupProvider createNetworkBackupProvider();
     WireGuardBackupProvider createWireGuardBackupProvider(CryptoService cryptoService);
+    SslExceptionsBackupProvider createSslExceptionsBackupProvider(CryptoService cryptoService);
 }

@@ -25,6 +25,7 @@ import org.eblocker.server.http.backup.NetworkBackupProvider;
 import org.eblocker.server.http.backup.OpenVpnClientBackupProvider;
 import org.eblocker.server.http.backup.OpenVpnServerBackupProvider;
 import org.eblocker.server.http.backup.RegistrationBackupProvider;
+import org.eblocker.server.http.backup.SslExceptionsBackupProvider;
 import org.eblocker.server.http.backup.TorConfigBackupProvider;
 import org.eblocker.server.http.backup.UsersBackupProvider;
 import org.eblocker.server.http.backup.WireGuardBackupProvider;
@@ -94,6 +95,10 @@ class ConfigurationBackupFactoryResetTest {
         entries.put(NetworkBackupProvider.NETWORK_ENTRY, "{\"automatic\":true}".getBytes(StandardCharsets.UTF_8));
         entries.put(WireGuardBackupProvider.WIREGUARD_ENTRY,
                 "{\"format\":\"shedowe-wireguard-backup-v1\",\"server\":{\"mode\":\"AUS\",\"peers\":[]},\"provider\":{\"profiles\":[]}}"
+                        .getBytes(StandardCharsets.UTF_8));
+        entries.put(SslExceptionsBackupProvider.SSL_EXCEPTIONS_ENTRY,
+                ("{\"format\":\"shedowe-ssl-exceptions-backup-v1\",\"schemaVersion\":1,"
+                        + "\"exactExceptions\":[],\"tempExceptions\":[],\"dismissals\":[],\"auditEntries\":[]}")
                         .getBytes(StandardCharsets.UTF_8));
 
         DataSource dataSource = Mockito.mock(DataSource.class);
@@ -473,6 +478,7 @@ class ConfigurationBackupFactoryResetTest {
         providers.put(GeneralSettingsBackupProvider.GENERAL_ENTRY, mockProvider(GeneralSettingsBackupProvider.class, GeneralSettingsBackupProvider.GENERAL_ENTRY, entries));
         providers.put(NetworkBackupProvider.NETWORK_ENTRY, mockProvider(NetworkBackupProvider.class, NetworkBackupProvider.NETWORK_ENTRY, entries));
         providers.put(WireGuardBackupProvider.WIREGUARD_ENTRY, mockProvider(WireGuardBackupProvider.class, WireGuardBackupProvider.WIREGUARD_ENTRY, entries));
+        providers.put(SslExceptionsBackupProvider.SSL_EXCEPTIONS_ENTRY, mockProvider(SslExceptionsBackupProvider.class, SslExceptionsBackupProvider.SSL_EXCEPTIONS_ENTRY, entries));
         return factoryFrom(providers);
     }
 
@@ -491,6 +497,7 @@ class ConfigurationBackupFactoryResetTest {
         providers.put(GeneralSettingsBackupProvider.GENERAL_ENTRY, generalProvider);
         providers.put(NetworkBackupProvider.NETWORK_ENTRY, mockProvider(NetworkBackupProvider.class, NetworkBackupProvider.NETWORK_ENTRY, entryMap));
         providers.put(WireGuardBackupProvider.WIREGUARD_ENTRY, mockProvider(WireGuardBackupProvider.class, WireGuardBackupProvider.WIREGUARD_ENTRY, entryMap));
+        providers.put(SslExceptionsBackupProvider.SSL_EXCEPTIONS_ENTRY, mockProvider(SslExceptionsBackupProvider.class, SslExceptionsBackupProvider.SSL_EXCEPTIONS_ENTRY, entryMap));
         return factoryFrom(providers);
     }
 
@@ -566,6 +573,12 @@ class ConfigurationBackupFactoryResetTest {
             public WireGuardBackupProvider createWireGuardBackupProvider(CryptoService cryptoService) {
                 createdWithCrypto.add(cryptoService);
                 return (WireGuardBackupProvider) providers.get(WireGuardBackupProvider.WIREGUARD_ENTRY);
+            }
+
+            @Override
+            public SslExceptionsBackupProvider createSslExceptionsBackupProvider(CryptoService cryptoService) {
+                createdWithCrypto.add(cryptoService);
+                return (SslExceptionsBackupProvider) providers.get(SslExceptionsBackupProvider.SSL_EXCEPTIONS_ENTRY);
             }
         };
     }

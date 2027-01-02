@@ -2774,6 +2774,46 @@ both blocks with `NO_PASSWORD_WIREGUARD_NOT_IMPORTED` and
 `NO_PASSWORD_WIREGUARD_PROVIDER_NOT_IMPORTED`, leaving the server `AUS` and
 provider disabled.
 
+### HTTPS exception backup contract (#101)
+
+v7 backups carry `eblocker-config/sslExceptions.json` after
+`eblocker-config/wireGuardState.json` (payload format marker
+`shedowe-ssl-exceptions-backup-v1`, schema version 1; missing/zero schema and
+null lists default tolerantly; negative schema is corrupt and schema > 1 is
+rejected as unsupported). The entry contains exact exceptions, temporary
+exceptions (scope `ALL_DEVICES`/`DEVICES`, state `ACTIVE`/`EXPIRED`/`REVOKED`),
+suggestion dismissals and the bounded audit log (last 50 entries with their
+24 h `expiresAt`, `undone` state and sanitized `before` snapshots so undo
+conflict checks keep working after restore). Hosts, labels, device IDs, actor
+refs, dismissal keys, audit target IDs/hosts and `before` maps are encrypted
+per value with `@JsonEncrypt` (AES-256-GCM via the backup password); export
+without a `CryptoService` fails closed (`EncryptionUnavailableException`) and
+`includeKeys=false` skips the entry with
+`NO_PASSWORD_SSL_EXCEPTIONS_NOT_IMPORTED`. Only allowlisted snapshot metadata is
+serialized; Squid ACL/temp artifacts and secrets are never exported. Export reads
+one consistent single-lock snapshot and omits stale inactive temp entries beyond
+24 h/100 so fresh valid exports validate cleanly.
+
+Restore validates and clamps the payload under the service lock: hosts/IPs via
+`SslExceptionHostValidator` (IPs only for exact entries), scope/state enums,
+strict field types and bounded exact/dismissal/device-ID arrays and free-text
+lengths, timestamp bounds against trusted restore time (`createdAt <= now`,
+temporary duration 1–60 min and active lifetime <= 60 min from restore,
+`revokedAt <= now`, audit `expiresAt <= createdAt + 24 h`, so crafted future
+timestamps cannot extend a TLS bypass or re-enable expired undo), strict
+per-key/type validation of undo `before` snapshots including id/target match
+and label <= 60, active temp dedupe/caps (20 active, 64 distinct active hosts),
+100 inactive temp retention with 24 h pruning, and last-50 audit cap.
+Missing-existing device IDs in temp/audit entries are preserved like live stores
+(device deletion leaves them; ACLs yield no address), malformed device IDs are
+filtered with warning, and a DEVICES temp entry with no valid device is
+dropped. Invalid/foreign/over-cap/filtered/pruned entries are reported with
+`SSL_EXCEPTIONS_PARTIALLY_IMPORTED`; structural format mismatch fails before
+any mutation. All four store saves, exact/temp Squid artifact regeneration and
+the reload are inside one rollback block (save or artifact failure restores
+coherent previous stores and ACLs). Older v7 archives without the entry are
+accepted as no-ops and leave existing HTTPS exceptions untouched.
+
 #94 format hardening: archive format is detected explicitly from manifest
 metadata and entries. Classic `VERSION_6_WITH_WIREGUARD` (`wireGuard.json`,
 unsigned version 6) is rejected with the localized unsupported-format error
@@ -2973,6 +3013,11 @@ The backend for the SSL-failure decision rows is enabled without UI changes
   (parental-control/domain-blacklist overrides preserved). Legacy
   `AppWhitelistModule` data is never modified; factory reset removes the
   artifacts.
+- v7 configuration backups include the exception stores and audit in
+  `eblocker-config/sslExceptions.json` (hosts/device IDs encrypted per value,
+  no ACL artifacts/secrets); restore validates/clamps the stores and
+  regenerates artifacts/reloads Squid. See “HTTPS exception backup contract”
+  above.
 - API details/response examples for the follow-up Vue PR are in the PR
   evidence `api-contract.md`.
 

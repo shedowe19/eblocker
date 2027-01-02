@@ -49,6 +49,7 @@ import org.eblocker.server.http.backup.NetworkBackupProvider;
 import org.eblocker.server.http.backup.OpenVpnClientBackupProvider;
 import org.eblocker.server.http.backup.OpenVpnServerBackupProvider;
 import org.eblocker.server.http.backup.RegistrationBackupProvider;
+import org.eblocker.server.http.backup.SslExceptionsBackupProvider;
 import org.eblocker.server.http.backup.TorConfigBackupProvider;
 import org.eblocker.server.http.backup.UsersBackupProvider;
 import org.eblocker.server.http.backup.DecryptionFailedException;
@@ -138,7 +139,8 @@ public class ConfigurationBackupService {
             DnsBackupProvider.DNS_ENTRY,
             GeneralSettingsBackupProvider.GENERAL_ENTRY,
             NetworkBackupProvider.NETWORK_ENTRY,
-            WireGuardBackupProvider.WIREGUARD_ENTRY);
+            WireGuardBackupProvider.WIREGUARD_ENTRY,
+            SslExceptionsBackupProvider.SSL_EXCEPTIONS_ENTRY);
     private static final List<String> VERSION_1_ENTRY_NAMES = List.of(AppModulesBackupProvider.APP_MODULES_ENTRY);
     private static final List<String> VERSION_2_ENTRY_NAMES = List.of(
             AppModulesBackupProvider.APP_MODULES_ENTRY, DevicesLegacyBackupProvider.DEVICES_ENTRY);
@@ -299,6 +301,7 @@ public class ConfigurationBackupService {
             case VERSION_7_ENCRYPTED:
                 List<BackupProvider> v7Providers = new ArrayList<>(createLegacyFullProviders(cryptoService));
                 v7Providers.add(providerFactory.createWireGuardBackupProvider(cryptoService));
+                v7Providers.add(providerFactory.createSslExceptionsBackupProvider(cryptoService));
                 return v7Providers;
 
             default:

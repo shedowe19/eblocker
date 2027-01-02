@@ -381,7 +381,7 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   `ConfigurationBackupService` records a SHA-256 archive digest and a
   deterministic configuration fingerprint; `POST
   /api/adminconsole/factoryreset/verify` verifies upload + mandatory password
-  (full v7 keys, certificate/private-key decryption, exact 11-module
+  (full v7 keys, certificate/private-key decryption, exact 13-module
   completeness, digest and unchanged fingerprint) and issues a 5-minute
   one-time token; `POST /api/adminconsole/factoryreset` requires the token and
   re-checks the fingerprint (HTTP 400 on mismatch/stale/incomplete).
