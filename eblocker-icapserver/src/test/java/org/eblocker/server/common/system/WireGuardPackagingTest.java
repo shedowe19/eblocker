@@ -482,7 +482,7 @@ class WireGuardPackagingTest {
         String pom = readProjectFile("eblocker-icapserver/pom.xml");
         assertTrue(pom.contains("<artifactId>core</artifactId>"));
         assertTrue(pom.contains("<artifactId>javase</artifactId>"));
-        assertTrue(pom.contains("<version>3.5.3</version>"));
+        assertTrue(pom.contains("<version>3.6.0</version>"));
     }
 
     private ProcessResult run(String... command) throws Exception {
