@@ -80,6 +80,18 @@ describe('Doctor diagnostics i18n', () => {
         expect(lookup(deSettings, 'ADMINCONSOLE.DEVELOPER.STATISTICS.COMMON.OPEN_IN_DOCTOR')).toBe('Im Doktor öffnen');
         expect(lookup(enSettings, 'ADMINCONSOLE.DIAGNOSTICS.HEADER.ACTIVE_RUNS')).toBe('Recording running · ends {time}');
         expect(lookup(deSettings, 'ADMINCONSOLE.DIAGNOSTICS.HEADER.ACTIVE_RUNS')).toBe('Aufzeichnung läuft · endet {time}');
+        expect(lookup(enSettings, 'ADMINCONSOLE.DIAGNOSTICS.RUNS.NOTIFICATION_PREPARING')).toBe(
+            'Preparing capture: {tool}. The run starts automatically and ends {time}.'
+        );
+        expect(lookup(deSettings, 'ADMINCONSOLE.DIAGNOSTICS.RUNS.NOTIFICATION_PREPARING')).toBe(
+            'Aufzeichnung wird vorbereitet: {tool}. Der Lauf startet automatisch und endet {time}.'
+        );
+        expect(lookup(enSettings, 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_SUMMARY_NOTE')).toContain(
+            'merged events captured while preparing: {events}'
+        );
+        expect(lookup(deSettings, 'ADMINCONSOLE.DIAGNOSTICS.DEVICE_ANALYSIS.PRE_ROLL_SUMMARY_NOTE')).toContain(
+            'zusammengeführte Ereignisse aus der Vorbereitung: {events}'
+        );
     });
 
     it('translates every backend tool descriptor key in both languages', () => {

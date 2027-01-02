@@ -21,6 +21,7 @@ import {
     diagnosticToolNameKey,
     formatDiagnosticDateTime,
     formatDiagnosticTime,
+    isDeviceAnalysisPreparing,
     isDiagnosticInactiveError,
     type DiagnosticRun,
     type DiagnosticToolDescriptor,
@@ -530,8 +531,11 @@ function onToolStarted(run: DiagnosticRun): void {
     }
     const toolName = toolDisplayName(run);
     const time = formatDiagnosticTime(run.endsAt, locale.value);
+    const notificationKey = isDeviceAnalysisPreparing(run.tool, run.state)
+        ? 'ADMINCONSOLE.DIAGNOSTICS.RUNS.NOTIFICATION_PREPARING'
+        : 'ADMINCONSOLE.DIAGNOSTICS.RUNS.NOTIFICATION_STARTED';
     try {
-        ctx.notifications?.info('ADMINCONSOLE.DIAGNOSTICS.RUNS.NOTIFICATION_STARTED', { tool: toolName, time });
+        ctx.notifications?.info(notificationKey, { tool: toolName, time });
     } catch (e) {
         // notifications are optional
     }
