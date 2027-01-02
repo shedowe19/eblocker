@@ -1128,8 +1128,15 @@ statistics and filter caches and are never touched by unrelated cleanup.
   metadata-only connection context (`kind:"connection"`, rule type `none`,
   layer `TLS`/`QUIC`, source `sink-tls`/`sink-quic`) independent of an active
   analysis run; run-scoped #99 capture remains unchanged and both coexist
-  without duplicates. Unknown/disabled devices are dropped without payload
-  logging.
+  without duplicates. Sink ingest re-validates device enabled/recording
+  state for queued batches, so recording-off/disabled/deleted devices cannot
+  persist stale rows or recreate `pf:decisions:*` after purge (recorder
+  purge generation/existence guard). Unknown/disabled devices are dropped
+  without payload logging; sender-reported/pre-queue drops for
+  recording-only devices feed recorder metadata/`dropped`/`truncated`
+  without inventing rows. Connection rows share per-device caps and the scan
+  budget with decision rows (documented capacity tradeoff, visible via
+  `dropped`/`scanTruncated`).
   Active-run markers are recorded under the run
   service lock; finished-run markers are ordered behind pending final
   snapshots.
@@ -1196,7 +1203,7 @@ latest in-memory ring ≤200 events).
 | Key | Content | TTL / cap | Cleanup |
 | --- | --- | --- | --- |
 | `pf:decisions:{deviceId}` | Redis list newest-first of schema-v1 decision events `{v,seq,ts,deviceId,target,layer,source,decision,rule,ruleScope}` (metadata/hostname only; no URL paths/queries, headers, cookies, bodies, client IPs, DNS answers, TLS payloads or packets; `rule` types `list|pattern|central|exception|whitelist|https_exception|none`; central rows carry exact rule id in `ruleId` + matched domain in `listName` + scope) | ≤5,000 events and ~2 MiB per device; storage cap drops oldest first with visible `dropped` count (queue overflow drops incoming fail-open and counts it); TTL 24 h refreshed on write; persisted epoch/seq restored on restart | TTL; device deletion (`GET`/delete listener purges `pf:decisions:{deviceId}*`); factory reset wipes `/var/lib/redis/*`; NOT touched by Developer Mode deactivation or dashboard "Anzeige leeren" |
-| `pf:decisions:{deviceId}:meta` | JSON metadata `{epoch,dropped,bytes,count,lastSeq,firstEventAt}` | same expiry as list | same as list |
+| `pf:decisions:{deviceId}:meta` | JSON metadata `{epoch,dropped,bytes,count,lastSeq,firstEventAt}`; `dropped` includes storage-cap drops and pre-ingest sink sender/queue drops for recording-only devices | same expiry as list | same as list |
 | `pf:decisions:index` | Set of device ids with decision data (entries are not individually pruned on expiry/TTL) | refreshed with writes; expires after retention | same as list |
 
 * **Rule jumps / target normalization:** `filterList` jumps carry
@@ -1236,7 +1243,16 @@ latest in-memory ring ≤200 events).
   window, and `missing`/`not_instrumented` only when no events and no fresh
   sink instrumentation exist. Connection events (`kind:"connection"`) are
   excluded from `summary`/partial/stage-mix math and returned as context
-  rows when filtering by exact target or layer. API/response contract is in
+  rows when filtering by exact target or layer. Connection rows share the
+  per-device 5,000-event/~2 MiB caps and 20,000-event scan budget with
+  decision rows (no separate quota; high connection volume can evict oldest
+  decisions or consume scan budget, visible via `dropped`/`scanTruncated`).
+  Sink ingest re-validates device enabled/recording state for queued
+  batches and `FilterDecisionRecorder` rejects post-purge/off-state writes;
+  sink sender-reported/pre-queue drops for recording-only devices are
+  recorded into `dropped`/`truncated` metadata (no fabricated rows).
+  Pre-`kind` strict readers cannot deserialize new connection rows (24 h TTL
+  or key rollback on downgrade). API/response contract is in
   evidence `impl-pf-decisions-sink-97/api-contract.md`; query/classification
   semantics are in `docs/DEVELOPER_MODE.md` (P1.6).
 * **UI (PR2, read-only):** Statistics → Firewall (Developer Mode) and

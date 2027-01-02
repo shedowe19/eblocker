@@ -22,9 +22,7 @@ import com.google.inject.name.Named;
 import org.eblocker.server.common.blacklist.BlockedDomainLog;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.UserModule;
-import org.eblocker.server.common.data.WhiteListConfig;
 import org.eblocker.server.common.data.parentalcontrol.Category;
-import org.eblocker.server.common.page.PageContext;
 import org.eblocker.server.common.recorder.DeviceEventRecorder;
 import org.eblocker.server.common.recorder.DeviceEventRule;
 import org.eblocker.server.common.recorder.FilterDecisionEvent;
@@ -228,17 +226,11 @@ public class PatternBlockerUtils {
         if ("custom-ads-trackers".equals(definition) || "custom-whitelist".equals(definition)) {
             return new DeviceEventRule("whitelist", null, null, null, null);
         }
-        PageContext pageContext = transaction.getPageContext();
-        if (pageContext != null) {
-            try {
-                WhiteListConfig whiteListConfig = pageContext.getWhiteListConfig();
-                if (whiteListConfig != null && (whiteListConfig.isAds() || whiteListConfig.isTrackers())) {
-                    return new DeviceEventRule("whitelist", null, null, null, null);
-                }
-            } catch (RuntimeException ignored) {
-                // context lookup is best-effort; unknown provenance stays honest none
-            }
-        }
+        // Page-context domain whitelisting (WhiteListConfig ads/trackers) skips
+        // the ad/tracker filters before matching without a reliable per-request
+        // causal/category signal at pass time, so it must not be inferred here:
+        // keep provenance honest "none" unless an allow processor explicitly
+        // recorded it via transaction allow provenance.
         return null;
     }
 

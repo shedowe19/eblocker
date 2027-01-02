@@ -251,9 +251,11 @@ class PatternBlockerUtilsDecisionHookTest {
     }
 
     @Test
-    void passedPatternTagsPageContextWhitelistWhenNoProcessorProvenanceExists() {
+    void passedPatternKeepsUnknownNoneForPageContextWhitelistWithoutCausalCategorySignal() {
         when(transaction.getUrl()).thenReturn("https://www.good.com/index.html");
         PageContext pageContext = new PageContext(null, "https://www.good.com/", IpAddress.parse("192.168.3.4"));
+        // Ads-only page whitelist must not tag an unrelated (e.g. tracker) pass,
+        // and even the matching category has no per-request causal signal here.
         pageContext.setWhiteListConfig(new WhiteListConfig(true, false));
         when(transaction.getPageContext()).thenReturn(pageContext);
 
@@ -265,7 +267,7 @@ class PatternBlockerUtilsDecisionHookTest {
                 org.mockito.ArgumentMatchers.eq("PATTERN"), org.mockito.ArgumentMatchers.eq("allowed"),
                 ruleCaptor.capture(), org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.eq("pattern"));
-        assertEquals("whitelist", ruleCaptor.getValue().getType());
+        assertEquals("none", ruleCaptor.getValue().getType());
         assertNull(ruleCaptor.getValue().getRuleId());
         assertNull(ruleCaptor.getValue().getListId());
         assertNull(ruleCaptor.getValue().getListName());

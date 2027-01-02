@@ -40,6 +40,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -162,9 +166,13 @@ class DeviceEventSinkServerTest {
     }
 
     private void send(String json) throws IOException {
+        send(socketPath, json);
+    }
+
+    private void send(Path targetSocket, String json) throws IOException {
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
         try (var channel = java.nio.channels.SocketChannel.open(StandardProtocolFamily.UNIX)) {
-            channel.connect(UnixDomainSocketAddress.of(socketPath));
+            channel.connect(UnixDomainSocketAddress.of(targetSocket));
             ByteBuffer buffer = ByteBuffer.wrap(bytes);
             while (buffer.hasRemaining()) {
                 channel.write(buffer);
@@ -664,6 +672,146 @@ class DeviceEventSinkServerTest {
         device.setDomainRecordingEnabled(false);
         captor.getValue().onChange(device);
         assertFalse(Files.exists(statePath));
+    }
+
+    @Test
+    void queuedBatchIsRevalidatedAtIngestWhenRecordingIsToggledOff() throws Exception {
+        Device device = deviceService.getDeviceById("device-1");
+        device.setEnabled(true);
+        device.setDomainRecordingEnabled(true);
+        when(deviceService.getDevices(false)).thenReturn(List.of(device));
+        AtomicReference<Device> current = new AtomicReference<>(device);
+        AtomicInteger lookups = new AtomicInteger();
+        CountDownLatch ingestLookup = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(deviceService.getDeviceById("device-1")).thenAnswer(inv -> {
+            int call = lookups.incrementAndGet();
+            if (call == 2) {
+                ingestLookup.countDown();
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+            }
+            return current.get();
+        });
+        assertTrue(server.start());
+        send(eventJson("deviceId", "device-1", "TLS_HANDSHAKE", "queued.example", "tcp", "ok", null));
+        assertTrue(ingestLookup.await(5, TimeUnit.SECONDS), "worker reached ingest lookup");
+        device.setDomainRecordingEnabled(false);
+        release.countDown();
+        Thread.sleep(200L);
+        assertTrue(decisionRecorder.readDeviceEvents("device-1",
+                clock.instant().minusSeconds(3600), clock.instant().plusSeconds(1), 100).events.isEmpty());
+        try (Jedis jedis = pool.getResource()) {
+            assertFalse(jedis.exists(FilterDecisionStore.listKey("device-1")));
+            assertFalse(jedis.exists(FilterDecisionStore.metaKey("device-1")));
+        }
+        assertEquals(0, server.getAcceptedEvents());
+    }
+
+    @Test
+    void queuedBatchAfterDeviceDeleteAndPurgeCannotRecreateDecisionKeys() throws Exception {
+        Device device = deviceService.getDeviceById("device-1");
+        device.setEnabled(true);
+        device.setDomainRecordingEnabled(true);
+        when(deviceService.getDevices(false)).thenReturn(List.of(device));
+        AtomicReference<Device> current = new AtomicReference<>(device);
+        AtomicInteger lookups = new AtomicInteger();
+        AtomicLong blockAtLookup = new AtomicLong(-1);
+        CountDownLatch ingestLookup = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(deviceService.getDeviceById("device-1")).thenAnswer(inv -> {
+            long call = lookups.incrementAndGet();
+            if (call == blockAtLookup.get()) {
+                ingestLookup.countDown();
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+            }
+            return current.get();
+        });
+        assertTrue(server.start());
+        send(eventJson("deviceId", "device-1", "TLS_HANDSHAKE", "before-delete.example", "tcp", "ok", null));
+        waitUntil(() -> decisionRecorder.readDeviceEvents("device-1",
+                clock.instant().minusSeconds(3600), clock.instant().plusSeconds(1), 100).events.size() == 1);
+        assertTrue(decisionRecorder.flush());
+        try (Jedis jedis = pool.getResource()) {
+            assertEquals(1L, jedis.llen(FilterDecisionStore.listKey("device-1")));
+        }
+
+        blockAtLookup.set(lookups.get() + 2L); // next handle lookup + next ingest lookup
+        send(eventJson("deviceId", "device-1", "TLS_HANDSHAKE", "after-delete.example", "tcp", "ok", null));
+        assertTrue(ingestLookup.await(5, TimeUnit.SECONDS), "worker reached ingest lookup for queued event");
+        current.set(null);
+        decisionRecorder.purgeDevice("device-1");
+        release.countDown();
+        Thread.sleep(200L);
+        try (Jedis jedis = pool.getResource()) {
+            assertFalse(jedis.exists(FilterDecisionStore.listKey("device-1")));
+            assertFalse(jedis.exists(FilterDecisionStore.metaKey("device-1")));
+            assertFalse(jedis.sismember(FilterDecisionStore.INDEX_KEY, "device-1"));
+        }
+        assertTrue(decisionRecorder.readDeviceEvents("device-1",
+                clock.instant().minusSeconds(3600), clock.instant().plusSeconds(1), 100).events.isEmpty());
+        assertEquals(1, server.getAcceptedEvents());
+    }
+
+    @Test
+    void senderReportedDropsForDecisionOnlyDeviceAreReflectedInRecorderCoverage() throws Exception {
+        Device device = deviceService.getDeviceById("device-1");
+        device.setEnabled(true);
+        device.setDomainRecordingEnabled(true);
+        when(deviceService.getDevices(false)).thenReturn(List.of(device));
+        assertTrue(server.start());
+        send(eventJson("deviceId", "device-1", "TLS_HANDSHAKE", "dropped.example", "tcp", "ok", "\"dropped\":2"));
+        waitUntil(() -> decisionRecorder.readDeviceEvents("device-1",
+                clock.instant().minusSeconds(3600), clock.instant().plusSeconds(1), 100).events.size() == 1
+                && decisionRecorder.getDeviceCoverage("device-1").dropped >= 2);
+        assertTrue(decisionRecorder.flush());
+        FilterDecisionRecorder.DeviceReadResult result = decisionRecorder.readDeviceEvents("device-1",
+                clock.instant().minusSeconds(3600), clock.instant().plusSeconds(1), 100);
+        assertEquals(1, result.events.size());
+        assertEquals(2L, result.dropped);
+        assertEquals(2L, decisionRecorder.getDeviceCoverage("device-1").dropped);
+        try (Jedis jedis = pool.getResource()) {
+            assertEquals(1L, jedis.llen(FilterDecisionStore.listKey("device-1")));
+            assertTrue(jedis.get(FilterDecisionStore.metaKey("device-1")).contains("\"dropped\":2"));
+        }
+    }
+
+    @Test
+    void decisionOnlySinkQueueOverflowIsAccountedInFilterDecisionRecorder() throws Exception {
+        Device device = deviceService.getDeviceById("device-1");
+        device.setEnabled(true);
+        device.setDomainRecordingEnabled(true);
+        when(deviceService.getDevices(false)).thenReturn(List.of(device));
+        FilterDecisionRecorder mockDecisionRecorder = mock(FilterDecisionRecorder.class);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        doAnswer(inv -> {
+            entered.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(mockDecisionRecorder).recordDecision(anyString(), anyString(), anyString(), anyString(),
+                any(), any(), anyString(), anyString());
+        DeviceEventInstrumentationRegistry mockRegistry = new DeviceEventInstrumentationRegistry(clock);
+        Path sock = tempDir.resolve("decision-overflow.sock");
+        Path st = tempDir.resolve("decision-overflow.json");
+        DeviceEventSinkServer small = new DeviceEventSinkServer(recorder, deviceService, mockRegistry, mapper,
+                clock, sock.toString(), st.toString(), 1);
+        small.setFilterDecisionRecorder(mockDecisionRecorder);
+        try {
+            assertTrue(small.start());
+            String msg = eventJson("deviceId", "device-1", "TLS_HANDSHAKE", "example.com", "tcp", "ok", null);
+            send(sock, msg);
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            for (int i = 0; i < 4; i++) {
+                send(sock, msg);
+            }
+            waitUntil(() -> small.getDroppedQueue() == 3);
+            verify(mockDecisionRecorder, times(3)).recordDroppedEvents("device-1", 1);
+            release.countDown();
+            waitUntil(() -> small.getAcceptedEvents() >= 2);
+        } finally {
+            release.countDown();
+            small.stop();
+        }
     }
 
     @Test

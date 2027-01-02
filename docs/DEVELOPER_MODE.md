@@ -731,7 +731,9 @@ full-recording `partiallyBlocked` counter are untouched.
   (types `list|pattern|central|exception|whitelist|https_exception|none`),
   optional `ruleScope` `DEVICE|USER`, optional `kind` (`connection` only;
   omitted for normal decision rows, so v1 rows stay readable and existing
-  JSON shape is unchanged). Forbidden: paths, queries, headers,
+  JSON shape is unchanged; strict pre-`kind` readers reject new connection
+  rows, so downgrades rely on the 24 h retention/cleanup or key rollback).
+  Forbidden: paths, queries, headers,
   cookies, bodies, client IPs, DNS answers, TLS payload/keys, packet data.
   Values are sanitized/bounded on construction; invalid or oversized
   mandatory fields are rejected at the schema boundary. Allowed decisions
@@ -746,9 +748,11 @@ full-recording `partiallyBlocked` counter are untouched.
   tags `type="exception"` with the active exception id,
   `CustomDomainFilterWhitelistProcessor` tags central ALLOW as `type="central"`
   (exact rule id/domain/scope) and local custom whitelist passes as
-  `type="whitelist"` (list id/name where available), and page-context domain
-  whitelist (`WhiteListConfig`) passes are tagged `type="whitelist"` without
-  fabricated refs; genuinely unknown allow context stays honest `type="none"`.
+  `type="whitelist"` (list id/name where available); genuinely unknown allow
+  context stays honest `type="none"`. Page-context domain whitelist
+  (`WhiteListConfig` ads/trackers) is not inferred at pass time: it skips
+  filters before matching without a per-request category/causal signal, so
+  those passes keep `type="none"` rather than guessing.
   HTTPS exact/temporary exceptions are enforced by Squid `ssl_bump splice`
   before ICAP, so they do not produce a pattern allow event and are never
   guessed; pattern passes rooted in them only carry provenance when a
@@ -779,6 +783,18 @@ full-recording `partiallyBlocked` counter are untouched.
   counts, targets, `partialTargets` and `stageMixTargets` (avoiding double
   counting QUIC-via-ICAP pattern decisions) and are exposed as context rows
   only when the query filters by exact `target` or `layer` (see API contract).
+  Sink ingest re-validates the device (`enabled`, `domainRecordingEnabled`)
+  before writing a queued batch, so recording toggled off, disabled or
+  deleted devices never persist stale queued rows; `FilterDecisionRecorder`
+  adds a generation/existence guard when `DeviceService` is wired so
+  post-purge writes cannot recreate `pf:decisions:{deviceId}*` keys. Sink
+  sender-reported drops and pre-queue overflow for recording-only devices are
+  recorded via `FilterDecisionRecorder.recordDroppedEvents` into per-device
+  metadata/`coverage.dropped`/`truncated` without inventing event rows.
+  Connection rows share the per-device 5,000-event/~2 MiB caps and the 20,000
+  event scan budget with decision rows (no separate quota in this slice):
+  very high connection volume can evict oldest retained decisions or consume
+  scan budget, always visible via `dropped`/`scanTruncated`.
 * **Storage/retention:** per-device Redis list `pf:decisions:{deviceId}`
   (newest first), metadata `pf:decisions:{deviceId}:meta`
   (`epoch,dropped,bytes,count,lastSeq,firstEventAt`), lazy index set
@@ -789,9 +805,14 @@ full-recording `partiallyBlocked` counter are untouched.
   queue overflow drops the incoming event fail-open and counts it; oversized
   events/failed writes are fail-open and accounted; an in-memory latest ring
   (≤200 events, bounded by count/bytes) is merged with Redis without
-  duplicates by `seq`. A per-device epoch guards stale queued writes after
-  cleanup and is bootstrapped from persisted metadata on restart (so later
-  writes keep persisting after purge/re-add). Device deletion purges that device's keys via
+  duplicates by `seq`. Pre-ingest drops (sink sender reports/queue overflow) are
+  flushed through the same metadata path via `recordDroppedEvents` and
+  surface in `dropped`/`truncated` without fabricated rows. A per-device
+  epoch plus purge generation guards stale queued writes after cleanup and is
+  bootstrapped from persisted metadata on restart (so later writes keep
+  persisting after legitimate purge/re-add); when `DeviceService` is wired,
+  writes for deleted/disabled/recording-off devices are rejected. Device
+  deletion purges that device's keys via
   `DeviceService` delete listener; Developer Mode deactivation deletes only
   `analysis:*` and leaves decisions intact; dashboard view reset (#109/#111)
   never touches decisions; factory reset wipes Redis (`/var/lib/redis/*`).
@@ -860,7 +881,7 @@ full-recording `partiallyBlocked` counter are untouched.
     `adminconsole.statistics.error.requestTooLarge`; F1 context/device
     errors `adminconsole.diagnostics.error.*`). Error messages/logs never
     echo raw domains/queries. Response fields are documented in evidence
-    `impl-pf-decisions-97/api-contract.md`.
+    `impl-pf-decisions-sink-97/api-contract.md`.
 * **UI (PR2, read-only):** shared `DecisionBreakdownPanel` renders the
   decision response in Statistics → Firewall (inline drill-down opened via
   "Aufschlüsseln"/"Entscheidungen anzeigen", current toolbar range/device
@@ -915,12 +936,17 @@ full-recording `partiallyBlocked` counter are untouched.
   existing HTTPS exception page (`host` highlight).
 * **Residuals:** HTTPS-exception pattern allow provenance (Squid splices
   before ICAP, so no transaction hook observes it; events that supply it
-  directly are still resolved), exact rule verification for indexed pattern
-  lists (`not_verifiable_indexed`), and historical rule snapshots
-  (resolution is current-state) remain out of scope for the UI slices.
-  Connection rows are context-only; follow-up UI wording should distinguish
-  normalized non-allowed connection outcomes (`failed|timeout|error|
-  unsupported` mapped to `blocked`) from rule-based blocks via `kind`.
+  directly are still resolved), page-context domain-whitelist pass
+  provenance (no per-request category/causal signal; stays honest `none`),
+  exact rule verification for indexed pattern lists
+  (`not_verifiable_indexed`), shared connection/decision storage caps and
+  scan budget (no separate connection quota; visible via
+  `dropped`/`scanTruncated`), strict pre-`kind` reader downgrade, and
+  historical rule snapshots (resolution is current-state) remain documented
+  residuals/upstream UI slices. Connection rows are context-only; follow-up
+  UI wording should distinguish normalized non-allowed connection outcomes
+  (`failed|timeout|error|unsupported` mapped to `blocked`) from rule-based
+  blocks via `kind`.
 
 ### P2 Doctor active tools backend (issue #98)
 
@@ -1265,12 +1291,19 @@ metadata-only `TLS_HANDSHAKE` / `QUIC` events to `icapserver` for active
   The receiver validates attribution via `DeviceService` and ingests events
   only for a known, enabled device with an active analysis run and/or
   `domainRecordingEnabled=true` (unknown/disabled/off devices and
-  content-like payloads are dropped silently without logging payloads).
+  content-like payloads are dropped silently without logging payloads), and
+  re-validates the device state again in the ingest worker so batches queued
+  while recording is toggled off, the device disabled or deleted are dropped
+  instead of persisted.
   Run events still go only to the run-scoped #99 recorder; recording-enabled
   devices independently receive metadata-only `FilterDecisionRecorder`
   connection rows (`kind="connection"`, layer `TLS`/`QUIC`, source
   `sink-tls`/`sink-quic`, `rule.type="none"`) even without a run. When both
-  apply the same event feeds both recorders once.
+  apply the same event feeds both recorders once. Sender-reported drops and
+  sink pre-queue overflow for recording-only devices are accounted via
+  `FilterDecisionRecorder.recordDroppedEvents` (visible in
+  `coverage.dropped`/`truncated`); post-purge writes are blocked by the
+  recorder's purge generation/existence guard.
 * **Metadata-only payload:** TLS-forwarder emits `TLS_HANDSHAKE` events for
   upstream uTLS handshake attempts (`source:"tls-forwarder"`,
   `domain` host only, `port`, `transport:"tcp"`, `latencyMs`, decisions

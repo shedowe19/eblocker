@@ -431,12 +431,15 @@ public class DeviceEventSinkServer {
             return;
         }
         IngestBatch batch = new IngestBatch(deviceId, message.getSource(), message.getDropped(),
-                message.getEvents(), captureRun, recordDecision);
+                message.getEvents());
         if (!queue.offer(batch)) {
             droppedQueue.incrementAndGet();
             int dropped = message.getEvents().size() + message.getDropped();
             if (captureRun) {
                 recorder.recordDroppedEvents(deviceId, dropped, message.getSource());
+            }
+            if (recordDecision) {
+                filterDecisionRecorder.recordDroppedEvents(deviceId, dropped);
             }
             return;
         }
@@ -457,6 +460,17 @@ public class DeviceEventSinkServer {
             return null;
         }
         return null;
+    }
+
+    private Device resolveDeviceById(String deviceId) {
+        if (deviceService == null || deviceId == null || deviceId.isEmpty()) {
+            return null;
+        }
+        try {
+            return deviceService.getDeviceById(deviceId);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private boolean allowRate(String source, long nowMillis) {
@@ -490,12 +504,29 @@ public class DeviceEventSinkServer {
 
     private void ingest(IngestBatch batch) {
         try {
-            if (batch.dropped > 0 && recorder != null && batch.captureRun) {
-                recorder.recordDroppedEvents(batch.deviceId, batch.dropped, batch.source);
+            // Re-validate the device at ingest time: recording can be toggled
+            // off, the device disabled, or deleted while a batch sits in the
+            // bounded queue. Never persist snapshots for stale state.
+            Device device = resolveDeviceById(batch.deviceId);
+            if (device == null || !device.isEnabled()) {
+                return;
+            }
+            boolean captureRun = recorder != null && recorder.isCapturingDevice(batch.deviceId);
+            boolean recordDecision = filterDecisionRecorder != null && device.isDomainRecordingEnabled();
+            if (!captureRun && !recordDecision) {
+                return;
+            }
+            if (batch.dropped > 0) {
+                if (captureRun) {
+                    recorder.recordDroppedEvents(batch.deviceId, batch.dropped, batch.source);
+                }
+                if (recordDecision) {
+                    filterDecisionRecorder.recordDroppedEvents(batch.deviceId, batch.dropped);
+                }
             }
             for (DeviceEventSinkMessage.Event event : batch.events) {
                 boolean accepted = false;
-                if (recorder != null && batch.captureRun) {
+                if (captureRun) {
                     try {
                         recorder.recordExternalEvent(batch.deviceId, event.getStage(), event.getDomain(),
                                 event.getPort(), event.getTransport(), event.getLatencyMs(), event.getDecision(),
@@ -505,7 +536,7 @@ public class DeviceEventSinkServer {
                         log.warn("Device event sink run recorder failure ({})", e.getClass().getSimpleName());
                     }
                 }
-                if (filterDecisionRecorder != null && batch.recordDecision) {
+                if (recordDecision) {
                     if (recordConnectionDecision(batch.deviceId, batch.source, event)) {
                         accepted = true;
                     }
@@ -781,17 +812,12 @@ public class DeviceEventSinkServer {
         final String source;
         final int dropped;
         final List<DeviceEventSinkMessage.Event> events;
-        final boolean captureRun;
-        final boolean recordDecision;
 
-        IngestBatch(String deviceId, String source, int dropped, List<DeviceEventSinkMessage.Event> events,
-                    boolean captureRun, boolean recordDecision) {
+        IngestBatch(String deviceId, String source, int dropped, List<DeviceEventSinkMessage.Event> events) {
             this.deviceId = deviceId;
             this.source = source;
             this.dropped = dropped;
             this.events = events;
-            this.captureRun = captureRun;
-            this.recordDecision = recordDecision;
         }
     }
 

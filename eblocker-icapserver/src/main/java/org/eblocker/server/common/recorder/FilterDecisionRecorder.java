@@ -214,37 +214,120 @@ public class FilterDecisionRecorder {
             if (state == null) {
                 return;
             }
+            long observedGeneration;
+            synchronized (lock) {
+                if (!state.seqInitialized || devices.get(deviceId) != state) {
+                    return;
+                }
+                observedGeneration = state.purgeGeneration;
+            }
+            if (!isDeviceRecordable(deviceId)) {
+                return;
+            }
             Instant ts = now();
             synchronized (lock) {
-                long seq = state.nextSeq++;
+                DeviceState current = devices.get(deviceId);
+                if (current != state || !current.seqInitialized
+                        || current.purgeGeneration != observedGeneration) {
+                    // Device purged/deleted while validating existence: never
+                    // resurrect keys or ring entries after a purge.
+                    return;
+                }
+                long seq = current.nextSeq++;
                 FilterDecisionEvent event = new FilterDecisionEvent(FilterDecisionEvent.SCHEMA_VERSION,
                         seq, ts, deviceId, target, layer, source, decision, rule, ruleScope, kind);
                 String json = serialize(event);
                 int bytes = utf8Length(json);
                 if (bytes > maxEventBytes) {
-                    state.unflushedDropped++;
+                    current.unflushedDropped++;
                     warnFailure("oversized", null);
                     return;
                 }
-                QueuedEvent queued = new QueuedEvent(state.epoch, event, json);
+                QueuedEvent queued = new QueuedEvent(current.epoch, event, json);
                 if (!queue.offer(queued)) {
-                    state.unflushedDropped++;
+                    current.unflushedDropped++;
                     warnFailure("queue-full", null);
                     return;
                 }
                 pendingPersistenceTasks++;
-                state.ring.addFirst(new StoredEvent(event, json, bytes));
-                state.ringBytes += bytes;
-                while (!state.ring.isEmpty()
-                        && (state.ring.size() > ringEvents || state.ringBytes > maxEventBytes)) {
-                    StoredEvent removed = state.ring.removeLast();
-                    state.ringBytes -= removed.bytes;
+                current.ring.addFirst(new StoredEvent(event, json, bytes));
+                current.ringBytes += bytes;
+                while (!current.ring.isEmpty()
+                        && (current.ring.size() > ringEvents || current.ringBytes > maxEventBytes)) {
+                    StoredEvent removed = current.ring.removeLast();
+                    current.ringBytes -= removed.bytes;
                 }
                 lock.notifyAll();
             }
             return;
         } catch (RuntimeException e) {
             warnFailure("record", e);
+        }
+    }
+
+    /**
+     * Accounts events dropped before reaching the recorder (for example a local
+     * event sink pre-queue overflow or sender-reported drop for a
+     * recording-enabled device without an active analysis run). The count is
+     * flushed into per-device metadata and exposed through coverage.dropped /
+     * truncated without inventing an event.
+     */
+    public void recordDroppedEvents(String deviceId, int count) {
+        try {
+            if (deviceId == null || deviceId.isEmpty() || count <= 0) {
+                return;
+            }
+            DeviceState state = deviceState(deviceId);
+            if (state == null) {
+                return;
+            }
+            long observedGeneration;
+            synchronized (lock) {
+                if (!state.seqInitialized || devices.get(deviceId) != state) {
+                    return;
+                }
+                observedGeneration = state.purgeGeneration;
+            }
+            if (!isDeviceRecordable(deviceId)) {
+                return;
+            }
+            int safeCount = Math.min(count, 100000);
+            synchronized (lock) {
+                DeviceState current = devices.get(deviceId);
+                if (current != state || !current.seqInitialized
+                        || current.purgeGeneration != observedGeneration) {
+                    return;
+                }
+                long updated = (long) current.unflushedDropped + safeCount;
+                current.unflushedDropped = Math.min(updated, (long) Integer.MAX_VALUE);
+                QueuedEvent marker = new QueuedEvent(current.epoch, deviceId);
+                if (queue.offer(marker)) {
+                    pendingPersistenceTasks++;
+                    lock.notifyAll();
+                }
+            }
+        } catch (RuntimeException e) {
+            warnFailure("dropped", e);
+        }
+    }
+
+    /**
+     * Optional production existence/state guard. When DeviceService is wired,
+     * post-purge or race writes for deleted, disabled or recording-off devices
+     * are rejected so queued sink batches can never recreate deleted-device
+     * keys. Tests/ops without DeviceService keep the fail-open behavior where
+     * explicit purge/re-add writes remain possible.
+     */
+    private boolean isDeviceRecordable(String deviceId) {
+        DeviceService service = deviceService;
+        if (service == null) {
+            return true;
+        }
+        try {
+            Device device = service.getDeviceById(deviceId);
+            return device != null && device.isEnabled() && device.isDomainRecordingEnabled();
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 
@@ -332,13 +415,12 @@ public class FilterDecisionRecorder {
         try {
             synchronized (writeLock) {
                 synchronized (lock) {
-                    DeviceState state = devices.get(deviceId);
-                    if (state != null) {
-                        state.epoch++;
-                        state.ring.clear();
-                        state.ringBytes = 0;
-                        state.unflushedDropped = 0;
-                    }
+                    DeviceState state = devices.computeIfAbsent(deviceId, DeviceState::new);
+                    state.purgeGeneration++;
+                    state.epoch++;
+                    state.ring.clear();
+                    state.ringBytes = 0;
+                    state.unflushedDropped = 0;
                 }
                 retryByDevice.remove(deviceId);
                 if (store != null) {
@@ -485,10 +567,14 @@ public class FilterDecisionRecorder {
     private void processBatch(List<QueuedEvent> batch, boolean retryBatch) {
         Map<String, List<QueuedEvent>> byDevice = new LinkedHashMap<>();
         for (QueuedEvent queued : batch) {
-            if (queued == null || queued.event == null) {
+            if (queued == null) {
                 continue;
             }
-            byDevice.computeIfAbsent(queued.event.getDeviceId(), key -> new ArrayList<>()).add(queued);
+            String deviceId = queued.event != null ? queued.event.getDeviceId() : queued.deviceId;
+            if (deviceId == null || deviceId.isEmpty()) {
+                continue;
+            }
+            byDevice.computeIfAbsent(deviceId, key -> new ArrayList<>()).add(queued);
         }
         synchronized (writeLock) {
             for (Map.Entry<String, List<QueuedEvent>> entry : byDevice.entrySet()) {
@@ -514,7 +600,7 @@ public class FilterDecisionRecorder {
                     }
                 }
                 for (QueuedEvent queued : queuedEvents) {
-                    if (queued.epoch != epoch) {
+                    if (queued.epoch != epoch || queued.event == null) {
                         continue;
                     }
                     eventsBySeq.put(queued.event.getSeq(), queued.event);
@@ -711,6 +797,7 @@ public class FilterDecisionRecorder {
     private static final class DeviceState {
         final String deviceId;
         long epoch;
+        long purgeGeneration;
         long nextSeq;
         boolean seqInitialized;
         long unflushedDropped;
@@ -738,11 +825,20 @@ public class FilterDecisionRecorder {
         final long epoch;
         final FilterDecisionEvent event;
         final String json;
+        final String deviceId;
 
         QueuedEvent(long epoch, FilterDecisionEvent event, String json) {
             this.epoch = epoch;
             this.event = event;
             this.json = json;
+            this.deviceId = event != null ? event.getDeviceId() : null;
+        }
+
+        QueuedEvent(long epoch, String deviceId) {
+            this.epoch = epoch;
+            this.event = null;
+            this.json = null;
+            this.deviceId = deviceId;
         }
     }
 

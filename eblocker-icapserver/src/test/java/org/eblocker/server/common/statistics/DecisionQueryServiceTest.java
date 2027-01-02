@@ -853,6 +853,22 @@ class DecisionQueryServiceTest {
     }
 
     @Test
+    void recordedPreIngestDropsAreVisibleInCoverageWithoutInventedRows() {
+        Instant t0 = NOW.minus(Duration.ofMinutes(5));
+        recordAt(t0, DEVICE_A, "real.example", "DNS", "allowed");
+        clock.setInstant(t0.plusSeconds(1));
+        recorder.recordDroppedEvents(DEVICE_A, 2);
+        clock.setInstant(NOW);
+        assertTrue(recorder.flush());
+        FirewallDecisionsResponse response = service.queryForDevice(DEVICE_A, Map.of("preset", "1h"));
+        assertEquals(1, response.items.size());
+        assertEquals("real.example", response.items.get(0).target);
+        assertEquals(1, response.summary.attempts);
+        assertEquals(2L, response.coverage.dropped);
+        assertTrue(response.coverage.truncated);
+    }
+
+    @Test
     void storeFailureReturnsSourceUnavailableInsteadOfThrowing() {
         FilterDecisionRecorder failing = mock(FilterDecisionRecorder.class);
         when(failing.getDecisionStart(any(Collection.class))).thenReturn(NOW.minus(Duration.ofMinutes(5)));

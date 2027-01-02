@@ -31,11 +31,18 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   (`measured` with events, `missing`/`no_data` when sink heartbeat is fresh,
   `missing`/`not_instrumented` only when unavailable). Pattern pass provenance
   now tags temporary exceptions (`exception` + id), central ALLOW (`central`
-  + id/domain/scope), custom and page-context domain whitelist passes
-  (`whitelist`, refs where available), keeping honest `none` for unknown
-  context and unchanged #99 run events; HTTPS-exception provenance remains
-  unobserved because Squid splices before ICAP. P4.2 docs/config-reference
-  comments updated (key count stays 457); no new config keys.
+  + id/domain/scope), and local custom whitelist passes (`whitelist`, list
+  id/name where available), keeping honest `none` for unknown context,
+  page-context domain-whitelist passes without a per-request category/causal
+  signal, and unchanged #99 run events; HTTPS-exception provenance remains
+  unobserved because Squid splices before ICAP. Sink ingest re-validates
+  device enabled/recording/existence for queued batches; recorder purge
+  generation/existence guard prevents post-purge deleted-device key
+  recreation; sender/pre-queue drops for recording-only devices feed
+  recorder metadata/`dropped`/`truncated`; connection rows share per-device
+  caps and scan budget with decision rows (documented tradeoff, visible
+  drops/truncation). P4.2 docs/config-reference comments updated (key count
+  stays 457); no new config keys.
 - **Tor strict mode: fail-closed apply when resolver normalization fails in OUTAGE/UNKNOWN (#173 follow-up):**
   `TorStrictModeService` now applies the fail-closed firewall snapshot
   (OUTAGE/UNKNOWN drop rules), DNS blocked REFUSED view and Go state file
