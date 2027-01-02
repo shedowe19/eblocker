@@ -2436,8 +2436,9 @@ every state change is reconciled from `GET /status` and `GET /profiles`.
   uses explicit `ip -4`/`ip -6 route` operations for set/clear/cleanup of the
   numeric shared table ids (`vpn.iproute2.rttables.offset` + route id,
   passed by `RoutingController` as `--offset <n>`, default 100; cleanup
-  pool 101–354 with configured offset, never touching mapped OpenVPN ids or
-  hardcoded tables 253/254/255, and set/clear/dns reject route ids whose
+  sweep `offset+1..offset+254`, never touching mapped OpenVPN ids or
+  hardcoded tables 253/254/255 (mapped `wireguard<id>` names are flushed by
+  their non-reserved numeric id), and set/clear/dns reject route ids whose
   table collides with 253/254/255); `RoutingController` skips such colliding
   ids when allocating shared routes and adds/cleans `wireguard<id>` policy
   rules for both address families.

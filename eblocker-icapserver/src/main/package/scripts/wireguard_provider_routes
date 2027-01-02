@@ -287,9 +287,12 @@ cleanup_routes() {
         while read -r table_id table; do
             [[ "$table_id" =~ ^[0-9]+$ ]] || continue
             [ -n "${table:-}" ] || continue
+            case "$table_id" in
+                253|254|255) continue ;;
+            esac
             mapped["$table_id"]="$table"
             if [[ "$table" =~ ^wireguard[0-9]+$ ]]; then
-                flush_table_all_families "$table"
+                flush_table_all_families "$table_id"
             fi
         done < <(grep -E '^[0-9]+[[:space:]]+[^[:space:]]+' "$RT_TABLES_FILE" || true)
     fi

@@ -2002,11 +2002,12 @@ describe('DeveloperWireGuardTab review fixes and AUS gating alignment', () => {
         const endpointMock = vi.fn()
             .mockImplementationOnce(() => staleEndpoint)
             .mockResolvedValueOnce({ data: { type: 'FIXED_IP', host: 'fresh.example.com' } });
+        const peersMock = vi.fn(async () => ({ data: [] as any[] }));
         const h = setup({
             mode: 'LITE',
             developerOverrides: {
                 getWireGuardEndpoint: endpointMock,
-                getWireGuardPeers: vi.fn(async () => ({ data: [] })),
+                getWireGuardPeers: peersMock,
                 getWireGuardStatus: vi.fn(async () => ({
                     data: makeStatus({
                         mode,
@@ -2018,6 +2019,7 @@ describe('DeveloperWireGuardTab review fixes and AUS gating alignment', () => {
         });
         await flush();
         expect(endpointMock).toHaveBeenCalledTimes(1);
+        expect(peersMock).toHaveBeenCalledTimes(1);
         expect(h.wrapper.find('.settings-wireguard-endpoint [role="status"]').exists()).toBe(true);
 
         mode = 'AUS';
@@ -2029,6 +2031,7 @@ describe('DeveloperWireGuardTab review fixes and AUS gating alignment', () => {
         await h.wrapper.get('.settings-wireguard-refresh').trigger('click');
         await flush();
         expect(endpointMock).toHaveBeenCalledTimes(2);
+        expect(peersMock).toHaveBeenCalledTimes(2);
         expect((h.wrapper.get('.settings-wireguard-endpoint input[name="wireguardEndpointHost"]').element as HTMLInputElement).value)
             .toBe('fresh.example.com');
         expect(h.wrapper.find('.settings-wireguard-endpoint [role="status"]').exists()).toBe(false);
@@ -2037,6 +2040,71 @@ describe('DeveloperWireGuardTab review fixes and AUS gating alignment', () => {
         await flush();
         expect((h.wrapper.get('.settings-wireguard-endpoint input[name="wireguardEndpointHost"]').element as HTMLInputElement).value)
             .toBe('fresh.example.com');
+        expect(peersMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps gated loading locked until the newest load settles when an older load resolves late', async () => {
+        let resolveOldEndpoint: (value: any) => void = () => undefined;
+        const oldEndpoint = new Promise<any>((resolve) => {
+            resolveOldEndpoint = resolve;
+        });
+        let resolveNewEndpoint: (value: any) => void = () => undefined;
+        const newEndpoint = new Promise<any>((resolve) => {
+            resolveNewEndpoint = resolve;
+        });
+        let mode: 'AUS' | 'LITE' = 'LITE';
+        const endpointMock = vi.fn()
+            .mockImplementationOnce(() => oldEndpoint)
+            .mockImplementationOnce(() => newEndpoint)
+            .mockResolvedValueOnce({ data: { type: 'FIXED_IP', host: 'after.example.com' } });
+        const peersMock = vi.fn(async () => ({ data: [] as any[] }));
+        const h = setup({
+            mode: 'LITE',
+            developerOverrides: {
+                getWireGuardEndpoint: endpointMock,
+                getWireGuardPeers: peersMock,
+                getWireGuardStatus: vi.fn(async () => ({
+                    data: makeStatus({
+                        mode,
+                        enabled: mode === 'LITE',
+                        runtime: { service: mode === 'LITE' ? 'active' : 'inactive', wg: mode === 'LITE' ? 'up' : 'down' }
+                    })
+                }))
+            }
+        });
+        await flush();
+        expect(endpointMock).toHaveBeenCalledTimes(1);
+
+        mode = 'AUS';
+        await h.wrapper.get('.settings-wireguard-refresh').trigger('click');
+        await flush();
+        mode = 'LITE';
+        await h.wrapper.get('.settings-wireguard-refresh').trigger('click');
+        await flush();
+        expect(endpointMock).toHaveBeenCalledTimes(2);
+        expect(peersMock).toHaveBeenCalledTimes(2);
+
+        // The stale first load settles while the second load is still pending:
+        // it must not clear gatedDataLoading and allow overlapping refreshes.
+        resolveOldEndpoint({ data: { type: 'FIXED_IP', host: 'stale.example.com' } });
+        await flush();
+        await h.wrapper.get('.settings-wireguard-refresh').trigger('click');
+        await flush();
+        expect(endpointMock).toHaveBeenCalledTimes(2);
+        expect(peersMock).toHaveBeenCalledTimes(2);
+
+        resolveNewEndpoint({ data: { type: 'FIXED_IP', host: 'fresh.example.com' } });
+        await flush();
+        expect((h.wrapper.get('.settings-wireguard-endpoint input[name="wireguardEndpointHost"]').element as HTMLInputElement).value)
+            .toBe('fresh.example.com');
+
+        // Once the newest load settles, the loading lock is released again.
+        await h.wrapper.get('.settings-wireguard-refresh').trigger('click');
+        await flush();
+        expect(endpointMock).toHaveBeenCalledTimes(3);
+        expect(peersMock).toHaveBeenCalledTimes(3);
+        expect((h.wrapper.get('.settings-wireguard-endpoint input[name="wireguardEndpointHost"]').element as HTMLInputElement).value)
+            .toBe('after.example.com');
     });
 
     it('handles stale 409 Lite-required responses gracefully and reconciles status', async () => {

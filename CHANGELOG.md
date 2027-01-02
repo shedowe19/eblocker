@@ -17,7 +17,8 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `vpn.iproute2.rttables.offset` to `wireguard_provider_routes` via
   `--offset <n>` (helper validates bounds and rejects route/table ids
   colliding with reserved 253/254/255; `RoutingController` skips colliding
-  ids on allocation and cleanup keeps hardcoded 253/254/255 protection);
+  ids on allocation and cleanup skips reserved 253/254/255 for both mapped
+  `wireguard<id>` names (flushed by numeric id) and the numeric sweep);
   add provider boot-restore cleanup test with a persisted runtime route id
   and ERROR-state `endpointResolvedIp` refresh/clear test; provider
   `GET /status.serverMode` now reports `transitioning` during a reserved/
@@ -25,9 +26,10 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   peer mappings (both IPv6-prerequisite and start-failure paths); a clean
   provider race loss in server mode apply no longer records
   `lastError=apply_failed`; Phase-4 UI clears endpoint/peers/gated loading
-  flags when leaving gated state; docs/changelog wording now matches
-  endpoint save applying the authoritative PUT response (while other
-  mutations await a fresh load).
+  flags when leaving gated state and keeps gated loading sequenced so an
+  older pending load cannot clear the newest load's lock; docs/changelog
+  wording now matches endpoint save applying the authoritative PUT response
+  (while other mutations await a fresh load).
 - **History/USB cleanup hardening (#134 QA/review follow-ups):**
   prepare/check/commit now remove stale encrypted `.cfg` files from
   aborted/retried preparations and interrupted `.partial` files for strict,
