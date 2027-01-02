@@ -11,6 +11,27 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Updater: close stat-then-open TOCTOU for root-written logs (#207):**
+  all root-written updater/reboot/recovery logs now live in the packaged
+  root-only `0700 root:root` `/var/log/eblocker-updater` directory (systemd
+  `LogsDirectory=eblocker-updater`/`LogsDirectoryMode=0700`, deb directory and
+  postinst ensure) outside icapd-owned `/var/log/eblocker`, so icapd can no
+  longer plant symlinks/FIFOs for systemd `append:` logs or race log
+  replacement. `truncate_updater_logs()` opens each log once with
+  `O_NOFOLLOW|O_NONBLOCK`, validates regular/single-link/owner via `fstat` and
+  truncates the descriptor (symlink/FIFO/foreign/hardlink safe); a new
+  `updater-log-run` helper does the same for shell append/truncate paths
+  (`updates-download-start`, `updates-recovery-start`, recovery/service
+  wrappers). Consumers `updates-failed`, `updates-running-info` and
+  `diagnostics-report` read the new directory and refuse unsafe log paths;
+  `recover-eblocker-updates.sh` clears the new error log. Postinst migrates
+  existing regular single-link root-owned logs from `/var/log/eblocker`,
+  revalidates each moved entry inside the root-only dir before chown/chmod and
+  rejects/removes raced symlinks/directories without following links; no
+  diagnostics content is lost and no configuration key is added (reference
+  remains 457). Added adversarial symlink/FIFO/foreign/hardlink/directory
+  tests, migration symlink/dir swap-race tests, consumer/path tests, packaged
+  deb/unit checks and docs updates.
 - **Statistics: purge legacy `recorded_domains` on device delete/reset (#205 QA N1):**
   annotate `DomainRequestRecorder` as
   `@SubSystemService(EVENT_LISTENER, initPriority=6, allowUninitializedCalls=true)`

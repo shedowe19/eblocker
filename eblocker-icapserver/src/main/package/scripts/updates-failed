@@ -23,7 +23,21 @@
 # 2: The check failed (probably because there has not been any update attempt yet)
 
 ERROR_TAG=eBlocker_Update_Error
-LOG_STDERR=/var/log/eblocker/install-eblocker-updates.errors.log
+LOG_DIR="${EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker-updater}"
+LOG_STDERR="$LOG_DIR/install-eblocker-updates.errors.log"
+
+# Refuse symlinks, FIFOs, hardlinks and foreign-owned log paths fail-safe
+# (check failed -> return code 2, no data read).
+if [ -L "$LOG_STDERR" ] || { [ -e "$LOG_STDERR" ] && [ ! -f "$LOG_STDERR" ]; }; then
+    exit 2
+fi
+if [ -f "$LOG_STDERR" ]; then
+    owner=$(stat -c %u "$LOG_STDERR" 2>/dev/null || echo bad)
+    links=$(stat -c %h "$LOG_STDERR" 2>/dev/null || echo bad)
+    if [ "$owner" != "$(id -u)" ] || [ "$links" != "1" ]; then
+        exit 2
+    fi
+fi
 
 # -s suppresses an error message when no update has ever been attempted yet
 # (missing log file still returns exit code 2 as documented above).

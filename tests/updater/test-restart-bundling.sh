@@ -753,7 +753,6 @@ cp "$reboot_script" "$temp/eblocker-reboot.sh"
 chmod +x "$temp/eblocker-reboot.sh"
 sed \
     -e "s#export PATH=/usr/sbin:/usr/bin:/sbin:/bin#export PATH=\"$fakebin:/usr/bin:/bin\"#" \
-    -e "s#/var/log/eblocker/install-eblocker-updates.errors.log#$temp/recovery-errors.log#" \
     "$recovery_script" > "$recovery_test"
 cat > "$fakebin/dpkg" <<EOF
 #!/bin/sh
@@ -785,14 +784,18 @@ recovery_env() {
         EBLOCKER_UPDATE_RUNNING_MARKER="$temp/recovery-marker" \
         EBLOCKER_UPDATE_AUTOMATIC_MARKER="$temp/recovery-automatic" \
         EBLOCKER_UPDATE_SETTINGS_FILE="$temp/no-settings" \
+        EBLOCKER_UPDATER_LOG_DIR="$temp/recovery-logs" \
         FAKE_SYSTEMCTL_LOG="$log" \
         "$@"
 }
-rm -f dpkg.log systemctl.log recovery-marker recovery-errors.log \
+rm -f dpkg.log systemctl.log recovery-marker \
+    "$temp/recovery-logs/install-eblocker-updates.errors.log" \
     "$temp/recovery-reboot-pending" "$temp/recovery-reboot-required" \
     "$temp/recovery-reboot-required.pkgs" "$temp/recovery-reboot.lock" \
     "$temp/recovery-drain-state" "$temp/recovery-restart-needed" \
     "$temp/recovery-reboot-now" "$temp/recovery-now" "$temp/recovery-automatic"
+mkdir -p "$temp/recovery-logs"
+printf 'stale error log\n' > "$temp/recovery-logs/install-eblocker-updates.errors.log"
 if ! recovery_env "$PWD/systemctl.log" FAKE_ACTIVE_UNITS="squid.service eblocker-quic-proxy eblocker-tls-forwarder" FAKE_DPKG_RC=0 \
     bash "$recovery_test" > recovery.log 2>&1; then
     fail "recovery script failed"
@@ -803,6 +806,8 @@ grep -Fq 'marker-present' dpkg.log \
     || fail "recovery did not mark updater active during dpkg configure"
 grep -Fq 'marker-pid' dpkg.log || fail "recovery active marker lacks PID"
 [[ ! -e recovery-marker ]] || fail "recovery left running marker behind"
+[[ ! -e "$temp/recovery-logs/install-eblocker-updates.errors.log" ]] \
+    || fail "recovery did not remove the updater error log from the new log dir"
 recovery_actions=$(grep -v '^is-active' systemctl.log)
 expected_recovery_actions=$'stop squid.service\nstop eblocker-quic-proxy\nstop eblocker-tls-forwarder\nreboot'
 [[ "$recovery_actions" == "$expected_recovery_actions" ]] \
@@ -813,7 +818,8 @@ grep -Fq 'Update: manual update, skipping reboot quiet-network deferral' recover
     || fail "recovery gated reboot success left pending state"
 grep -Fxq 'state=idle' "$temp/recovery-drain-state" \
     || fail "recovery gated reboot success left drain state"
-rm -f dpkg.log systemctl.log recovery-marker recovery-errors.log \
+rm -f dpkg.log systemctl.log recovery-marker \
+    "$temp/recovery-logs/install-eblocker-updates.errors.log" \
     "$temp/recovery-reboot-pending" "$temp/recovery-reboot-required" \
     "$temp/recovery-reboot-required.pkgs" "$temp/recovery-reboot.lock" \
     "$temp/recovery-drain-state" "$temp/recovery-restart-needed" \
@@ -829,7 +835,8 @@ fi
 pass "recovery marks updater active, drains in order and uses the gated reboot path"
 
 # Recovery must fail closed while the reboot gate is pending or active.
-rm -f dpkg.log systemctl.log recovery-marker recovery-errors.log \
+rm -f dpkg.log systemctl.log recovery-marker \
+    "$temp/recovery-logs/install-eblocker-updates.errors.log" \
     "$temp/recovery-reboot-pending" "$temp/recovery-reboot-required" \
     "$temp/recovery-reboot-required.pkgs" "$temp/recovery-reboot.lock" \
     "$temp/recovery-drain-state" "$temp/recovery-restart-needed" \
@@ -850,7 +857,8 @@ if [ -f systemctl.log ] && grep -Fxq 'reboot' systemctl.log; then
 fi
 [[ ! -e recovery-marker ]] || fail "blocked recovery wrote running marker"
 
-rm -f dpkg.log systemctl.log recovery-marker recovery-errors.log \
+rm -f dpkg.log systemctl.log recovery-marker \
+    "$temp/recovery-logs/install-eblocker-updates.errors.log" \
     "$temp/recovery-reboot-pending" "$temp/recovery-reboot-required" \
     "$temp/recovery-reboot-required.pkgs" "$temp/recovery-reboot.lock" \
     "$temp/recovery-drain-state" "$temp/recovery-restart-needed" \

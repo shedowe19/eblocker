@@ -260,10 +260,17 @@ FILE=$OUT_DIR/eblocker-status.log
     last -10 > $OUT_DIR/last.txt
 
 ### Copy some log files to make them readable by user icapd ###
-    cp /var/log/eblocker/install-eblocker-updates.log $OUT_DIR/ > /dev/null 2>&1
-    cp /var/log/eblocker/install-eblocker-updates.errors.log $OUT_DIR/ > /dev/null 2>&1
-    cp /var/log/eblocker/recover-eblocker-updates.log $OUT_DIR/ > /dev/null 2>&1
-    cp /var/log/eblocker/recover-eblocker-updates.errors.log $OUT_DIR/ > /dev/null 2>&1
+    UPDATER_LOG_DIR="${EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker-updater}"
+    for log_name in install-eblocker-updates.log install-eblocker-updates.errors.log recover-eblocker-updates.log recover-eblocker-updates.errors.log; do
+        log_path="$UPDATER_LOG_DIR/$log_name"
+        if [ -f "$log_path" ] && [ ! -L "$log_path" ]; then
+            log_owner=$(stat -c %u "$log_path" 2>/dev/null || echo bad)
+            log_links=$(stat -c %h "$log_path" 2>/dev/null || echo bad)
+            if [ "$log_owner" = "$(id -u)" ] && [ "$log_links" = "1" ]; then
+                cp "$log_path" "$OUT_DIR/" > /dev/null 2>&1
+            fi
+        fi
+    done
     cp /var/log/openvpn.log $OUT_DIR/ > /dev/null 2>&1
     cp /var/log/certvalidator/certificate-validator.log $OUT_DIR/ > /dev/null 2>&1
     cp /var/lib/dhcp/dhcpd.leases $OUT_DIR/ > /dev/null 2>&1

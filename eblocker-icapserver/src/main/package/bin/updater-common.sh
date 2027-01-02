@@ -80,25 +80,49 @@ now_seconds() {
 }
 
 updater_log_dir() {
-    echo "${EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker}"
+    echo "${EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker-updater}"
 }
 
-# eblocker-updater.service opens its logs in append mode so systemd does not
-# truncate them when ExecStopPost runs on service stop. Truncate both logs once
-# at the start of each run to keep each log bounded to the current run and keep
-# updates-failed reporting only the latest attempt's errors.
+# Truncate one log file without following symlinks and without a stat-then-open
+# race: open once with O_NOFOLLOW|O_NONBLOCK, verify the opened descriptor is a
+# regular single-link file owned by the expected user, then ftruncate that
+# descriptor. Symlinks, FIFOs, devices, directories, hardlinks and foreign-owned
+# files are refused without writing.
+truncate_updater_log_file() {
+    local file=$1
+    local expected_owner=${2:-$(id -u)}
+    if [[ ! "$expected_owner" =~ ^[0-9]+$ ]]; then
+        return 1
+    fi
+    if ! command -v perl >/dev/null 2>&1; then
+        return 1
+    fi
+    perl -MFcntl=:DEFAULT,:mode -e '
+        use strict;
+        use warnings;
+        my ($path, $expected) = @ARGV;
+        exit 1 unless defined $path && defined $expected && $expected =~ /^[0-9]+$/;
+        sysopen(my $fh, $path, O_WRONLY|O_NOFOLLOW|O_NONBLOCK|O_NOCTTY) or exit 1;
+        my @st = stat($fh) or exit 1;
+        exit 1 unless (($st[2] & S_IFMT) == S_IFREG);
+        exit 1 unless $st[4] == $expected;
+        exit 1 unless $st[3] == 1;
+        truncate($fh, 0) or exit 1;
+        exit 0;
+    ' "$file" "$expected_owner" 2>/dev/null
+}
+
+# eblocker-updater.service opens its logs in append mode in the root-only
+# /var/log/eblocker-updater directory so systemd does not truncate them when
+# ExecStopPost runs and icapd cannot replace the log paths. Truncate both logs
+# once at the start of each run to keep each log bounded to the current run and
+# keep updates-failed reporting only the latest attempt's errors.
 truncate_updater_logs() {
-    local dir file owner expected_owner
+    local dir file expected_owner
     dir=$(updater_log_dir)
     expected_owner=$(id -u)
     for file in "$dir/install-eblocker-updates.log" "$dir/install-eblocker-updates.errors.log"; do
-        # Fail safe: only truncate existing regular non-symlink files owned by
-        # the expected user (root for the updater service). Skip absent,
-        # symlinked, non-regular or foreign-owned paths without aborting.
-        [[ -f "$file" && ! -L "$file" ]] || continue
-        owner=$(stat -c %u "$file" 2>/dev/null || echo bad)
-        [[ "$owner" == "$expected_owner" ]] || continue
-        ( : > "$file" ) 2>/dev/null || true
+        truncate_updater_log_file "$file" "$expected_owner" || true
     done
 }
 

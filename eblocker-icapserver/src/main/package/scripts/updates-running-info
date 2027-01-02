@@ -16,11 +16,25 @@
 # permissions and limitations under the License.
 #
 
-HISTORY_PATH="/var/log/eblocker/install-eblocker-updates.log"
+LOG_DIR="${EBLOCKER_UPDATER_LOG_DIR:-/var/log/eblocker-updater}"
+HISTORY_PATH="$LOG_DIR/install-eblocker-updates.log"
 
-if [ ! -f $HISTORY_PATH ]
-    then
-        touch $HISTORY_PATH
+# Refuse symlinks, FIFOs, hardlinks and foreign-owned log paths fail-safe.
+if [ -L "$HISTORY_PATH" ] || { [ -e "$HISTORY_PATH" ] && [ ! -f "$HISTORY_PATH" ]; }; then
+    echo "updates-running-info: refusing unsafe log path" >&2
+    exit 2
+fi
+if [ -f "$HISTORY_PATH" ]; then
+    owner=$(stat -c %u "$HISTORY_PATH" 2>/dev/null || echo bad)
+    links=$(stat -c %h "$HISTORY_PATH" 2>/dev/null || echo bad)
+    if [ "$owner" != "$(id -u)" ] || [ "$links" != "1" ]; then
+        echo "updates-running-info: refusing unsafe log file" >&2
+        exit 2
+    fi
 fi
 
-tail --pid=$$ -n0 -f $HISTORY_PATH
+if [ ! -e "$HISTORY_PATH" ]; then
+    ( umask 077; set -C; : > "$HISTORY_PATH" ) 2>/dev/null || exit 2
+fi
+
+exec tail --pid=$$ -n0 -f "$HISTORY_PATH"

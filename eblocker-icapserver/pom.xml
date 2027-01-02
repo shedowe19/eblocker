@@ -656,6 +656,19 @@
                                     </paths>
                                 </data>
                                 <data>
+                                    <!-- Root-only updater logs (updater/reboot/recovery); not writable by icapd -->
+                                    <type>template</type>
+                                    <mapper>
+                                        <type>perm</type>
+                                        <user>root</user>
+                                        <group>root</group>
+                                        <dirmode>700</dirmode>
+                                    </mapper>
+                                    <paths>
+                                        <path>/var/log/eblocker-updater</path>
+                                    </paths>
+                                </data>
+                                <data>
                                     <type>template</type>
                                     <mapper>
                                         <type>perm</type>

@@ -68,8 +68,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for evidence and source paths.
 | `/var/log/eblocker/eblocker-system.log` | Main backend log (log4j2), `STATUS`/application messages. | RollingFile, 1 MB, max 5 (`icapserver-log4j2.xml`). |
 | `/var/log/eblocker/eblocker-audit.log` | `FILTER_LOG` audit entries (blocking events). | RollingFile, 1 MB, max 5. |
 | `/var/log/eblocker/icapserver-optimize.log` | `OPTIMIZE` logger (processor timing when enabled). | RollingFile, 1 MB, max 5. |
-| `/var/log/eblocker/install-eblocker-updates.log` / `.errors.log` | stdout/stderr of updater service (latest run; preserved after service stop). | systemd `StandardOutput=append:` / `StandardError=append:` (so `ExecStopPost` on stop does not truncate them); unit `UMask=0077` keeps newly created logs root-only; `install-eblocker-updates.sh` truncates both once at startup, keeping each log bounded to one run, and skips symlinked, non-regular or foreign-owned log paths fail-safe. |
-| `/var/log/eblocker/recover-eblocker-updates.log` / `.errors.log` | Update recovery run. | Truncated per recovery run. |
+| `/var/log/eblocker-updater/install-eblocker-updates.log` / `.errors.log` | stdout/stderr of updater service (latest run; preserved after service stop). | Root-only `0700 root:root` directory (packaged, ensured by postinst, `LogsDirectory=eblocker-updater` + `LogsDirectoryMode=0700`) so `icapd` cannot plant symlinks/FIFOs; postinst migrates legacy regular single-link root-owned logs from `/var/log/eblocker` without following links. systemd `StandardOutput=append:` / `StandardError=append:` and unit `UMask=0077` keep logs root-only; `install-eblocker-updates.sh` truncates both once at startup via `O_NOFOLLOW`/`fstat` validation (regular, single-link, owned, non-blocking) keeping each log bounded to one run and refusing symlinks, FIFOs, hardlinks, directories and foreign-owned paths fail-safe. |
+| `/var/log/eblocker-updater/recover-eblocker-updates.log` / `.errors.log` | Update recovery run. | Root-only directory; `updates-recovery-start` uses `updater-log-run` (`O_NOFOLLOW`, regular/owner/link checks) with append/truncate semantics per recovery run. |
+| `/var/log/eblocker-updater/eblocker-reboot.log` / `.errors.log` | Reboot gate output. | Root-only directory; systemd `StandardOutput=append:` / `StandardError=append:` and `UMask=0077`. |
 | `/var/log/eblocker/lastreceived_dhcp_ip.log` | Last DHCP BOUND event on eth0. | Written by dhclient hook `updateIP`. |
 | `/var/log/certvalidator/certificate-validator.log` | Certificate validator log. | RollingFile, 1 MB, max 5. |
 | `/var/log/squid/cache.log` | Squid cache/error log; also source of SSL error detection. | Distribution logrotate (hourly rotation configured by eblocker-baseconfig postinst). |
@@ -483,7 +484,7 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   polling continues; no action is shown for downloading, checking or recovery
   states).
   `EBLOCKER_QUIET_UPDATE=0` disables the wait for automatic updates as well.
-* **Log/UI:** the install log (`/var/log/eblocker/install-eblocker-updates.log`)
+* **Log/UI:** the install log (`/var/log/eblocker-updater/install-eblocker-updates.log`)
   contains `Update: waiting for quiet network: active traffic, deferring
   automatic installation for up to ...`, `... network quiet, proceeding ...`,
   `... deferral limit reached ...`, `... manual update requested, proceeding ...`,
@@ -675,9 +676,9 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
   Logs: `Update: reboot pending: ...`, `Update: draining connections ...`,
   `Update: restarting staged services: ...`, `Update: staged service restarts
   complete`, `Update: rebooting now: ...`; reboot gate output is appended to
-  `/var/log/eblocker/eblocker-reboot.log` and
-  `/var/log/eblocker/eblocker-reboot.errors.log` (installer phase lines are
-  in `/var/log/eblocker/install-eblocker-updates.log`).
+  `/var/log/eblocker-updater/eblocker-reboot.log` and
+  `/var/log/eblocker-updater/eblocker-reboot.errors.log` (installer phase lines are
+  in `/var/log/eblocker-updater/install-eblocker-updates.log`).
 - **UI:** the Update page shows a persistent “Restart pending” /
   “Neustart ausstehend” banner while `rebootPending` is true: localized reason
   classes from `rebootReason` (package contract flag, kernel/libc/systemd/
@@ -717,9 +718,9 @@ cached packages with `apt-get -y --no-download ... dist-upgrade`:
 ```sh
 # [root]
 systemctl status eblocker-updater --no-pager
-cat /var/log/eblocker/install-eblocker-updates.log
-cat /var/log/eblocker/install-eblocker-updates.errors.log
-cat /var/log/eblocker/eblocker-reboot.log /var/log/eblocker/eblocker-reboot.errors.log 2>/dev/null
+cat /var/log/eblocker-updater/install-eblocker-updates.log
+cat /var/log/eblocker-updater/install-eblocker-updates.errors.log
+cat /var/log/eblocker-updater/eblocker-reboot.log /var/log/eblocker-updater/eblocker-reboot.errors.log 2>/dev/null
 cat /run/eblocker-updater-restart-needed /run/eblocker-updater-reboot-pending /run/eblocker-updater-drain-state 2>/dev/null
 tail -100 /var/log/dpkg.log /var/log/apt/term.log
 dpkg --audit
@@ -3244,7 +3245,7 @@ points:
 | `/opt/eblocker-icap/developer/wireguard-experiment.json` | Developer WireGuard experiment mode (`AUS`/`LITE`/`FULL`) | `icapd:icapd`, `0600` in `0700` developer dir; removed on deactivation/factory reset/restore wipe. |
 | `/opt/eblocker-icap/mnt/eblocker-config.eblcfg` | Configuration backup (format v7, password-required HMAC/auth + AES-256-GCM for certificates, keys, VPN client configuration and selected secrets; remaining settings plain JSON) | Mounted USB; restrict physical access, remove after restore. |
 | `/var/cache/eblocker-icap/*`, `/var/cache/certvalidator/*` | Filter caches, stats, CRL/OCSP caches | Service users (`icapd`, `certvalidatord`), not world-writable. |
-| `/var/log/eblocker/*`, `/var/log/squid/*`, `/var/log/certvalidator/*` | Logs may contain domains, URLs, IPs, usernames | Restrict to service groups (`icapd` in `proxy` and `redis` groups by postinst); packaging sets `/var/log/eblocker` to 0750 `icapd:icapd`. |
+| `/var/log/eblocker/*`, `/var/log/eblocker-updater/*`, `/var/log/squid/*`, `/var/log/certvalidator/*` | Logs may contain domains, URLs, IPs, usernames | Restrict to service groups (`icapd` in `proxy` and `redis` groups by postinst); packaging sets `/var/log/eblocker` to 0750 `icapd:icapd`; root-written updater/reboot/recovery logs live in the root-only `0700 root:root` `/var/log/eblocker-updater` directory. |
 | `/etc/squid/` ACL files, `/opt/eblocker-icap/network/` | Network layout and per-device restrictions/OpenVPN profile names | root/`icapd`, not world-writable. |
 | `/opt/eblocker-icap/tmp/eblocker-diagnostics-report.zip` | Diagnostics bundle (device/network/log data) | `icapd`, remove after download/share. |
 | `/opt/eblocker-icap/htdocs/` | UI static files | root/readable; no secrets. |

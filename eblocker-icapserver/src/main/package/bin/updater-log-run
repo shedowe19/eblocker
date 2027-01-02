@@ -1,0 +1,76 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+use Fcntl qw(:DEFAULT :mode);
+
+sub usage {
+    print STDERR "Usage: $0 <append|truncate> <stdout-path|-> <stderr-path|-> -- <command> [args...]\n";
+    exit 2;
+}
+
+my $mode = shift @ARGV;
+usage() unless defined $mode && ($mode eq 'append' || $mode eq 'truncate');
+my $out_path = shift @ARGV;
+my $err_path = shift @ARGV;
+my $separator = shift @ARGV;
+usage() unless defined $out_path && defined $err_path && defined $separator && $separator eq '--';
+usage() unless @ARGV;
+
+sub open_safe {
+    my ($path, $kind) = @_;
+    return undef if $path eq '-';
+    my $flags = O_WRONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CREAT;
+    $flags |= O_APPEND if $kind eq 'append';
+    my $fh;
+    if (!sysopen($fh, $path, $flags, 0600)) {
+        warn "updater-log-run: refusing unsafe $kind log $path: $!\n";
+        return undef;
+    }
+    my @st = stat($fh);
+    if (!@st) {
+        warn "updater-log-run: cannot stat $kind log $path: $!\n";
+        close($fh);
+        return undef;
+    }
+    if ((($st[2] & S_IFMT) != S_IFREG) || ($st[4] != $>) || ($st[3] != 1)) {
+        warn "updater-log-run: refusing unsafe $kind log $path (type/owner/link)\n";
+        close($fh);
+        return undef;
+    }
+    if ($kind eq 'truncate' && !truncate($fh, 0)) {
+        warn "updater-log-run: cannot truncate $kind log $path: $!\n";
+        close($fh);
+        return undef;
+    }
+    return $fh;
+}
+
+if ($out_path ne '-' && $out_path eq $err_path) {
+    my $fh = open_safe($out_path, $mode);
+    if (defined $fh) {
+        open(STDOUT, '>&', $fh) or warn "updater-log-run: cannot redirect stdout: $!\n";
+        open(STDERR, '>&', $fh) or warn "updater-log-run: cannot redirect stderr: $!\n";
+        close($fh);
+    }
+} else {
+    if ($out_path ne '-') {
+        my $fh = open_safe($out_path, $mode);
+        if (defined $fh) {
+            open(STDOUT, '>&', $fh) or warn "updater-log-run: cannot redirect stdout: $!\n";
+            close($fh);
+        }
+    }
+    if ($err_path ne '-') {
+        my $fh = open_safe($err_path, $mode);
+        if (defined $fh) {
+            open(STDERR, '>&', $fh) or warn "updater-log-run: cannot redirect stderr: $!\n";
+            close($fh);
+        }
+    }
+}
+
+my @cmd = @ARGV;
+exec { $cmd[0] } @cmd or do {
+    warn "updater-log-run: cannot execute $cmd[0]: $!\n";
+    exit 127;
+};
